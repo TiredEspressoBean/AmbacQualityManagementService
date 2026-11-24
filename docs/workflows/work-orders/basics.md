@@ -64,6 +64,12 @@ An order may have multiple work orders if:
     A draft, a superseded version or a temporary change's version is refused —
     the picker leaves them out, and the server refuses them if sent anyway.
 
+!!! note "Once it has units, the process is fixed"
+    A work order's **Process** can be changed only while it has no units. After
+    that the form shows it read-only: *"This work order has units on its routing.
+    Change its routing through a process change, which moves its parts."* See
+    [Change Control](../change-control/overview.md).
+
 !!! note "Order quantity and parts started"
     A work order carries two numbers. **Order quantity** is the good parts owed,
     set when the job is planned; it doesn't move. **Parts started** is how many

@@ -438,6 +438,11 @@ A Parts import can set `step`, within the process of the part's **own work
 order** — give the `work_order` too if the part hasn't got one. The step must
 belong to that process.
 
+It's recorded as a move: the part's history shows *"Placed at &lt;step&gt; by
+import"*, by whoever imported it. A visit left open at the part's old step is
+closed as cancelled, and nothing is recorded as done at the steps it skipped.
+Importing the same step again changes nothing.
+
 !!! note "A reman core is refused"
     > This part is a reman core; its step follows its stage. Move it with the
     > core's teardown and rebuild actions instead.
