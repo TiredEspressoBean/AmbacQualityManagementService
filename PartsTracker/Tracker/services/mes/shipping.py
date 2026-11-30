@@ -51,6 +51,11 @@ def _customer_of(part):
     core = core_of(part)
     if core is not None and core.returns_to_customer and core.customer_id:
         return core.customer
+    # A customer's returned unit is theirs: it goes back to whoever sent it (its own
+    # work order has no order of theirs on it).
+    customer_return = getattr(part, 'customer_return', None) if part.returned_from_id else None
+    if customer_return is not None:
+        return customer_return.customer
     order = _order_of(part)
     return order.company if order is not None and order.company_id else None
 
@@ -465,9 +470,12 @@ def delivery_performance(tenant, days: int = 90) -> dict:
     from Tracker.services.core.clock import plant_tz
     tz = plant_tz(tenant)
     since = timezone.now() - timedelta(days=days)
+    # A returned unit shipped again isn't a delivery against demand: the original
+    # shipment already counted (customer returns, user ruling 2026-11-30).
     rows = (Parts.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, part_status="SHIPPED", customer_shipment__isnull=False,
-        customer_shipment__is_voided=False, customer_shipment__shipped_at__gte=since)
+        customer_shipment__is_voided=False, customer_shipment__shipped_at__gte=since,
+        returned_from__isnull=True)
         .values_list("customer_shipment_id", "customer_shipment__shipped_at",
                      "work_order__order_line_id", "work_order__order_line__due_date",
                      "work_order_id", "work_order__expected_completion")

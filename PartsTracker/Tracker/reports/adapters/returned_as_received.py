@@ -1,11 +1,14 @@
 """
 "Returned as received" — the paperwork for a customer's own unit going back unrepaired.
 
-A repair-and-return unit whose over-and-above scope the customer declined is shipped
-back as it came. It gets no Certificate of Conformance: nothing was made or repaired to
-certify (user decision 2026-10-22). This note says what happened instead: the unit (its
-own serial, plus our core number), the findings behind the scope that was declined, and
-the customer's answer — who, how, and their reference — from `record_authorisation`.
+Two units go back as they came, with no Certificate of Conformance — nothing was made or
+repaired to certify (user decisions 2026-10-22, 2026-11-30):
+
+- a repair-and-return reman unit whose over-and-above scope the customer declined: its
+  own serial and our core number, the findings behind the declined scope, and the
+  customer's answer (who, how, their reference) from `record_authorisation`;
+- a customer's returned unit (RMA) that QA decided to return unrepaired: its serial and
+  our return number, what the customer reported and what we found, and QA's decision.
 
 Offered beside the packing list for a shipment carrying such a unit; the CoC lists only
 the units it can certify.
@@ -27,7 +30,7 @@ UNREPAIRED_STATUSES = ('DECLINED', 'RETURNED_UNREPAIRED')
 
 class ReturnedUnit(BaseModel):
     serial: Optional[str] = None
-    core_number: str
+    our_reference: str                # the core number, or the return (RMA) number
     part_type: str
     order: Optional[str] = None
     findings: list[str] = []          # "<repair name>: <why>" for each declined repair
@@ -75,6 +78,37 @@ def _declined_findings(core) -> list[str]:
     return out
 
 
+def _returned_customer_units(shipment) -> list[ReturnedUnit]:
+    """Customer returns going back unrepaired on this shipment (RMA_CLOSED), with what
+    was reported and found, and QA's Return to customer decision."""
+    from Tracker.models import CustomerReturn, QuarantineDisposition
+    out = []
+    for cr in (CustomerReturn.objects  # tenant-safe: scoped by the shipment's parts
+               .filter(returned_part__customer_shipment=shipment,
+                       returned_part__part_status='RMA_CLOSED')
+               .select_related('returned_part__part_type').order_by('return_number')):
+        p = cr.returned_part
+        decision = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                    .filter(part=p, archived=False, disposition_type='RETURN_TO_CUSTOMER')
+                    .select_related('decision_authorized_by').order_by('-created_at').first())
+        findings = [f"Customer reported: {cr.complaint}"]
+        if decision is not None and decision.resolution_notes:
+            findings.append(f"Our finding: {decision.resolution_notes}")
+        decided_at = decision.decision_authorized_at if decision is not None else None
+        out.append(ReturnedUnit(
+            serial=p.ERP_id or None,
+            our_reference=cr.return_number,
+            part_type=p.part_type.name if p.part_type_id else "Unit",
+            order=None,
+            findings=findings,
+            answered_on=decided_at.date() if decided_at else None,
+            answered_by=_name(decision.decision_authorized_by) if decision is not None else None,
+            method=None,
+            reference=cr.customer_reference or None,
+        ))
+    return out
+
+
 def build_returned_as_received_context(shipment, tenant, user=None) -> ReturnedAsReceivedContext:
     units = []
     for core in unrepaired_cores(shipment):
@@ -83,7 +117,7 @@ def build_returned_as_received_context(shipment, tenant, user=None) -> ReturnedA
         order = p.order or (wo.related_order if wo is not None else None)
         units.append(ReturnedUnit(
             serial=core.serial_number or None,
-            core_number=core.core_number,
+            our_reference=core.core_number,
             part_type=p.part_type.name if p.part_type_id else "Unit",
             order=(order.order_number or order.name) if order is not None else None,
             findings=_declined_findings(core),
@@ -93,6 +127,7 @@ def build_returned_as_received_context(shipment, tenant, user=None) -> ReturnedA
             method=core.authorisation_method or None,
             reference=core.authorisation_reference or None,
         ))
+    units.extend(_returned_customer_units(shipment))
     return ReturnedAsReceivedContext(
         our_org=tenant.name,
         shipment_number=shipment.shipment_number,

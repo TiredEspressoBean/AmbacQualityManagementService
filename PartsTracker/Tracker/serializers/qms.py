@@ -950,6 +950,7 @@ class NCRSerializer(SecureModelMixin):
     containment_performed_by_name = serializers.SerializerMethodField()
     capa_decided_by_name = serializers.SerializerMethodField()
     members = serializers.SerializerMethodField()
+    customer_returns = serializers.SerializerMethodField()
     reports = serializers.SerializerMethodField()
     report_ids = serializers.SerializerMethodField()
     capa_ids = serializers.PrimaryKeyRelatedField(source='capas', many=True, read_only=True)
@@ -987,7 +988,7 @@ class NCRSerializer(SecureModelMixin):
             'containment_corrected_by_name', 'containment_correction_reason',
             'capa_decision', 'capa_decision_note', 'capa_decided_by', 'capa_decided_by_name',
             'capa_decided_at',
-            'members', 'reports', 'report_ids', 'capa_ids', 'capa_refs',
+            'members', 'customer_returns', 'reports', 'report_ids', 'capa_ids', 'capa_refs',
             'combined_into', 'combined_into_number', 'combined_from', 'header_by_hand',
             'created_at', 'updated_at', 'archived',
         )
@@ -1033,6 +1034,13 @@ class NCRSerializer(SecureModelMixin):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_capa_decided_by_name(self, obj):
         return self._name(obj.capa_decided_by)
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_customer_returns(self, obj):
+        """The customer returns this NCR holds: a return-to-customer decision is offered
+        on it only then."""
+        return [{'id': str(r.id), 'return_number': r.return_number}
+                for r in sorted(obj.customer_returns.all(), key=lambda r: r.return_number)]
 
     @extend_schema_field(NCRMemberSerializer(many=True))
     def get_members(self, obj):

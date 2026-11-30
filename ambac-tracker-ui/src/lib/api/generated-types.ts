@@ -2331,6 +2331,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/CustomerReturns/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A shipped unit the customer sent back. Received by `receive` (never plain CRUD);
+         *     sent back unrepaired by `return_unrepaired` on QA's decision. Never deleted.
+         */
+        get: operations["api_CustomerReturns_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/CustomerReturns/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A shipped unit the customer sent back. Received by `receive` (never plain CRUD);
+         *     sent back unrepaired by `return_unrepaired` on QA's decision. Never deleted.
+         */
+        get: operations["api_CustomerReturns_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/CustomerReturns/{id}/return_unrepaired/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ship the returned unit back as it came, on QA's Return to customer unrepaired decision: no CoC, the unit ends Return completed. */
+        post: operations["api_CustomerReturns_return_unrepaired_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/CustomerReturns/receive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Receive a shipped unit back from its customer: a new row for the unit on its own work order, held under an NCR. The shipped row is left as it went. */
+        post: operations["api_CustomerReturns_receive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/CustomerShipments/": {
         parameters: {
             query?: never;
@@ -24545,6 +24619,70 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        CustomerReturn: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @description Auto-generated, tenant-unique (RMA-YYYY-####). */
+            readonly return_number: string;
+            /**
+             * Format: uuid
+             * @description Who sent it back.
+             */
+            readonly customer: string;
+            readonly customer_name: string;
+            /** @description The customer's own RMA or complaint number. */
+            readonly customer_reference: string;
+            /** @description What the customer says is wrong. */
+            readonly complaint: string;
+            /**
+             * Format: uuid
+             * @description The unit as it shipped — left exactly as it was.
+             */
+            readonly original_part: string;
+            readonly original_erp_id: string;
+            /**
+             * Format: uuid
+             * @description The shipment it went out on, as recorded at receipt.
+             */
+            readonly original_shipment: string | null;
+            readonly original_shipment_number: string | null;
+            /**
+             * Format: uuid
+             * @description The unit as it came back: the row its return work happens on.
+             */
+            readonly returned_part: string;
+            readonly returned_part_status: string;
+            readonly part_type_name: string | null;
+            /**
+             * Format: uuid
+             * @description The work order the returned unit is worked on.
+             */
+            readonly work_order: string;
+            readonly work_order_erp_id: string;
+            /**
+             * Format: uuid
+             * @description The nonconformance that holds it, raised or adopted at receipt.
+             */
+            readonly ncr: string;
+            readonly ncr_number: string;
+            /** Format: date-time */
+            readonly received_at: string;
+            readonly received_by: number | null;
+            readonly received_by_name: string | null;
+            readonly outcome: (components["schemas"]["CustomerReturnOutcomeEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly outcome_label: string | null;
+            readonly is_open: boolean;
+            readonly can_return_unrepaired: boolean;
+        };
+        /**
+         * @description * `SHIPPED_AGAIN` - SHIPPED_AGAIN
+         *     * `SCRAPPED` - SCRAPPED
+         *     * `RETURNED_UNREPAIRED` - RETURNED_UNREPAIRED
+         *     * `TO_STOCK` - TO_STOCK
+         *     * `CANCELLED` - CANCELLED
+         * @enum {string}
+         */
+        CustomerReturnOutcomeEnum: "SHIPPED_AGAIN" | "SCRAPPED" | "RETURNED_UNREPAIRED" | "TO_STOCK" | "CANCELLED";
         /**
          * @description Admin-authored, fires only for events referencing a specific customer.
          *     Can route to ExternalContacts at that customer in addition to internal
@@ -25186,9 +25324,10 @@ export interface components {
          *     * `USE_AS_IS` - Use As Is
          *     * `RETURN_TO_SUPPLIER` - Return to Supplier
          *     * `NOT_NONCONFORMANCE` - Not a nonconformance
+         *     * `RETURN_TO_CUSTOMER` - Return to customer unrepaired
          * @enum {string}
          */
-        DispositionTypeEnum: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE";
+        DispositionTypeEnum: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE" | "RETURN_TO_CUSTOMER";
         /** @description Receiving's own numbers over the last `days` days. */
         DockMetrics: {
             days: number;
@@ -28834,6 +28973,9 @@ export interface components {
             /** Format: date-time */
             readonly capa_decided_at: string | null;
             readonly members: components["schemas"]["NCRMember"][];
+            readonly customer_returns: {
+                [key: string]: unknown;
+            }[];
             readonly reports: components["schemas"]["NCRReportRef"][];
             readonly report_ids: string[];
             readonly capa_ids: string[];
@@ -29783,6 +29925,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["CustomerOrder"][];
+        };
+        PaginatedCustomerReturnList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CustomerReturn"][];
         };
         PaginatedCustomerRuleList: {
             /** @example 123 */
@@ -36574,6 +36731,27 @@ export interface components {
              */
             accept_overage: boolean;
         };
+        ReceiveReturnRequestRequest: {
+            /**
+             * Format: uuid
+             * @description The shipped unit coming back.
+             */
+            part: string;
+            /**
+             * Format: uuid
+             * @description The process its return work order runs.
+             */
+            process: string;
+            /** @description What the customer says is wrong. */
+            complaint: string;
+            /** @default  */
+            customer_reference: string;
+            /**
+             * Format: uuid
+             * @description An open NCR to put it on; else a new one is raised.
+             */
+            ncr?: string | null;
+        };
         /** @description A measurement definition to capture during receiving inspection. */
         ReceivingCharacteristic: {
             /** Format: uuid */
@@ -37030,6 +37208,16 @@ export interface components {
         };
         RestorePreviousInputRequest: {
             reason: string;
+        };
+        ReturnUnrepairedRequestRequest: {
+            /** @default  */
+            carrier: string;
+            /** @default  */
+            tracking_number: string;
+            /** @default  */
+            reference: string;
+            /** @default  */
+            notes: string;
         };
         ReworkStatusResponse: {
             total_rework_count: number;
@@ -48122,6 +48310,113 @@ export interface operations {
             };
         };
     };
+    api_CustomerReturns_list: {
+        parameters: {
+            query?: {
+                customer?: string;
+                /** @description Number of results to return per page. */
+                limit?: number;
+                ncr?: string;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                original_part?: string;
+                returned_part?: string;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCustomerReturnList"];
+                };
+            };
+        };
+    };
+    api_CustomerReturns_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Customer Return. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturn"];
+                };
+            };
+        };
+    };
+    api_CustomerReturns_return_unrepaired_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Customer Return. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReturnUnrepairedRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReturnUnrepairedRequestRequest"];
+                "multipart/form-data": components["schemas"]["ReturnUnrepairedRequestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerShipment"];
+                };
+            };
+        };
+    };
+    api_CustomerReturns_receive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveReturnRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceiveReturnRequestRequest"];
+                "multipart/form-data": components["schemas"]["ReceiveReturnRequestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturn"];
+                };
+            };
+        };
+    };
     api_CustomerShipments_list: {
         parameters: {
             query?: {
@@ -57756,7 +58051,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    disposition_type: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE";
+                    disposition_type: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE" | "RETURN_TO_CUSTOMER";
                     /** @description Optional decision rationale */
                     notes?: string;
                     /** @description Required for USE_AS_IS / REPAIR — the concession/deviation reference */
@@ -62824,8 +63119,9 @@ export interface operations {
                  *     * `USE_AS_IS` - Use As Is
                  *     * `RETURN_TO_SUPPLIER` - Return to Supplier
                  *     * `NOT_NONCONFORMANCE` - Not a nonconformance
+                 *     * `RETURN_TO_CUSTOMER` - Return to customer unrepaired
                  */
-                disposition_type?: "NOT_NONCONFORMANCE" | "REPAIR" | "RETURN_TO_SUPPLIER" | "REWORK" | "SCRAP" | "USE_AS_IS";
+                disposition_type?: "NOT_NONCONFORMANCE" | "REPAIR" | "RETURN_TO_CUSTOMER" | "RETURN_TO_SUPPLIER" | "REWORK" | "SCRAP" | "USE_AS_IS";
                 /** @description Number of results to return per page. */
                 limit?: number;
                 ncr?: string;
@@ -63030,7 +63326,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    disposition_type: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE";
+                    disposition_type: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE" | "RETURN_TO_CUSTOMER";
                     /** @description Optional decision rationale */
                     notes?: string;
                     /** @description Required for USE_AS_IS / REPAIR — the concession/deviation reference */

@@ -6981,6 +6981,161 @@ paths:
               schema:
                 $ref: '#/components/schemas/CoreStartTeardownBatchResponse'
           description: ''
+  /api/CustomerReturns/:
+    get:
+      operationId: api_CustomerReturns_list
+      description: |-
+        A shipped unit the customer sent back. Received by `receive` (never plain CRUD);
+        sent back unrepaired by `return_unrepaired` on QA's decision. Never deleted.
+      parameters:
+      - in: query
+        name: customer
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: ncr
+        schema:
+          type: string
+          format: uuid
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - in: query
+        name: original_part
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: returned_part
+        schema:
+          type: string
+          format: uuid
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCustomerReturnList'
+          description: ''
+  /api/CustomerReturns/{id}/:
+    get:
+      operationId: api_CustomerReturns_retrieve
+      description: |-
+        A shipped unit the customer sent back. Received by `receive` (never plain CRUD);
+        sent back unrepaired by `return_unrepaired` on QA's decision. Never deleted.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Customer Return.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerReturn'
+          description: ''
+  /api/CustomerReturns/{id}/return_unrepaired/:
+    post:
+      operationId: api_CustomerReturns_return_unrepaired_create
+      description: 'Ship the returned unit back as it came, on QA''s Return to customer
+        unrepaired decision: no CoC, the unit ends Return completed.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Customer Return.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnUnrepairedRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReturnUnrepairedRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReturnUnrepairedRequestRequest'
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerShipment'
+          description: ''
+  /api/CustomerReturns/receive/:
+    post:
+      operationId: api_CustomerReturns_receive_create
+      description: 'Receive a shipped unit back from its customer: a new row for the
+        unit on its own work order, held under an NCR. The shipped row is left as
+        it went.'
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiveReturnRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReceiveReturnRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReceiveReturnRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerReturn'
+          description: ''
   /api/CustomerShipments/:
     get:
       operationId: api_CustomerShipments_list
@@ -19845,6 +20000,7 @@ paths:
                   - USE_AS_IS
                   - RETURN_TO_SUPPLIER
                   - NOT_NONCONFORMANCE
+                  - RETURN_TO_CUSTOMER
                 notes:
                   type: string
                   description: Optional decision rationale
@@ -27170,6 +27326,7 @@ paths:
           enum:
           - NOT_NONCONFORMANCE
           - REPAIR
+          - RETURN_TO_CUSTOMER
           - RETURN_TO_SUPPLIER
           - REWORK
           - SCRAP
@@ -27181,6 +27338,7 @@ paths:
           * `USE_AS_IS` - Use As Is
           * `RETURN_TO_SUPPLIER` - Return to Supplier
           * `NOT_NONCONFORMANCE` - Not a nonconformance
+          * `RETURN_TO_CUSTOMER` - Return to customer unrepaired
       - name: limit
         required: false
         in: query
@@ -27587,6 +27745,7 @@ paths:
                   - USE_AS_IS
                   - RETURN_TO_SUPPLIER
                   - NOT_NONCONFORMANCE
+                  - RETURN_TO_CUSTOMER
                 notes:
                   type: string
                   description: Optional decision rationale
@@ -57730,6 +57889,147 @@ components:
       - shipments
       - updated_at
       - viewers
+    CustomerReturn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        return_number:
+          type: string
+          readOnly: true
+          description: Auto-generated, tenant-unique (RMA-YYYY-####).
+        customer:
+          type: string
+          format: uuid
+          readOnly: true
+          description: Who sent it back.
+        customer_name:
+          type: string
+          readOnly: true
+        customer_reference:
+          type: string
+          readOnly: true
+          description: The customer's own RMA or complaint number.
+        complaint:
+          type: string
+          readOnly: true
+          description: What the customer says is wrong.
+        original_part:
+          type: string
+          format: uuid
+          readOnly: true
+          description: The unit as it shipped — left exactly as it was.
+        original_erp_id:
+          type: string
+          readOnly: true
+        original_shipment:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: The shipment it went out on, as recorded at receipt.
+        original_shipment_number:
+          type: string
+          readOnly: true
+          nullable: true
+        returned_part:
+          type: string
+          format: uuid
+          readOnly: true
+          description: 'The unit as it came back: the row its return work happens
+            on.'
+        returned_part_status:
+          type: string
+          readOnly: true
+        part_type_name:
+          type: string
+          readOnly: true
+          nullable: true
+        work_order:
+          type: string
+          format: uuid
+          readOnly: true
+          description: The work order the returned unit is worked on.
+        work_order_erp_id:
+          type: string
+          readOnly: true
+        ncr:
+          type: string
+          format: uuid
+          readOnly: true
+          description: The nonconformance that holds it, raised or adopted at receipt.
+        ncr_number:
+          type: string
+          readOnly: true
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        received_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        received_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        outcome:
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CustomerReturnOutcomeEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        outcome_label:
+          type: string
+          nullable: true
+          readOnly: true
+        is_open:
+          type: boolean
+          readOnly: true
+        can_return_unrepaired:
+          type: boolean
+          readOnly: true
+      required:
+      - can_return_unrepaired
+      - complaint
+      - customer
+      - customer_name
+      - customer_reference
+      - id
+      - is_open
+      - ncr
+      - ncr_number
+      - original_erp_id
+      - original_part
+      - original_shipment
+      - original_shipment_number
+      - outcome
+      - outcome_label
+      - part_type_name
+      - received_at
+      - received_by
+      - received_by_name
+      - return_number
+      - returned_part
+      - returned_part_status
+      - work_order
+      - work_order_erp_id
+    CustomerReturnOutcomeEnum:
+      enum:
+      - SHIPPED_AGAIN
+      - SCRAPPED
+      - RETURNED_UNREPAIRED
+      - TO_STOCK
+      - CANCELLED
+      type: string
+      description: |-
+        * `SHIPPED_AGAIN` - SHIPPED_AGAIN
+        * `SCRAPPED` - SCRAPPED
+        * `RETURNED_UNREPAIRED` - RETURNED_UNREPAIRED
+        * `TO_STOCK` - TO_STOCK
+        * `CANCELLED` - CANCELLED
     CustomerRule:
       type: object
       description: |-
@@ -59032,6 +59332,7 @@ components:
       - USE_AS_IS
       - RETURN_TO_SUPPLIER
       - NOT_NONCONFORMANCE
+      - RETURN_TO_CUSTOMER
       type: string
       description: |-
         * `REWORK` - Rework
@@ -59040,6 +59341,7 @@ components:
         * `USE_AS_IS` - Use As Is
         * `RETURN_TO_SUPPLIER` - Return to Supplier
         * `NOT_NONCONFORMANCE` - Not a nonconformance
+        * `RETURN_TO_CUSTOMER` - Return to customer unrepaired
     DockMetrics:
       type: object
       description: Receiving's own numbers over the last `days` days.
@@ -66898,6 +67200,12 @@ components:
           items:
             $ref: '#/components/schemas/NCRMember'
           readOnly: true
+        customer_returns:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
         reports:
           type: array
           items:
@@ -66975,6 +67283,7 @@ components:
       - containment_original_action
       - containment_performed_by_name
       - created_at
+      - customer_returns
       - header_by_hand
       - id
       - members
@@ -68901,6 +69210,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CustomerOrder'
+    PaginatedCustomerReturnList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerReturn'
     PaginatedCustomerRuleList:
       type: object
       required:
@@ -81196,6 +81528,33 @@ components:
           default: false
           description: Keep a delivery larger than the tenant's over-receipt tolerance
             allows.
+    ReceiveReturnRequestRequest:
+      type: object
+      properties:
+        part:
+          type: string
+          format: uuid
+          description: The shipped unit coming back.
+        process:
+          type: string
+          format: uuid
+          description: The process its return work order runs.
+        complaint:
+          type: string
+          minLength: 1
+          description: What the customer says is wrong.
+        customer_reference:
+          type: string
+          default: ''
+        ncr:
+          type: string
+          format: uuid
+          nullable: true
+          description: An open NCR to put it on; else a new one is raised.
+      required:
+      - complaint
+      - part
+      - process
     ReceivingCharacteristic:
       type: object
       description: A measurement definition to capture during receiving inspection.
@@ -82193,6 +82552,21 @@ components:
           minLength: 1
       required:
       - reason
+    ReturnUnrepairedRequestRequest:
+      type: object
+      properties:
+        carrier:
+          type: string
+          default: ''
+        tracking_number:
+          type: string
+          default: ''
+        reference:
+          type: string
+          default: ''
+        notes:
+          type: string
+          default: ''
     ReworkStatusResponse:
       type: object
       properties:

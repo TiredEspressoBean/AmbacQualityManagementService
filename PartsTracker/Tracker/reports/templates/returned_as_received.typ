@@ -30,27 +30,26 @@
 #divider()
 
 #info-box[
-  The unit(s) below are returned without repair, at the customer's request. The repair
-  scope proposed after inspection was declined; the unit(s) are returned in the
-  condition received, and no conformance to a repair standard is certified.
+  The unit(s) below are returned without repair. They go back in the condition received,
+  and no conformance to a repair standard is certified.
 ]
 
 #for u in data.units [
   #v(8pt)
   #block(breakable: false)[
-    = #if u.serial != none [#u.serial] else [#u.core_number]
+    = #if u.serial != none [#u.serial] else [#u.our_reference]
     #grid(
       columns: (1fr, 1fr), column-gutter: 16pt, row-gutter: 6pt,
       field("Unit", u.part_type),
-      field("Our reference", u.core_number),
+      field("Our reference", u.our_reference),
       field("Order", opt(u.order)),
-      field("Declined on", optd(u.answered_on)),
+      field("Decided on", optd(u.answered_on)),
       field("Answered by", opt(u.answered_by)),
       field("How", opt(u.method)),
       field("Customer reference", opt(u.reference)),
     )
     #v(4pt)
-    #text(weight: "semibold")[Findings behind the declined scope]
+    #text(weight: "semibold")[Findings]
     #if u.findings.len() == 0 [
       #text(fill: muted)[None recorded.]
     ] else [

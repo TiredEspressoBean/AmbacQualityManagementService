@@ -42,6 +42,7 @@ import {
     Workflow,
     BarChart3,
     ListChecks,
+    Undo2,
 } from "lucide-react"
 
 import { NavPages, NavPagesCollapsible, type Page } from "@/components/nav-pages"
@@ -125,6 +126,7 @@ const remanPages = [
 const qualityPages = [
     { name: "Dashboard", url: "/quality", icon: ShieldCheck },
     { name: "NCRs", url: "/quality/ncrs", icon: FileWarning },
+    { name: "Customer Returns", url: "/quality/returns", icon: Undo2 },
     { name: "CAPAs", url: "/quality/capas", icon: ClipboardList },
     { name: "Inspection Records", url: "/editor/quality-reports", icon: ClipboardCheck },
     { name: "Change Control", url: "/quality/change-control", icon: FileSignature },

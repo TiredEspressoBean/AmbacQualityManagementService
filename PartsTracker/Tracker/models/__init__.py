@@ -130,6 +130,7 @@ from .mes_lite import (
     # Outside processing (subcontract ops — Flow B)
     OutsideProcessShipment,
     CustomerShipment,
+    CustomerReturn,
 
     # Step requirements (workflow engine)
     StepGateKind,
@@ -475,6 +476,7 @@ __all__ = [
     'StepExecution',
     'OutsideProcessShipment',
     'CustomerShipment',
+    'CustomerReturn',
     'StepGateKind',
     'StepRequirement',
     'GateDecision',

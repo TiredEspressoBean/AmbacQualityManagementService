@@ -4,7 +4,8 @@
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR";
 export type DispositionType =
-    "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE";
+    "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE"
+    | "RETURN_TO_CUSTOMER";
 
 /** Severity as a picker offers it — what each level means. */
 export const SEVERITY_LABEL: Record<Severity, string> = {
@@ -24,9 +25,17 @@ export const DECISION_LABEL: Record<DispositionType, string> = {
     // Only for a withdrawn finding (its capture voided and re-inspected PASS); closes the
     // decision.
     NOT_NONCONFORMANCE: "Not a nonconformance (result voided)",
+    // A customer's returned unit sent back as it came — offered only on an NCR holding a
+    // customer return (user ruling 2026-11-30).
+    RETURN_TO_CUSTOMER: "Return to customer unrepaired",
 };
 export const DECISIONS = (Object.keys(DECISION_LABEL) as DispositionType[])
+    .filter((value) => value !== "RETURN_TO_CUSTOMER")
     .map((value) => ({ value, label: DECISION_LABEL[value] }));
+/** The decisions an NCR offers: a customer return's adds sending it back unrepaired. */
+export const decisionsFor = (customerReturn: boolean) => customerReturn
+    ? [...DECISIONS, { value: "RETURN_TO_CUSTOMER" as DispositionType, label: DECISION_LABEL.RETURN_TO_CUSTOMER }]
+    : DECISIONS;
 export const decisionLabel = (t: string | null | undefined) =>
     t ? (DECISION_LABEL[t as DispositionType] ?? t) : null;
 

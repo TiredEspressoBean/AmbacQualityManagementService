@@ -7,6 +7,7 @@ import { PartBlockersCard } from "@/components/parts/PartBlockersCard";
 import { PartReservationNotice } from "@/components/parts/PartReservationNotice";
 import { LifeTrackingSection } from "@/components/life-limits/LifeTrackingSection";
 import { PartFailedLoadNotice } from "@/components/parts/PartFailedLoadNotice";
+import { PartReturnSection } from "@/components/parts/PartReturnSection";
 
 // Compact list of QRs + Dispositions filtered by part id, rendered under the
 // info sections on the part-detail page. Each row deep-links into the
@@ -15,7 +16,10 @@ import { PartFailedLoadNotice } from "@/components/parts/PartFailedLoadNotice";
 // The whole section stays hidden when the part has neither — clean parts stay
 // clean.
 export function PartLinkedRecordsSection({ modelData }: {
-    modelData: { id?: string | number; reserved_for_core_number?: string | null };
+    modelData: {
+        id?: string | number; reserved_for_core_number?: string | null;
+        part_status?: string | null; part_type?: string | number | null;
+    };
 }) {
     return (
         <>
@@ -23,6 +27,11 @@ export function PartLinkedRecordsSection({ modelData }: {
             {modelData?.id != null && (
                 <PartReservationNotice partId={String(modelData.id)}
                     coreNumber={modelData.reserved_for_core_number} />
+            )}
+            {/* Its customer returns: receive one on a shipped unit; say where it went. */}
+            {modelData?.id != null && (
+                <PartReturnSection partId={String(modelData.id)} partStatus={modelData.part_status}
+                    partTypeId={modelData.part_type != null ? String(modelData.part_type) : null} />
             )}
             {/* A failed load it was in, by its NCR — even when it had left the step. */}
             {modelData?.id != null && <PartFailedLoadNotice partId={String(modelData.id)} />}

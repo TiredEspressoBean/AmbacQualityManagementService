@@ -88,7 +88,9 @@ class CustomerShipmentSerializer(SecureModelMixin):
     @extend_schema_field(serializers.IntegerField())
     def get_unrepaired_units(self, obj):
         from Tracker.reports.adapters.returned_as_received import unrepaired_cores
-        return len(unrepaired_cores(obj))
+        # A customer's returned unit going back unrepaired counts too (RMA_CLOSED).
+        returned = obj.parts.filter(part_status='RMA_CLOSED').count()  # tenant-safe: reverse FK from a scoped shipment
+        return len(unrepaired_cores(obj)) + returned
 
     @extend_schema_field(ShipmentLotSerializer(many=True))
     def get_lots(self, obj):

@@ -2042,6 +2042,96 @@ class CustomerShipment(SecureModel, VoidableModel):
     def __str__(self):
         return f"{self.shipment_number or 'SHP'} → {self.customer}"
 
+class CustomerReturn(SecureModel):
+    """A shipped unit the customer sent back (RMA): new work on a known unit, never an
+    un-shipment (user rulings 2026-11-30).
+
+    The shipped row is never touched — its status, work order, shipment and CoC stand,
+    so every delivery figure stays as it was. Receiving the return makes a new row for
+    the same unit (`returned_part`: same serial and part type, `returned_from` the
+    shipped row) on its own work order, held under an NCR naming the customer's
+    complaint; the work and decisions happen on that row. Its life tracking moves with
+    it. How the return ends is read from where the returned unit ends — shipped again,
+    scrapped, returned unrepaired (RMA_CLOSED, no CoC), or into stock
+    (services/qms/customer_return.outcome).
+    """
+
+    return_number = models.CharField(
+        max_length=100, blank=True,
+        help_text="Auto-generated, tenant-unique (RMA-YYYY-####).",
+    )
+    customer = models.ForeignKey(
+        Companies, on_delete=models.PROTECT, related_name='customer_returns',
+        help_text="Who sent it back.",
+    )
+    customer_reference = models.CharField(
+        max_length=120, blank=True,
+        help_text="The customer's own RMA or complaint number.",
+    )
+    complaint = models.TextField(help_text="What the customer says is wrong.")
+    original_part = models.ForeignKey(
+        'Tracker.Parts', on_delete=models.PROTECT, related_name='customer_returns',
+        help_text="The unit as it shipped — left exactly as it was.",
+    )
+    original_shipment = models.ForeignKey(
+        CustomerShipment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='returns',
+        help_text="The shipment it went out on, as recorded at receipt.",
+    )
+    returned_part = models.OneToOneField(
+        'Tracker.Parts', on_delete=models.PROTECT, related_name='customer_return',
+        help_text="The unit as it came back: the row its return work happens on.",
+    )
+    work_order = models.ForeignKey(
+        'Tracker.WorkOrder', on_delete=models.PROTECT, related_name='customer_returns',
+        help_text="The work order the returned unit is worked on.",
+    )
+    ncr = models.ForeignKey(
+        'Tracker.NCR', on_delete=models.PROTECT, related_name='customer_returns',
+        help_text="The nonconformance that holds it, raised or adopted at receipt.",
+    )
+    received_at = models.DateTimeField(default=timezone.now)
+    received_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='customer_returns_received',
+    )
+
+    class Meta:
+        verbose_name = 'Customer Return'
+        verbose_name_plural = 'Customer Returns'
+        ordering = ['-received_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'return_number'],
+                condition=models.Q(return_number__isnull=False) & ~models.Q(return_number=''),
+                name='customer_return_tenant_number_uniq',
+            ),
+        ]
+
+    @classmethod
+    def generate_return_number(cls, tenant=None):
+        """Auto-generate return number: RMA-YYYY-####."""
+        from Tracker.utils.sequences import generate_next_sequence
+
+        year = timezone.now().year
+        return generate_next_sequence(
+            queryset=cls.objects,
+            number_field='return_number',
+            prefix=f"RMA-{year}-",
+            padding=4,
+            tenant=tenant,
+        )
+
+    def save(self, *args, **kwargs):
+        """Auto-fill return_number on creation, then persist."""
+        if not self.return_number:
+            self.return_number = self.generate_return_number(self.tenant)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.return_number or 'RMA'
+
+
 
 class OrdersStatus(models.TextChoices):
     RFI = 'RFI', 'RFI'
@@ -3401,6 +3491,12 @@ class Parts(SecureModel):
     customer_shipment = models.ForeignKey(
         'CustomerShipment', on_delete=models.PROTECT, null=True, blank=True, related_name='parts')
     """The shipment this unit left on (services/mes/shipping.py). Null until it ships."""
+
+    returned_from = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='returned_as')
+    """For a unit a customer sent back: the row it shipped as. The return is new work on
+    a known unit — this row, its work order and its NCR — and the shipped row is left as
+    it went (services/qms/customer_return.py)."""
 
     location = models.ForeignKey(
         'StorageLocation', null=True, blank=True, on_delete=models.PROTECT, related_name='parts')

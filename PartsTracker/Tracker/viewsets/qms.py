@@ -220,7 +220,7 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
                                 'capa_decided_by', 'batch_execution', 'combined_into')
                 .prefetch_related('dispositions__part__customer_shipment__customer', 'dispositions__material_lot',
                                   'batch_execution__parts', 'reports__part', 'reports__defects__error_type',
-                                  'capas', 'combined_from')
+                                  'capas', 'combined_from', 'customer_returns')
                 .distinct())
 
     def get_serializer_class(self):

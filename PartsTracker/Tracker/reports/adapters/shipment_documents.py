@@ -105,6 +105,10 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
         core = getattr(p, "core_role", None)
         if certifiable_only and core is not None and core.status in UNREPAIRED_STATUSES:
             continue
+        # A customer's returned unit going back unrepaired (RMA_CLOSED): nothing done to
+        # certify, as for a declined reman unit (customer returns, 2026-11-30).
+        if certifiable_only and p.part_status == "RMA_CLOSED":
+            continue
         wo = p.work_order
         order = p.order or (wo.related_order if wo is not None else None)
         order_no = (order.order_number or order.name) if order is not None else None

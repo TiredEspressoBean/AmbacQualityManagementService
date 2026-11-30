@@ -321,6 +321,15 @@ def decide_disposition(
             "A material lot can't be reworked or repaired here — return it to the supplier "
             "(who can sort or rework it), scrap it, or use it as-is on a concession.")
 
+    # Returning a unit to the customer unrepaired is a decision on a customer's return
+    # only (user ruling 2026-11-30): the unit has to be the one they sent back.
+    if disposition_type == 'RETURN_TO_CUSTOMER':
+        from Tracker.models import CustomerReturn
+        if not (disposition.part_id and CustomerReturn.objects.filter(  # tenant-safe: keyed to an in-tenant part
+                returned_part_id=disposition.part_id).exists()):
+            raise ValueError("Return to customer unrepaired is a decision on a customer's "
+                             "returned unit only.")
+
     # A shipped unit is at the customer: we can't scrap it or send it back to a
     # supplier, and writing either would make the record say it never left.
     if disposition_type in _OFF_SITE_REFUSED_TYPES and disposition.part_id:

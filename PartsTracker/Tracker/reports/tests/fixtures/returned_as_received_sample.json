@@ -6,7 +6,7 @@
   "units": [
     {
       "serial": "SN-CRI-M08C51B2",
-      "core_number": "CORE-240215-0011",
+      "our_reference": "CORE-240215-0011",
       "part_type": "Common Rail Injector",
       "order": "ORD-2024-0046",
       "findings": ["Replace injector nozzle: Cracked nozzle body at the seat, found after cleaning."],

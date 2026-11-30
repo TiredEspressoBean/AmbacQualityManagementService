@@ -2473,6 +2473,74 @@ export type TrackerShipment = {
   tracking_number: string;
   serials: Array<string>;
 };
+export type CustomerReturn = {
+  id: string;
+  /**
+   * Auto-generated, tenant-unique (RMA-YYYY-####).
+   */
+  return_number: string;
+  /**
+   * Who sent it back.
+   */
+  customer: string;
+  customer_name: string;
+  /**
+   * The customer's own RMA or complaint number.
+   */
+  customer_reference: string;
+  /**
+   * What the customer says is wrong.
+   */
+  complaint: string;
+  /**
+   * The unit as it shipped — left exactly as it was.
+   */
+  original_part: string;
+  original_erp_id: string;
+  /**
+   * The shipment it went out on, as recorded at receipt.
+   */
+  original_shipment: string | null;
+  original_shipment_number: string | null;
+  /**
+   * The unit as it came back: the row its return work happens on.
+   */
+  returned_part: string;
+  returned_part_status: string;
+  part_type_name: string | null;
+  /**
+   * The work order the returned unit is worked on.
+   */
+  work_order: string;
+  work_order_erp_id: string;
+  /**
+   * The nonconformance that holds it, raised or adopted at receipt.
+   */
+  ncr: string;
+  ncr_number: string;
+  received_at: string;
+  received_by: number | null;
+  received_by_name: string | null;
+  outcome: CustomerReturnOutcomeEnum | NullEnum | null;
+  outcome_label: string | null;
+  is_open: boolean;
+  can_return_unrepaired: boolean;
+};
+export type CustomerReturnOutcomeEnum =
+  /**
+   * * `SHIPPED_AGAIN` - SHIPPED_AGAIN
+   * `SCRAPPED` - SCRAPPED
+   * `RETURNED_UNREPAIRED` - RETURNED_UNREPAIRED
+   * `TO_STOCK` - TO_STOCK
+   * `CANCELLED` - CANCELLED
+   *
+   * @enum SHIPPED_AGAIN, SCRAPPED, RETURNED_UNREPAIRED, TO_STOCK, CANCELLED
+   */
+  | "SHIPPED_AGAIN"
+  | "SCRAPPED"
+  | "RETURNED_UNREPAIRED"
+  | "TO_STOCK"
+  | "CANCELLED";
 export type CustomerRule = {
   id: string;
   /**
@@ -5786,6 +5854,7 @@ export type NCR = {
   capa_decided_by_name: string | null;
   capa_decided_at: string | null;
   members: Array<NCRMember>;
+  customer_returns: Array<{}>;
   reports: Array<NCRReportRef>;
   report_ids: Array<string>;
   capa_ids: Array<string>;
@@ -6869,6 +6938,25 @@ export type PaginatedCustomerOrderList = {
     (string | null)
     | undefined;
   results: Array<CustomerOrder>;
+};
+export type PaginatedCustomerReturnList = {
+  /**
+   * @example 123
+   */
+  count: number;
+  next?:
+    | /**
+     * @example "http://api.example.org/accounts/?offset=400&limit=100"
+     */
+    (string | null)
+    | undefined;
+  previous?:
+    | /**
+     * @example "http://api.example.org/accounts/?offset=200&limit=100"
+     */
+    (string | null)
+    | undefined;
+  results: Array<CustomerReturn>;
 };
 export type PaginatedCustomerRuleList = {
   /**
@@ -9641,15 +9729,17 @@ export type DispositionTypeEnum =
    * `USE_AS_IS` - Use As Is
    * `RETURN_TO_SUPPLIER` - Return to Supplier
    * `NOT_NONCONFORMANCE` - Not a nonconformance
+   * `RETURN_TO_CUSTOMER` - Return to customer unrepaired
    *
-   * @enum REWORK, REPAIR, SCRAP, USE_AS_IS, RETURN_TO_SUPPLIER, NOT_NONCONFORMANCE
+   * @enum REWORK, REPAIR, SCRAP, USE_AS_IS, RETURN_TO_SUPPLIER, NOT_NONCONFORMANCE, RETURN_TO_CUSTOMER
    */
   | "REWORK"
   | "REPAIR"
   | "SCRAP"
   | "USE_AS_IS"
   | "RETURN_TO_SUPPLIER"
-  | "NOT_NONCONFORMANCE";
+  | "NOT_NONCONFORMANCE"
+  | "RETURN_TO_CUSTOMER";
 export type DispositionAffectedPart = {
   id: string;
   erp_id: string;
@@ -21480,6 +21570,53 @@ const CoreStartTeardownBatchResponse = z.object({
   work_order_erp_id: z.string(),
   transitioned_core_ids: z.array(z.string().uuid()),
 });
+const CustomerReturnOutcomeEnum = z.enum([
+  "SHIPPED_AGAIN",
+  "SCRAPPED",
+  "RETURNED_UNREPAIRED",
+  "TO_STOCK",
+  "CANCELLED",
+]);
+const CustomerReturn = z.object({
+  id: z.string().uuid(),
+  return_number: z.string(),
+  customer: z.string().uuid(),
+  customer_name: z.string(),
+  customer_reference: z.string(),
+  complaint: z.string(),
+  original_part: z.string().uuid(),
+  original_erp_id: z.string(),
+  original_shipment: z.string().uuid().nullable(),
+  original_shipment_number: z.string().nullable(),
+  returned_part: z.string().uuid(),
+  returned_part_status: z.string(),
+  part_type_name: z.string().nullable(),
+  work_order: z.string().uuid(),
+  work_order_erp_id: z.string(),
+  ncr: z.string().uuid(),
+  ncr_number: z.string(),
+  received_at: z.string().datetime({ offset: true }),
+  received_by: z.number().int().nullable(),
+  received_by_name: z.string().nullable(),
+  outcome: z.union([CustomerReturnOutcomeEnum, NullEnum]).nullable(),
+  outcome_label: z.string().nullable(),
+  is_open: z.boolean(),
+  can_return_unrepaired: z.boolean(),
+});
+const PaginatedCustomerReturnList = z.object({
+  count: z.number().int(),
+  next: z.string().url().nullish(),
+  previous: z.string().url().nullish(),
+  results: z.array(CustomerReturn),
+});
+const ReturnUnrepairedRequestRequest = z
+  .object({
+    carrier: z.string().default(""),
+    tracking_number: z.string().default(""),
+    reference: z.string().default(""),
+    notes: z.string().default(""),
+  })
+  .partial();
 const ShipmentPart = z.object({
   id: z.string().uuid(),
   ERP_id: z.string().max(50),
@@ -21518,6 +21655,13 @@ const CustomerShipment = z.object({
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
+});
+const ReceiveReturnRequestRequest = z.object({
+  part: z.string().uuid(),
+  process: z.string().uuid(),
+  complaint: z.string().min(1),
+  customer_reference: z.string().optional().default(""),
+  ncr: z.string().uuid().nullish(),
 });
 const PaginatedCustomerShipmentList = z.object({
   count: z.number().int(),
@@ -24121,6 +24265,7 @@ const NCR = z.object({
   capa_decided_by_name: z.string().nullable(),
   capa_decided_at: z.string().datetime({ offset: true }).nullable(),
   members: z.array(NCRMember),
+  customer_returns: z.array(z.object({}).partial().passthrough()),
   reports: z.array(NCRReportRef),
   report_ids: z.array(z.string().uuid()),
   capa_ids: z.array(z.string().uuid()),
@@ -24197,6 +24342,7 @@ const api_NCRs_decide_create_Body = z.object({
     "USE_AS_IS",
     "RETURN_TO_SUPPLIER",
     "NOT_NONCONFORMANCE",
+    "RETURN_TO_CUSTOMER",
   ]),
   notes: z.string().optional(),
   customer_approval_reference: z.string().optional(),
@@ -25656,6 +25802,7 @@ const DispositionTypeEnum = z.enum([
   "USE_AS_IS",
   "RETURN_TO_SUPPLIER",
   "NOT_NONCONFORMANCE",
+  "RETURN_TO_CUSTOMER",
 ]);
 const DispositionAffectedPart = z.object({
   id: z.string().uuid(),
@@ -25813,6 +25960,7 @@ const api_QuarantineDispositions_decide_create_Body = z.object({
     "USE_AS_IS",
     "RETURN_TO_SUPPLIER",
     "NOT_NONCONFORMANCE",
+    "RETURN_TO_CUSTOMER",
   ]),
   notes: z.string().optional(),
   customer_approval_reference: z.string().optional(),
@@ -31677,9 +31825,14 @@ export const schemas = {
   CoreLotReceiveRequest,
   CoreStartTeardownBatchInputRequest,
   CoreStartTeardownBatchResponse,
+  CustomerReturnOutcomeEnum,
+  CustomerReturn,
+  PaginatedCustomerReturnList,
+  ReturnUnrepairedRequestRequest,
   ShipmentPart,
   ShipmentLot,
   CustomerShipment,
+  ReceiveReturnRequestRequest,
   PaginatedCustomerShipmentList,
   PatchedCustomerShipmentRequest,
   VoidShipmentRequestRequest,
@@ -37513,6 +37666,108 @@ committed to rebuilding — which is also what lets the same call answer
   },
   {
     method: "get",
+    path: "/api/CustomerReturns/",
+    alias: "api_CustomerReturns_list",
+    description: `A shipped unit the customer sent back. Received by &#x60;receive&#x60; (never plain CRUD);
+sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Never deleted.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "customer",
+        type: "Query",
+        schema: z.string().uuid().optional(),
+      },
+      {
+        name: "limit",
+        type: "Query",
+        schema: z.number().int().optional(),
+      },
+      {
+        name: "ncr",
+        type: "Query",
+        schema: z.string().uuid().optional(),
+      },
+      {
+        name: "offset",
+        type: "Query",
+        schema: z.number().int().optional(),
+      },
+      {
+        name: "ordering",
+        type: "Query",
+        schema: z.string().optional(),
+      },
+      {
+        name: "original_part",
+        type: "Query",
+        schema: z.string().uuid().optional(),
+      },
+      {
+        name: "returned_part",
+        type: "Query",
+        schema: z.string().uuid().optional(),
+      },
+      {
+        name: "search",
+        type: "Query",
+        schema: z.string().optional(),
+      },
+    ],
+    response: PaginatedCustomerReturnList,
+  },
+  {
+    method: "get",
+    path: "/api/CustomerReturns/:id/",
+    alias: "api_CustomerReturns_retrieve",
+    description: `A shipped unit the customer sent back. Received by &#x60;receive&#x60; (never plain CRUD);
+sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Never deleted.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: CustomerReturn,
+  },
+  {
+    method: "post",
+    path: "/api/CustomerReturns/:id/return_unrepaired/",
+    alias: "api_CustomerReturns_return_unrepaired_create",
+    description: `Ship the returned unit back as it came, on QA&#x27;s Return to customer unrepaired decision: no CoC, the unit ends Return completed.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: ReturnUnrepairedRequestRequest,
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: CustomerShipment,
+  },
+  {
+    method: "post",
+    path: "/api/CustomerReturns/receive/",
+    alias: "api_CustomerReturns_receive_create",
+    description: `Receive a shipped unit back from its customer: a new row for the unit on its own work order, held under an NCR. The shipped row is left as it went.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: ReceiveReturnRequestRequest,
+      },
+    ],
+    response: CustomerReturn,
+  },
+  {
+    method: "get",
     path: "/api/Customers/",
     alias: "api_Customers_list",
     description: `Customer (non-staff user) management.`,
@@ -37640,7 +37895,10 @@ committed to rebuilding — which is also what lets the same call answer
       },
     ],
     response: z.instanceof(File),
-  },
+  }
+]);
+
+const endpoints1 = makeApi([
   {
     method: "get",
     path: "/api/Customers/metadata/",
@@ -37726,10 +37984,7 @@ fields) or retracted by &#x60;void&#x60; — never deleted.`,
       },
     ],
     response: CustomerShipment,
-  }
-]);
-
-const endpoints1 = makeApi([
+  },
   {
     method: "post",
     path: "/api/CustomerShipments/:id/void/",
@@ -42965,7 +43220,10 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: HubSpotPipelineStage,
-  },
+  }
+]);
+
+const endpoints2 = makeApi([
   {
     method: "get",
     path: "/api/IncomingInspection/",
@@ -43011,10 +43269,7 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: SignOffStepResult,
-  }
-]);
-
-const endpoints2 = makeApi([
+  },
   {
     method: "get",
     path: "/api/integration-sync-logs/",
@@ -47332,7 +47587,10 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: CustomerRule,
-  },
+  }
+]);
+
+const endpoints3 = makeApi([
   {
     method: "put",
     path: "/api/notifications/rules/customer/:id/",
@@ -47428,10 +47686,7 @@ personal rules.`,
       },
     ],
     response: PaginatedPersonalRuleList,
-  }
-]);
-
-const endpoints3 = makeApi([
+  },
   {
     method: "post",
     path: "/api/notifications/rules/personal/",
@@ -52287,7 +52542,10 @@ Enforces separation of duties (approver !&#x3D; PCO author).`,
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "get",
     path: "/api/process-change-requests/",
@@ -52415,10 +52673,7 @@ Lifecycle endpoints:
       },
     ],
     response: ProcessChangeRequest,
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "patch",
     path: "/api/process-change-requests/:id/",
@@ -53829,6 +54084,7 @@ Usage:
           .enum([
             "NOT_NONCONFORMANCE",
             "REPAIR",
+            "RETURN_TO_CUSTOMER",
             "RETURN_TO_SUPPLIER",
             "REWORK",
             "SCRAP",
@@ -57651,7 +57907,10 @@ TenantScopedMixin), and direct create/update/delete are gone.`,
       },
     ],
     response: PaginatedSPCBaselineListList,
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/spc-baselines/:id/",
@@ -57741,10 +58000,7 @@ TenantScopedMixin), and direct create/update/delete are gone.`,
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "post",
     path: "/api/spc-baselines/freeze/",
@@ -63427,7 +63683,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "put",
     path: "/api/TimeEntries/:id/",
@@ -63497,10 +63756,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "post",
     path: "/api/TimeEntries/:id/clock_out/",

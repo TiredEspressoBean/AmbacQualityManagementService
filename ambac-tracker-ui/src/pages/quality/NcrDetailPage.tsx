@@ -33,7 +33,7 @@ import { DefectRowsEditor, toDefectRowsPayload, type DefectRow } from "@/compone
 import { RequiredMark } from "@/components/ui/required-mark";
 import type { Schema } from "@/lib/api/types";
 import {
-    CAPA_DECISION_LABEL, CONCESSION_DECISIONS, DECISIONS, SEVERITIES, decisionLabel, type DispositionType,
+    CAPA_DECISION_LABEL, CONCESSION_DECISIONS, SEVERITIES, decisionLabel, decisionsFor, type DispositionType,
 } from "@/lib/quality-labels";
 
 type Ncr = Schema<"NCR">;
@@ -373,7 +373,8 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
                             <Select value={type} onValueChange={(v) => v && setType(v as DispositionType)}>
                                 <SelectTrigger><SelectValue placeholder="Choose the decision" /></SelectTrigger>
                                 <SelectContent>
-                                    {DECISIONS.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
+                                    {decisionsFor((ncr.customer_returns ?? []).length > 0)
+                                        .map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>

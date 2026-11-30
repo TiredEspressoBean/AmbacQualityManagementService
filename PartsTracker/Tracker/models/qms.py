@@ -988,6 +988,10 @@ class QuarantineDisposition(SecureModel):
         # The finding was never real: its capture was voided and its report superseded.
         # Closes the record; the part carries on (user decision 2026-10-22).
         ('NOT_NONCONFORMANCE', 'Not a nonconformance'),
+        # A customer's unit sent back to them as it came, unrepaired, with no CoC — QA's
+        # decision on a customer-return NCR only (user ruling 2026-11-30); the returns
+        # desk then ships it back (services/qms/customer_return.return_unrepaired).
+        ('RETURN_TO_CUSTOMER', 'Return to customer unrepaired'),
     ]
 
     # Basic fields

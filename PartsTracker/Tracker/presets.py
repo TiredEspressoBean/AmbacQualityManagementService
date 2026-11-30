@@ -62,7 +62,7 @@ STAFF_VIEW_PERMISSIONS = [
     'view_orders', 'view_orderline', 'view_workorder', 'view_parts', 'view_parttypes',
     'view_processes', 'view_steps', 'view_processstep', 'view_stepedge',
     'view_stepexecution', 'view_steptransitionlog', 'view_stepmeasurementrequirement',
-    'view_outsideprocessshipment', 'view_customershipment',
+    'view_outsideprocessshipment', 'view_customershipment', 'view_customerreturn',
     'view_companies', 'view_orderviewer', 'view_externalapiorderidentifier',
     # DWI (digital work instructions)
     'view_substep', 'view_substepcompletion', 'view_substepresource',
@@ -721,6 +721,11 @@ PART_STATUS_CORRECT = ['correct_part_status']
 # 2026-11-30). It had no gate of its own, so any operator could reach it by API.
 PART_FORCE_ADVANCE = ['force_advance_part']
 
+# Receiving a customer's return (RMA) and sending one back unrepaired: QA Manager, QA
+# Inspector, Shift Lead, Production Manager, Tenant Admin and Receiving — returns land at
+# the dock (user ruling 2026-11-30). Receipt raises the holding NCR, so each holds add_ncr.
+CUSTOMER_RETURN = ['add_customerreturn', 'change_customerreturn']
+
 # An NCR's header — what's wrong, its severity, where found — and its containment are
 # the leads' and QA's, not operators' (user ruling 2026-11-17). Raising one is add_ncr.
 NCR_HEADER_WRITE = ['change_ncr']
@@ -766,6 +771,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -831,6 +837,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *SAMPLING_RULE_DELETE,
@@ -884,6 +891,7 @@ GROUP_PRESETS = {
         'name': 'QA Inspector',
         'description': 'Perform inspections, create quality reports, initiate CAPAs',
         'permissions': [
+            *CUSTOMER_RETURN,
             *WORK_ORDER_HOLD_CLEAR,
             *NCR_HEADER_WRITE,
             *LOT_HOLD,
@@ -926,6 +934,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -995,6 +1004,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *CORE_DECISION_PERMISSIONS,
@@ -1209,6 +1219,7 @@ GROUP_PRESETS = {
         'description': 'The inbound dock: expected deliveries, receipt and incoming '
                        'inspection, holds, put-away and staging to the bench',
         'permissions': [
+            *CUSTOMER_RETURN,
             *STAFF_VIEW_PERMISSIONS,
             *CLASSIFIED_DOCUMENT_VIEW,
             *STAFF_OPERATIONAL_WRITE,
