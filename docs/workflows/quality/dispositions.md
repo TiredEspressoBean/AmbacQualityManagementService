@@ -48,6 +48,7 @@ not interchangeable, and the standard treats them very differently.
 | **Scrap** | The part cannot be used or economically corrected | `SCRAPPED` |
 | **Use As Is** | The nonconformance is real but the part is acceptable **as it stands** | `IN_PROGRESS` — back at work on its step |
 | **Return to Supplier** | The supplier is responsible; return for credit or replacement | `CANCELLED` |
+| **Return to customer unrepaired** | Only on a [customer return](customer-returns.md): it goes back as it came, with no certificate | Stays held until it's sent back, then `RMA_CLOSED` |
 
 !!! info "Use As Is returns the part to work, not to the next step"
     A use-as-is part goes back to **In progress** — it is at the step it was
@@ -232,6 +233,7 @@ undecided disposition waits at its step. When you decide:
 | **Rework** or **Repair** | Down the step's **Fail** branch if the step has exactly one, else to the process's Rework step. A Fail branch into a holding step such as MRB Review is skipped. It splits off from its lot, and the rest move on |
 | **Use As Is** or **Not a nonconformance** | On along the pass path. The operator completes the step (their Home reads *Cleared by QA — complete it*) |
 | **Scrap** or **Return to supplier** | Nowhere: the part's journey ends |
+| **Return to customer unrepaired** | Nowhere. It waits, held, until the returns desk sends it back |
 
 **Rework and Repair only route a part that is still held** — quarantined, not yet
 started, or still at the step that raised the disposition. If the part has

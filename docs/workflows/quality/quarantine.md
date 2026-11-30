@@ -126,8 +126,9 @@ disposition, no hand action changes its status: *"&lt;part&gt; has an open
 disposition (&lt;DISP-…&gt;); its status changes through that disposition."*
 The disposition's decision moves it.
 
-There are **five** decisions, and the decision needs `approve_disposition` — or
-a co-signature from someone who holds it:
+There are **five** decisions, plus a sixth on a customer's returned unit. The
+decision needs `approve_disposition`, or a co-signature from someone who holds
+it:
 
 | Decision | What happens to the part |
 |----------|--------------------------|
@@ -136,6 +137,7 @@ a co-signature from someone who holds it:
 | **Scrap** | Terminal. Scrap verification records the method, so the part cannot re-enter the supply chain |
 | **Use As Is** | Accepted as it stands — needs a recorded approval reference. The part returns to **In progress** at the step it was already at, not to the next one |
 | **Return to Supplier** | Goes back to the vendor. The **RTV sheet** travels with the goods |
+| **Return to customer unrepaired** | Only on a [customer return](customer-returns.md). Goes back to the customer as it came, with the **Returned As Received** note and no certificate |
 
 !!! note "Rework and Repair only re-route a part that is still held"
     If the part has already moved on, the disposition is recorded as a paper

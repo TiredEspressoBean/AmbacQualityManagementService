@@ -91,6 +91,14 @@ coming and an expected delivery is created and linked, so planning sees it.
 
 Print the **RTV sheet** to travel with the goods.
 
+## When a customer sends a unit back
+
+A unit returned by a customer lands at the dock too. Open the shipped unit's
+part page and **Receive return…**: say what the customer says is wrong, add
+their RMA number, and pick the process it will be worked through. The unit is
+quarantined under an NCR straight away, and QA decides what happens to it. See
+[Customer Returns](../workflows/quality/customer-returns.md).
+
 ## Putting it away, and proving it is still there
 
 - **Print lot labels** at receipt, singly or for a whole batch

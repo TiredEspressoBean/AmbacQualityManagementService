@@ -126,6 +126,7 @@ nav:
       - Inspection Records: workflows/quality/quality-reports.md
       - Dispositions: workflows/quality/dispositions.md
       - Quarantine: workflows/quality/quarantine.md
+      - Customer Returns: workflows/quality/customer-returns.md
       - Sampling Rules: workflows/quality/sampling.md
       - Training Records: workflows/quality/training-records.md
     - CAPA:

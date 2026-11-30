@@ -12,6 +12,12 @@ The page gathers two kinds of thing, grouped by order:
 - **Units waiting at their route's Ship step** — a terminal step whose status is
   *Shipped*, so the unit has finished its work and is waiting to leave
 - **Finished stock on an order**
+- **A customer's returned unit** put back into stock, listed under that customer
+  (see [Customer Returns](../quality/customer-returns.md))
+
+Finished stock that isn't on any order (spares, exchange units, build-to-stock)
+isn't listed, because nobody is waiting on it. Ship it with **Ship stock…**
+(below).
 
 A customer's own material appears under that customer — see [Customer
 property](overview.md#customer-property).
@@ -58,11 +64,24 @@ page shows a badge on those customers so you know before you ship.
 
 ### Shipping your own stock
 
-**Ship stock…** sends material rather than finished units — surplus bar stock, a
-kit. Scan or type the lot number; shipping **part** of it splits the remainder
-off and ships only what is going.
+**Ship stock…** sends what's on your shelf to a customer you name in the
+dialog:
 
-A shipped lot takes the status **Shipped**.
+- **Units**: finished serial units in stock (spares, exchange units,
+  build-to-stock). *Scan or type a serial*, then **Add unit**. Only a unit in
+  stock or awaiting pickup is accepted: *"&lt;part&gt; isn't in stock — only
+  finished stock ships from here."* A unit on hold, or with a decision still
+  open, is refused as anywhere else.
+- **Lots**: material, such as surplus bar stock or a kit. Scan or type the lot
+  number. Shipping **part** of a lot splits the remainder off and ships only
+  what is going.
+
+A shipped lot takes the status **Shipped**. A certificate of conformance goes
+with the shipment on the same rule as any other: the customer's **CoC with every
+shipment** setting.
+
+UQMES records which units and lots went to whom. The sale itself, its price
+and invoice, belongs to the system that handles money.
 
 ## After it has gone
 
@@ -79,6 +98,10 @@ number again, with the rejoin and your reason on both lots' history. So a wrong
 quantity is fixed by voiding and shipping the right amount, not by correcting
 stock by hand afterwards. If the lot it came from has since been rejected,
 scrapped or shipped, the piece stays a lot of its own.
+
+A shipment one of whose units the customer has since returned can't be voided:
+*"&lt;part&gt; came back as a return (RMA-…); the shipment it left on stands."*
+The return is the record of it coming back.
 
 The wrong carrier or tracking number isn't a void: correct it on the shipment's
 paperwork, which stays editable.
