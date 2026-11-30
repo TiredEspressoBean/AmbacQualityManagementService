@@ -41,6 +41,9 @@ class ExposedReport:
     inspector: str
     status: str          # PASS / FAIL / PENDING
     role: str            # how the gauge was attached to the report (GAUGE, normally)
+    # The units the record speaks for: its part, or every member of a load for a load's
+    # reading — what "Raise NCR…" pre-fills (user ruling 2026-11-30).
+    part_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,15 @@ class CalibrationExposure:
     window_start_result: str | None
     window_end: date
     reports: tuple[ExposedReport, ...]
+
+
+def _units_of(part_id, batch_execution) -> tuple[str, ...]:
+    """The units a record or reading speaks for: its own part, or a load's members."""
+    if part_id:
+        return (str(part_id),)
+    if batch_execution is not None:
+        return tuple(str(pk) for pk in sorted(p.pk for p in batch_execution.parts.all()))
+    return ()
 
 
 def is_found_unfit(record) -> bool:
@@ -116,7 +128,7 @@ def exposure_for(record) -> CalibrationExposure:
                        | Q(material_lot_id__in=set(lot_of_visit.values())),
                        archived=False, created_at__lt=end)
                .select_related('part', 'material_lot', 'step', 'detected_by')
-               .prefetch_related('personnel_links__user')
+               .prefetch_related('personnel_links__user', 'batch_execution__parts')
                .order_by('created_at'))
     if start:
         reports = reports.filter(created_at__gte=start)
@@ -151,6 +163,7 @@ def exposure_for(record) -> CalibrationExposure:
             inspector=(who.get_full_name() or who.email) if who else '',
             status=qr.status,
             role=roles.get(qr.pk, 'GAUGE'),
+            part_ids=_units_of(qr.part_id, qr.batch_execution),
         ))
 
     # Readings with no report on their visit: one row per visit (or load), failed if
@@ -182,13 +195,15 @@ def exposure_for(record) -> CalibrationExposure:
                 'material_lot_id': str(lot.pk) if lot else None,
                 'step': ex.step.name if getattr(ex, 'step_id', None) else '',
                 'created_at': m.recorded_at,
-                'inspector': (who.get_full_name() or who.email) if who else '', 'failed': False}
+                'inspector': (who.get_full_name() or who.email) if who else '', 'failed': False,
+                'part_ids': _units_of(part.pk if part else None, m.batch_execution)}
         row['failed'] = row['failed'] or m.is_within_spec is False
     for row in by_visit.values():
         rows.append(ExposedReport(
             id=row['id'], report_number='', part=row['part'], part_id=row['part_id'],
             material_lot_id=row['material_lot_id'], step=row['step'], created_at=row['created_at'],
-            inspector=row['inspector'], status='FAIL' if row['failed'] else 'PASS', role='GAUGE'))
+            inspector=row['inspector'], status='FAIL' if row['failed'] else 'PASS', role='GAUGE',
+            part_ids=row['part_ids']))
     rows.sort(key=lambda r: r.created_at)
 
     return CalibrationExposure(

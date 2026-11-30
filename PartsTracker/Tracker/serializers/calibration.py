@@ -110,6 +110,9 @@ class ExposedReportSerializer(serializers.Serializer):
     inspector = serializers.CharField()
     status = serializers.CharField()
     role = serializers.CharField()
+    part_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text="The units it speaks for: its part, or a load's members.")
 
 
 class CalibrationExposureSerializer(serializers.Serializer):

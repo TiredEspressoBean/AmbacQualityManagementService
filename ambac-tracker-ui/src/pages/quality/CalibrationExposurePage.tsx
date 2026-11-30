@@ -10,15 +10,16 @@
  * customer or raising an NCR are decisions for whoever reads it.
  */
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, FileWarning } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { api } from "@/lib/api/generated";
 import { blobErrorMessage, downloadBlob } from "@/lib/download";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
@@ -63,6 +64,11 @@ export function CalibrationExposurePage() {
     };
 
     const detail = apiErrorMessage(error);
+    const navigate = useNavigate();
+    const mayRaiseNcr = usePermissionSet().has("add_ncr");
+    // The units these measurements speak for — a part, or a load's members — once each:
+    // what an NCR raised from this finding covers (user ruling 2026-11-30).
+    const unitIds = [...new Set((data?.reports ?? []).flatMap((r) => (r.part_ids ?? []).map(String)))];
 
     return (
         <div className="container mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
@@ -88,10 +94,22 @@ export function CalibrationExposurePage() {
                             <h1 className="text-2xl font-semibold">What {data.equipment_name} measured</h1>
                             <p className="text-balance text-muted-foreground">{data.window_sentence}</p>
                         </div>
-                        <Button onClick={download} disabled={busy || data.count === 0}>
-                            <Download className="mr-1.5 h-4 w-4" />
-                            {busy ? "Building…" : "Download"}
-                        </Button>
+                        <div className="flex gap-2">
+                            {mayRaiseNcr && unitIds.length > 0 && (
+                                <Button variant="outline" onClick={() => navigate({
+                                    to: "/quality/ncrs/new",
+                                    // Cancel comes back here.
+                                    search: { parts: unitIds.join(","), from: `/quality/calibrations/records/${id}/exposure` },
+                                })}>
+                                    <FileWarning className="mr-1.5 h-4 w-4" />
+                                    Raise NCR… ({unitIds.length} unit{unitIds.length === 1 ? "" : "s"})
+                                </Button>
+                            )}
+                            <Button onClick={download} disabled={busy || data.count === 0}>
+                                <Download className="mr-1.5 h-4 w-4" />
+                                {busy ? "Building…" : "Download"}
+                            </Button>
+                        </div>
                     </div>
 
                     <Card>
@@ -105,7 +123,8 @@ export function CalibrationExposurePage() {
                                     : "This gauge was found out of tolerance before adjustment."}{" "}
                                 It may have been out of tolerance for any of these measurements. Whether
                                 to re-inspect, accept on other evidence, tell a customer or raise an NCR
-                                is decided outside this list.
+                                is QA&rsquo;s call; Raise NCR&hellip; starts one over every unit listed,
+                                shipped ones included.
                                 {data.window_start == null && (
                                     <> There is no earlier passing calibration on record, so this is
                                         everything it measured up to the check.</>

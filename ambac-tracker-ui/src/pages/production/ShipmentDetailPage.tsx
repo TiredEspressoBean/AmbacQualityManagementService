@@ -215,8 +215,10 @@ function VoidShipmentDialog({ shipment, open, onOpenChange }: {
     const voidIt = useVoidShipment();
     const [reason, setReason] = useState("");
     const [refusal, setRefusal] = useState<string | null>(null);
+    // Every way out clears the refusal, so a reopened dialog doesn't show a stale one.
+    const close = (o: boolean) => { if (!o) setRefusal(null); onOpenChange(o); };
     return (
-        <Dialog open={open} onOpenChange={(o) => { if (!o) setRefusal(null); onOpenChange(o); }}>
+        <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Void {shipment.shipment_number}?</DialogTitle>
@@ -234,7 +236,7 @@ function VoidShipmentDialog({ shipment, open, onOpenChange }: {
                     <p className="text-sm text-destructive">Can&rsquo;t void {shipment.shipment_number}: {refusal}</p>
                 )}
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={voidIt.isPending}>Cancel</Button>
+                    <Button variant="outline" onClick={() => close(false)} disabled={voidIt.isPending}>Cancel</Button>
                     <Button variant="destructive" disabled={voidIt.isPending || !reason.trim()}
                         onClick={() => { setRefusal(null); voidIt.mutate({ id: shipment.id, reason }, {
                             onSuccess: () => { toast.success(`${shipment.shipment_number} voided.`); onOpenChange(false); },

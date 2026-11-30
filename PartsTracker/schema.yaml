@@ -60994,6 +60994,12 @@ components:
           type: string
         role:
           type: string
+        part_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 'The units it speaks for: its part, or a load''s members.'
       required:
       - created_at
       - id
@@ -61001,6 +61007,7 @@ components:
       - material_lot_id
       - part
       - part_id
+      - part_ids
       - report_number
       - role
       - status

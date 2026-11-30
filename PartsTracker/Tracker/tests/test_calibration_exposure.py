@@ -134,3 +134,22 @@ class CalibrationExposureTests(TenantTestCase):
         # response otherwise — a backend test can't see that, so check the shape here.
         import uuid
         self.assertEqual(rows[0].id, str(uuid.UUID(rows[0].id)))
+
+    def test_each_row_names_the_units_it_speaks_for(self):
+        """Raise NCR… pre-fills them (user ruling 2026-11-30): a report its part, a load's
+        record every member of the load."""
+        from Tracker.models import BatchExecution, Parts, PartTypes, Steps, WorkOrder
+        pt = PartTypes.objects.create(tenant=self.tenant_a, name="Injector")
+        step = Steps.objects.create(tenant=self.tenant_a, name="Wash", part_type=pt)
+        wo = WorkOrder.objects.create(tenant=self.tenant_a, ERP_id="WO-EXP", quantity=2)
+        members = [Parts.objects.create(tenant=self.tenant_a, ERP_id=f"INJ-EXP-{i}", part_type=pt,
+                                        work_order=wo, step=step) for i in (1, 2)]
+        load = BatchExecution.objects.create(tenant=self.tenant_a, work_order=wo, step=step,
+                                             started_by=self.user_a)
+        load.parts.set(members)
+        report = self._report("QR-LOAD", D(2026, 3, 3))
+        QualityReports.objects.filter(pk=report.pk).update(batch_execution=load)
+        fail = self._cal(D(2026, 7, 1), 'FAIL')
+        rows = {r.report_number: r for r in exposure_for(fail).reports}
+        self.assertEqual(set(rows["QR-LOAD"].part_ids), {str(p.pk) for p in members})
+        self.assertEqual(rows["QR-FEB"].part_ids, ())

@@ -1549,6 +1549,10 @@ export type ExposedReport = {
   inspector: string;
   status: string;
   role: string;
+  /**
+   * The units it speaks for: its part, or a load's members.
+   */
+  part_ids: Array<string>;
 };
 export type CalibrationRecord = {
   id: string;
@@ -20967,6 +20971,7 @@ const ExposedReport = z.object({
   inspector: z.string(),
   status: z.string(),
   role: z.string(),
+  part_ids: z.array(z.string().uuid()),
 });
 const CalibrationExposure = z.object({
   calibration_id: z.string().uuid(),

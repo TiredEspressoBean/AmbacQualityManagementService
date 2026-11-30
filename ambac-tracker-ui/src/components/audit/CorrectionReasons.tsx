@@ -4,7 +4,7 @@
  * "why" sits beside the "what". Renders nothing when the record has no corrections.
  */
 import { getStatusLabel } from "@/components/ui/status-badge";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 
 import { api } from "@/lib/api/generated";
@@ -30,6 +30,19 @@ export function CorrectionReasons({ contentType, objectId }: { contentType: numb
         enabled: contentType !== undefined && !!objectId,
     });
     const all = data ?? [];
+    // A shipment is named by its number, not its id (a void's "Customer shipment: <uuid>
+    // → —" — walk 2026-11-30).
+    const shipmentIds = [...new Set(all.filter((e) => e.field_name === "customer_shipment")
+        .flatMap((e) => [e.old_value, e.new_value]).filter((v): v is string => !!v && v !== "None"))];
+    const shipments = useQueries({
+        queries: shipmentIds.map((id) => ({
+            queryKey: ["customer-shipments", "detail", id] as const,
+            queryFn: () => api.api_CustomerShipments_retrieve({ params: { id } }),
+            staleTime: 5 * 60_000,
+        })),
+    });
+    const shipmentNumber = new Map(shipments.flatMap((q, i) =>
+        q.data ? [[shipmentIds[i], q.data.shipment_number] as const] : []));
     if (all.length === 0) return null;
     // A lot's hold released by QA is a judgement with its reason on record, not a
     // correction of a wrong value — filed apart, and named by its label, not its code.
@@ -45,6 +58,7 @@ export function CorrectionReasons({ contentType, objectId }: { contentType: numb
     ].filter((g) => g.edits.length > 0);
     const valueLabel = (field: string, v: string | null | undefined) =>
         field === "part_status" && v ? getStatusLabel(v)
+            : field === "customer_shipment" && v && shipmentNumber.has(v) ? shipmentNumber.get(v)!
             : DECISION_FIELD_LABELS[field]?.[v ?? ""] ?? show(v);
 
     return (

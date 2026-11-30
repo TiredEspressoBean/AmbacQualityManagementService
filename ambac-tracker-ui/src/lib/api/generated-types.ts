@@ -26127,6 +26127,8 @@ export interface components {
             inspector: string;
             status: string;
             role: string;
+            /** @description The units it speaks for: its part, or a load's members. */
+            part_ids: string[];
         };
         /**
          * @description Governed shelf-life extension: a re-tested lot gets a new use-by date,
