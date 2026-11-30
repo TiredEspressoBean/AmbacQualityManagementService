@@ -235,10 +235,14 @@ together, each with its own disposition under the NCR. That includes parts
 already in stock or awaiting pickup, and parts on hold.
 
 Parts from the load that are gone for good (shipped, scrapped, cancelled,
-completed, dismantled, or closed on a customer return) aren't held, and get no
-decision of their own, so deciding the held parts can't reach them. If **every** part from the load is
-gone, each gets a decision kept as a record instead. They read *Already past the
-step* on the NCR, so it can still close.
+completed, dismantled, or closed on a customer return) aren't held. The NCR
+still lists them, and a shipped one reads *Shipped on SHP-… to &lt;customer&gt;*,
+so QA can see what reached customers. Each such part's own page carries a notice,
+*In a failed load at &lt;step&gt; — NCR-…*, linking back, for anyone who can view
+NCRs. While some parts from the load are held, the gone ones get no decision of
+their own, so deciding the held parts can't reach them. If **every** part from
+the load is gone, each gets a decision kept as a record instead, so the NCR can
+still close. See [Parts and decisions](ncrs.md#parts-and-decisions).
 
 Decide the load from the NCR's page like any NCR: **Decide all waiting**, or
 tick parts and **Decide N chosen**. Each part's decision goes on its own

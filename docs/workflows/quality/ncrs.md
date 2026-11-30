@@ -120,12 +120,15 @@ everything to them.
 ### Parts and decisions
 
 One row per part (or lot): its status, its disposition, the decision and its
-state. A part still to be decided reads *Awaiting decision*. When every part of
-a failed load had already gone (shipped, scrapped, completed), each reads
-*Already past the step* under its serial and gets a decision kept as a record
-(its notes start *"Already past the step when its load failed — decided for the
-record."*), so the NCR can close. In a load where some parts were held, the
-ones already gone get no row.
+state. A part still to be decided reads *Awaiting decision*.
+
+A failed load's parts that had already gone are listed too, under their serials:
+*Shipped on SHP-… to &lt;customer&gt;* for a shipped one, otherwise *Already
+shipped* or *Already past the step*. That list is where a customer notification
+starts. In a load where some parts were held, the gone ones get no decision, so
+deciding the held parts can't reach them. When every part of the load had gone,
+each gets a decision kept as a record (its notes start *"Already past the step
+when its load failed — decided for the record."*), so the NCR can close.
 
 **Decide all waiting (N)**, or tick rows and **Decide N chosen**: only the ones
 you chose are decided. The decision (*Rework*, *Repair (AS9100)*, *Scrap*, *Use
@@ -135,6 +138,10 @@ part's own disposition, with you, or a co-signer, as who authorised it.
   disabled until it's entered. **Concession date** is today if left blank.
 - *Scrap* asks you to confirm first (*Scrap N parts?*), because the parts are
   scrapped as soon as it's saved.
+- *Scrap* and *Return to Supplier* leave out shipped parts: *"N shipped part(s)
+  left out (…): a shipped unit can't be scrapped. Decide them on their own."*
+  If every part chosen has shipped: *"Every one of these has shipped; a shipped
+  unit can't be scrapped or returned to the supplier."*
 - *Not a nonconformance* is for a finding withdrawn in error. It follows the
   same rules as on a [disposition](dispositions.md#when-the-finding-was-wrong-not-a-nonconformance):
   each result must have been voided and re-inspected as a pass.
