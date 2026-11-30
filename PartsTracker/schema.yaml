@@ -40820,6 +40820,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/InviteError'
           description: ''
+  /api/TrainingDue/:
+    get:
+      operationId: api_TrainingDue_list
+      description: |-
+        Everyone's required training that is missing, overdue or expiring — the Training
+        → Due view. The same calculation as the "Training due" reminder schedule
+        (`services.training.training_due`). Same gate as the matrix: an org-wide view.
+      parameters:
+      - in: query
+        name: expiring_within_days
+        schema:
+          type: integer
+        description: Also list training expiring within N days (default 30).
+      - in: query
+        name: training_type
+        schema:
+          type: array
+          items:
+            type: string
+        description: Only these training types.
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrainingDueItem'
+          description: ''
   /api/TrainingRecords/:
     get:
       operationId: api_TrainingRecords_list
@@ -41463,6 +41497,10 @@ paths:
       description: List training requirements with filtering
       parameters:
       - in: query
+        name: all_staff
+        schema:
+          type: boolean
+      - in: query
         name: equipment_type
         schema:
           type: string
@@ -41724,6 +41762,10 @@ paths:
       description: Get all training requirements for a specific process
       parameters:
       - in: query
+        name: all_staff
+        schema:
+          type: boolean
+      - in: query
         name: equipment_type
         schema:
           type: string
@@ -41811,6 +41853,10 @@ paths:
       operationId: api_TrainingRequirements_for_step_list
       description: Get all training requirements for a specific step
       parameters:
+      - in: query
+        name: all_staff
+        schema:
+          type: boolean
       - in: query
         name: equipment_type
         schema:
@@ -49294,6 +49340,11 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: provider_kind
+        schema:
+          type: string
+        description: Only schedules of this report (e.g. training_due).
       - name: search
         required: false
         in: query
@@ -77437,6 +77488,10 @@ components:
           nullable: true
           description: 'Role-scoped requirement: the competence this job role must
             hold.'
+        all_staff:
+          type: boolean
+          description: Required of every active staff user, whatever their role (e.g.
+            a mandated annual course).
         notes:
           type: string
           description: Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
@@ -77464,6 +77519,18 @@ components:
           minimum: 0
           nullable: true
           description: Default number of days training is valid. Null = never expires.
+        completion_only:
+          type: boolean
+          description: 'Done or not done (e.g. a mandated awareness course): records
+            show Completed rather than a competency level, and any in-date record
+            satisfies a requirement for it.'
+        complete_within_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+          description: A new person has this many days from joining before a requirement
+            for it counts as missing. Null = due from day one.
         archived:
           type: boolean
     PatchedUserDetailRequest:
@@ -91022,6 +91089,48 @@ components:
       - shipment_number
       - shipped_at
       - tracking_number
+    TrainingDueItem:
+      type: object
+      description: One person's one training that needs doing (services.training.TrainingDue).
+      properties:
+        user_id:
+          type: integer
+        user_name:
+          type: string
+        training_type_id:
+          type: string
+        training_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/TrainingDueItemStatusEnum'
+        status_text:
+          type: string
+        days:
+          type: integer
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - days
+      - due_date
+      - status
+      - status_text
+      - training_name
+      - training_type_id
+      - user_id
+      - user_name
+    TrainingDueItemStatusEnum:
+      enum:
+      - MISSING
+      - OVERDUE
+      - EXPIRING
+      type: string
+      description: |-
+        * `MISSING` - MISSING
+        * `OVERDUE` - OVERDUE
+        * `EXPIRING` - EXPIRING
     TrainingMatrix:
       type: object
       description: Operators x training-types competency matrix.
@@ -91402,6 +91511,10 @@ components:
           additionalProperties: {}
           nullable: true
           readOnly: true
+        all_staff:
+          type: boolean
+          description: Required of every active staff user, whatever their role (e.g.
+            a mandated annual course).
         notes:
           type: string
           description: Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
@@ -91475,6 +91588,10 @@ components:
           nullable: true
           description: 'Role-scoped requirement: the competence this job role must
             hold.'
+        all_staff:
+          type: boolean
+          description: Required of every active staff user, whatever their role (e.g.
+            a mandated annual course).
         notes:
           type: string
           description: Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
@@ -91523,6 +91640,18 @@ components:
           minimum: 0
           nullable: true
           description: Default number of days training is valid. Null = never expires.
+        completion_only:
+          type: boolean
+          description: 'Done or not done (e.g. a mandated awareness course): records
+            show Completed rather than a competency level, and any in-date record
+            satisfies a requirement for it.'
+        complete_within_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+          description: A new person has this many days from joining before a requirement
+            for it counts as missing. Null = due from day one.
         created_at:
           type: string
           format: date-time
@@ -91564,6 +91693,18 @@ components:
           minimum: 0
           nullable: true
           description: Default number of days training is valid. Null = never expires.
+        completion_only:
+          type: boolean
+          description: 'Done or not done (e.g. a mandated awareness course): records
+            show Completed rather than a competency level, and any in-date record
+            satisfies a requirement for it.'
+        complete_within_days:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+          description: A new person has this many days from joining before a requirement
+            for it counts as missing. Null = due from day one.
         archived:
           type: boolean
       required:

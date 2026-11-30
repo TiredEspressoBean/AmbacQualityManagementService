@@ -18,7 +18,10 @@ export const prefetchTrainingDashboard = (queryClient: QueryClient) => {
 };
 
 export function TrainingDashboardPage() {
-    const canReviewOverrides = usePermissionSet().has("view_auditlog")
+    const perms = usePermissionSet()
+    const canReviewOverrides = perms.has("view_auditlog")
+    const canSeeDue = perms.has("view_training_matrix")
+    const canManageReminders = perms.has("change_notificationschedule")
     const { data: stats, isLoading: statsLoading } = useTrainingStats()
     const { data: expiringData, isLoading: expiringLoading } = useExpiringTraining()
     const { data: myTrainingData, isLoading: myTrainingLoading } = useMyTraining()
@@ -102,6 +105,24 @@ export function TrainingDashboardPage() {
                             <div className="font-medium">Training Matrix</div>
                             <div className="text-sm text-muted-foreground">Competency levels &amp; coverage across operators</div>
                         </Link>
+                        {canSeeDue && (
+                            <Link
+                                to="/quality/training/due"
+                                className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                            >
+                                <div className="font-medium">Training Due</div>
+                                <div className="text-sm text-muted-foreground">Who is missing, overdue or about to expire on required training</div>
+                            </Link>
+                        )}
+                        {canManageReminders && (
+                            <Link
+                                to="/quality/training/reminders"
+                                className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                            >
+                                <div className="font-medium">Reminders</div>
+                                <div className="text-sm text-muted-foreground">Scheduled nudges about training that is due</div>
+                            </Link>
+                        )}
                         <Link
                             to="/quality/training/records"
                             className="block p-3 rounded-lg border hover:bg-accent transition-colors"

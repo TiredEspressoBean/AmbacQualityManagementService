@@ -51,9 +51,16 @@ type AdminScope = Exclude<ScheduleScope, "personal">;
 export function NotificationScheduleEditPage({
     scheduleId,
     initialScope,
+    lockedProvider,
+    returnTo = "/settings/notification-rules",
+    backLabel = "All schedules",
 }: {
     scheduleId?: string;
     initialScope: AdminScope;
+    /** Open on one report only (Training → Reminders: "training_due"); new ones default to in-app. */
+    lockedProvider?: string;
+    returnTo?: string;
+    backLabel?: string;
 }) {
     const isNew = !scheduleId;
 
@@ -85,8 +92,13 @@ export function NotificationScheduleEditPage({
         return (
             <EditorBody
                 key={loadedDraft?.id ?? "new"}
-                initialDraft={loadedDraft ?? blankScheduleDraft(initialScope)}
+                initialDraft={loadedDraft ?? (lockedProvider
+                    ? { ...blankScheduleDraft(initialScope), providerKind: lockedProvider, channels: ["in_app"] }
+                    : blankScheduleDraft(initialScope))}
                 isNew={isNew}
+                lockedProvider={Boolean(lockedProvider)}
+                returnTo={returnTo}
+                backLabel={backLabel}
             />
         );
     }
@@ -101,16 +113,22 @@ export function NotificationScheduleEditPage({
 function EditorBody({
     initialDraft,
     isNew,
+    lockedProvider,
+    returnTo,
+    backLabel,
 }: {
     initialDraft: ScheduleDraft;
     isNew: boolean;
+    lockedProvider: boolean;
+    returnTo: string;
+    backLabel: string;
 }) {
     const navigate = useNavigate();
     const [draft, setDraft] = useState<ScheduleDraft>(initialDraft);
     const patch = (updates: Partial<ScheduleDraft>) =>
         setDraft((current) => ({ ...current, ...updates }));
 
-    const close = () => navigate({ to: "/settings/notification-rules" });
+    const close = () => navigate({ to: returnTo });
 
     const createTenant = useCreateTenantSchedule();
     const createCustomer = useCreateCustomerSchedule();
@@ -164,11 +182,11 @@ function EditorBody({
             <div className="sticky top-0 z-10 -mx-6 px-6 pt-6 pb-4 mb-6 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-b">
                 <div className="flex items-center justify-between gap-4 mb-3">
                     <Link
-                        to="/settings/notification-rules"
+                        to={returnTo}
                         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
                     >
                         <ArrowLeft className="h-4 w-4 mr-1" />
-                        All schedules
+                        {backLabel}
                     </Link>
                     <div className="flex items-center gap-2 shrink-0">
                         {!isNew && (
@@ -199,8 +217,10 @@ function EditorBody({
 
             <div className="space-y-6 max-w-4xl">
                 <BasicsCard draft={draft} patch={patch} />
-                <ScopeCard draft={draft} patch={patch} lockedScope={!isNew} hidePersonal />
-                <ContentCard draft={draft} patch={patch} />
+                {!lockedProvider && (
+                    <ScopeCard draft={draft} patch={patch} lockedScope={!isNew} hidePersonal />
+                )}
+                <ContentCard draft={draft} patch={patch} lockedProvider={lockedProvider} />
                 <ScheduleCard draft={draft} patch={patch} />
                 <RecipientsCard draft={draft} patch={patch} />
                 <DeliveryCard draft={draft} patch={patch} />

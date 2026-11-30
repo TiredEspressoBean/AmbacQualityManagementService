@@ -263,8 +263,17 @@ class TenantScheduleViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     ordering_fields = ["created_at", "updated_at", "name", "cadence"]
     ordering = ["-created_at"]
 
+    @extend_schema(parameters=[OpenApiParameter(
+        "provider_kind", str, description="Only schedules of this report (e.g. training_due).")])
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
     def get_queryset(self):
-        return NotificationSchedule.objects.tenant_schedules()
+        qs = NotificationSchedule.objects.tenant_schedules()
+        kind = self.request.query_params.get("provider_kind")
+        if kind:
+            qs = qs.filter(provider_kind=kind)
+        return qs
 
 
 @extend_schema_view(list=extend_schema(parameters=[_customer_param]))

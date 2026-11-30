@@ -20,11 +20,17 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useRetrieveTrainingType } from "@/hooks/useRetrieveTrainingType";
 import { useCreateTrainingType } from "@/hooks/useCreateTrainingType";
 import { useUpdateTrainingType } from "@/hooks/useUpdateTrainingType";
+import { useTrainingRequirements } from "@/hooks/useTrainingRequirements";
+import { useCreateTrainingRequirement } from "@/hooks/useCreateTrainingRequirement";
+import { useDeleteTrainingRequirement } from "@/hooks/useDeleteTrainingRequirement";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { schemas } from "@/lib/api/generated";
 import { isFieldRequired } from "@/lib/zod-config";
 
@@ -33,6 +39,8 @@ const formSchema = schemas.TrainingTypeRequest.pick({
     name: true,
     description: true,
     validity_period_days: true,
+    completion_only: true,
+    complete_within_days: true,
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -58,6 +66,8 @@ export default function EditTrainingTypeFormPage() {
             name: "",
             description: "",
             validity_period_days: null,
+            completion_only: false,
+            complete_within_days: null,
         },
     });
 
@@ -68,6 +78,8 @@ export default function EditTrainingTypeFormPage() {
                 name: trainingType.name ?? "",
                 description: trainingType.description ?? "",
                 validity_period_days: trainingType.validity_period_days ?? null,
+                completion_only: trainingType.completion_only ?? false,
+                complete_within_days: trainingType.complete_within_days ?? null,
             });
         }
     }, [mode, trainingType, form]);
@@ -80,6 +92,8 @@ export default function EditTrainingTypeFormPage() {
             name: values.name,
             description: values.description || undefined,
             validity_period_days: values.validity_period_days || undefined,
+            completion_only: values.completion_only ?? false,
+            complete_within_days: values.complete_within_days ?? null,
         };
 
         if (mode === "edit" && typeId) {
@@ -187,6 +201,55 @@ export default function EditTrainingTypeFormPage() {
                         )}
                     />
 
+                    {/* Completion-only */}
+                    <FormField
+                        control={form.control}
+                        name="completion_only"
+                        render={({ field }) => (
+                            <FormItem className="flex items-center justify-between rounded-md border px-3 py-2">
+                                <div>
+                                    <FormLabel>Completion only</FormLabel>
+                                    <FormDescription>
+                                        Done or not done, with no competency level — e.g. a mandated awareness course.
+                                        Records show Completed, and any in-date record meets a requirement for it.
+                                    </FormDescription>
+                                </div>
+                                <FormControl>
+                                    <Switch checked={field.value ?? false} onCheckedChange={field.onChange} />
+                                </FormControl>
+                            </FormItem>
+                        )}
+                    />
+
+                    {/* New-hire grace period */}
+                    <FormField
+                        control={form.control}
+                        name="complete_within_days"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Days to complete after joining</FormLabel>
+                                <FormControl>
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        placeholder="e.g. 30"
+                                        {...field}
+                                        value={field.value ?? ""}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            field.onChange(val ? parseInt(val, 10) : null);
+                                        }}
+                                    />
+                                </FormControl>
+                                <FormDescription>
+                                    A new person isn't counted as missing this training until this many days after they
+                                    joined. Leave empty for due from day one.
+                                </FormDescription>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+
                     <div className="flex gap-4">
                         <Button
                             type="submit"
@@ -210,9 +273,49 @@ export default function EditTrainingTypeFormPage() {
             </Form>
             {mode === "edit" && typeId && (
                 <div className="max-w-3xl mx-auto py-6">
-                    <div className="space-y-6"><RecordHistoryCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /><RecordArchiveCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /></div>
+                    <div className="space-y-6"><AllStaffRequirementCard trainingTypeId={typeId} /><RecordHistoryCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /><RecordArchiveCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /></div>
                 </div>
             )}
         </div>
+    );
+}
+
+/** "Required of all staff": one all-staff TrainingRequirement for this training, on or off.
+ *  Role requirements are set on Job Roles; this is the requirement on everyone. */
+function AllStaffRequirementCard({ trainingTypeId }: { trainingTypeId: string }) {
+    const perms = usePermissionSet();
+    const { data } = useTrainingRequirements({ queries: { training_type: trainingTypeId, all_staff: true } });
+    const create = useCreateTrainingRequirement();
+    const remove = useDeleteTrainingRequirement();
+    const existing = data?.results?.[0];
+    const canEdit = perms.has(existing ? "delete_trainingrequirement" : "add_trainingrequirement");
+    const busy = create.isPending || remove.isPending;
+
+    const toggle = (on: boolean) => {
+        if (on) {
+            create.mutate({ training_type: trainingTypeId, all_staff: true } as Parameters<typeof create.mutate>[0], {
+                onError: () => toast.error("Couldn't make it required of all staff."),
+            });
+        } else if (existing) {
+            remove.mutate({ id: String(existing.id) }, {
+                onError: () => toast.error("Couldn't remove the all-staff requirement."),
+            });
+        }
+    };
+
+    return (
+        <Card>
+            <CardHeader><CardTitle className="text-base">Who must hold it</CardTitle></CardHeader>
+            <CardContent className="flex items-center justify-between gap-4">
+                <div className="text-sm">
+                    <div className="font-medium">Required of all staff</div>
+                    <div className="text-muted-foreground">
+                        Every active staff user must hold it, whatever their role. Requirements for particular roles
+                        are set on Job Roles.
+                    </div>
+                </div>
+                <Switch checked={Boolean(existing)} disabled={!canEdit || busy} onCheckedChange={toggle} />
+            </CardContent>
+        </Card>
     );
 }

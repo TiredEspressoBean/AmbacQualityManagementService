@@ -32,6 +32,8 @@ class RenderedContent:
     subject: str
     html: str
     text: str
+    # Where an in-app row links to (an app path, e.g. "/quality/training/due").
+    action_url: str = ""
 
 
 class ScheduledContentProvider(abc.ABC):

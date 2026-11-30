@@ -16470,6 +16470,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/TrainingDue/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Everyone's required training that is missing, overdue or expiring — the Training
+         *     → Due view. The same calculation as the "Training due" reminder schedule
+         *     (`services.training.training_due`). Same gate as the matrix: an org-wide view.
+         */
+        get: operations["api_TrainingDue_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/TrainingRecords/": {
         parameters: {
             query?: never;
@@ -34725,6 +34746,8 @@ export interface components {
              * @description Role-scoped requirement: the competence this job role must hold.
              */
             job_role?: string | null;
+            /** @description Required of every active staff user, whatever their role (e.g. a mandated annual course). */
+            all_staff?: boolean;
             /** @description Why is this required? e.g., 'Per WI-042' or 'Customer requirement' */
             notes?: string;
             archived?: boolean;
@@ -34742,6 +34765,10 @@ export interface components {
             description?: string;
             /** @description Default number of days training is valid. Null = never expires. */
             validity_period_days?: number | null;
+            /** @description Done or not done (e.g. a mandated awareness course): records show Completed rather than a competency level, and any in-date record satisfies a requirement for it. */
+            completion_only?: boolean;
+            /** @description A new person has this many days from joining before a requirement for it counts as missing. Null = due from day one. */
+            complete_within_days?: number | null;
             archived?: boolean;
         };
         /** @description Detailed user serializer with company info */
@@ -41418,6 +41445,25 @@ export interface components {
             tracking_number: string;
             serials: string[];
         };
+        /** @description One person's one training that needs doing (services.training.TrainingDue). */
+        TrainingDueItem: {
+            user_id: number;
+            user_name: string;
+            training_type_id: string;
+            training_name: string;
+            status: components["schemas"]["TrainingDueItemStatusEnum"];
+            status_text: string;
+            days: number | null;
+            /** Format: date */
+            due_date: string | null;
+        };
+        /**
+         * @description * `MISSING` - MISSING
+         *     * `OVERDUE` - OVERDUE
+         *     * `EXPIRING` - EXPIRING
+         * @enum {string}
+         */
+        TrainingDueItemStatusEnum: "MISSING" | "OVERDUE" | "EXPIRING";
         /** @description Operators x training-types competency matrix. */
         TrainingMatrix: {
             qualified_at: number;
@@ -41607,6 +41653,8 @@ export interface components {
             readonly job_role_info: {
                 [key: string]: unknown;
             } | null;
+            /** @description Required of every active staff user, whatever their role (e.g. a mandated annual course). */
+            all_staff?: boolean;
             /** @description Why is this required? e.g., 'Per WI-042' or 'Customer requirement' */
             notes?: string;
             readonly scope: string;
@@ -41646,6 +41694,8 @@ export interface components {
              * @description Role-scoped requirement: the competence this job role must hold.
              */
             job_role?: string | null;
+            /** @description Required of every active staff user, whatever their role (e.g. a mandated annual course). */
+            all_staff?: boolean;
             /** @description Why is this required? e.g., 'Per WI-042' or 'Customer requirement' */
             notes?: string;
             archived?: boolean;
@@ -41671,6 +41721,10 @@ export interface components {
             description?: string;
             /** @description Default number of days training is valid. Null = never expires. */
             validity_period_days?: number | null;
+            /** @description Done or not done (e.g. a mandated awareness course): records show Completed rather than a competency level, and any in-date record satisfies a requirement for it. */
+            completion_only?: boolean;
+            /** @description A new person has this many days from joining before a requirement for it counts as missing. Null = due from day one. */
+            complete_within_days?: number | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -41691,6 +41745,10 @@ export interface components {
             description?: string;
             /** @description Default number of days training is valid. Null = never expires. */
             validity_period_days?: number | null;
+            /** @description Done or not done (e.g. a mandated awareness course): records show Completed rather than a competency level, and any in-date record satisfies a requirement for it. */
+            completion_only?: boolean;
+            /** @description A new person has this many days from joining before a requirement for it counts as missing. Null = due from day one. */
+            complete_within_days?: number | null;
             archived?: boolean;
         };
         /** @description Approval info for part traveler */
@@ -72756,6 +72814,30 @@ export interface operations {
             };
         };
     };
+    api_TrainingDue_list: {
+        parameters: {
+            query?: {
+                /** @description Also list training expiring within N days (default 30). */
+                expiring_within_days?: number;
+                /** @description Only these training types. */
+                training_type?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingDueItem"][];
+                };
+            };
+        };
+    };
     api_TrainingRecords_list: {
         parameters: {
             query?: {
@@ -73246,6 +73328,7 @@ export interface operations {
     api_TrainingRequirements_list: {
         parameters: {
             query?: {
+                all_staff?: boolean;
                 /** @description Filter by equipment type ID */
                 equipment_type?: string;
                 job_role?: string;
@@ -73444,6 +73527,7 @@ export interface operations {
     api_TrainingRequirements_for_process_list: {
         parameters: {
             query: {
+                all_staff?: boolean;
                 equipment_type?: string;
                 job_role?: string;
                 /** @description Number of results to return per page. */
@@ -73488,6 +73572,7 @@ export interface operations {
     api_TrainingRequirements_for_step_list: {
         parameters: {
             query: {
+                all_staff?: boolean;
                 equipment_type?: string;
                 job_role?: string;
                 /** @description Number of results to return per page. */
@@ -79243,6 +79328,8 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /** @description Only schedules of this report (e.g. training_due). */
+                provider_kind?: string;
                 /** @description A search term. */
                 search?: string;
             };

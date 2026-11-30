@@ -45,6 +45,8 @@ export type ScheduledContentProviderCatalogEntry = Schema<"ScheduledContentProvi
 
 export interface SchedulesListFilters {
     search?: string;
+    /** Only schedules of this report (tenant scope), e.g. "training_due". */
+    provider_kind?: string;
     ordering?: string;
     limit?: number;
     offset?: number;
@@ -82,6 +84,7 @@ export const tenantSchedulesOptions = (filters: SchedulesListFilters = {}) =>
             api.api_notifications_schedules_tenant_list({
                 queries: {
                     search: filters.search,
+                    provider_kind: filters.provider_kind,
                     ordering: filters.ordering,
                     limit: filters.limit,
                     offset: filters.offset,

@@ -147,7 +147,17 @@ export default function EditTrainingRecordFormPage() {
     const createRecord = useCreateTrainingRecord();
     const updateRecord = useUpdateTrainingRecord();
 
+    // A completion-only training is done or not done: no level to choose. The record is
+    // stored at Qualified (the model's default); it reads "Completed".
+    const chosenTypeId = form.watch("training_type");
+    const completionOnly = Boolean(
+        trainingTypes.find((t) => String(t.id) === String(chosenTypeId))?.completion_only
+        ?? (record && String(record.training_type) === String(chosenTypeId)
+            ? (record.training_type_info as { completion_only?: boolean } | null)?.completion_only
+            : false));
+
     function onSubmit(values: FormValues) {
+        if (completionOnly) values = { ...values, level: 3 as FormValues["level"] };
         if (values.level == null) {
             form.setError("level", { message: "Choose the competency level." });
             return;
@@ -289,6 +299,11 @@ export default function EditTrainingRecordFormPage() {
                     />
 
                     {/* Competency Level */}
+                    {completionOnly ? (
+                        <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                            A completion-only training: this records that it was completed. There's no level to choose.
+                        </p>
+                    ) : (
                     <FormField
                         control={form.control}
                         name="level"
@@ -320,6 +335,7 @@ export default function EditTrainingRecordFormPage() {
                             </FormItem>
                         )}
                     />
+                    )}
 
                     {/* Expires Date */}
                     <FormField

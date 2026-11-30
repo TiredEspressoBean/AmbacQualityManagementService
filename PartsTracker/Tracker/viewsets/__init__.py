@@ -130,6 +130,7 @@ from .training import (
     TrainingRequirementViewSet,
     JobRoleViewSet,
     CompetenceMatrixView,
+    TrainingDueView,
 )
 
 # Calibration ViewSets
@@ -462,6 +463,7 @@ __all__ = [
     'TrainingRequirementViewSet',
     'JobRoleViewSet',
     'CompetenceMatrixView',
+    'TrainingDueView',
 
     # Calibration
     'CalibrationRecordViewSet',

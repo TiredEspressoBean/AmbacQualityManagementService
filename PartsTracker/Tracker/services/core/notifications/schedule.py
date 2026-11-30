@@ -211,6 +211,7 @@ def _render_and_deliver(
     fire_window_iso = fire_window_start.isoformat()
 
     written = 0
+    written_ids: list[str] = []
     for kind, recipient in _resolve_recipients(sched):
         content = _safe_build_content(
             provider, validated_params=validated_params,
@@ -220,6 +221,9 @@ def _render_and_deliver(
             continue
 
         for channel in (sched.channels or []):
+            # An external contact has no in-app inbox; email is their channel.
+            if kind == "external" and channel == "in_app":
+                continue
             row = _build_outbox_row(
                 sched=sched,
                 kind=kind,
@@ -230,8 +234,11 @@ def _render_and_deliver(
                 content=content,
             )
             try:
-                row.save()
+                # Its own savepoint: a duplicate-key failure mustn't poison the rest.
+                with transaction.atomic():
+                    row.save()
                 written += 1
+                written_ids.append(str(row.id))
             except Exception:
                 # Most likely the idempotency-key UNIQUE constraint blocked
                 # a duplicate insert (retry-after-crash, racing fires).
@@ -246,6 +253,17 @@ def _render_and_deliver(
         "fire_schedule: schedule=%s fire_window=%s wrote=%d outbox rows",
         sched.id, fire_window_iso, written,
     )
+
+    # Deliver them, as an event rule's rows are: nothing else picks up outbox rows, so
+    # a schedule's stayed PENDING — never emailed, never marked sent (found 2026-11-30).
+    if written_ids:
+        from .tasks import dispatch_outbox_row
+
+        def _queue(ids: list[str] = written_ids) -> None:
+            for outbox_id in ids:
+                dispatch_outbox_row.delay(outbox_id)
+
+        transaction.on_commit(_queue)
 
 
 def _resolve_recipients(
@@ -355,6 +373,7 @@ def _build_outbox_row(
         rendered_subject=content.subject,
         rendered_body_html=content.html,
         rendered_body_text=content.text,
+        rendered_action_url=content.action_url,
         attachments=[],
         status=NotificationStatus.PENDING,
         idempotency_key=idempotency_key,

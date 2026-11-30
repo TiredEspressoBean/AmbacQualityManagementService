@@ -202,6 +202,14 @@ def _lineage_ids(lineage: dict, training_type_id) -> set:
     return ids
 
 
+def required_level(requirement) -> int:
+    """The level a requirement asks for. A completion-only training is done or not done:
+    any in-date record satisfies it, whatever level the record carries."""
+    if requirement.training_type.completion_only:
+        return 1  # CompetencyLevel's lowest: any record at all
+    return requirement.min_level
+
+
 @dataclass
 class TrainingAuthorizationResult:
     """Result of a training authorization check."""
@@ -250,8 +258,8 @@ def get_required_training(step, process=None, equipment_type=None):
     def _absorb(requirements):
         for req in requirements:
             tt = req.training_type
-            if req.min_level > required.get(tt, 0):
-                required[tt] = req.min_level
+            if required_level(req) > required.get(tt, 0):
+                required[tt] = required_level(req)
 
     # A deleted requirement is archived (soft delete), and a related manager doesn't
     # leave those out: Start Work and the scheduler's qualified list kept enforcing
@@ -457,8 +465,8 @@ def get_role_requirements(job_role):
     required: dict = {}
     for req in job_role.training_requirements.filter(archived=False).select_related('training_type'):
         tt = req.training_type
-        if req.min_level > required.get(tt, 0):
-            required[tt] = req.min_level
+        if required_level(req) > required.get(tt, 0):
+            required[tt] = required_level(req)
     return required
 
 
@@ -547,17 +555,14 @@ def build_training_matrix(tenant=None):
         from Tracker.models import CompetencyLevel
         return CompetencyLevel(level).label if level else 'None'
 
-    # Role requirements: job_role_id -> {type_id: strictest min_level}
-    from Tracker.models import JobRole, TrainingRequirement
-    role_reqs: dict = {}
-    rr_qs = TrainingRequirement.objects.filter(archived=False, job_role__isnull=False).select_related('training_type')
-    if tenant:
-        rr_qs = rr_qs.filter(job_role__tenant=tenant)
-    for req in rr_qs:
-        d = role_reqs.setdefault(req.job_role_id, {})
-        col = _column(req.training_type_id)
-        if req.min_level > d.get(col, 0):
-            d[col] = req.min_level
+    # What each person must hold: their role's requirements plus the all-staff ones.
+    from Tracker.models import JobRole
+    role_reqs, staff_reqs = _person_requirements(tenant, _column) if tenant else ({}, {})
+    completion_only = {t.id for t in types if t.completion_only}
+    if staff_reqs and tenant:
+        # An all-staff requirement puts every active staff user in the matrix.
+        users = list(User.objects.filter(user_type='INTERNAL', is_active=True, tenant=tenant)
+                     .order_by('first_name', 'last_name', 'username'))
 
     roles_qs = JobRole.objects.filter(archived=False)
     if tenant:
@@ -574,7 +579,7 @@ def build_training_matrix(tenant=None):
     expiring_count = {t.id: 0 for t in types}
 
     for user in users:
-        req = role_reqs.get(user.job_role_id, {})   # {type_id: min_level}
+        req = _merge_strictest(role_reqs.get(user.job_role_id, {}), staff_reqs)  # {type_id: level}
         role = all_roles.get(user.job_role_id)
         cells = []
         gap_count = 0
@@ -588,7 +593,7 @@ def build_training_matrix(tenant=None):
                 level = standing['level']
                 status = standing['status']
                 expires = standing['expires_date']
-                if level >= QUALIFIED_AT:
+                if level >= (1 if t.id in completion_only else QUALIFIED_AT):
                     qualified_count[t.id] += 1
                 if status == 'EXPIRING_SOON':
                     expiring_count[t.id] += 1
@@ -607,7 +612,8 @@ def build_training_matrix(tenant=None):
                 cells.append({
                     'training_type': str(t.id),
                     'level': level,
-                    'level_display': _display(level),
+                    'level_display': (('Completed' if level else 'None') if t.id in completion_only
+                                      else _display(level)),
                     'status': status,
                     'expires_date': expires,
                     'required_level': required_level,
@@ -638,6 +644,150 @@ def build_training_matrix(tenant=None):
             for t in types
         ],
     }
+
+
+# ---- What each person must hold, and what is due ---------------------------
+
+def _person_requirements(tenant, column) -> tuple[dict, dict]:
+    """The requirements that fall on PEOPLE (not on a step or process): per job role,
+    and on all staff. Returns ``({job_role_id: {column: level}}, {column: level})``,
+    strictest level per column, with completion-only types needing any record."""
+    from Tracker.models import TrainingRequirement
+    role_reqs: dict = {}
+    staff_reqs: dict = {}
+    qs = (TrainingRequirement.objects  # tenant-safe: explicit tenant filter below
+          .filter(tenant=tenant, archived=False)
+          .filter(models.Q(job_role__isnull=False) | models.Q(all_staff=True))
+          .select_related('training_type'))
+    for req in qs:
+        d = staff_reqs if req.all_staff else role_reqs.setdefault(req.job_role_id, {})
+        col = column(req.training_type_id)
+        if required_level(req) > d.get(col, 0):
+            d[col] = required_level(req)
+    return role_reqs, staff_reqs
+
+
+def _merge_strictest(a: dict, b: dict) -> dict:
+    merged = dict(a)
+    for k, v in b.items():
+        if v > merged.get(k, 0):
+            merged[k] = v
+    return merged
+
+
+DUE_MISSING = 'MISSING'
+DUE_OVERDUE = 'OVERDUE'
+DUE_EXPIRING = 'EXPIRING'
+
+
+@dataclass(frozen=True)
+class TrainingDue:
+    """One person's one training that needs doing."""
+    user_id: int
+    user_name: str
+    training_type_id: str
+    training_name: str
+    status: str            # DUE_MISSING | DUE_OVERDUE | DUE_EXPIRING
+    days: int | None       # overdue / missing-past-grace by N days, or expires in N days
+    due_date: object       # date | None: expiry, or joined + grace; None = due from day one
+
+    @property
+    def status_text(self) -> str:
+        if self.status == DUE_EXPIRING:
+            return f"Expires in {self.days} day{'' if self.days == 1 else 's'}"
+        if self.status == DUE_OVERDUE:
+            return f"Overdue {self.days} day{'' if self.days == 1 else 's'}"
+        return "Missing"
+
+
+def training_due(tenant, *, training_type_ids=None, include_missing=True,
+                 include_overdue=True, expiring_within_days=None, user=None) -> list[TrainingDue]:
+    """Everyone's — or one ``user``'s — training that is missing, overdue or expiring,
+    against the requirements that fall on people: their job role's, and all staff's.
+
+    The one calculation behind the "Due" view and the training-due reminder schedule.
+    - MISSING: no in-date record at the required level and none that lapsed, counted
+      only once the type's ``complete_within_days`` from joining has passed.
+    - OVERDUE: the record that satisfied it has expired (days since it did).
+    - EXPIRING: satisfied, but expires within ``expiring_within_days`` (None = off).
+    ``training_type_ids`` (any version's id) narrows to those trainings.
+    """
+    from datetime import timedelta
+    from Tracker.models import TrainingRecord, TrainingType, User
+
+    tenant_id = getattr(tenant, 'pk', tenant)
+    today = tenant_today(tenant_id)
+    types = {t.id: t for t in TrainingType.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=tenant_id, archived=False, is_current_version=True)}
+    lineage = training_type_lineage(tenant_id)
+    column_for_root = {lineage.get(tid, tid): tid for tid in types}
+
+    def column(type_id):
+        return column_for_root.get(lineage.get(type_id, type_id), type_id)
+
+    role_reqs, staff_reqs = _person_requirements(tenant_id, column)
+    wanted = {column(t) for t in training_type_ids} if training_type_ids else None
+
+    users_qs = User.objects.filter(tenant_id=tenant_id, user_type='INTERNAL', is_active=True)
+    if user is not None:
+        users_qs = users_qs.filter(pk=user.pk)
+    if not staff_reqs:
+        users_qs = users_qs.filter(job_role_id__in=list(role_reqs))
+    users = list(users_qs.order_by('first_name', 'last_name', 'username'))
+    if not users:
+        return []
+
+    # Best in-date record, and the latest lapsed one, per (user, column).
+    best: dict = {}
+    lapsed: dict = {}
+    for rec in (TrainingRecord.objects  # tenant-safe: explicit tenant filter
+                .filter(user__tenant_id=tenant_id, archived=False, user__in=users)):
+        key = (rec.user_id, column(rec.training_type_id))
+        if rec.expires_date is None or rec.expires_date >= today:
+            cur = best.get(key)
+            if cur is None or rec.level > cur.level:
+                best[key] = rec
+        else:
+            cur = lapsed.get(key)
+            if cur is None or rec.expires_date > cur.expires_date:
+                lapsed[key] = rec
+
+    items: list[TrainingDue] = []
+    for u in users:
+        required = _merge_strictest(role_reqs.get(u.job_role_id, {}), staff_reqs)
+        for col, level in required.items():
+            t = types.get(col)
+            if t is None or (wanted is not None and col not in wanted):
+                continue
+            name = u.get_full_name() or u.username
+
+            def item(status, days, due_date):
+                return TrainingDue(user_id=u.id, user_name=name, training_type_id=str(t.id),
+                                   training_name=t.name, status=status, days=days,
+                                   due_date=due_date)
+
+            held = best.get((u.id, col))
+            if held is not None and held.level >= level:
+                if (expiring_within_days is not None and held.expires_date is not None
+                        and held.expires_date <= today + timedelta(days=expiring_within_days)):
+                    items.append(item(DUE_EXPIRING, (held.expires_date - today).days,
+                                      held.expires_date))
+                continue
+            gone = lapsed.get((u.id, col))
+            if gone is not None and gone.level >= level:
+                if include_overdue:
+                    items.append(item(DUE_OVERDUE, (today - gone.expires_date).days,
+                                      gone.expires_date))
+                continue
+            if not include_missing:
+                continue
+            due = None
+            if t.complete_within_days is not None:
+                due = timezone.localtime(u.date_joined).date() + timedelta(days=t.complete_within_days)
+                if today < due:
+                    continue  # still inside the new-hire grace period
+            items.append(item(DUE_MISSING, (today - due).days if due else None, due))
+    return items
 
 
 # ---- Expiry reminders (beat-task helpers) ----------------------------------

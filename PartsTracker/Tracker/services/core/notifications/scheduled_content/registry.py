@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # checking that no NotificationSchedule rows reference the removed name.
 SCHEDULED_CONTENT_PROVIDERS: tuple[str, ...] = (
     "Tracker.services.core.notifications.scheduled_content.customer_active_orders.CustomerActiveOrdersProvider",
+    "Tracker.services.core.notifications.scheduled_content.training_due.TrainingDueProvider",
 )
 
 

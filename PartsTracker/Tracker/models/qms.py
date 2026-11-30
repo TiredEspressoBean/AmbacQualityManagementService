@@ -2638,6 +2638,20 @@ class TrainingType(SecureModel):
         help_text="Default number of days training is valid. Null = never expires."
     )
 
+    completion_only = models.BooleanField(
+        default=False,
+        help_text="Done or not done (e.g. a mandated awareness course): records show "
+                  "Completed rather than a competency level, and any in-date record "
+                  "satisfies a requirement for it.",
+    )
+
+    complete_within_days = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="A new person has this many days from joining before a requirement "
+                  "for it counts as missing. Null = due from day one.",
+    )
+
     class Meta:
         verbose_name = 'Training Type'
         verbose_name_plural = 'Training Types'
@@ -2817,6 +2831,11 @@ class TrainingRequirement(SecureModel):
         related_name='training_requirements',
         help_text="Role-scoped requirement: the competence this job role must hold.",
     )
+    all_staff = models.BooleanField(
+        default=False,
+        help_text="Required of every active staff user, whatever their role "
+                  "(e.g. a mandated annual course).",
+    )
 
     notes = models.TextField(
         blank=True,
@@ -2850,15 +2869,20 @@ class TrainingRequirement(SecureModel):
                 condition=models.Q(job_role__isnull=False, archived=False),
                 name='unique_training_per_job_role'
             ),
+            models.UniqueConstraint(
+                fields=['training_type'],
+                condition=models.Q(all_staff=True, archived=False),
+                name='unique_training_all_staff'
+            ),
         ]
 
     def clean(self):
         from django.core.exceptions import ValidationError
         targets = [self.step, self.process, self.equipment_type, self.job_role]
-        count = sum(1 for t in targets if t is not None)
+        count = sum(1 for t in targets if t is not None) + (1 if self.all_staff else 0)
         if count != 1:
             raise ValidationError(
-                "Exactly one of step, process, equipment_type, or job_role must be set."
+                "Exactly one of step, process, equipment_type, job_role or all staff must be set."
             )
 
     # No save() override: validation (clean() + the unique constraints, via
@@ -2872,17 +2896,19 @@ class TrainingRequirement(SecureModel):
 
     @property
     def scope(self):
-        """Returns 'step', 'process', 'equipment_type', or 'job_role'."""
+        """Returns 'step', 'process', 'equipment_type', 'job_role' or 'all_staff'."""
         if self.step:
             return 'step'
         if self.process:
             return 'process'
         if self.equipment_type:
             return 'equipment_type'
+        if self.all_staff:
+            return 'all_staff'
         return 'job_role'
 
     def __str__(self):
-        return f"{self.training_type} → {self.target}"
+        return f"{self.training_type} → {self.target or 'All staff'}"
 
 
 class CalibrationRecordQuerySet(SecureQuerySet):

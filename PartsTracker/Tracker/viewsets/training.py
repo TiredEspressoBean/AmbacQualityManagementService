@@ -20,6 +20,7 @@ from Tracker.serializers.training import (
     TrainingRecordSerializer,
     TrainingRequirementSerializer,
     TrainingMatrixSerializer,
+    TrainingDueItemSerializer,
     JobRoleSerializer,
 )
 from Tracker.services.training import build_training_matrix
@@ -377,7 +378,8 @@ class TrainingRequirementViewSet(TenantScopedMixin, ListMetadataMixin, CSVImport
         },
         base=_TrainingRequirementImportBase)
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['training_type', 'step', 'process', 'equipment_type', 'job_role', 'min_level']
+    filterset_fields = ['training_type', 'step', 'process', 'equipment_type', 'job_role', 'all_staff',
+                        'min_level']
     search_fields = ['training_type__name', 'step__name', 'process__name', 'equipment_type__name', 'job_role__name', 'notes']
     ordering_fields = ['training_type__name', 'min_level', 'created_at']
     ordering = ['training_type__name']
@@ -513,3 +515,32 @@ class CompetenceMatrixView(APIView):
         # aggregate is automatically limited to the caller's tenant.
         data = build_training_matrix()
         return Response(TrainingMatrixSerializer(data).data)
+
+
+class TrainingDueView(APIView):
+    """Everyone's required training that is missing, overdue or expiring — the Training
+    → Due view. The same calculation as the "Training due" reminder schedule
+    (`services.training.training_due`). Same gate as the matrix: an org-wide view."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("expiring_within_days", int,
+                             description="Also list training expiring within N days (default 30)."),
+            OpenApiParameter("training_type", str, many=True,
+                             description="Only these training types."),
+        ],
+        responses={200: TrainingDueItemSerializer(many=True)},
+    )
+    def get(self, request):
+        if not request.user.has_perm('Tracker.view_training_matrix'):
+            return Response({'detail': 'You do not have permission to view training due.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        from Tracker.services.training import training_due
+        try:
+            within = int(request.query_params.get('expiring_within_days', 30))
+        except ValueError:
+            return Response({'detail': 'expiring_within_days must be a whole number.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        items = training_due(request.tenant, expiring_within_days=max(within, 0),
+                             training_type_ids=request.query_params.getlist('training_type') or None)
+        return Response(TrainingDueItemSerializer(items, many=True).data)

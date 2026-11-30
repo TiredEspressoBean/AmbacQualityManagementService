@@ -12704,6 +12704,10 @@ export type TrainingRequirement = {
     (string | null)
     | undefined;
   job_role_info: {};
+  all_staff?: /**
+   * Required of every active staff user, whatever their role (e.g. a mandated annual course).
+   */
+  boolean | undefined;
   notes?: /**
    * Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
    */
@@ -12743,6 +12747,19 @@ export type TrainingType = {
   validity_period_days?:
     | /**
      * Default number of days training is valid. Null = never expires.
+     *
+     * @minimum 0
+     * @maximum 2147483647
+     */
+    (number | null)
+    | undefined;
+  completion_only?: /**
+   * Done or not done (e.g. a mandated awareness course): records show Completed rather than a competency level, and any in-date record satisfies a requirement for it.
+   */
+  boolean | undefined;
+  complete_within_days?:
+    | /**
+     * A new person has this many days from joining before a requirement for it counts as missing. Null = due from day one.
      *
      * @minimum 0
      * @maximum 2147483647
@@ -16407,6 +16424,10 @@ export type PatchedTrainingRequirementRequest = Partial<{
    */
   job_role: string | null;
   /**
+   * Required of every active staff user, whatever their role (e.g. a mandated annual course).
+   */
+  all_staff: boolean;
+  /**
    * Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
    */
   notes: string;
@@ -19393,6 +19414,25 @@ export type TimeEntryRequest = {
   edit_reason?: string | undefined;
   archived?: boolean | undefined;
 };
+export type TrainingDueItem = {
+  user_id: number;
+  user_name: string;
+  training_type_id: string;
+  training_name: string;
+  status: TrainingDueItemStatusEnum;
+  status_text: string;
+  days: number | null;
+  due_date: string | null;
+};
+export type TrainingDueItemStatusEnum =
+  /**
+   * * `MISSING` - MISSING
+   * `OVERDUE` - OVERDUE
+   * `EXPIRING` - EXPIRING
+   *
+   * @enum MISSING, OVERDUE, EXPIRING
+   */
+  "MISSING" | "OVERDUE" | "EXPIRING";
 export type TrainingMatrix = {
   qualified_at: number;
   job_roles: Array<TrainingMatrixColumn>;
@@ -19482,6 +19522,10 @@ export type TrainingRequirementRequest = {
      */
     (string | null)
     | undefined;
+  all_staff?: /**
+   * Required of every active staff user, whatever their role (e.g. a mandated annual course).
+   */
+  boolean | undefined;
   notes?: /**
    * Why is this required? e.g., 'Per WI-042' or 'Customer requirement'
    */
@@ -29029,6 +29073,17 @@ const InviteViewerResponse = z.object({
   user_created: z.boolean(),
 });
 const InviteError = z.object({ detail: z.string() });
+const TrainingDueItemStatusEnum = z.enum(["MISSING", "OVERDUE", "EXPIRING"]);
+const TrainingDueItem = z.object({
+  user_id: z.number().int(),
+  user_name: z.string(),
+  training_type_id: z.string(),
+  training_name: z.string(),
+  status: TrainingDueItemStatusEnum,
+  status_text: z.string(),
+  days: z.number().int().nullable(),
+  due_date: z.string().nullable(),
+});
 const CompetencyLevelEnum = z.union([
   z.literal(1),
   z.literal(2),
@@ -29104,6 +29159,7 @@ const TrainingRequirement = z.object({
   equipment_type_info: z.object({}).partial().passthrough().nullable(),
   job_role: z.string().uuid().nullish(),
   job_role_info: z.object({}).partial().passthrough().nullable(),
+  all_staff: z.boolean().optional(),
   notes: z.string().optional(),
   scope: z.string(),
   scope_display: z.string(),
@@ -29124,6 +29180,7 @@ const TrainingRequirementRequest = z.object({
   process: z.string().uuid().nullish(),
   equipment_type: z.string().uuid().nullish(),
   job_role: z.string().uuid().nullish(),
+  all_staff: z.boolean().optional(),
   notes: z.string().optional(),
   archived: z.boolean().optional(),
 });
@@ -29135,6 +29192,7 @@ const PatchedTrainingRequirementRequest = z
     process: z.string().uuid().nullable(),
     equipment_type: z.string().uuid().nullable(),
     job_role: z.string().uuid().nullable(),
+    all_staff: z.boolean(),
     notes: z.string(),
     archived: z.boolean(),
   })
@@ -29144,6 +29202,8 @@ const TrainingType = z.object({
   name: z.string().max(100),
   description: z.string().optional(),
   validity_period_days: z.number().int().gte(0).lte(2147483647).nullish(),
+  completion_only: z.boolean().optional(),
+  complete_within_days: z.number().int().gte(0).lte(2147483647).nullish(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -29159,6 +29219,8 @@ const TrainingTypeRequest = z.object({
   name: z.string().min(1).max(100),
   description: z.string().optional(),
   validity_period_days: z.number().int().gte(0).lte(2147483647).nullish(),
+  completion_only: z.boolean().optional(),
+  complete_within_days: z.number().int().gte(0).lte(2147483647).nullish(),
   archived: z.boolean().optional(),
 });
 const PatchedTrainingTypeRequest = z
@@ -29166,6 +29228,8 @@ const PatchedTrainingTypeRequest = z
     name: z.string().min(1).max(100),
     description: z.string(),
     validity_period_days: z.number().int().gte(0).lte(2147483647).nullable(),
+    completion_only: z.boolean(),
+    complete_within_days: z.number().int().gte(0).lte(2147483647).nullable(),
     archived: z.boolean(),
   })
   .partial();
@@ -32619,6 +32683,8 @@ export const schemas = {
   InviteViewerInputRequest,
   InviteViewerResponse,
   InviteError,
+  TrainingDueItemStatusEnum,
+  TrainingDueItem,
   CompetencyLevelEnum,
   TrainingRecord,
   PaginatedTrainingRecordList,
@@ -48234,6 +48300,11 @@ field metadata).`,
       },
       {
         name: "ordering",
+        type: "Query",
+        schema: z.string().optional(),
+      },
+      {
+        name: "provider_kind",
         type: "Query",
         schema: z.string().optional(),
       },
@@ -63945,6 +64016,28 @@ Creates user if doesn&#x27;t exist, sends invitation email via Celery.`,
   },
   {
     method: "get",
+    path: "/api/TrainingDue/",
+    alias: "api_TrainingDue_list",
+    description: `Everyone&#x27;s required training that is missing, overdue or expiring — the Training
+→ Due view. The same calculation as the &quot;Training due&quot; reminder schedule
+(&#x60;services.training.training_due&#x60;). Same gate as the matrix: an org-wide view.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "expiring_within_days",
+        type: "Query",
+        schema: z.number().int().optional(),
+      },
+      {
+        name: "training_type",
+        type: "Query",
+        schema: z.array(z.string()).optional(),
+      },
+    ],
+    response: z.array(TrainingDueItem),
+  },
+  {
+    method: "get",
     path: "/api/TrainingRecords/",
     alias: "api_TrainingRecords_list",
     description: `List training records with filtering`,
@@ -64372,6 +64465,11 @@ Creates user if doesn&#x27;t exist, sends invitation email via Celery.`,
     requestFormat: "json",
     parameters: [
       {
+        name: "all_staff",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
+      {
         name: "equipment_type",
         type: "Query",
         schema: z.string().optional(),
@@ -64549,6 +64647,11 @@ Creates user if doesn&#x27;t exist, sends invitation email via Celery.`,
     requestFormat: "json",
     parameters: [
       {
+        name: "all_staff",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
+      {
         name: "equipment_type",
         type: "Query",
         schema: z.string().uuid().optional(),
@@ -64615,6 +64718,11 @@ Creates user if doesn&#x27;t exist, sends invitation email via Celery.`,
     description: `Get all training requirements for a specific step`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "all_staff",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
       {
         name: "equipment_type",
         type: "Query",

@@ -54,11 +54,31 @@ class _BaseScheduleSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "last_fired_at", "created_at", "updated_at"]
 
+    def validate_channels(self, value):
+        # In-app is the channel that delivers with email off (the default deployment).
+        if not isinstance(value, list) or not value:
+            raise serializers.ValidationError("Pick at least one channel.")
+        unknown = [c for c in value if c not in SCHEDULE_CHANNELS]
+        if unknown:
+            raise serializers.ValidationError(f"Unknown channel: {unknown[0]!r}.")
+        return list(dict.fromkeys(value))
+
     def create(self, validated_data):
         request = self.context.get("request")
         if request and request.user.is_authenticated:
             validated_data["created_by"] = request.user
         return super().create(validated_data)
+
+
+SCHEDULE_CHANNELS = ("in_app", "email")
+
+
+def _jsonable(value):
+    """Validated params are stored as JSON: UUIDs (alone or in a list) as strings."""
+    from uuid import UUID
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
+    return str(value) if isinstance(value, UUID) else value
 
 
 # =============================================================================
@@ -87,6 +107,25 @@ class TenantScheduleSerializer(_BaseScheduleSerializer):
 
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_TENANT
+        # The params are the provider's to judge, at write time rather than at the
+        # first fire (which only logs a bad one and sends nothing).
+        kind = attrs.get("provider_kind", getattr(self.instance, "provider_kind", None))
+        params = attrs.get("provider_params", getattr(self.instance, "provider_params", None)) or {}
+        request = self.context.get("request")
+        tenant = getattr(request, "tenant", None)
+        if kind and tenant is not None:
+            from Tracker.services.core.notifications.scheduled_content import (
+                UnknownProviderError, get_provider,
+            )
+            try:
+                provider = get_provider(kind)
+            except UnknownProviderError:
+                raise serializers.ValidationError({"provider_kind": f"Unknown report: {kind!r}."})
+            try:
+                cleaned = provider.validate_params(params, tenant=tenant)
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({"provider_params": e.detail})
+            attrs["provider_params"] = {k: _jsonable(v) for k, v in cleaned.items()}
         return attrs
 
 

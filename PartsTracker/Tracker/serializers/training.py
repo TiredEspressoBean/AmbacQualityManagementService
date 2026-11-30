@@ -64,6 +64,18 @@ class TrainingMatrixSerializer(serializers.Serializer):
     coverage = TrainingMatrixCoverageSerializer(many=True)
 
 
+class TrainingDueItemSerializer(serializers.Serializer):
+    """One person's one training that needs doing (services.training.TrainingDue)."""
+    user_id = serializers.IntegerField()
+    user_name = serializers.CharField()
+    training_type_id = serializers.CharField()
+    training_name = serializers.CharField()
+    status = serializers.ChoiceField(choices=['MISSING', 'OVERDUE', 'EXPIRING'])
+    status_text = serializers.CharField()
+    days = serializers.IntegerField(allow_null=True)
+    due_date = serializers.DateField(allow_null=True)
+
+
 class TrainingTypeSerializer(SecureModelMixin):
     """
     Serializer for TrainingType model.
@@ -78,6 +90,7 @@ class TrainingTypeSerializer(SecureModelMixin):
         model = TrainingType
         fields = [
             'id', 'name', 'description', 'validity_period_days',
+            'completion_only', 'complete_within_days',
             'created_at', 'updated_at', 'archived', 'version'
         ]
         read_only_fields = ('id', 'created_at', 'updated_at', 'version')
@@ -105,7 +118,8 @@ class TrainingRecordSerializer(SecureModelMixin):
     user_info = serializers.SerializerMethodField()
     training_type_info = serializers.SerializerMethodField()
     trainer_info = serializers.SerializerMethodField()
-    level_display = serializers.CharField(source='get_level_display', read_only=True)
+    # "Completed" for a completion-only training: done or not done, no level.
+    level_display = serializers.SerializerMethodField()
     status = serializers.CharField(read_only=True)
     is_current = serializers.BooleanField(read_only=True)
     # Why a recorded training is being corrected — required when who, what, when or the
@@ -124,6 +138,12 @@ class TrainingRecordSerializer(SecureModelMixin):
             'created_at', 'updated_at', 'archived'
         ]
         read_only_fields = ('id', 'level_display', 'status', 'is_current', 'created_at', 'updated_at')
+
+    @extend_schema_field(serializers.CharField())
+    def get_level_display(self, obj) -> str:
+        if obj.training_type_id and obj.training_type.completion_only:
+            return "Completed"
+        return obj.get_level_display()
 
     # Writes go through the service so the expiry default (from the training type)
     # is applied on every write path, not in the model's save().
@@ -165,6 +185,7 @@ class TrainingRecordSerializer(SecureModelMixin):
                 'id': obj.training_type.id,
                 'name': obj.training_type.name,
                 'validity_period_days': obj.training_type.validity_period_days,
+                'completion_only': obj.training_type.completion_only,
             }
         return None
 
@@ -203,7 +224,7 @@ class TrainingRequirementSerializer(SecureModelMixin):
             'min_level', 'min_level_display',
             'step', 'step_info', 'process', 'process_info',
             'equipment_type', 'equipment_type_info',
-            'job_role', 'job_role_info',
+            'job_role', 'job_role_info', 'all_staff',
             'notes', 'scope', 'scope_display',
             'created_at', 'updated_at', 'archived'
         ]
@@ -276,6 +297,8 @@ class TrainingRequirementSerializer(SecureModelMixin):
     @extend_schema_field(serializers.CharField())
     def get_scope_display(self, obj) -> str:
         """Return human-readable scope like 'Step: Machining' or 'Role: CMM Inspector'."""
+        if obj.all_staff:
+            return "All staff"
         target = obj.target
         if not target:
             return "Unknown"
