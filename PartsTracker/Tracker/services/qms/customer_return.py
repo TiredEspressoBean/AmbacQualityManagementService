@@ -80,22 +80,28 @@ def settle(part, *, ending: str | None = None) -> None:
     customer_return.save(update_fields=['status', 'outcome', 'closed_at', 'updated_at'])
 
 
-def reopen(part) -> None:
-    """The shipment that ended `part`'s return was voided: the unit is back, and so is the
-    return."""
+def reopen(part, *, outcomes=('SHIPPED_AGAIN', 'RETURNED_UNREPAIRED')) -> None:
+    """The event that ended `part`'s return was undone — the shipment voided, the unit taken
+    back out of stock (`outcomes=('TO_STOCK',)`): the unit is back, and so is the return.
+    Saved row by row, so the audit log records it."""
     from Tracker.models import CustomerReturn
     if not getattr(part, 'returned_from_id', None):
         return
-    (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
-     .filter(returned_part_id=part.pk, status='CLOSED',
-             outcome__in=['SHIPPED_AGAIN', 'RETURNED_UNREPAIRED'])
-     .update(status='OPEN', outcome='', closed_at=None, updated_at=timezone.now()))
+    for customer_return in (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
+                            .filter(returned_part_id=part.pk, status='CLOSED', outcome__in=list(outcomes))):
+        customer_return.status = 'OPEN'
+        customer_return.outcome = ''
+        customer_return.closed_at = None
+        customer_return.save(update_fields=['status', 'outcome', 'closed_at', 'updated_at'])
 
 
 def receive_refusal(part) -> str | None:
     """Why `part` can't be received back as a customer return, or None."""
     from Tracker.services.reman.core_steps import core_of
-    if part.part_status not in _AT_THE_CUSTOMER or part.customer_shipment_id is None:
+    # SHIPPED with or without a shipment record (a Ship step completed by hand, a unit
+    # from before shipments); a return sent back unrepaired went on one.
+    if (part.part_status not in _AT_THE_CUSTOMER
+            or (part.part_status == S.RMA_CLOSED and part.customer_shipment_id is None)):
         return f"{part.ERP_id} hasn't shipped ({part.get_part_status_display()}); a return is of a shipped unit."
     if core_of(part) is not None:
         return f"{part.ERP_id} is a reman core; it comes back through core receiving."
@@ -223,17 +229,20 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         # A person's hold stops every mover until Release (ruling 2026-11-30).
         if is_held_by_hand(part):
             raise ValueError(on_hold_refusal(part))
-        decision = _decided_to_return(customer_return)
-        if decision is None or decision.current_state == 'CLOSED':
+        open_decisions = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                              .filter(part=part, archived=False).exclude(current_state='CLOSED')
+                              .order_by('created_at'))
+        returning = [d for d in open_decisions if d.disposition_type == 'RETURN_TO_CUSTOMER']
+        if not returning:
             raise ValueError(f"QA decides it first: Return to customer unrepaired on "
                              f"{customer_return.ncr.ncr_number}.")
-        # Another finding on it still waiting for its decision: that one goes first.
-        undecided = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-                     .filter(part=part, archived=False, disposition_type='')
-                     .exclude(current_state='CLOSED').exclude(pk=decision.pk).first())
-        if undecided is not None:
-            raise ValueError(f"{part.ERP_id} has a decision still to make "
-                             f"({undecided.disposition_number}); decide it first.")
+        decision = returning[-1]
+        # Anything else still open on it — undecided, or decided otherwise and not carried
+        # out — goes first.
+        other = next((d for d in open_decisions if d.disposition_type != 'RETURN_TO_CUSTOMER'), None)
+        if other is not None:
+            raise ValueError(f"{part.ERP_id} has another decision still open "
+                             f"({other.disposition_number}); settle it first.")
         shipment = CustomerShipment.objects.create(
             tenant=part.tenant, customer=customer_return.customer,
             shipped_by=user if getattr(user, 'is_authenticated', False) else None,
@@ -255,11 +264,12 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         # needs first isn't done (an NCR's containment on a Major finding), it stays for QA
         # to close as any decision is — the dock isn't held up on QA's paperwork, and a unit
         # back at the customer can't be re-decided either way (the off-site guard).
-        try:
-            with transaction.atomic():
-                complete_disposition_resolution(decision, user)
-        except ValueError:
-            pass
+        for d in returning:   # every Return to customer this carries out
+            try:
+                with transaction.atomic():
+                    complete_disposition_resolution(d, user)
+            except ValueError:
+                pass
         settle(part, ending='RETURNED_UNREPAIRED')
         _cascade_work_order_completion(part)
     return shipment
@@ -277,21 +287,36 @@ def status_before_return_unrepaired(part) -> str:
     return prior if prior in S.values else S.QUARANTINED
 
 
-def undo_return_unrepaired(part) -> str:
+def undo_return_unrepaired(part, *, user, reason: str) -> str:
     """A void of the shipment that sent `part` back unrepaired: it didn't go. The unit is
-    back as it was (held, from the record of the return), its Return to customer decision
-    open again so it can be sent back for real, and its return reopened. Returns the
-    status it goes back to; the caller saves the part."""
-    from Tracker.models import QuarantineDisposition
+    back as it was (held, from the record of the return) with a fresh visit at its step,
+    its Return to customer decision open again so it can be sent back for real, and its
+    return reopened — each saved, so the audit log has it. Returns the status it goes back
+    to; the caller saves the part."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import Parts, QuarantineDisposition, RecordEdit, StepExecution
     from Tracker.services.qms.ncr import sync_state
     prior = status_before_return_unrepaired(part)
-    decisions = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+    RecordEdit.objects.create(
+        tenant=part.tenant, content_type=ContentType.objects.get_for_model(Parts),
+        object_id=part.pk, field_name='part_status', old_value=part.part_status, new_value=prior,
+        reason=f"Shipment voided — not returned unrepaired after all: {reason}", edited_by=user)
+    if part.step_id and StepExecution.get_current_execution(part) is None:
+        StepExecution.objects.create(
+            tenant=part.tenant, part=part, step=part.step, status='PENDING',
+            visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1)
+    ncr_ids = set()
+    for decision in (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
                      .filter(part=part, archived=False, disposition_type='RETURN_TO_CUSTOMER',
-                             current_state='CLOSED'))
-    QuarantineDisposition.objects.filter(pk__in=[d.pk for d in decisions]).update(  # tenant-safe: pks just read
-        current_state='IN_PROGRESS', resolution_completed=False,
-        resolution_completed_at=None, resolution_completed_by=None)
-    for ncr_id in {d.ncr_id for d in decisions}:
+                             current_state='CLOSED')):
+        decision.current_state = 'IN_PROGRESS'
+        decision.resolution_completed = False
+        decision.resolution_completed_at = None
+        decision.resolution_completed_by = None
+        decision.save(update_fields=['current_state', 'resolution_completed',
+                                     'resolution_completed_at', 'resolution_completed_by'])
+        ncr_ids.add(decision.ncr_id)
+    for ncr_id in ncr_ids:
         sync_state(ncr_id)   # reopening a decision reopens its NCR
     reopen(part)
     return prior

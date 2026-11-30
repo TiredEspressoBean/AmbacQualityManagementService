@@ -29015,6 +29015,7 @@ export interface components {
             current_state: string | null;
             awaiting_decision: boolean;
             held: boolean;
+            is_returned_unit: boolean;
             shipment_number: string | null;
             customer_name: string | null;
             requested: boolean;

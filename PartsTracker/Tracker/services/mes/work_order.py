@@ -660,6 +660,11 @@ def cancel_work_order(work_order: WorkOrder) -> WorkOrder:
                  PartsStatus.AWAITING_PICKUP, PartsStatus.CORE_BANKED]
     if work_order.parts.filter(part_status__in=delivered).exists():
         raise ValueError("Can't cancel — some parts have already shipped or completed.")
+    # A customer return's work order holds a unit its NCR decides; cancelling the order
+    # would leave the unit held and the return open for good (2026-11-30).
+    open_return = work_order.customer_returns.filter(status='OPEN').first()
+    if open_return is not None:
+        raise ValueError(f"{open_return.return_number} is still open; its NCR decides the unit.")
     work_order.workorder_status = WorkOrderStatus.CANCELLED
     work_order.save(update_fields=['workorder_status', 'updated_at'])
     cascade_order_status(work_order)

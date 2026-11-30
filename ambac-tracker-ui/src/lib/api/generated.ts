@@ -5917,6 +5917,7 @@ export type NCRMember = {
   current_state: string | null;
   awaiting_decision: boolean;
   held: boolean;
+  is_returned_unit: boolean;
   shipment_number: string | null;
   customer_name: string | null;
   requested: boolean;
@@ -24219,6 +24220,7 @@ const NCRMember = z.object({
   current_state: z.string().nullable(),
   awaiting_decision: z.boolean(),
   held: z.boolean(),
+  is_returned_unit: z.boolean(),
   shipment_number: z.string().nullable(),
   customer_name: z.string().nullable(),
   requested: z.boolean(),

@@ -59,6 +59,8 @@ export function useVoidShipment() {
     return useMutation({
         mutationFn: ({ id, reason }: { id: string; reason: string }) =>
             api.api_CustomerShipments_void_create({ reason }, { params: { id } }) as Promise<Shipment>,
+        // A refusal (a returned unit's shipment stands) shows in the dialog that asked.
+        meta: { suppressGlobalError: true },
         onSuccess: invalidate,
     });
 }

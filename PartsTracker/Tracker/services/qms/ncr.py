@@ -394,6 +394,8 @@ def members(ncr) -> list[dict]:
             # An inspector's whole-lot reject request: the outcome asked for, nobody's
             # decision yet — confirmed or declined on the lot, not decided here.
             'requested': bool(d.disposition_type) and not is_decided(d),
+            # A customer's returned unit: what a Return to customer decision can apply to.
+            'is_returned_unit': bool(d.part_id and d.part.returned_from_id),
             **_shipped(d.part if d.part_id else None),
         }
         if key in seen:
@@ -402,8 +404,11 @@ def members(ncr) -> list[dict]:
             seen[key] = len(rows)
             rows.append(row)
     if ncr.batch_execution_id:
-        # From the list/detail prefetch when there is one (batch_execution__parts__…).
-        load = ncr.batch_execution.parts.all()
+        # From the list/detail prefetch when there is one (batch_execution__parts__…); else
+        # one query with what each row reads (an event payload, say).
+        batch = ncr.batch_execution
+        load = (batch.parts.all() if 'parts' in getattr(batch, '_prefetched_objects_cache', {})
+                else batch.parts.select_related('customer_shipment__customer'))
         for p in sorted(load, key=lambda p: p.ERP_id):
             if p.pk not in seen:
                 rows.append({'part_id': p.pk, 'erp_id': p.ERP_id, 'part_status': p.part_status,
@@ -411,6 +416,7 @@ def members(ncr) -> list[dict]:
                              'disposition_id': None, 'disposition_number': None,
                              'disposition_type': None, 'current_state': None,
                              'awaiting_decision': False, 'held': False, 'requested': False,
+                             'is_returned_unit': p.returned_from_id is not None,
                              **_shipped(p)})
     return rows
 

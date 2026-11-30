@@ -652,6 +652,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         total_inspected = _scope(self.qs_for_user(QualityReports).filter(
             created_at__gte=start_date,
             archived=False,
+            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
         )).count()
 
         # Failed inspections that led to dispositions
@@ -659,6 +660,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
+            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
         ))
         if defect_type:
             # distinct(): joining errors multiplies a report by its matching rows.
@@ -1163,6 +1165,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             status='FAIL',
             archived=False,
             step__isnull=False,
+            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
         )
         if defect_type:
             step_qs = step_qs.filter(errors__error_name__icontains=defect_type)

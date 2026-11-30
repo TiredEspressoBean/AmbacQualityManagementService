@@ -902,6 +902,8 @@ class NCRMemberSerializer(serializers.Serializer):
     awaiting_decision = serializers.BooleanField()
     # Not held: a failed load's part already past the step, or a part already gone.
     held = serializers.BooleanField()
+    # A customer's returned unit (customer returns): Return to customer applies to it only.
+    is_returned_unit = serializers.BooleanField()
     # Where it went, if it shipped — for an escape found after delivery.
     shipment_number = serializers.CharField(allow_null=True)
     customer_name = serializers.CharField(allow_null=True)

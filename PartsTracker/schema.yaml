@@ -67362,6 +67362,8 @@ components:
           type: boolean
         held:
           type: boolean
+        is_returned_unit:
+          type: boolean
         shipment_number:
           type: string
           nullable: true
@@ -67379,6 +67381,7 @@ components:
       - disposition_type
       - erp_id
       - held
+      - is_returned_unit
       - lot_number
       - material_lot_id
       - part_id

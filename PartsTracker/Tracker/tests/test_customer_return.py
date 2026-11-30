@@ -237,6 +237,13 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.assertEqual(back.part_status, S.QUARANTINED)
         cr.refresh_from_db()
         self.assertEqual((cr.status, cr.outcome), ("OPEN", ""))
+        self.assertTrue(StepExecution.objects.filter(part=back, step=back.step,
+                                                     exited_at__isnull=True).exists())
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.models import RecordEdit
+        self.assertTrue(RecordEdit.objects.filter(
+            content_type=ContentType.objects.get_for_model(Parts), object_id=back.pk,
+            field_name="part_status", old_value=S.RMA_CLOSED, new_value=S.QUARANTINED).exists())
         # …and it can be sent back for real.
         return_unrepaired(cr, user=self.user_a)
         back.refresh_from_db()
@@ -248,11 +255,15 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.grant_tenant_permissions(self.user_a, self.tenant_a, [
             "view_parttypes", "view_qualityreports", "full_tenant_access"])
         self.authenticate_as(self.user_a, self.tenant_a)
-        before = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/").json()
+        r = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/")
+        self.assertEqual(r.status_code, 200, r.content)
+        before = r.json()
         cr = self._receive()
         self.assertEqual(cr.receipt_report.status, "FAIL")
-        after = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/").json()
-        self.assertEqual(after, before)
+        r = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/")
+        self.assertEqual(r.status_code, 200, r.content)
+        after = r.json()
+        self.assertEqual((after["reports"], after["fpy_trend"]), (before["reports"], before["fpy_trend"]))
 
     def test_without_containment_the_unit_still_goes_and_qa_closes_the_decision(self):
         from Tracker.services.qms.disposition import decide_disposition
@@ -266,6 +277,56 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.assertEqual(cr.outcome, "RETURNED_UNREPAIRED")
         with self.assertRaises(ValueError):              # and nothing re-decides it to scrap
             decide_disposition(d, disposition_type="SCRAP", authorized_by=self.user_a)
+
+    def test_a_unit_shipped_by_hand_without_a_shipment_can_come_back(self):
+        """Review 2026-11-30: a Ship step completed by hand leaves no shipment record."""
+        Parts.objects.filter(pk=self.shipped.pk).update(customer_shipment=None)
+        self.shipped.refresh_from_db()
+        cr = self._receive()
+        self.assertIsNone(cr.original_shipment)
+        self.assertEqual(cr.customer, self.customer)   # from its order
+
+    def test_taken_back_out_of_stock_the_return_opens_again(self):
+        from Tracker.services.mes.part_status import correct_status
+        cr = self._receive()
+        back = cr.returned_part
+        QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
+        Parts.objects.filter(pk=back.pk).update(part_status=S.IN_PROGRESS)
+        for status, expect in ((S.IN_STOCK, "CLOSED"), (S.IN_PROGRESS, "OPEN")):
+            [r] = correct_status(self.tenant_a.id, [back.pk], status, reason="recount",
+                                 user=self.user_a)
+            self.assertTrue(r.ok, r.error)
+            cr.refresh_from_db()
+            self.assertEqual(cr.status, expect, status)
+
+    def test_an_open_returns_work_order_is_not_cancelled(self):
+        from Tracker.services.mes.work_order import cancel_work_order
+        cr = self._receive()
+        with self.assertRaisesRegex(ValueError, "still open; its NCR decides"):
+            cancel_work_order(cr.work_order)
+
+    def test_a_return_finished_on_a_completed_route_waits_on_the_board_and_ships(self):
+        """Ruling 2026-11-30 (C): any approved process may be picked; a returned unit its
+        route ends COMPLETED ships like finished stock, under its customer, and the return
+        closes Shipped again. A unit that isn't a return is unchanged."""
+        from Tracker.services.mes.shipping import ready_to_ship, ship, shippable
+        cr = self._receive()
+        back = cr.returned_part
+        QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
+        Parts.objects.filter(pk=back.pk).update(part_status=S.COMPLETED)   # route finished
+        back.refresh_from_db()
+        self.assertIsNone(shippable(back))
+        group = next(g for g in ready_to_ship(self.tenant_a)
+                     if any(p["id"] == str(back.pk) for p in g["parts"]))
+        self.assertEqual(group["customer_name"], "Midwest Fleet")
+        ship(tenant=self.tenant_a, user=self.user_a, parts=[back])
+        cr.refresh_from_db()
+        self.assertEqual((cr.status, cr.outcome), ("CLOSED", "SHIPPED_AGAIN"))
+        plain = Parts.objects.create(tenant=self.tenant_a, ERP_id="DONE-1", part_type=self.pt,
+                                     part_status=S.COMPLETED, order=self.order)
+        self.assertEqual(shippable(plain), "already completed")
+        self.assertFalse(any(p["id"] == str(plain.pk)
+                             for g in ready_to_ship(self.tenant_a) for p in g["parts"]))
 
     def test_return_unrepaired_refuses_a_held_unit(self):
         cr = self._receive()

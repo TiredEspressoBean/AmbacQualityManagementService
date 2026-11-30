@@ -62,6 +62,15 @@ def _customer_of(part):
     return None
 
 
+def ships_as_stock(part) -> bool:
+    """Finished and waiting to go: in stock / awaiting pickup, or a customer's returned
+    unit whose route ended COMPLETED — a returns process need not end at a Ship step
+    (user ruling 2026-11-30, any approved process may be picked), and the unit would
+    otherwise have no way out."""
+    return (part.part_status in FROM_STOCK
+            or (part.part_status == "COMPLETED" and getattr(part, "returned_from_id", None) is not None))
+
+
 def shippable(part) -> str | None:
     """Why ``part`` can't ship now, or None when it can."""
     from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
@@ -74,7 +83,7 @@ def shippable(part) -> str | None:
     if (core := core_of(part)) is not None:
         # A reman unit's readiness is its stage, not its route.
         return core_shippable(core)
-    if part.part_status in FROM_STOCK:
+    if ships_as_stock(part):
         return None
     if part.part_status in TERMINAL_PART_STATUSES:
         return f"already {part.get_part_status_display().lower()}"
@@ -96,8 +105,10 @@ def _ready_parts(tenant):
             # (harvested components, build-to-stock) still ships when named, but it
             # isn't a queue anyone is waiting on.
             .filter((Q(core_role__isnull=True)
-                     # A customer's returned unit in stock is theirs, order or not.
+                     # A customer's returned unit in stock — or finished (COMPLETED) on a
+                     # returns route — is theirs, order or not.
                      & ((Q(part_status__in=FROM_STOCK) & (on_order | Q(returned_from__isnull=False)))
+                        | Q(part_status="COMPLETED", returned_from__isnull=False)
                         | (Q(step_id__in=ship_steps)
                            & ~Q(part_status__in=[
                                "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK",
@@ -108,7 +119,8 @@ def _ready_parts(tenant):
                     # Exchange stock, on the same terms as any other stock.
                     | (Q(core_role__status="REBUILT_TO_STOCK") & on_order))
             .select_related("part_type", "step", "order__company", "core_role__customer",
-                            "work_order__related_order__company", "work_order__order_line"))
+                            "work_order__related_order__company", "work_order__order_line",
+                            "customer_return__customer"))
 
 
 def ready_to_ship(tenant) -> list[dict]:
@@ -152,7 +164,7 @@ def ready_to_ship(tenant) -> list[dict]:
             "order_line": line.line_number if line is not None else None,
             "due_date": line.due_date if line is not None else None,
             "source": ("REMAN" if core is not None
-                       else "STOCK" if p.part_status in FROM_STOCK else "SHIP_STEP"),
+                       else "STOCK" if ships_as_stock(p) else "SHIP_STEP"),
             "status": core.get_status_display() if core is not None else p.get_part_status_display(),
         })
     # A customer's own material, still here: it can go back to them, grouped under them.
@@ -256,7 +268,7 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
                 p.save(update_fields=["customer_shipment"])
                 dispatch_core(core, shipment, user)
                 continue
-            if p.part_status in FROM_STOCK:
+            if ships_as_stock(p):
                 p.part_status = PartsStatus.SHIPPED
                 p.customer_shipment = shipment
                 p.save(update_fields=["part_status", "customer_shipment"])
@@ -358,7 +370,7 @@ def void_shipment(shipment, *, user, reason: str) -> None:
             if p.part_status == PartsStatus.RMA_CLOSED and p.returned_from_id:
                 # A return sent back unrepaired that didn't go: held again as it was, its
                 # decision and its return reopened — not put into stock.
-                p.part_status = returns.undo_return_unrepaired(p)
+                p.part_status = returns.undo_return_unrepaired(p, user=user, reason=reason.strip())
             elif is_ship_step(p.step):
                 p.part_status = PartsStatus.IN_PROGRESS
                 StepExecution.objects.create(

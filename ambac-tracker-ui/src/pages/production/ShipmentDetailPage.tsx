@@ -214,6 +214,7 @@ function VoidShipmentDialog({ shipment, open, onOpenChange }: {
 }) {
     const voidIt = useVoidShipment();
     const [reason, setReason] = useState("");
+    const [refusal, setRefusal] = useState<string | null>(null);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
@@ -229,13 +230,16 @@ function VoidShipmentDialog({ shipment, open, onOpenChange }: {
                     <Label htmlFor="vs-r">Reason</Label>
                     <Textarea id="vs-r" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                 </div>
+                {refusal && (
+                    <p className="text-sm text-destructive">Can&rsquo;t void {shipment.shipment_number}: {refusal}</p>
+                )}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={voidIt.isPending}>Cancel</Button>
                     <Button variant="destructive" disabled={voidIt.isPending || !reason.trim()}
-                        onClick={() => voidIt.mutate({ id: shipment.id, reason }, {
+                        onClick={() => { setRefusal(null); voidIt.mutate({ id: shipment.id, reason }, {
                             onSuccess: () => { toast.success(`${shipment.shipment_number} voided.`); onOpenChange(false); },
-                            onError: (e) => toast.error(errorOf(e, "Could not void")),
-                        })}>
+                            onError: (e) => setRefusal(errorOf(e, "the server refused it")),
+                        }); }}>
                         {voidIt.isPending ? "Voiding…" : "Void shipment"}
                     </Button>
                 </DialogFooter>

@@ -301,12 +301,11 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
     // returned unit can be returned to them unrepaired.
     const asked = dispositions ?? waiting.map((m) => String(m.disposition_id));
     const askedMembers = waiting.filter((m) => asked.includes(String(m.disposition_id)));
-    const returnedParts = new Set((ncr.customer_returns ?? []).map((r) => String(r.returned_part)));
     const shippedOut = (type === "SCRAP" || type === "RETURN_TO_SUPPLIER")
         ? askedMembers.filter((m) => m.part_status === "SHIPPED" || m.part_status === "RMA_CLOSED")
         : [];
     const notReturnsOut = type === "RETURN_TO_CUSTOMER"
-        ? askedMembers.filter((m) => !m.part_id || !returnedParts.has(String(m.part_id)))
+        ? askedMembers.filter((m) => !m.is_returned_unit)
         : [];
     const leftOut = [...shippedOut, ...notReturnsOut];
     // What's left is sent by PART (a part's every waiting decision is decided — a list of
