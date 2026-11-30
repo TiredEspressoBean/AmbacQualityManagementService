@@ -57,6 +57,12 @@ step**.
     yet. To get past a requirement, complete it or [request a
     bypass](#requesting-a-bypass).
 
+    A part that has left (shipped, scrapped, cancelled, dismantled, or sent
+    back to a customer unrepaired) can't be moved on or sent to rework at all.
+    A shipped one reads *"&lt;part&gt; is Shipped; it can't be moved on —
+    receive it as a customer return."* See [Customer
+    Returns](../quality/customer-returns.md).
+
 ## Quality data on individual parts
 
 Quality data is captured **in the step player**, not from a button on the part.
