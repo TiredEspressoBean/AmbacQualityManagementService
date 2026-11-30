@@ -192,6 +192,21 @@ _ENDED_PART_STATUSES = frozenset({
     PartsStatus.RMA_CLOSED,
 })
 
+# A unit that has LEFT the work — gone to the customer, sent back unrepaired, scrapped,
+# cancelled, taken apart. Nothing moves it or sends it to rework in place; a shipped one
+# comes back through Receive return… (walk 2026-11-30). Finished-but-here units
+# (COMPLETED, stock, awaiting pickup) aren't in it.
+LEFT_THE_WORK = frozenset({
+    PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED, PartsStatus.SCRAPPED,
+    PartsStatus.CANCELLED, PartsStatus.DISMANTLED,
+})
+
+
+def left_the_work_refusal(part, doing: str) -> str:
+    back = (" — receive it as a customer return."
+            if part.part_status in (PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED) else ".")
+    return f"{part.ERP_id} is {part.get_part_status_display()}; it can't be {doing}{back}"
+
 
 def _part_has_ended(part) -> bool:
     from Tracker.services.reman.core_part import ENDED_STAGES
@@ -348,6 +363,8 @@ def advance_part_step(
     """
     from Tracker.models.qms import StepTransitionLog
 
+    if part.part_status in LEFT_THE_WORK:
+        raise ValueError(left_the_work_refusal(part, "moved on"))
     if not part.step or not part.part_type:
         raise ValueError("Current step or part type is missing.")
 

@@ -260,6 +260,21 @@ class StatusActionApiTests(_Fixture):
                              format="json")
         self.assertEqual(r.status_code, 200, r.content)
 
+    def test_force_advance_never_moves_a_unit_that_has_left(self):
+        # It moved a shipped unit on and overwrote SHIPPED — an un-shipment (walk 2026-11-30).
+        from Tracker.models import StepTransitionLog
+        self.authenticate_as(self.lead, self.tenant_a)
+        for i, status in enumerate((S.SHIPPED, S.RMA_CLOSED, S.SCRAPPED, S.CANCELLED, S.DISMANTLED)):
+            p = self._part(f"PSA-FA-{i}", status)
+            r = self.client.post("/api/Parts/bulk_increment/", {"ids": [str(p.id)]}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            res = r.json()["results"][0]
+            self.assertFalse(res["ok"], (status, res))
+            self.assertIn("can't be moved on", res["error"])
+            p.refresh_from_db()
+            self.assertEqual((p.part_status, p.step_id), (status, self.step.id))
+            self.assertFalse(StepTransitionLog.objects.filter(part=p).exists())
+
     def test_a_lead_releases_and_corrects(self):
         self.authenticate_as(self.lead, self.tenant_a)
         self.assertTrue(self._post("hold", reason="fixture loose").json()["results"][0]["ok"])

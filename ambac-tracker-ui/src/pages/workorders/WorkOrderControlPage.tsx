@@ -277,7 +277,8 @@ const STATUS_OPTIONS: MockPartStatus[] = [
     "SCRAPPED",
 ];
 
-/** Units that have left the work: no rework from here (services/mes/splits). */
+/** Units that have left the work: no rework, force advance or scrap from here
+ *  (services/mes/parts.LEFT_THE_WORK). */
 const GONE_STATUSES = new Set(["SHIPPED", "RMA_CLOSED", "SCRAPPED", "CANCELLED", "DISMANTLED"]);
 
 /** What a lead's correction may set (services/mes/part_status.CORRECTABLE_STATUSES, plus
@@ -2126,7 +2127,7 @@ export function WorkOrderControlPage() {
                                                             return s ? `${s.order}. ${s.name}` : "—";
                                                         })()}
                                                     </span>
-                                                    {canForceAdvance && (
+                                                    {canForceAdvance && !GONE_STATUSES.has(String(p.status)) && (
                                                         <Button
                                                             size="icon"
                                                             variant="ghost"
@@ -2172,7 +2173,7 @@ export function WorkOrderControlPage() {
                                                         )}
                                                         {/* Quarantine is Raise NCR…, scrap is Scrap… with its
                                                             reason: no split shortcut round either (2026-11-30). */}
-                                                        {mayScrap && (
+                                                        {mayScrap && !GONE_STATUSES.has(String(p.status)) && (
                                                             <>
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuItem
