@@ -181,7 +181,10 @@ Both came off the same grinder setup, so they're one nonconformance.
    NCR is decided, its severity follows the worst defect on its records.
 
 **A complaint from the field.** Great Lakes Diesel reports that `INJ-0038-012`,
-shipped six days ago, came back with low flow.
+shipped six days ago, shows low flow on their test bench. They're keeping it in
+service for now, so nothing has come back yet. (A unit that does come back is
+received as a [customer return](../../workflows/quality/customer-returns.md), as
+in the escape below.)
 
 1. **Quality** > **NCRs** > **Raise NCR**. The parts picker shows it as
    *Shipped*. Say what's wrong, and under **Defects found** record the defect
@@ -341,6 +344,47 @@ may be wrong.
 2. Say what you would do about each. The list doesn't act: re-inspecting, accepting
    on other evidence, telling a customer or raising an NCR is your decision, made
    outside it.
+
+**A finding after the parts have gone:** **Wash Bath Thermometer TH-1** failed its
+calibration three days ago: it reads **8 °C low**. Nineteen days ago it read
+`WO-ESCAPE-01`'s wash load at 60 °C, a pass. The bath was really about 68 °C,
+over the 65 °C limit. The operator did nothing wrong: they entered what the
+instrument showed. Two of the load's six injectors have already shipped to
+Midwest Fleet Services.
+
+1. **Quality** > **Calibrations** > **View All Calibration Records**. TH-1's row
+   reads *Fail* (`CAL-TH1-2026-FAIL`). Its **What it measured** opens *What Wash
+   Bath Thermometer TH-1 measured*: the load's bath check, between its last
+   passing calibration and the failed one, with **Raise NCR… (6 units)**. Maria
+   has already used it: before raising another, check **Quality** > **NCRs** for
+   the open NCR whose description starts *Wash Bath Thermometer TH-1 found reading
+   8 °C low*. Open that one.
+2. **Parts and decisions**:
+   - `INJ-ESC-001` and `-002` read *Shipped on SHP-2026-000003 to Midwest Fleet
+     Services*. That's your list of who to tell. They aren't here to hold, but
+     they still wait for a decision, kept for the record: decide them once you
+     know what the customer is doing with them.
+   - `INJ-ESC-001` has a second row. Midwest sent it back yesterday (*Injector
+     sticking; carbon residue found on the nozzle*), and Luis received it as a
+     [customer return](../../workflows/quality/customer-returns.md) on this NCR.
+     It's quarantined here. If the Receiving track ran first, `INJ-ESC-002` has
+     come back too and has a row like it.
+   - `INJ-ESC-003` to `-006` were waiting to ship and are held, each *Awaiting
+     decision*.
+3. The NCR is Major and nothing is contained yet. **Record containment**: TH-1
+   out of service, the bath re-checked with a calibrated thermometer, and
+   Midwest told about the two units by phone.
+4. Decide the four held units: tick `INJ-ESC-003` to `-006`, **Decide 4 chosen**,
+   **Rework** (re-wash), and say why.
+5. Decide the returned unit, the quarantined `INJ-ESC-001` row: **Rework**. It's
+   worked through its return's work order and ships back to Midwest with an
+   ordinary shipment. Open **Quality** > **Customer Returns**: its return is
+   *Open* until it ships.
+
+**Try to break it:** before step 4, press **Decide all waiting** and choose
+**Scrap**. The shipped units are left out (*"2 shipped parts left out (…): a
+shipped unit can't be scrapped. Decide them on their own."*): a unit at the
+customer can't be scrapped from here. Cancel.
 
 **A gauge that's overdue:** **Torque Wrench TW-25** is past due (it's on your home
 page).

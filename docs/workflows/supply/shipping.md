@@ -91,7 +91,9 @@ number that arrives later goes on the existing record rather than needing a new
 one.
 
 **Void…** reverses a shipment, with a **required reason**, and puts the units and
-lots back where they were. A reman unit goes back to the stage it left from
+lots back where they were. It's for Shipping, Production Manager, QA Manager and
+Tenant Admin (`void_customershipment`): a void rewrites shipping history and the
+on-time figures. A reman unit goes back to the stage it left from
 (*Rebuilt*, *Scope declined* or *Rebuilt to stock*) and can ship again.
 
 A lot that was **split** to ship part of it rejoins the lot it came from: one lot

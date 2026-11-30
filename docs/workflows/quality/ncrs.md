@@ -138,7 +138,7 @@ part's own disposition, with you, or a co-signer, as who authorised it.
   disabled until it's entered. **Concession date** is today if left blank.
 - *Scrap* asks you to confirm first (*Scrap N parts?*), because the parts are
   scrapped as soon as it's saved.
-- *Scrap* and *Return to Supplier* leave out shipped parts: *"N shipped part(s)
+- *Scrap* and *Return to Supplier* leave out shipped parts: *"N shipped parts
   left out (…): a shipped unit can't be scrapped. Decide them on their own."*
   If every part chosen has shipped: *"Every one of these has shipped; a shipped
   unit can't be scrapped or returned to the supplier."*

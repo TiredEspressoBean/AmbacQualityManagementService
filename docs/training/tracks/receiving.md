@@ -157,6 +157,42 @@ whole delivery and the QA manager decides. Rejecting a whole lot isn't yours eit
 **On order** now lists 80 replacements on `PO-2026-0006` for that date. That line is
 the only thing that tells the planner the shortage has an end.
 
+### A customer sends one back
+
+**You will:** receive a unit a customer returned.
+
+Midwest Fleet Services has sent back `INJ-ESC-002`, one of the two injectors that
+shipped from the wash load QA is now investigating. Their RMA number is
+`MFS-RMA-2297`, and their note says *"Sticking open; carbon on the nozzle."*
+
+1. Type `INJ-ESC-002` into the lookup on your home page (*Look up a work order,
+   serial, lot or location…*). A unit that has shipped opens on its own page: it
+   reads *Shipped*, and its **Shipment** is `SHP-2026-000003`. Click **Receive
+   return…**. (Starting from the packing slip works too: open `SHP-2026-000003`,
+   and each unit row has its own **Receive return…**.)
+2. *Receive a customer return*: put their note in **What does the customer say is
+   wrong?**, their RMA number in **Customer's RMA or complaint number**, and pick
+   **Injector Reman** as the **Process for its work order**.
+3. Under **NCR**, choose the one marked *(already lists this unit)*, whose
+   description starts *Wash Bath Thermometer TH-1 found reading 8 °C low*. That's
+   the finding this unit belongs to.
+4. **Receive return**. You land on the new return, `RMA-…`: the unit as it shipped,
+   the unit as it came back (*Quarantined*), its work order and the NCR.
+
+Open the part again. The shipped record reads *"Returned by the customer on RMA-….
+This row stays as it shipped; the work, and its life tracking, moved to the
+returned unit."* Nothing about the original shipment changed. QA decides what
+happens to the unit next.
+
+**Try to break it:**
+
+- look for **Receive return…** on `INJ-ESC-002`'s shipped record again. It's
+  gone: that shipment's unit has already come back. If it comes back again later,
+  it's received from its latest record.
+- open `INJ-ESC-003`. It never shipped, so there's no **Receive return…** at all.
+
+See [Customer Returns](../../workflows/quality/customer-returns.md).
+
 ---
 
 ## 6. Put it away, and count it

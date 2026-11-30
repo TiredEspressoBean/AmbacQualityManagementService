@@ -11,7 +11,9 @@ receiving](../reman/receiving.md), not here.
 ## Receiving a return
 
 On the part page of a **shipped** unit, or of one sent back unrepaired on an
-earlier return, click **Receive return…**. The dialog
+earlier return, click **Receive return…**. Looking up a shipped serial opens
+its part page. Each unit row on a shipment's page has **Receive return…** too,
+for starting from the packing slip. The dialog
 *Receive a customer return* asks:
 
 | Field | |
@@ -19,7 +21,7 @@ earlier return, click **Receive return…**. The dialog
 | **What does the customer say is wrong?** | Required. It becomes the NCR's description |
 | **Customer's RMA or complaint number** | Their reference, if they gave one |
 | **Process for its work order** | Required. One of the part type's approved processes: the routing the returned unit will be worked through |
-| **NCR** | **Raise a new NCR** (the default), or **Put it on NCR-…** to add it to an open one |
+| **NCR** | **Raise a new NCR** (the default), or **Put it on NCR-… — &lt;description&gt;** to add it to an open one. NCRs that already list this unit come first, marked *(already lists this unit)* |
 
 **Receive return** then does all of this at once, and takes you to the return's
 page:
