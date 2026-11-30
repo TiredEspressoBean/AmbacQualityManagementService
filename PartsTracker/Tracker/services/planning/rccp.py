@@ -674,7 +674,8 @@ def _forecast_demand(tenant, ref: _RefData, buckets, now) -> dict:
             'labor_hours': round(labor_total, 1)}
 
 
-def build_capacity_load(tenant, months: int = 24, critical_only: bool = False) -> dict:
+def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *,
+                        now: datetime | None = None) -> dict:
     """Capacity vs load per (resource, monthly bucket) over `months`.
 
     Returns a JSON-friendly dict: buckets[], labor[], and work_centers[] each with
@@ -686,12 +687,17 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False) -
     scenery a planner scrolls past. It filters the OUTPUT and nothing else: every
     centre still accrues load, the labor and material lanes are untouched, and the
     numbers on a filtered row are identical to the numbers on the same row unfiltered.
-    Making it change the arithmetic would mean two views that disagree."""
+    Making it change the arithmetic would mean two views that disagree.
+
+    `now` is the one clock the whole answer is measured from (default: now). The
+    current month offers only what is left of it, so two answers computed a moment
+    apart differ at the end of a month, when that remainder is a sliver; callers that
+    compare two views pass the same `now`."""
 
     import collections
 
     ref = _load_reference(tenant)
-    start = timezone.now()
+    start = now or timezone.now()
     buckets = _month_buckets(tenant, start, months)
     n = len(buckets)
     _with_crew_windows(ref, tenant, start, buckets[-1].end)
@@ -907,7 +913,7 @@ def _forecast_for_candidate(tenant, part_type_id, quantity: int, target_date: da
 
 
 def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
-                       months: int = 24) -> dict:
+                       months: int = 24, *, now: datetime | None = None) -> dict:
     """Can we take `quantity` of `part_type_id` due `target_date`? Explode its routing,
     add to everything already planned — work orders, open order lines (firm and RFI)
     and unclaimed forecast — and check whether any resource runs out by the due date.
@@ -917,7 +923,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     import collections
 
     ref = _load_reference(tenant)
-    start = timezone.now()
+    start = now or timezone.now()   # one clock for the whole answer (see build_capacity_load)
     buckets = _month_buckets(tenant, start, months)
     _with_crew_windows(ref, tenant, start, buckets[-1].end)
     n = len(buckets)

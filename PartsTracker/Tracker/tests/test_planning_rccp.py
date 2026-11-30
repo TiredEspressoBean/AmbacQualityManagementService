@@ -910,29 +910,38 @@ class RccpCriticalResourceTests(_RccpFixture, TestCase):
         WorkCenter.objects.filter(pk=self.wc.pk).update(is_critical=True)
         self.assertEqual(self._names(critical_only=True), ["Cell A"])
 
+    @staticmethod
+    def _mid_month():
+        """One clock for both views, mid-month: on the last day of a month the current
+        bucket's remaining capacity is a sliver, and two views computed a moment apart
+        disagreed on it (sweep 2026-11-30)."""
+        return timezone.now().replace(day=15, hour=12, minute=0, second=0, microsecond=0)
+
     def test_filter_does_not_change_the_numbers_on_a_kept_row(self):
         """The whole point. A filtered heatmap that reported different load would be a
         second, quieter answer to the same question."""
-        today = timezone.now().date()
+        now = self._mid_month()
+        today = now.date()
         self._wo(10, due=today + timedelta(days=5), start=today)
         WorkCenter.objects.filter(pk=self.wc.pk).update(is_critical=True)
 
-        full = next(w for w in rccp.build_capacity_load(self.tenant, months=2)
+        full = next(w for w in rccp.build_capacity_load(self.tenant, months=2, now=now)
                     ["work_centers"] if w["name"] == "Cell A")
         filtered = rccp.build_capacity_load(
-            self.tenant, months=2, critical_only=True)["work_centers"][0]
+            self.tenant, months=2, critical_only=True, now=now)["work_centers"][0]
         self.assertEqual(filtered["series"], full["series"])
 
     def test_labor_and_totals_are_untouched_by_the_filter(self):
         """Labor is not a work centre and never hides; `work_center_total` has to keep
         counting the centres the filter dropped, or a narrowed view is
         indistinguishable from a two-centre shop."""
-        today = timezone.now().date()
+        now = self._mid_month()
+        today = now.date()
         self._wo(10, due=today + timedelta(days=5), start=today)
         WorkCenter.objects.filter(pk=self.wc.pk).update(is_critical=True)
 
-        full = rccp.build_capacity_load(self.tenant, months=2)
-        filtered = rccp.build_capacity_load(self.tenant, months=2, critical_only=True)
+        full = rccp.build_capacity_load(self.tenant, months=2, now=now)
+        filtered = rccp.build_capacity_load(self.tenant, months=2, critical_only=True, now=now)
         self.assertEqual(filtered["labor"]["series"], full["labor"]["series"])
         self.assertEqual(filtered["work_center_total"], 2)
         self.assertTrue(filtered["critical_only"])
