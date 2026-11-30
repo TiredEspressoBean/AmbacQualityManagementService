@@ -2487,7 +2487,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         # Get quality reports aggregated by step
         qr_stats = QualityReports.objects.filter(
             part__work_order=work_order,
-            step_id__in=step_ids
+            step_id__in=step_ids,
+            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         ).values('step_id').annotate(
             total=Count('id'),
             passed=Count('id', filter=Q(status='PASS')),
@@ -4543,7 +4544,10 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
 
         part_type = self.get_object()
 
-        all_reports = self.qs_for_user(QualityReports).filter(part__part_type=part_type)
+        all_reports = self.qs_for_user(QualityReports).filter(
+            part__part_type=part_type,
+            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
+        )
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: out of FPY
         # on both sides, and reported as its own "needed repair" rate.
         repair = all_reports.filter(status='REPAIR').count()

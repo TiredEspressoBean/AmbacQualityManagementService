@@ -2095,6 +2095,29 @@ class CustomerReturn(SecureModel):
         User, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='customer_returns_received',
     )
+    receipt_report = models.OneToOneField(
+        'Tracker.QualityReports', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='customer_return_receipt',
+        help_text="The FAIL record filed at receipt, which holds the unit under its NCR. A "
+                  "field failure, not the RMA step's own: kept out of first-pass yield and "
+                  "step defect rates (user ruling 2026-11-30).",
+    )
+
+    STATUS_CHOICES = [('OPEN', 'Open'), ('CLOSED', 'Closed')]
+    OUTCOME_CHOICES = [
+        ('SHIPPED_AGAIN', 'Shipped again'),
+        ('SCRAPPED', 'Scrapped'),
+        ('RETURNED_UNREPAIRED', 'Returned unrepaired'),
+        ('TO_STOCK', 'Into stock'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='OPEN')
+    outcome = models.CharField(
+        max_length=24, choices=OUTCOME_CHOICES, blank=True,
+        help_text="How it ended — set once, by the event that ended its unit "
+                  "(services/qms/customer_return.settle).",
+    )
+    closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = 'Customer Return'

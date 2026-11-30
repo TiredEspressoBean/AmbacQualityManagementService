@@ -2521,11 +2521,21 @@ export type CustomerReturn = {
   received_at: string;
   received_by: number | null;
   received_by_name: string | null;
+  status: OpenClosedEnum;
   outcome: CustomerReturnOutcomeEnum | NullEnum | null;
   outcome_label: string | null;
+  closed_at: string | null;
   is_open: boolean;
   can_return_unrepaired: boolean;
 };
+export type OpenClosedEnum =
+  /**
+   * * `OPEN` - Open
+   * `CLOSED` - Closed
+   *
+   * @enum OPEN, CLOSED
+   */
+  "OPEN" | "CLOSED";
 export type CustomerReturnOutcomeEnum =
   /**
    * * `SHIPPED_AGAIN` - SHIPPED_AGAIN
@@ -5813,7 +5823,7 @@ export type MyLastFinished = {
 export type NCR = {
   id: string;
   ncr_number: string;
-  state: NCRStateEnum;
+  state: OpenClosedEnum;
   state_display: string;
   closed_at: string | null;
   description?: string | undefined;
@@ -5867,14 +5877,6 @@ export type NCR = {
   updated_at: string;
   archived: boolean;
 };
-export type NCRStateEnum =
-  /**
-   * * `OPEN` - Open
-   * `CLOSED` - Closed
-   *
-   * @enum OPEN, CLOSED
-   */
-  "OPEN" | "CLOSED";
 export type NCRTodo = {
   /**
    * Decisions not yet made.
@@ -21570,6 +21572,7 @@ const CoreStartTeardownBatchResponse = z.object({
   work_order_erp_id: z.string(),
   transitioned_core_ids: z.array(z.string().uuid()),
 });
+const OpenClosedEnum = z.enum(["OPEN", "CLOSED"]);
 const CustomerReturnOutcomeEnum = z.enum([
   "SHIPPED_AGAIN",
   "SCRAPPED",
@@ -21598,8 +21601,10 @@ const CustomerReturn = z.object({
   received_at: z.string().datetime({ offset: true }),
   received_by: z.number().int().nullable(),
   received_by_name: z.string().nullable(),
+  status: OpenClosedEnum,
   outcome: z.union([CustomerReturnOutcomeEnum, NullEnum]).nullable(),
   outcome_label: z.string().nullable(),
+  closed_at: z.string().datetime({ offset: true }).nullable(),
   is_open: z.boolean(),
   can_return_unrepaired: z.boolean(),
 });
@@ -24195,7 +24200,6 @@ const PatchedMilestoneRequest = z
     is_active: z.boolean(),
   })
   .partial();
-const NCRStateEnum = z.enum(["OPEN", "CLOSED"]);
 const NCRTodo = z.object({
   awaiting_decision: z.number().int(),
   containment_needed: z.boolean(),
@@ -24232,7 +24236,7 @@ const NCRRef = z.object({ id: z.string().uuid(), ncr_number: z.string() });
 const NCR = z.object({
   id: z.string().uuid(),
   ncr_number: z.string(),
-  state: NCRStateEnum,
+  state: OpenClosedEnum,
   state_display: z.string(),
   closed_at: z.string().datetime({ offset: true }).nullable(),
   description: z.string().optional(),
@@ -31825,6 +31829,7 @@ export const schemas = {
   CoreLotReceiveRequest,
   CoreStartTeardownBatchInputRequest,
   CoreStartTeardownBatchResponse,
+  OpenClosedEnum,
   CustomerReturnOutcomeEnum,
   CustomerReturn,
   PaginatedCustomerReturnList,
@@ -32108,7 +32113,6 @@ export const schemas = {
   CreateMilestoneTemplateRevisionInputRequest,
   MilestoneRequest,
   PatchedMilestoneRequest,
-  NCRStateEnum,
   NCRTodo,
   NCRMember,
   NCRReportRef,
@@ -37711,6 +37715,11 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
         name: "search",
         type: "Query",
         schema: z.string().optional(),
+      },
+      {
+        name: "status",
+        type: "Query",
+        schema: z.enum(["CLOSED", "OPEN"]).optional(),
       },
     ],
     response: PaginatedCustomerReturnList,

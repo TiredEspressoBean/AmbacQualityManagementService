@@ -29,9 +29,10 @@ class CustomerReturnSerializer(serializers.ModelSerializer):
             'returned_part', 'returned_part_status', 'part_type_name',
             'work_order', 'work_order_erp_id', 'ncr', 'ncr_number',
             'received_at', 'received_by', 'received_by_name',
-            'outcome', 'outcome_label', 'is_open', 'can_return_unrepaired',
+            'status', 'outcome', 'outcome_label', 'closed_at', 'is_open', 'can_return_unrepaired',
         ]
         read_only_fields = fields
+        extra_kwargs = {'closed_at': {'allow_null': True}}
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_received_by_name(self, obj):
@@ -42,25 +43,28 @@ class CustomerReturnSerializer(serializers.ModelSerializer):
         choices=['SHIPPED_AGAIN', 'SCRAPPED', 'RETURNED_UNREPAIRED', 'TO_STOCK', 'CANCELLED'],
         allow_null=True))
     def get_outcome(self, obj):
-        from Tracker.services.qms.customer_return import outcome
-        return outcome(obj)
+        return obj.outcome or None   # stored, set once by the ending event
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_outcome_label(self, obj):
-        from Tracker.services.qms.customer_return import OUTCOME_LABELS, outcome
-        o = outcome(obj)
-        return OUTCOME_LABELS.get(o) if o else None
+        return obj.get_outcome_display() if obj.outcome else None
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_open(self, obj):
-        from Tracker.services.qms.customer_return import outcome
-        return outcome(obj) is None
+        return obj.status == 'OPEN'
 
     @extend_schema_field(serializers.BooleanField())
     def get_can_return_unrepaired(self, obj):
-        """QA has decided Return to customer unrepaired, and the unit hasn't ended."""
-        from Tracker.services.qms.customer_return import _decided_to_return, outcome
-        return outcome(obj) is None and _decided_to_return(obj) is not None
+        """QA has decided Return to customer unrepaired (still to carry out), and the
+        return is open. Annotated on the list (CustomerReturnViewSet); one query otherwise."""
+        if obj.status != 'OPEN':
+            return False
+        decided = getattr(obj, '_return_decided', None)
+        if decided is None:
+            from Tracker.services.qms.customer_return import _decided_to_return
+            d = _decided_to_return(obj)
+            decided = d is not None and d.current_state != 'CLOSED'
+        return bool(decided)
 
 
 class ReceiveReturnRequestSerializer(serializers.Serializer):

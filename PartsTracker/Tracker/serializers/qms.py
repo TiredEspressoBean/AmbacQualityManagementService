@@ -1039,7 +1039,8 @@ class NCRSerializer(SecureModelMixin):
     def get_customer_returns(self, obj):
         """The customer returns this NCR holds: a return-to-customer decision is offered
         on it only then."""
-        return [{'id': str(r.id), 'return_number': r.return_number}
+        return [{'id': str(r.id), 'return_number': r.return_number,
+                 'returned_part': str(r.returned_part_id)}
                 for r in sorted(obj.customer_returns.all(), key=lambda r: r.return_number)]
 
     @extend_schema_field(NCRMemberSerializer(many=True))

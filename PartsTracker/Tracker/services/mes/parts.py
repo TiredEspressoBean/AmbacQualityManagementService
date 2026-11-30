@@ -174,7 +174,12 @@ def production_machines(step_id, *, preferred_only=False) -> list:
 
 
 def _cascade_work_order_completion(part: Parts) -> None:
-    """Convenience entry point for Parts-side callers — see _cascade_work_order_completion_for_subject."""
+    """Convenience entry point for Parts-side callers — see _cascade_work_order_completion_for_subject.
+
+    Every way a unit ends comes through here, so a customer return's outcome is set here
+    too, from the ending (services/qms/customer_return.settle; no-op for other parts)."""
+    from Tracker.services.qms.customer_return import settle
+    settle(part)
     _cascade_work_order_completion_for_subject(part.work_order)
 
 

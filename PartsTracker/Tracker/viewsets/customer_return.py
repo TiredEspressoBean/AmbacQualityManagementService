@@ -23,12 +23,23 @@ class CustomerReturnViewSet(TenantScopedMixin, mixins.ListModelMixin, mixins.Ret
     queryset = (CustomerReturn.unscoped
                 .select_related('customer', 'original_part', 'original_shipment',
                                 'returned_part__part_type', 'work_order', 'ncr', 'received_by'))
+
+    def get_queryset(self):
+        # Whether QA's Return to customer decision waits to be carried out — one EXISTS
+        # per row instead of a query each (can_return_unrepaired).
+        from django.db.models import Exists, OuterRef
+        from Tracker.models import QuarantineDisposition
+        decided = (QuarantineDisposition.unscoped  # tenant-safe: correlated to a scoped return
+                   .filter(part_id=OuterRef('returned_part_id'), archived=False,
+                           disposition_type='RETURN_TO_CUSTOMER')
+                   .exclude(current_state='CLOSED'))
+        return super().get_queryset().annotate(_return_decided=Exists(decided))
     serializer_class = CustomerReturnSerializer
     http_method_names = ['get', 'post', 'head', 'options']
     filter_backends = [DjangoFilterBackend, OrderingFilter, filters.SearchFilter]
     search_fields = ['return_number', 'customer_reference', 'customer__name',
                      'original_part__ERP_id', 'ncr__ncr_number']
-    filterset_fields = ['customer', 'original_part', 'returned_part', 'ncr']
+    filterset_fields = ['customer', 'original_part', 'returned_part', 'ncr', 'status']
     ordering_fields = ['received_at', 'return_number']
     ordering = ['-received_at']
 

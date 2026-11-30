@@ -1,35 +1,42 @@
 """Customer returns (RMA) of a shipped unit — new work on a known unit, never an
 un-shipment (user rulings 2026-11-30).
 
-`receive_return` takes a SHIPPED unit back: the shipped row is left exactly as it went
-(its status, work order, shipment, CoC — so every delivery figure stays as it was), and
-a new row is made for the same unit — same serial and part type, `returned_from` the
-shipped row — on a work order of its own (the RMA number), through the process the
-receiver picks. That row is held under an NCR naming the customer's complaint, raised or
-adopted, and carries the unit's life tracking on: one running total follows the live
-unit, so a returned unit's limit sees its whole life.
+`receive_return` takes a unit back from the customer — SHIPPED, or one already sent back
+unrepaired (RMA_CLOSED) that comes back again. The row it went out as is left exactly as
+it went (status, work order, shipment, CoC — so every delivery figure stays as it was),
+and a new row is made for the same unit — same serial and part type, `returned_from` that
+row — on a work order of its own (the RMA number), through the process the receiver
+picks. It is held under an NCR naming the customer's complaint, raised or joined, and
+carries the unit's life tracking on: one running total follows the live unit, so its
+limit sees its whole life. The FAIL record that holds it is the return's receipt — a
+field failure, kept out of first-pass yield and step defect rates.
 
 What happens next is QA's decision on that NCR — rework (then ship anew, with a CoC if
 the customer requires one), scrap, use as is, or RETURN_TO_CUSTOMER — and, for the last,
 `return_unrepaired` ships it back as it came: no CoC, a returned-as-received note, the
-unit ending RMA_CLOSED. How the return ended is read from where its unit ended
-(`outcome`), never set by hand.
+unit ending RMA_CLOSED.
+
+The return is OPEN until an event ends its unit; that event sets its outcome, once
+(`settle`): shipped again, scrapped, returned unrepaired, into stock, cancelled. A unit
+that is COMPLETED or AWAITING_PICKUP is not at the customer or on the shelf yet, so the
+return stays open; a route that ends RMA_CLOSED doesn't end it — only `return_unrepaired`
+does. Voiding the shipment that ended it reopens it (`reopen`).
 """
 from __future__ import annotations
 
 from django.db import transaction
+from django.utils import timezone
 
 from Tracker.models import PartsStatus
 
 S = PartsStatus
 
-# Where the returned unit ends, and what that says the return came to.
-_OUTCOMES = {
+# The unit's ending, and the outcome it gives the return. Return unrepaired is set by
+# return_unrepaired itself; COMPLETED / AWAITING_PICKUP end nothing.
+_OUTCOME_OF = {
     S.SHIPPED: 'SHIPPED_AGAIN',
     S.SCRAPPED: 'SCRAPPED',
-    S.RMA_CLOSED: 'RETURNED_UNREPAIRED',
     S.IN_STOCK: 'TO_STOCK',
-    S.AWAITING_PICKUP: 'TO_STOCK',
     S.CANCELLED: 'CANCELLED',
 }
 OUTCOME_LABELS = {
@@ -39,17 +46,56 @@ OUTCOME_LABELS = {
     'TO_STOCK': 'Into stock',
     'CANCELLED': 'Cancelled',
 }
+# Back from the customer: what a return is received from.
+_AT_THE_CUSTOMER = (S.SHIPPED, S.RMA_CLOSED)
 
 
 def outcome(customer_return) -> str | None:
-    """How the return ended, from where its unit ended; None while it's still open."""
-    return _OUTCOMES.get(customer_return.returned_part.part_status)
+    """How the return ended; None while it is open."""
+    return customer_return.outcome or None
+
+
+def _open_return_of(part):
+    from Tracker.models import CustomerReturn
+    if not getattr(part, 'returned_from_id', None):
+        return None
+    return (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(returned_part_id=part.pk, status='OPEN').first())
+
+
+def settle(part, *, ending: str | None = None) -> None:
+    """End `part`'s open return with the outcome its ending gives — once. Called by the
+    events that end a unit (the work-order completion cascade, a disposition's status
+    change, return_unrepaired). No-op for a part that isn't a returned unit, or whose
+    status ends nothing (COMPLETED, AWAITING_PICKUP, a route's RMA_CLOSED)."""
+    customer_return = _open_return_of(part)
+    if customer_return is None:
+        return
+    result = ending or _OUTCOME_OF.get(part.part_status)
+    if not result:
+        return
+    customer_return.status = 'CLOSED'
+    customer_return.outcome = result
+    customer_return.closed_at = timezone.now()
+    customer_return.save(update_fields=['status', 'outcome', 'closed_at', 'updated_at'])
+
+
+def reopen(part) -> None:
+    """The shipment that ended `part`'s return was voided: the unit is back, and so is the
+    return."""
+    from Tracker.models import CustomerReturn
+    if not getattr(part, 'returned_from_id', None):
+        return
+    (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
+     .filter(returned_part_id=part.pk, status='CLOSED',
+             outcome__in=['SHIPPED_AGAIN', 'RETURNED_UNREPAIRED'])
+     .update(status='OPEN', outcome='', closed_at=None, updated_at=timezone.now()))
 
 
 def receive_refusal(part) -> str | None:
     """Why `part` can't be received back as a customer return, or None."""
     from Tracker.services.reman.core_steps import core_of
-    if part.part_status != S.SHIPPED:
+    if part.part_status not in _AT_THE_CUSTOMER or part.customer_shipment_id is None:
         return f"{part.ERP_id} hasn't shipped ({part.get_part_status_display()}); a return is of a shipped unit."
     if core_of(part) is not None:
         return f"{part.ERP_id} is a reman core; it comes back through core receiving."
@@ -86,32 +132,37 @@ def _carry_life_tracking(original, returned) -> int:
 
 def receive_return(part, *, user, process, complaint: str, customer_reference: str = '',
                    ncr=None):
-    """Receive `part` (SHIPPED) back from its customer. Returns the CustomerReturn.
+    """Receive `part` back from its customer. Returns the CustomerReturn.
 
     Raises:
-        ValueError: the part can't come back (not shipped, a core, already returned), no
-            complaint, a process for another part type or not approved, or an NCR that
-            isn't open.
+        ValueError: the part can't come back (not at the customer, a core, already
+            returned), no complaint, a process for another part type or not approved,
+            or an NCR that isn't open.
     """
-    from Tracker.models import CustomerReturn, Parts
+    from Tracker.models import CustomerReturn, Parts, QualityReports
     from Tracker.services.mes.work_order import plan_work_order
     from Tracker.services.qms.ncr import add_parts, raise_ncr_for_parts
 
     complaint = (complaint or '').strip()
     if not complaint:
         raise ValueError("Say what the customer says is wrong.")
-    refusal = receive_refusal(part)
-    if refusal:
-        raise ValueError(refusal)
     if process is None or process.part_type_id != part.part_type_id:
         raise ValueError(f"Choose a process for {part.part_type.name if part.part_type_id else 'this part type'}.")
     if ncr is not None and ncr.state != 'OPEN':
         raise ValueError(f"{ncr.ncr_number} is closed — raise a new NCR for this return.")
-    customer = _customer_for(part)
-    if customer is None:
-        raise ValueError(f"{part.ERP_id} has no customer on record to return it from.")
 
     with transaction.atomic():
+        # Locked, and checked under the lock: two receipts of one unit (a double submit)
+        # can't both make a new row.
+        part = (Parts.objects.select_for_update(of=('self',))  # tenant-safe: by pk of an in-tenant part
+                .select_related('part_type', 'customer_shipment__customer').get(pk=part.pk))
+        refusal = receive_refusal(part)
+        if refusal:
+            raise ValueError(refusal)
+        customer = _customer_for(part)
+        if customer is None:
+            raise ValueError(f"{part.ERP_id} has no customer on record to return it from.")
+
         number = CustomerReturn.generate_return_number(part.tenant)
         # Its own work order, named for the return, through the process picked. Planned
         # like any (approved routing only), with no BOM explosion: a returned unit's parts
@@ -129,12 +180,15 @@ def receive_return(part, *, user, process, complaint: str, customer_reference: s
             ncr = raise_ncr_for_parts([returned], user=user, description=what)
         else:
             add_parts(ncr, [returned], user=user, reason=what)
+        # The FAIL record that holds it: the return's receipt.
+        receipt = (QualityReports.objects  # tenant-safe: keyed to the in-tenant part just made
+                   .filter(part=returned, ncr=ncr).order_by('-created_at').first())
 
         customer_return = CustomerReturn.objects.create(
             tenant=part.tenant, return_number=number, customer=customer,
             customer_reference=(customer_reference or '').strip(), complaint=complaint,
             original_part=part, original_shipment=part.customer_shipment,
-            returned_part=returned, work_order=work_order, ncr=ncr,
+            returned_part=returned, work_order=work_order, ncr=ncr, receipt_report=receipt,
             received_by=user if getattr(user, 'is_authenticated', False) else None)
     return customer_return
 
@@ -142,7 +196,7 @@ def receive_return(part, *, user, process, complaint: str, customer_reference: s
 def _decided_to_return(customer_return):
     from Tracker.models import QuarantineDisposition
     return (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(part=customer_return.returned_part, archived=False,
+            .filter(part_id=customer_return.returned_part_id, archived=False,
                     disposition_type='RETURN_TO_CUSTOMER')
             .order_by('-created_at').first())
 
@@ -151,23 +205,35 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
                       reference: str = '', notes: str = ''):
     """Ship a returned unit back as it came, on QA's Return to customer unrepaired
     decision: a shipment with no CoC (the returned-as-received note says what happened),
-    the unit ending RMA_CLOSED — not SHIPPED, so no delivery figure counts it. Returns
-    the CustomerShipment.
+    the unit ending RMA_CLOSED — not SHIPPED, so no delivery figure counts it — and the
+    decision closed with it, so the NCR can close. Returns the CustomerShipment.
     """
     from django.contrib.contenttypes.models import ContentType
-    from Tracker.models import CustomerShipment, Parts, RecordEdit
+    from Tracker.models import CustomerShipment, Parts, QuarantineDisposition, RecordEdit
     from Tracker.services.mes.parts import (
         TERMINAL_PART_STATUSES, _cascade_work_order_completion, end_open_executions,
+        is_held_by_hand, on_hold_refusal,
     )
+    from Tracker.services.qms.disposition import complete_disposition_resolution
 
     with transaction.atomic():
         part = Parts.objects.select_for_update().get(pk=customer_return.returned_part_id)  # tenant-safe: by FK
         if part.part_status in TERMINAL_PART_STATUSES:
             raise ValueError(f"{part.ERP_id} is {part.get_part_status_display()}; this return has ended.")
+        # A person's hold stops every mover until Release (ruling 2026-11-30).
+        if is_held_by_hand(part):
+            raise ValueError(on_hold_refusal(part))
         decision = _decided_to_return(customer_return)
-        if decision is None:
+        if decision is None or decision.current_state == 'CLOSED':
             raise ValueError(f"QA decides it first: Return to customer unrepaired on "
                              f"{customer_return.ncr.ncr_number}.")
+        # Another finding on it still waiting for its decision: that one goes first.
+        undecided = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                     .filter(part=part, archived=False, disposition_type='')
+                     .exclude(current_state='CLOSED').exclude(pk=decision.pk).first())
+        if undecided is not None:
+            raise ValueError(f"{part.ERP_id} has a decision still to make "
+                             f"({undecided.disposition_number}); decide it first.")
         shipment = CustomerShipment.objects.create(
             tenant=part.tenant, customer=customer_return.customer,
             shipped_by=user if getattr(user, 'is_authenticated', False) else None,
@@ -185,5 +251,47 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
                    f"({customer_return.return_number}, {decision.disposition_number})",
             edited_by=user)
         end_open_executions(part)
+        # The decision is carried out: closed, so the NCR can close. When something it
+        # needs first isn't done (an NCR's containment on a Major finding), it stays for QA
+        # to close as any decision is — the dock isn't held up on QA's paperwork, and a unit
+        # back at the customer can't be re-decided either way (the off-site guard).
+        try:
+            with transaction.atomic():
+                complete_disposition_resolution(decision, user)
+        except ValueError:
+            pass
+        settle(part, ending='RETURNED_UNREPAIRED')
         _cascade_work_order_completion(part)
     return shipment
+
+
+def status_before_return_unrepaired(part) -> str:
+    """What `part` was before it was returned unrepaired — for a void of that shipment."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import Parts, RecordEdit
+    edit = (RecordEdit.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(content_type=ContentType.objects.get_for_model(Parts), object_id=part.pk,
+                    field_name='part_status', new_value=S.RMA_CLOSED)
+            .order_by('-edited_at').first())
+    prior = edit.old_value if edit is not None else ''
+    return prior if prior in S.values else S.QUARANTINED
+
+
+def undo_return_unrepaired(part) -> str:
+    """A void of the shipment that sent `part` back unrepaired: it didn't go. The unit is
+    back as it was (held, from the record of the return), its Return to customer decision
+    open again so it can be sent back for real, and its return reopened. Returns the
+    status it goes back to; the caller saves the part."""
+    from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.ncr import sync_state
+    prior = status_before_return_unrepaired(part)
+    decisions = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                     .filter(part=part, archived=False, disposition_type='RETURN_TO_CUSTOMER',
+                             current_state='CLOSED'))
+    QuarantineDisposition.objects.filter(pk__in=[d.pk for d in decisions]).update(  # tenant-safe: pks just read
+        current_state='IN_PROGRESS', resolution_completed=False,
+        resolution_completed_at=None, resolution_completed_by=None)
+    for ncr_id in {d.ncr_id for d in decisions}:
+        sync_state(ncr_id)   # reopening a decision reopens its NCR
+    reopen(part)
+    return prior

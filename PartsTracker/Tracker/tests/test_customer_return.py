@@ -49,7 +49,12 @@ class _ReturnFixture(TenantTestCase):
         return receive_return(self.shipped, user=self.user_a, **kw)
 
     def _decide(self, customer_return, decision):
+        from django.utils import timezone
         from Tracker.services.qms.disposition import decide_disposition
+        # Containment recorded, as QA does on a Major finding before a decision can close.
+        NCR.objects.filter(pk=customer_return.ncr_id).update(
+            containment_action="Unit held at the dock on receipt.",
+            containment_completed_at=timezone.now(), containment_completed_by=self.user_a)
         d = QuarantineDisposition.objects.get(part=customer_return.returned_part,
                                               ncr=customer_return.ncr)
         return decide_disposition(d, disposition_type=decision, authorized_by=self.user_a,
@@ -138,6 +143,7 @@ class ReturnOutcomeTests(_ReturnFixture):
         from Tracker.reports.adapters.returned_as_received import build_returned_as_received_context
         from Tracker.reports.adapters.shipment_documents import build_shipment_document_context
         from Tracker.services.mes.shipping import delivery_performance
+        otd_before = delivery_performance(self.tenant_a)
         cr = self._receive(customer_reference="MF-RMA-302")
         with self.assertRaisesRegex(ValueError, "QA decides it first"):
             return_unrepaired(cr, user=self.user_a)
@@ -147,8 +153,11 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.assertEqual((back.part_status, back.customer_shipment_id), (S.RMA_CLOSED, shipment.id))
         self.assertEqual(shipment.customer, self.customer)
         cr.refresh_from_db()
-        self.assertEqual(outcome(cr), "RETURNED_UNREPAIRED")
-        self.assertEqual(delivery_performance(self.tenant_a)["deliveries"], 0)
+        self.assertEqual((outcome(cr), cr.status), ("RETURNED_UNREPAIRED", "CLOSED"))
+        self.assertEqual(delivery_performance(self.tenant_a), otd_before)
+        # The decision is carried out: closed with the return, so the NCR can close.
+        decision = QuarantineDisposition.objects.get(part=back, disposition_type="RETURN_TO_CUSTOMER")
+        self.assertEqual(decision.current_state, "CLOSED")
         # No CoC for it; the returned-as-received note says what happened.
         coc = build_shipment_document_context(shipment, self.tenant_a, certifiable_only=True)
         self.assertEqual(coc.items, [])
@@ -164,6 +173,7 @@ class ReturnOutcomeTests(_ReturnFixture):
         from Tracker.services.mes.shipping import delivery_performance, order_shipping, ship
         cr = self._receive()
         before = order_shipping(self.order)
+        otd_before = delivery_performance(self.tenant_a)
         Parts.objects.filter(pk=cr.returned_part_id).update(part_status=S.IN_STOCK)
         QuarantineDisposition.objects.filter(part=cr.returned_part).update(current_state="CLOSED")
         shipment = ship(tenant=self.tenant_a, user=self.user_a,
@@ -171,8 +181,98 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.assertEqual(shipment.customer, self.customer)
         cr.refresh_from_db()
         self.assertEqual(outcome(cr), "SHIPPED_AGAIN")
-        self.assertEqual(delivery_performance(self.tenant_a)["deliveries"], 0)
+        self.assertEqual(delivery_performance(self.tenant_a), otd_before)
         self.assertEqual(order_shipping(self.order), before)
+
+    def test_reworked_into_stock_closes_it_into_stock_and_it_ships_from_the_board(self):
+        """The real Rework decision, then the unit into stock: the return closes Into
+        stock on that event, and the unit is on the shipping board under its customer
+        (Gap 1, 2026-11-30)."""
+        from Tracker.services.mes.part_status import correct_status
+        from Tracker.services.mes.shipping import ready_to_ship
+        cr = self._receive()
+        self._decide(cr, "REWORK")
+        back = Parts.objects.get(pk=cr.returned_part_id)
+        self.assertEqual(back.part_status, S.REWORK_NEEDED)
+        cr.refresh_from_db()
+        self.assertEqual(cr.status, "OPEN")
+        # Reworked and re-inspected (its decision closed, the unit back at work), then
+        # booked into stock.
+        QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
+        Parts.objects.filter(pk=back.pk).update(part_status=S.IN_PROGRESS)
+        [r] = correct_status(self.tenant_a.id, [back.pk], S.IN_STOCK, reason="rework passed",
+                             user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        cr.refresh_from_db()
+        self.assertEqual((cr.status, cr.outcome), ("CLOSED", "TO_STOCK"))
+        group = next(g for g in ready_to_ship(self.tenant_a)
+                     if any(p["id"] == str(back.pk) for p in g["parts"]))
+        self.assertEqual(group["customer_name"], "Midwest Fleet")
+
+    def test_a_unit_returned_unrepaired_can_come_back_again(self):
+        cr = self._receive()
+        self._decide(cr, "RETURN_TO_CUSTOMER")
+        return_unrepaired(cr, user=self.user_a)
+        first = Parts.objects.get(pk=cr.returned_part_id)
+        again = receive_return(first, user=self.user_a, process=self.rma_process,
+                               complaint="Still leaks.")
+        self.assertEqual(again.returned_part.returned_from_id, first.pk)
+        self.assertEqual(again.original_part_id, first.pk)
+
+    def test_the_shipment_a_returned_unit_left_on_stands(self):
+        from Tracker.services.mes.shipping import void_shipment
+        self._receive()
+        with self.assertRaisesRegex(ValueError, "came back as a return"):
+            void_shipment(self.shipment, user=self.user_a, reason="mistake")
+        self.shipped.refresh_from_db()
+        self.assertEqual(self.shipped.part_status, S.SHIPPED)
+
+    def test_voiding_the_unrepaired_shipment_holds_it_again_and_reopens_the_return(self):
+        from Tracker.services.mes.shipping import void_shipment
+        cr = self._receive()
+        self._decide(cr, "RETURN_TO_CUSTOMER")
+        shipment = return_unrepaired(cr, user=self.user_a)
+        void_shipment(shipment, user=self.user_a, reason="the truck didn't come")
+        back = Parts.objects.get(pk=cr.returned_part_id)
+        self.assertEqual(back.part_status, S.QUARANTINED)
+        cr.refresh_from_db()
+        self.assertEqual((cr.status, cr.outcome), ("OPEN", ""))
+        # …and it can be sent back for real.
+        return_unrepaired(cr, user=self.user_a)
+        back.refresh_from_db()
+        self.assertEqual(back.part_status, S.RMA_CLOSED)
+
+    def test_the_receipt_failure_leaves_the_rma_steps_yield_alone(self):
+        """Ruling 2026-11-30: the receipt FAIL is a field failure, not the step's own —
+        kept out of first-pass yield."""
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, [
+            "view_parttypes", "view_qualityreports", "full_tenant_access"])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        before = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/").json()
+        cr = self._receive()
+        self.assertEqual(cr.receipt_report.status, "FAIL")
+        after = self.client.get(f"/api/PartTypes/{self.pt.id}/quality-summary/").json()
+        self.assertEqual(after, before)
+
+    def test_without_containment_the_unit_still_goes_and_qa_closes_the_decision(self):
+        from Tracker.services.qms.disposition import decide_disposition
+        cr = self._receive()
+        d = QuarantineDisposition.objects.get(part=cr.returned_part, ncr=cr.ncr)
+        decide_disposition(d, disposition_type="RETURN_TO_CUSTOMER", authorized_by=self.user_a)
+        return_unrepaired(cr, user=self.user_a)
+        d.refresh_from_db()
+        self.assertNotEqual(d.current_state, "CLOSED")   # QA closes it, containment first
+        cr.refresh_from_db()
+        self.assertEqual(cr.outcome, "RETURNED_UNREPAIRED")
+        with self.assertRaises(ValueError):              # and nothing re-decides it to scrap
+            decide_disposition(d, disposition_type="SCRAP", authorized_by=self.user_a)
+
+    def test_return_unrepaired_refuses_a_held_unit(self):
+        cr = self._receive()
+        self._decide(cr, "RETURN_TO_CUSTOMER")
+        Parts.objects.filter(pk=cr.returned_part_id).update(part_status=S.ON_HOLD)
+        with self.assertRaisesRegex(ValueError, "on hold"):
+            return_unrepaired(cr, user=self.user_a)
 
 
 class CustomerReturnApiTests(_ReturnFixture):
@@ -199,3 +299,21 @@ class CustomerReturnApiTests(_ReturnFixture):
         r = self.client.get("/api/CustomerReturns/", {"original_part": str(self.shipped.id)})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["count"], 1)
+
+
+class ShipStockUnitTests(_ReturnFixture):
+    """User go 2026-11-30: a build-to-stock unit (no order) ships from Ship stock to the
+    customer chosen there; a unit that is someone else's is refused."""
+
+    def test_a_stock_unit_ships_to_the_customer_named(self):
+        from Tracker.services.mes.shipping import ship
+        spare = Parts.objects.create(tenant=self.tenant_a, ERP_id="SPARE-1", part_type=self.pt,
+                                     part_status=S.IN_STOCK)
+        shipment = ship(tenant=self.tenant_a, user=self.user_a, parts=[spare], customer=self.customer)
+        spare.refresh_from_db()
+        self.assertEqual((spare.part_status, spare.customer_shipment_id), (S.SHIPPED, shipment.id))
+        other = Companies.objects.create(tenant=self.tenant_a, name="Other Co", is_customer=True)
+        theirs = Parts.objects.create(tenant=self.tenant_a, ERP_id="SPARE-2", part_type=self.pt,
+                                      part_status=S.IN_STOCK, order=self.order)
+        with self.assertRaisesRegex(ValueError, "another customer"):
+            ship(tenant=self.tenant_a, user=self.user_a, parts=[theirs], customer=other)

@@ -218,8 +218,9 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         part = Parts.objects.select_for_update().get(pk=disposition.part_id)
         if part.part_status == new_status:
             return  # idempotent no-op
-        if part.part_status == PartsStatus.SHIPPED:
-            # Gone to the customer: nothing here can scrap or cancel it, and a
+        if part.part_status in (PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED):
+            # Gone to the customer (shipped, or a return sent back unrepaired): nothing
+            # here can scrap or cancel it, and a
             # disposition on it is a record (decide_disposition refuses the decision;
             # this is the backstop for the model-save cascade).
             return
@@ -267,6 +268,9 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         # Scrap and return end the unit's time here, so the visit it was on ends too.
         if new_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED):
             end_open_executions(part)
+            # …and a customer return's, with the outcome the decision gave it.
+            from Tracker.services.qms.customer_return import settle
+            settle(part)
 
 
 # USE_AS_IS and REPAIR accept known-nonconforming product, so the standard treats
@@ -337,7 +341,7 @@ def decide_disposition(
         # Read fresh: the cached `disposition.part` can predate the shipment.
         part = Parts.objects.select_related('customer_shipment__customer').get(  # tenant-safe: by the disposition's FK
             pk=disposition.part_id)
-        if part.part_status == 'SHIPPED':
+        if part.part_status in ('SHIPPED', 'RMA_CLOSED'):
             shipment = part.customer_shipment
             where = f" on {shipment.shipment_number} to {shipment.customer.name}" if shipment else ""
             raise ValueError(

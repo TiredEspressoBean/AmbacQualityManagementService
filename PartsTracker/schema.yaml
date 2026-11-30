@@ -7032,6 +7032,16 @@ paths:
         description: A search term.
         schema:
           type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - CLOSED
+          - OPEN
+        description: |-
+          * `OPEN` - Open
+          * `CLOSED` - Closed
       tags:
       - api
       security:
@@ -57975,6 +57985,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OpenClosedEnum'
+          readOnly: true
         outcome:
           nullable: true
           readOnly: true
@@ -57985,6 +57999,11 @@ components:
           type: string
           nullable: true
           readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         is_open:
           type: boolean
           readOnly: true
@@ -57993,6 +58012,7 @@ components:
           readOnly: true
       required:
       - can_return_unrepaired
+      - closed_at
       - complaint
       - customer
       - customer_name
@@ -58014,6 +58034,7 @@ components:
       - return_number
       - returned_part
       - returned_part_status
+      - status
       - work_order
       - work_order_erp_id
     CustomerReturnOutcomeEnum:
@@ -67069,7 +67090,7 @@ components:
           readOnly: true
         state:
           allOf:
-          - $ref: '#/components/schemas/NCRStateEnum'
+          - $ref: '#/components/schemas/OpenClosedEnum'
           readOnly: true
         state_display:
           type: string
@@ -67426,14 +67447,6 @@ components:
           nullable: true
           description: Who carried out the containment, if not the person recording
             it.
-    NCRStateEnum:
-      enum:
-      - OPEN
-      - CLOSED
-      type: string
-      description: |-
-        * `OPEN` - Open
-        * `CLOSED` - Closed
     NCRTodo:
       type: object
       description: What an open NCR still needs from its owner.
@@ -67609,6 +67622,14 @@ components:
       - on_time
       - on_time_pct
       - unmeasured
+    OpenClosedEnum:
+      enum:
+      - OPEN
+      - CLOSED
+      type: string
+      description: |-
+        * `OPEN` - Open
+        * `CLOSED` - Closed
     OpenDispositionsResponse:
       type: object
       properties:

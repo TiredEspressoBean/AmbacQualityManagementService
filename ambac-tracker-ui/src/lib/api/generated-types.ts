@@ -24669,8 +24669,11 @@ export interface components {
             readonly received_at: string;
             readonly received_by: number | null;
             readonly received_by_name: string | null;
+            readonly status: components["schemas"]["OpenClosedEnum"];
             readonly outcome: (components["schemas"]["CustomerReturnOutcomeEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly outcome_label: string | null;
+            /** Format: date-time */
+            readonly closed_at: string | null;
             readonly is_open: boolean;
             readonly can_return_unrepaired: boolean;
         };
@@ -28931,7 +28934,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             readonly ncr_number: string;
-            readonly state: components["schemas"]["NCRStateEnum"];
+            readonly state: components["schemas"]["OpenClosedEnum"];
             readonly state_display: string;
             /** Format: date-time */
             readonly closed_at: string | null;
@@ -29047,12 +29050,6 @@ export interface components {
             /** @description Who carried out the containment, if not the person recording it. */
             containment_performed_by?: number | null;
         };
-        /**
-         * @description * `OPEN` - Open
-         *     * `CLOSED` - Closed
-         * @enum {string}
-         */
-        NCRStateEnum: "OPEN" | "CLOSED";
         /** @description What an open NCR still needs from its owner. */
         NCRTodo: {
             /** @description Decisions not yet made. */
@@ -29130,6 +29127,12 @@ export interface components {
             on_time_pct: number | null;
             unmeasured: number;
         };
+        /**
+         * @description * `OPEN` - Open
+         *     * `CLOSED` - Closed
+         * @enum {string}
+         */
+        OpenClosedEnum: "OPEN" | "CLOSED";
         OpenDispositionsResponse: {
             data: {
                 [key: string]: unknown;
@@ -48325,6 +48328,11 @@ export interface operations {
                 returned_part?: string;
                 /** @description A search term. */
                 search?: string;
+                /**
+                 * @description * `OPEN` - Open
+                 *     * `CLOSED` - Closed
+                 */
+                status?: "CLOSED" | "OPEN";
             };
             header?: never;
             path?: never;

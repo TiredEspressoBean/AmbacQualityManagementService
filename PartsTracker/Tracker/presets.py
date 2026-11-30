@@ -1251,6 +1251,9 @@ GROUP_PRESETS = {
         'description': 'The outbound dock: shipping finished units and customer '
                        'property, packing lists and CoCs, and subcontract send-out',
         'permissions': [
+            # Sending a customer's return back unrepaired is the dock's job, on QA's
+            # decision (user ruling 2026-11-30); receiving one is not.
+            'change_customerreturn',
             *STAFF_VIEW_PERMISSIONS,
             *CLASSIFIED_DOCUMENT_VIEW,
             *STAFF_OPERATIONAL_WRITE,

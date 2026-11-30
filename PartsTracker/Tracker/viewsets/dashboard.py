@@ -138,6 +138,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         inspected = self.qs_for_user(QualityReports).filter(
             created_at__gte=_day_start(seven_days_ago, tz),
             archived=False,
+            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         )
         repairs_recent = inspected.filter(status='REPAIR').count()
         recent_reports = inspected.exclude(status='REPAIR')
@@ -197,6 +198,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             created_at__gte=_day_start(start_date, tz),
             created_at__lt=_day_start(end_date + timedelta(days=1), tz),
             archived=False,
+            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         ).exclude(status='REPAIR').annotate(  # planned repairs aren't first-pass failures
             date=TruncDate('created_at', tzinfo=tz)
         ).values('date').annotate(

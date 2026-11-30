@@ -34,9 +34,13 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
     const [open, setOpen] = useState(false);
     const returnsOfThis = came?.results ?? [];
     const asReturned = is?.results?.[0];
-    const canReceive = perms.has("add_customerreturn") && partStatus === "SHIPPED" && returnsOfThis.length === 0;
+    // At the customer: shipped, or a return already sent back unrepaired coming back again.
+    const atCustomer = partStatus === "SHIPPED" || partStatus === "RMA_CLOSED";
+    const canReceive = perms.has("add_customerreturn") && atCustomer && returnsOfThis.length === 0;
 
-    if (!canView || (!canReceive && returnsOfThis.length === 0 && !asReturned)) return null;
+    // Kept mounted while open: receiving flips canReceive (the part now has a return), and
+    // a dialog inside that gate unmounted before its navigate ran (walk 2026-11-30).
+    if (!canView || (!canReceive && !open && returnsOfThis.length === 0 && !asReturned)) return null;
     return (
         <div className="space-y-2">
             {returnsOfThis.map((r) => (
@@ -69,14 +73,12 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
                 </p>
             )}
             {canReceive && (
-                <>
-                    <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-                        <Undo2 className="mr-1 h-4 w-4" /> Receive return…
-                    </Button>
-                    {open && <ReceiveReturnDialog partId={partId} partTypeId={partTypeId ?? null}
-                                                  open={open} onOpenChange={setOpen} />}
-                </>
+                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                    <Undo2 className="mr-1 h-4 w-4" /> Receive return…
+                </Button>
             )}
+            {open && <ReceiveReturnDialog partId={partId} partTypeId={partTypeId ?? null}
+                                          open={open} onOpenChange={setOpen} />}
         </div>
     );
 }

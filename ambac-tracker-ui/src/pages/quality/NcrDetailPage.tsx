@@ -295,16 +295,27 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
     const [cosignError, setCosignError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const concession = CONCESSION_DECISIONS.includes(type);
-    // A shipped unit can't be scrapped or returned to the supplier: on a load whose units
-    // are all gone, one shipped member refused the whole decision. Such a decision leaves
-    // them out (said so in the dialog); they're decided on their own (walk 2026-11-30).
+    // Members a decision can't apply to are left out, said so in the dialog, and decided
+    // on their own (walk 2026-11-30): a shipped unit can't be scrapped or returned to the
+    // supplier (one refused the whole decision on an all-gone load), and only a customer's
+    // returned unit can be returned to them unrepaired.
     const asked = dispositions ?? waiting.map((m) => String(m.disposition_id));
+    const askedMembers = waiting.filter((m) => asked.includes(String(m.disposition_id)));
+    const returnedParts = new Set((ncr.customer_returns ?? []).map((r) => String(r.returned_part)));
     const shippedOut = (type === "SCRAP" || type === "RETURN_TO_SUPPLIER")
-        ? waiting.filter((m) => m.part_status === "SHIPPED" && asked.includes(String(m.disposition_id)))
+        ? askedMembers.filter((m) => m.part_status === "SHIPPED" || m.part_status === "RMA_CLOSED")
         : [];
-    const sent = shippedOut.length
-        ? asked.filter((id) => !shippedOut.some((m) => String(m.disposition_id) === id))
-        : null;
+    const notReturnsOut = type === "RETURN_TO_CUSTOMER"
+        ? askedMembers.filter((m) => !m.part_id || !returnedParts.has(String(m.part_id)))
+        : [];
+    const leftOut = [...shippedOut, ...notReturnsOut];
+    // What's left is sent by PART (a part's every waiting decision is decided — a list of
+    // its latest decisions alone dropped an older twin) and by decision for a lot.
+    const kept = leftOut.length ? askedMembers.filter((m) => !leftOut.includes(m)) : null;
+    const sent = kept ? {
+        parts: kept.filter((m) => m.part_id).map((m) => String(m.part_id)),
+        dispositions: kept.filter((m) => !m.part_id).map((m) => String(m.disposition_id)),
+    } : null;
 
     useEffect(() => {
         if (open) { setType(""); setNotes(""); setReference(""); setReferenceDate(undefined); setError(null); }
@@ -317,8 +328,11 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
             ...(concession && reference.trim() ? { customer_approval_reference: reference.trim() } : {}),
             ...(concession && referenceDate ? { customer_approval_date: referenceDate } : {}),
             // The chosen rows, or everything by name — the server refuses a request with
-            // neither. Shipped units left out of a scrap are sent as an explicit list.
-            ...(sent ? { dispositions: sent } : dispositions ? { dispositions } : { all: true }),
+            // neither. With members left out, the rest are named.
+            ...(sent
+                ? { ...(sent.parts.length ? { parts: sent.parts } : {}),
+                    ...(sent.dispositions.length ? { dispositions: sent.dispositions } : {}) }
+                : dispositions ? { dispositions } : { all: true }),
             ...(cosign ? { cosign_email: cosign.email, cosign_password: cosign.password } : {}),
         }, { params: { id: String(ncr.id) } }),
         // Refusals show in the dialog that asked, where the person can fix them.
@@ -345,8 +359,10 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
     };
     const submit = () => {
         if (!type || needsReference) return;
-        if (sent && sent.length === 0) {
-            setError("Every one of these has shipped; a shipped unit can't be scrapped or returned to the supplier.");
+        if (kept && kept.length === 0) {
+            setError(type === "RETURN_TO_CUSTOMER"
+                ? "None of these is a customer's returned unit; only those can be returned to them unrepaired."
+                : "Every one of these has shipped; a shipped unit can't be scrapped or returned to the supplier.");
             return;
         }
         if (type === "SCRAP") { setScrapAsk(true); return; }
@@ -394,6 +410,13 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
                             <Textarea id="ncr-notes" value={notes} onChange={(e) => setNotes(e.target.value)}
                                       className="resize-none" placeholder="Why — kept on each part's disposition" />
                         </div>
+                        {notReturnsOut.length > 0 && (
+                            <p className="text-sm text-muted-foreground">
+                                {notReturnsOut.length} part{notReturnsOut.length === 1 ? "" : "s"} left out
+                                ({notReturnsOut.map((m) => m.erp_id ?? m.lot_number).join(", ")}): only a customer's
+                                returned unit can be returned to them unrepaired.
+                            </p>
+                        )}
                         {shippedOut.length > 0 && (
                             <p className="text-sm text-muted-foreground">
                                 {shippedOut.length} shipped part{shippedOut.length === 1 ? "" : "s"} left out

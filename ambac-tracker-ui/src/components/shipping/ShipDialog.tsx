@@ -62,6 +62,50 @@ function AddLotField({ onAdd }: { onAdd: (l: LotPick) => void }) {
     );
 }
 
+/** A finished serial unit in stock going on the shipment (Ship stock). */
+type UnitPick = { id: string; serial: string; part_type: string };
+
+const FROM_STOCK = ["IN_STOCK", "AWAITING_PICKUP"];
+
+/** Add a finished serial unit from stock: scan its label or type the serial. Build-to-stock
+ *  spares and exchange units have no order, so nothing else offers them for shipping
+ *  (user go 2026-11-30). Held or undecided units are refused by the server's ship rules. */
+function AddUnitField({ onAdd }: { onAdd: (u: UnitPick) => void }) {
+    const [code, setCode] = useState("");
+    const add = async () => {
+        let hit: Awaited<ReturnType<typeof resolveScan>>;
+        try {
+            hit = await resolveScan(code);
+        } catch (e) {
+            toast.error(apiErrorMessage(e) ?? "Couldn't look the unit up — try again.");
+            return;
+        }
+        if (hit?.kind !== "PART") { toast.error(`No unit matches “${code.trim()}”.`); return; }
+        let part;
+        try {
+            part = await api.api_Parts_retrieve({ params: { id: hit.id } });
+        } catch (e) {
+            toast.error(apiErrorMessage(e) ?? "Couldn't load the unit — try again.");
+            return;
+        }
+        if (!FROM_STOCK.includes(String(part.part_status))) {
+            toast.error(`${part.ERP_id} isn't in stock — only finished stock ships from here.`);
+            return;
+        }
+        onAdd({ id: String(part.id), serial: part.ERP_id, part_type: part.part_type_name ?? "" });
+        setCode("");
+    };
+    return (
+        <div className="flex gap-2">
+            <Input placeholder="Scan or type a serial" value={code} onChange={(e) => setCode(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+            <Button type="button" variant="outline" onClick={() => void add()} disabled={!code.trim()}>
+                <Plus className="mr-1 h-4 w-4" /> Add unit
+            </Button>
+        </div>
+    );
+}
+
 export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, onShipped }: {
     group: ReadyOrder | null; partIds: string[]; initialLots: LotPick[]; open: boolean;
     onOpenChange: (o: boolean) => void; onShipped: () => void;
@@ -72,6 +116,7 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
     const customers = useRetrieveCompanies({ ordering: "name", limit: 1000, is_customer: true });
     const [customer, setCustomer] = useState<string>("");
     const [lots, setLots] = useState<LotPick[]>(initialLots);
+    const [units, setUnits] = useState<UnitPick[]>([]);
     const [carrier, setCarrier] = useState("");
     const [tracking, setTracking] = useState("");
     const [reference, setReference] = useState("");
@@ -79,10 +124,10 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
     const [notes, setNotes] = useState("");
     const needsCustomer = !group?.customer_id;
     const customerList = useMemo(() => customers.data?.results ?? [], [customers.data]);
-    const nothing = partIds.length === 0 && lots.length === 0;
+    const nothing = partIds.length === 0 && lots.length === 0 && units.length === 0;
 
     const submit = () => ship.mutate({
-        part_ids: partIds,
+        part_ids: [...partIds, ...units.map((u) => u.id)],
         lots: lots.map((l) => ({ lot_id: l.id, quantity: l.quantity || null })),
         customer: needsCustomer ? customer || null : null,
         carrier, tracking_number: tracking, reference, notes,
@@ -133,6 +178,23 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
                                     {customerList.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
+                        </div>
+                    )}
+                    {!group && (
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label>Units</Label>
+                            {units.map((u) => (
+                                <div key={u.id} className="flex items-center gap-2 text-sm">
+                                    <span className="min-w-0 flex-1 truncate">
+                                        <span className="font-mono">{u.serial}</span>
+                                        {u.part_type && <span className="text-xs text-muted-foreground"> · {u.part_type}</span>}
+                                    </span>
+                                    <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${u.serial}`}
+                                        onClick={() => setUnits((xs) => xs.filter((x) => x.id !== u.id))}><X className="h-4 w-4" /></Button>
+                                </div>
+                            ))}
+                            <AddUnitField onAdd={(u) => setUnits((xs) => xs.some((x) => x.id === u.id) ? xs : [...xs, u])} />
+                            <p className="text-xs text-muted-foreground">Finished serial units in stock — spares, exchange units, build-to-stock.</p>
                         </div>
                     )}
                     {(lots.length > 0 || !group) && (

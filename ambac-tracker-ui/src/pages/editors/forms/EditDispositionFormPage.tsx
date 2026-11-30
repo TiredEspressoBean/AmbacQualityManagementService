@@ -1,5 +1,6 @@
 "use client"
 
+import { useListCustomerReturns } from "@/hooks/customerReturns";
 import { DECISION_LABEL } from "@/lib/quality-labels"
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { MultiPicker } from "@/components/ui/multi-picker";
@@ -141,6 +142,10 @@ export default function EditDispositionFormPage() {
 
     const { data: disposition, isLoading: dispositionLoading } = useRetrieveDisposition(dispositionId)
     const partId = disposition?.part
+    // "Return to customer unrepaired" is offered only on a customer's returned unit.
+    const { data: asReturn } = useListCustomerReturns(
+        partId ? { returned_part: String(partId) } : undefined, !!partId);
+    const isReturnedUnit = (asReturn?.results?.length ?? 0) > 0;
 
     // Fetch part data for context panel
     const { data: part } = useRetrievePart(
@@ -553,7 +558,10 @@ export default function EditDispositionFormPage() {
                                                                 </SelectTrigger>
                                                             </FormControl>
                                                             <SelectContent>
-                                                                {schemas.DispositionTypeEnum.options.map((type) => (
+                                                                {schemas.DispositionTypeEnum.options
+                                                                    .filter((type) => type !== "RETURN_TO_CUSTOMER" || isReturnedUnit
+                                                                        || field.value === "RETURN_TO_CUSTOMER")
+                                                                    .map((type) => (
                                                                     <SelectItem key={type} value={type}>
                                                                         {dispositionTypeLabels[type] ?? type}
                                                                     </SelectItem>

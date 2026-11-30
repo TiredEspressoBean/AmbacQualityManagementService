@@ -38,15 +38,21 @@
   #v(8pt)
   #block(breakable: false)[
     = #if u.serial != none [#u.serial] else [#u.our_reference]
+    // "How" is the customer's answer (a reman unit's authorisation): a customer return
+    // has none, so the row is left out rather than shown empty.
     #grid(
       columns: (1fr, 1fr), column-gutter: 16pt, row-gutter: 6pt,
-      field("Unit", u.part_type),
-      field("Our reference", u.our_reference),
-      field("Order", opt(u.order)),
-      field("Decided on", optd(u.answered_on)),
-      field("Answered by", opt(u.answered_by)),
-      field("How", opt(u.method)),
-      field("Customer reference", opt(u.reference)),
+      ..(
+        (
+          field("Unit", u.part_type),
+          field("Our reference", u.our_reference),
+          field("Order", opt(u.order)),
+          field("Decided on", optd(u.answered_on)),
+          field("Answered by", opt(u.answered_by)),
+        )
+        + (if u.method != none { (field("How", u.method),) } else { () })
+        + (field("Customer reference", opt(u.reference)),)
+      ),
     )
     #v(4pt)
     #text(weight: "semibold")[Findings]

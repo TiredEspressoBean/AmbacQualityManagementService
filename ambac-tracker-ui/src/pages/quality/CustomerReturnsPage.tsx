@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { OUTCOME_TONE, useListCustomerReturns } from "@/hooks/customerReturns";
@@ -14,7 +15,12 @@ import { OUTCOME_TONE, useListCustomerReturns } from "@/hooks/customerReturns";
  */
 export function CustomerReturnsPage() {
     const [search, setSearch] = useState("");
-    const { data, isLoading } = useListCustomerReturns({ limit: 100, ...(search.trim() ? { search: search.trim() } : {}) });
+    const [state, setState] = useState<"OPEN" | "CLOSED" | "ALL">("OPEN");
+    const { data, isLoading } = useListCustomerReturns({
+        limit: 100,
+        ...(search.trim() ? { search: search.trim() } : {}),
+        ...(state !== "ALL" ? { status: state } : {}),
+    });
     const rows = data?.results ?? [];
 
     return (
@@ -28,8 +34,15 @@ export function CustomerReturnsPage() {
                             own work order and NCR, and the shipment it went out on stays as it was.
                         </CardDescription>
                     </div>
-                    <Input className="w-64" placeholder="Search RMA, serial, customer, NCR…" value={search}
-                           onChange={(e) => setSearch(e.target.value)} />
+                    <div className="flex items-center gap-2">
+                        {(["OPEN", "CLOSED", "ALL"] as const).map((v) => (
+                            <Button key={v} size="sm" variant={state === v ? "default" : "outline"} onClick={() => setState(v)}>
+                                {v === "OPEN" ? "Open" : v === "CLOSED" ? "Closed" : "All"}
+                            </Button>
+                        ))}
+                        <Input className="w-64" placeholder="Search RMA, serial, customer, NCR…" value={search}
+                               onChange={(e) => setSearch(e.target.value)} />
+                    </div>
                 </CardHeader>
                 <CardContent>
                     {isLoading ? (

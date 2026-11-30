@@ -51,13 +51,15 @@ def _customer_of(part):
     core = core_of(part)
     if core is not None and core.returns_to_customer and core.customer_id:
         return core.customer
-    # A customer's returned unit is theirs: it goes back to whoever sent it (its own
-    # work order has no order of theirs on it).
+    order = _order_of(part)
+    if order is not None and order.company_id:
+        return order.company
+    # A customer's returned unit on no order is theirs: it goes back to whoever sent it.
+    # One later put on an order (from stock) is that order's customer's, above.
     customer_return = getattr(part, 'customer_return', None) if part.returned_from_id else None
     if customer_return is not None:
         return customer_return.customer
-    order = _order_of(part)
-    return order.company if order is not None and order.company_id else None
+    return None
 
 
 def shippable(part) -> str | None:
@@ -94,7 +96,8 @@ def _ready_parts(tenant):
             # (harvested components, build-to-stock) still ships when named, but it
             # isn't a queue anyone is waiting on.
             .filter((Q(core_role__isnull=True)
-                     & ((Q(part_status__in=FROM_STOCK) & on_order)
+                     # A customer's returned unit in stock is theirs, order or not.
+                     & ((Q(part_status__in=FROM_STOCK) & (on_order | Q(returned_from__isnull=False)))
                         | (Q(step_id__in=ship_steps)
                            & ~Q(part_status__in=[
                                "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK",
@@ -123,8 +126,11 @@ def ready_to_ship(tenant) -> list[dict]:
         # A customer's unit on no order of theirs groups under them, with their lots.
         if order is not None and company is not None and order.company_id != company.id:
             order = None
+        # A customer's own unit on no order — a reman unit, a return — groups under them,
+        # not into the no-customer group (which it would otherwise stamp with its owner).
+        theirs = core is not None or p.returned_from_id is not None
         key = (str(order.id) if order is not None
-               else f"owner:{company.id}" if core is not None and company is not None else "")
+               else f"owner:{company.id}" if theirs and company is not None else "")
         g = groups.get(key)
         if g is None:
             g = groups[key] = {
@@ -327,6 +333,15 @@ def void_shipment(shipment, *, user, reason: str) -> None:
         raise ValueError("This shipment is already voided.")
     if not (reason or "").strip():
         raise ValueError("Say why the shipment is being voided.")
+    # A unit on it came back as a customer return: it did go, and the return is new work
+    # on that unit — the shipment it left on stands (customer returns, 2026-11-30).
+    came_back = (Parts.objects  # tenant-safe: keyed to a scoped shipment
+                 .filter(returned_from__customer_shipment=shipment)
+                 .select_related("customer_return", "returned_from").first())
+    if came_back is not None:
+        raise ValueError(f"{came_back.returned_from.ERP_id} came back as a return "
+                         f"({came_back.customer_return.return_number}); the shipment it left on stands.")
+    from Tracker.services.qms import customer_return as returns
     with transaction.atomic():
         for p in shipment.parts.select_for_update(of=("self",)).select_related(  # tenant-safe: reverse FK from a scoped shipment
                 "step", "work_order__related_order"):
@@ -340,7 +355,11 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                 p.save(update_fields=["customer_shipment"])
                 undispatch_core(core)
                 continue
-            if is_ship_step(p.step):
+            if p.part_status == PartsStatus.RMA_CLOSED and p.returned_from_id:
+                # A return sent back unrepaired that didn't go: held again as it was, its
+                # decision and its return reopened — not put into stock.
+                p.part_status = returns.undo_return_unrepaired(p)
+            elif is_ship_step(p.step):
                 p.part_status = PartsStatus.IN_PROGRESS
                 StepExecution.objects.create(
                     tenant=p.tenant, part=p, step=p.step, status="PENDING",
@@ -353,6 +372,7 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                 old_value=str(shipment.id), new_value="", reason=reason.strip(), edited_by=user)
             p.customer_shipment = None
             p.save(update_fields=["part_status", "customer_shipment"])
+            returns.reopen(p)   # a returned unit shipped again: its return is open again
             wo = p.work_order
             if wo is not None and wo.workorder_status == WorkOrderStatus.COMPLETED:
                 wo.workorder_status = WorkOrderStatus.IN_PROGRESS

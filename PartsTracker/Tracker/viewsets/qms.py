@@ -219,7 +219,8 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
                                 'containment_corrected_by',
                                 'capa_decided_by', 'batch_execution', 'combined_into')
                 .prefetch_related('dispositions__part__customer_shipment__customer', 'dispositions__material_lot',
-                                  'batch_execution__parts', 'reports__part', 'reports__defects__error_type',
+                                  'batch_execution__parts__customer_shipment__customer',
+                                  'reports__part', 'reports__defects__error_type',
                                   'capas', 'combined_from', 'customer_returns')
                 .distinct())
 

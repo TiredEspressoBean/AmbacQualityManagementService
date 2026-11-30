@@ -83,12 +83,14 @@ export function CustomerReturnDetailPage() {
                         </Link>
                     ))}
                     {row("Received", `${new Date(r.received_at).toLocaleString()}${r.received_by_name ? ` by ${r.received_by_name}` : ""}`)}
-                    {!r.outcome && row("What happens next", (
+                    {!r.outcome && (r.can_return_unrepaired ? row("QA decided", (
+                        <span>Return to customer unrepaired, on {r.ncr_number}. Send it back with "Return unrepaired…".</span>
+                    )) : row("What happens next", (
                         <span className="text-muted-foreground">
                             QA decides it on the NCR: rework (then it ships again), scrap, use as is, or return to the
                             customer unrepaired — which brings "Return unrepaired…" here.
                         </span>
-                    ))}
+                    )))}
                 </CardContent>
             </Card>
             {returnOpen && <ReturnUnrepairedDialog id={String(r.id)} rmaNumber={r.return_number}

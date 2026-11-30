@@ -110,8 +110,14 @@ def resolve_scan(tenant, code: str) -> dict | None:
            .select_related("material", "material_type").first())
     if lot is not None:
         return _lot(lot)
+    # A returned unit has two rows under one serial — as it shipped, and as it came back
+    # (customer returns, 2026-11-30): the scan opens the live one, the row not returned
+    # as anything, newest first.
+    from django.db.models import Exists, OuterRef
+    came_back = Parts.objects.filter(returned_from=OuterRef("pk"))  # tenant-safe: correlated to a tenant-filtered part
     part = (Parts.objects.filter(tenant=tenant, archived=False, ERP_id__iexact=text)  # tenant-safe: explicit tenant filter
-            .select_related("part_type").first())
+            .select_related("part_type").annotate(_came_back=Exists(came_back))
+            .order_by("_came_back", "-created_at").first())
     if part is not None:
         return _part(part)
     wo = WorkOrder.objects.filter(tenant=tenant, archived=False, ERP_id__iexact=text).first()  # tenant-safe: explicit tenant filter

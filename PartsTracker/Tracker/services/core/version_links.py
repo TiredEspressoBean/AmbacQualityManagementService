@@ -65,6 +65,8 @@ LINKS = {
     'Orders.company': FOLLOWS,
     'OutsideProcessShipment.supplier': FOLLOWS,
     'CustomerShipment.customer': FOLLOWS,
+    # A return is from the customer as they are now (a version is the same company).
+    'CustomerReturn.customer': FOLLOWS,
     'PartApproval.supplier': FOLLOWS,
     'PartTypes.preferred_supplier': FOLLOWS,
     'SamplingRuleSet.supplier': FOLLOWS,

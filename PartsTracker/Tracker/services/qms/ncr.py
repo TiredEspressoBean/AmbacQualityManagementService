@@ -402,7 +402,8 @@ def members(ncr) -> list[dict]:
             seen[key] = len(rows)
             rows.append(row)
     if ncr.batch_execution_id:
-        load = ncr.batch_execution.parts.select_related('customer_shipment__customer')
+        # From the list/detail prefetch when there is one (batch_execution__parts__…).
+        load = ncr.batch_execution.parts.all()
         for p in sorted(load, key=lambda p: p.ERP_id):
             if p.pk not in seen:
                 rows.append({'part_id': p.pk, 'erp_id': p.ERP_id, 'part_status': p.part_status,
@@ -728,6 +729,9 @@ def combine_ncrs(target, others, *, user) -> NCR:
     for other in others:
         QuarantineDisposition.objects.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
         QualityReports.unscoped.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
+        # A customer return held by it goes with its decisions (2026-11-30).
+        from Tracker.models import CustomerReturn
+        CustomerReturn.unscoped.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
         if _RANK.get(other.severity, 0) > _RANK.get(target.severity, 0):
             target.severity = other.severity
         text = (other.containment_action or '').strip()
