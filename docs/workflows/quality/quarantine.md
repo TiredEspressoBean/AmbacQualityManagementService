@@ -235,8 +235,12 @@ together, each with its own disposition under the NCR. That includes parts
 already in stock or awaiting pickup, and parts on hold.
 
 Parts from the load that are gone for good (shipped, scrapped, cancelled,
-completed, dismantled, or closed on a customer return) aren't held. On the NCR they read *Already past the step*, and each gets a
-decision kept as a record, so the NCR can close.
+completed, dismantled, or closed on a customer return) aren't held. The NCR's
+description counts them: *"Batch cycle failed at &lt;step&gt; - N parts in the
+load (H held, G already past this step)."* They get no decision of their own,
+so deciding the held parts can't reach them. If **every** part from the load is
+gone, each gets a decision kept as a record instead. They read *Already past the
+step* on the NCR, so it can still close.
 
 Decide the load from the NCR's page like any NCR: **Decide all waiting**, or
 tick parts and **Decide N chosen**. Each part's decision goes on its own
