@@ -721,6 +721,11 @@ PART_STATUS_CORRECT = ['correct_part_status']
 # 2026-11-30). It had no gate of its own, so any operator could reach it by API.
 PART_FORCE_ADVANCE = ['force_advance_part']
 
+# Voiding a shipment — taking units back off one that didn't leave: Shipping, Production
+# Manager, QA Manager, Tenant Admin (user ruling 2026-11-30). change_customershipment is
+# in STAFF_OPERATIONAL_WRITE, so every staff role, Receiving included, could void one.
+SHIPMENT_VOID = ['void_customershipment']
+
 # Receiving a customer's return (RMA) and sending one back unrepaired: QA Manager, QA
 # Inspector, Shift Lead, Production Manager, Tenant Admin and Receiving — returns land at
 # the dock (user ruling 2026-11-30). Receipt raises the holding NCR, so each holds add_ncr.
@@ -771,6 +776,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *SHIPMENT_VOID,
             *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
@@ -837,6 +843,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *SHIPMENT_VOID,
             *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
@@ -934,6 +941,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
+            *SHIPMENT_VOID,
             *CUSTOMER_RETURN,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
@@ -1254,6 +1262,7 @@ GROUP_PRESETS = {
             # Sending a customer's return back unrepaired is the dock's job, on QA's
             # decision (user ruling 2026-11-30); receiving one is not.
             'change_customerreturn',
+            *SHIPMENT_VOID,
             *STAFF_VIEW_PERMISSIONS,
             *CLASSIFIED_DOCUMENT_VIEW,
             *STAFF_OPERATIONAL_WRITE,

@@ -73,9 +73,19 @@ def split_part_from_lot(
     """
     from Tracker.models import Parts, PartSplitReason, PartsStatus, StepExecution, StepTransitionLog
 
+    REWORK_REFUSED_STATUSES = (PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED, PartsStatus.SCRAPPED,
+                               PartsStatus.CANCELLED, PartsStatus.DISMANTLED)
     valid_reasons = {r.value for r in PartSplitReason}
     if reason not in valid_reasons:
         raise ValidationError(f"Unknown split reason: {reason!r}. Expected one of {valid_reasons}.")
+
+    # A unit that has left — shipped, sent back, scrapped, cancelled, taken apart — isn't
+    # reworked in place: a shipped one comes back through Receive return… (walk 2026-11-30).
+    if reason == PartSplitReason.REWORK and part.part_status in REWORK_REFUSED_STATUSES:
+        raise ValueError(
+            f"{part.ERP_id} is {part.get_part_status_display()}; it can't be sent to rework"
+            + (" — receive it as a customer return." if part.part_status in (
+                PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED) else "."))
 
     # 2d: a reworked part must be re-inspected. Re-inspection lives on the rework
     # step as an inspection-point substep (Decision #7), so a rework target must

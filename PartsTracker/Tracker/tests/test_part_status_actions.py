@@ -321,6 +321,20 @@ class StatusActionApiTests(_Fixture):
         self.part.refresh_from_db()
         self.assertEqual((self.part.part_status, self.part.split_from_lot), (S.IN_PROGRESS, False))
 
+    def test_a_shipped_unit_is_not_sent_to_rework(self):
+        # It comes back through Receive return…; the refusal leaves no failure behind
+        # (walk 2026-11-30).
+        from Tracker.models import QualityReports
+        self.authenticate_as(self.lead, self.tenant_a)
+        p = self._part("PSA-RWK-SHIP", S.SHIPPED)
+        r = self.client.post(f"/api/Parts/{p.id}/split_from_lot/",
+                             {"reason": "rework", "notes": "leaks at the tip"}, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("customer return", r.content.decode())
+        p.refresh_from_db()
+        self.assertEqual((p.part_status, p.split_from_lot), (S.SHIPPED, False))
+        self.assertFalse(QualityReports.objects.filter(part=p).exists())
+
     def test_the_old_free_set_status_is_gone(self):
         self.authenticate_as(self.lead, self.tenant_a)
         r = self._post("bulk_set_status", status="COMPLETED")

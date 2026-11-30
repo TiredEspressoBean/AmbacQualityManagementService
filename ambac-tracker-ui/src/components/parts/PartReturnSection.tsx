@@ -83,6 +83,21 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
     );
 }
 
+/** "Receive return…" for one shipped unit, where it's listed outside its part page (the
+ *  shipment's unit rows). The caller decides it's eligible: shipped, not yet returned. */
+export function ReceiveReturnButton({ partId, partTypeId }: { partId: string; partTypeId: string | null }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                <Undo2 className="mr-1 h-4 w-4" /> Receive return…
+            </Button>
+            {open && <ReceiveReturnDialog partId={partId} partTypeId={partTypeId}
+                                          open={open} onOpenChange={setOpen} />}
+        </>
+    );
+}
+
 const NEW_NCR = "__new__";
 
 function ReceiveReturnDialog({ partId, partTypeId, open, onOpenChange }: {
@@ -98,6 +113,11 @@ function ReceiveReturnDialog({ partId, partTypeId, open, onOpenChange }: {
         partTypeId ? { part_type: partTypeId, for_new_work: true, limit: 100 } : undefined);
     const { data: ncrs } = useQuery(listNcrsOptions({ state: "OPEN", limit: 100 }));
     const receive = useReceiveReturn();
+    // Open NCRs newest first (the list's own order), the ones that already list this unit
+    // — a finding after it shipped — at the top, each with what it's about.
+    const pickable = (ncrs?.results ?? [])
+        .map((n) => ({ ncr: n, holdsIt: n.members.some((m) => String(m.part_id) === partId) }))
+        .sort((a, b) => Number(b.holdsIt) - Number(a.holdsIt));
 
     const submit = () => {
         setError(null);
@@ -151,9 +171,12 @@ function ReceiveReturnDialog({ partId, partTypeId, open, onOpenChange }: {
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value={NEW_NCR}>Raise a new NCR</SelectItem>
-                                {(ncrs?.results ?? []).map((n) => (
+                                {pickable.map(({ ncr: n, holdsIt }) => (
                                     <SelectItem key={String(n.id)} value={String(n.id)}>
-                                        Put it on {n.ncr_number}
+                                        <span className="block max-w-[28rem] truncate">
+                                            Put it on {n.ncr_number}{holdsIt ? " (already lists this unit)" : ""}
+                                            {n.description ? ` — ${n.description}` : ""}
+                                        </span>
                                     </SelectItem>
                                 ))}
                             </SelectContent>

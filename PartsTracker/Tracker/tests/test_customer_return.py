@@ -444,6 +444,46 @@ class CustomerReturnApiTests(_ReturnFixture):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["count"], 1)
 
+    def test_the_shipment_row_and_part_page_lead_to_receiving_it(self):
+        # Walk 2026-11-30: the dock reaches a shipped unit from its shipment, and its
+        # part page names the shipment it left on.
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, [
+            "view_parts", "view_customershipment", "full_tenant_access"])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        row = lambda: self.client.get(f"/api/CustomerShipments/{self.shipment.id}/").json()["parts"][0]
+        self.assertEqual((row()["part_type"], row()["part_status"], row()["has_return"]),
+                         (str(self.pt.id), "SHIPPED", False))
+        part = self.client.get(f"/api/Parts/{self.shipped.id}/").json()
+        self.assertEqual((part["customer_shipment"], part["customer_shipment_number"]),
+                         (str(self.shipment.id), self.shipment.shipment_number))
+        self._receive()
+        self.assertIs(row()["has_return"], True)
+
+
+class ShipmentVoidPermTests(_ReturnFixture):
+    """Voiding a shipment is Shipping's, Production Manager's, QA Manager's and Tenant
+    Admin's — not every staff role's (user ruling 2026-11-30)."""
+
+    def test_only_the_named_roles_hold_it(self):
+        from Tracker.presets import GROUP_PRESETS
+        holders = {p['name'] for p in GROUP_PRESETS.values()
+                   if p['permissions'] != '__all__' and 'void_customershipment' in p['permissions']}
+        self.assertEqual(holders, {"Shipping", "Production Manager", "QA Manager", "Tenant Admin"})
+
+    def test_receiving_and_an_operator_are_refused_and_shipping_voids(self):
+        from Tracker.presets import GROUP_PRESETS
+        url = f"/api/CustomerShipments/{self.shipment.id}/void/"
+        for i, role in enumerate(("Receiving", "Operator", "Shipping")):
+            user = get_user_model().objects.create_user(
+                username=f"void-{i}", email=f"void{i}@rma.test", password="x", tenant=self.tenant_a)
+            perms = next(p['permissions'] for p in GROUP_PRESETS.values() if p['name'] == role)
+            self.grant_tenant_permissions(user, self.tenant_a, list(perms))
+            self.authenticate_as(user, self.tenant_a)
+            r = self.client.post(url, {"reason": "wrong truck"}, format="json")
+            self.assertEqual(r.status_code, 200 if role == "Shipping" else 403, (role, r.content))
+        self.shipment.refresh_from_db()
+        self.assertTrue(self.shipment.is_voided)
+
 
 class ShipStockUnitTests(_ReturnFixture):
     """User go 2026-11-30: a build-to-stock unit (no order) ships from Ship stock to the

@@ -72631,12 +72631,23 @@ components:
           description: The location's name ('' for none) — what lists and reports
             print.
           readOnly: true
+        customer_shipment:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        customer_shipment_number:
+          type: string
+          readOnly: true
+          nullable: true
       required:
       - ERP_id
       - awaiting_recapture
       - core_role
       - created_at
       - current_operator_name
+      - customer_shipment
+      - customer_shipment_number
       - has_error
       - id
       - location
@@ -84947,11 +84958,20 @@ components:
           readOnly: true
         ERP_id:
           type: string
-          maxLength: 50
+          readOnly: true
+        part_type:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
         part_type_name:
           type: string
           readOnly: true
           nullable: true
+        part_status:
+          allOf:
+          - $ref: '#/components/schemas/PartsStatusEnum'
+          readOnly: true
         work_order_number:
           type: string
           nullable: true
@@ -84960,10 +84980,16 @@ components:
           type: string
           nullable: true
           readOnly: true
+        has_return:
+          type: boolean
+          readOnly: true
       required:
       - ERP_id
+      - has_return
       - id
       - order_number
+      - part_status
+      - part_type
       - part_type_name
       - work_order_number
     ShortCloseDispositionActionEnum:

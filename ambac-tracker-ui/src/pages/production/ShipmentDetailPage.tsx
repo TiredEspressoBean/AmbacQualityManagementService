@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { useReportEmail } from "@/hooks/useReportEmail";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { ReceiveReturnButton } from "@/components/parts/PartReturnSection";
 import {
     errorOf, shipmentOptions, useUpdateShipment, useVoidShipment, type Shipment,
 } from "@/hooks/useShipping";
@@ -34,6 +36,10 @@ export function ShipmentDetailPage() {
     const { downloadReport } = useReportEmail();
     const [editOpen, setEditOpen] = useState(false);
     const [voidOpen, setVoidOpen] = useState(false);
+    const perms = usePermissionSet();
+    const mayReceive = perms.has("add_customerreturn");
+    // Shipping, Production Manager, QA Manager, Tenant Admin (ruling 2026-11-30).
+    const mayVoid = perms.has("void_customershipment");
 
     if (isLoading || !s) {
         return <div className="mx-auto max-w-5xl p-6"><div className="h-40 animate-pulse rounded bg-muted" /></div>;
@@ -76,9 +82,11 @@ export function ShipmentDetailPage() {
                             <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
                                 <Pencil className="mr-1 h-4 w-4" /> Edit paperwork
                             </Button>
-                            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setVoidOpen(true)}>
-                                Void…
-                            </Button>
+                            {mayVoid && (
+                                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setVoidOpen(true)}>
+                                    Void…
+                                </Button>
+                            )}
                         </>
                     )}
                 </div>
@@ -115,16 +123,30 @@ export function ShipmentDetailPage() {
                                     <th className="py-2 pr-3 font-medium">Serial</th>
                                     <th className="py-2 pr-3 font-medium">Item</th>
                                     <th className="py-2 pr-3 font-medium">Work order</th>
-                                    <th className="py-2 font-medium">Order</th>
+                                    <th className="py-2 pr-3 font-medium">Order</th>
+                                    {mayReceive && <th className="py-2 font-medium" />}
                                 </tr>
                             </thead>
                             <tbody>
                                 {s.parts.map((p) => (
                                     <tr key={p.id} className="border-b last:border-0">
-                                        <td className="py-2 pr-3 font-mono">{p.ERP_id}</td>
+                                        <td className="py-2 pr-3 font-mono">
+                                            <Link to="/details/$model/$id" params={{ model: "Parts", id: String(p.id) }}
+                                                  className="text-primary underline-offset-2 hover:underline">
+                                                {p.ERP_id}
+                                            </Link>
+                                        </td>
                                         <td className="py-2 pr-3">{p.part_type_name ?? "—"}</td>
                                         <td className="py-2 pr-3">{p.work_order_number ?? "—"}</td>
-                                        <td className="py-2">{p.order_number ?? "—"}</td>
+                                        <td className="py-2 pr-3">{p.order_number ?? "—"}</td>
+                                        {mayReceive && (
+                                            <td className="py-2 text-right">
+                                                {/* Back from the customer: the same rule as its part page. */}
+                                                {(p.part_status === "SHIPPED" || p.part_status === "RMA_CLOSED") && !p.has_return && (
+                                                    <ReceiveReturnButton partId={String(p.id)} partTypeId={p.part_type ? String(p.part_type) : null} />
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>

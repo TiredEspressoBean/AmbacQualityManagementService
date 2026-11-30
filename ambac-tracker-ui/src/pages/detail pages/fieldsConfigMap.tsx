@@ -1,4 +1,5 @@
 import { api } from '@/lib/api/generated';
+import { getStatusLabel } from "@/components/ui/status-badge";
 import type { FieldsConfig } from './ModelDetailPage';
 import DocumentsSection from './DocumentsSection';
 import AuditTrail from './AuditTrail';
@@ -122,6 +123,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     order_name: { label: 'Order' },
                     step_name: { label: 'Current Step' },
                     work_order_erp_id: { label: 'Work Order' },
+                    customer_shipment_number: { label: 'Shipment' },
                     quality_info: { label: 'Latest Inspection' },
                     // Framed by the *action* an inspector would take, not
                     // the raw model flag. A QUARANTINED part with a FAIL
@@ -142,6 +144,8 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     updated_at: { label: 'Last Updated' },
                 },
                 customRenderers: {
+                    // The status's label, not its code ("Shipped", not "SHIPPED").
+                    part_status: (value: any) => value ? getStatusLabel(String(value)) : '—',
                     created_at: commonRenderers.datetime,
                     updated_at: commonRenderers.datetime,
                     has_error: commonRenderers.boolean,
@@ -211,6 +215,20 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                 className="text-primary hover:underline font-medium"
                             >
                                 {String(label)}
+                            </Link>
+                        );
+                    },
+                    // The shipment it left on, when it has.
+                    customer_shipment_number: (value, modelData) => {
+                        const id = modelData?.customer_shipment;
+                        if (!value || !id) return '—';
+                        return (
+                            <Link
+                                to="/production/shipments/$shipmentId"
+                                params={{ shipmentId: String(id) }}
+                                className="text-primary hover:underline font-medium"
+                            >
+                                {String(value)}
                             </Link>
                         );
                     },
@@ -291,7 +309,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         },
                         {
                             title: 'Production Details',
-                            fields: ['order_name', 'step_name', 'work_order_erp_id'],
+                            fields: ['order_name', 'step_name', 'work_order_erp_id', 'customer_shipment_number'],
                         },
                         {
                             title: 'Quality Control',

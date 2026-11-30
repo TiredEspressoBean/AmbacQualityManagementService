@@ -37,9 +37,10 @@ class CustomerShipmentViewSet(TenantScopedMixin, DataExportMixin, mixins.ListMod
 
     action_permissions = {
         'ship': ['add_customershipment'],
-        'void': ['change_customershipment'],
+        # Not change_customershipment: every staff role holds that (ruling 2026-11-30).
+        'void': ['void_customershipment'],
     }
-    # void retracts an existing shipment → gated by change_ alone, not POST→add.
+    # void retracts an existing shipment → gated by its own perm alone, not POST→add.
     crud_exempt_actions = {'void'}
 
     @extend_schema(responses=ReadyToShipOrderSerializer(many=True),

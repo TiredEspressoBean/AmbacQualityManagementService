@@ -131,7 +131,16 @@ export function ScanBox({
             // serials as before, plus lot labels, location labels and label QR codes.
             const hit = await resolveScan(q);
             if (hit?.kind === "WORK_ORDER") { goToWo(hit.id); return; }
-            if (hit?.kind === "PART" && hit.work_order_id) { goToWo(hit.work_order_id, hit.id); return; }
+            if (hit?.kind === "PART") {
+                // A unit that has gone — shipped, or a return sent back — isn't work on a
+                // work order: its own page, where a return is received (walk 2026-11-30).
+                // So is one on no work order. Live units keep going to their work order.
+                const part = await api.api_Parts_retrieve({ params: { id: hit.id } }).catch(() => null);
+                const gone = part != null && ["SHIPPED", "RMA_CLOSED"].includes(String(part.part_status));
+                if (hit.work_order_id && !gone) { goToWo(hit.work_order_id, hit.id); return; }
+                void navigate({ to: "/details/$model/$id", params: { model: "Parts", id: hit.id } });
+                return;
+            }
             if (hit?.kind === "LOT") {
                 void navigate({ to: "/production/material-lots/$lotId", params: { lotId: hit.id } });
                 return;

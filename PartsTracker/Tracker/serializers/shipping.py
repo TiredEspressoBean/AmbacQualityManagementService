@@ -11,10 +11,19 @@ class ShipmentPartSerializer(serializers.ModelSerializer):
     part_type_name = serializers.CharField(source='part_type.name', read_only=True, allow_null=True)
     work_order_number = serializers.SerializerMethodField()
     order_number = serializers.SerializerMethodField()
+    # For "Receive return…" on the row: the unit's type (the routing picker), and whether
+    # it already came back (a unit is received once per shipment row).
+    has_return = serializers.SerializerMethodField()
 
     class Meta:
         model = Parts
-        fields = ('id', 'ERP_id', 'part_type_name', 'work_order_number', 'order_number')
+        fields = ('id', 'ERP_id', 'part_type', 'part_type_name', 'part_status', 'work_order_number',
+                  'order_number', 'has_return')
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_return(self, obj):
+        return obj.customer_returns.exists()  # tenant-safe: reverse FK from a scoped part
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_work_order_number(self, obj):

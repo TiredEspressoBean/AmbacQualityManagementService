@@ -2894,14 +2894,55 @@ export type CustomerShipment = {
 };
 export type ShipmentPart = {
   id: string;
-  /**
-   * @maxLength 50
-   */
   ERP_id: string;
+  part_type: string | null;
   part_type_name: string | null;
+  part_status: PartsStatusEnum;
   work_order_number: string | null;
   order_number: string | null;
+  has_return: boolean;
 };
+export type PartsStatusEnum =
+  /**
+   * * `PENDING` - Pending
+   * `IN_PROGRESS` - In Progress
+   * `AT_OUTSIDE_PROCESS` - At Outside Process
+   * `AWAITING_QA` - Awaiting QA
+   * `READY_FOR_NEXT_STEP` - Ready for next step
+   * `COMPLETED` - Completed
+   * `QUARANTINED` - Quarantined
+   * `REWORK_NEEDED` - Rework Needed
+   * `REWORK_IN_PROGRESS` - Rework In Progress
+   * `ON_HOLD` - On Hold
+   * `SCRAPPED` - Scrapped
+   * `CANCELLED` - Cancelled
+   * `SHIPPED` - Shipped
+   * `IN_STOCK` - In Stock
+   * `AWAITING_PICKUP` - Awaiting Pickup
+   * `CORE_BANKED` - Core Banked
+   * `RMA_CLOSED` - RMA Closed
+   * `DISMANTLED` - Dismantled
+   *
+   * @enum PENDING, IN_PROGRESS, AT_OUTSIDE_PROCESS, AWAITING_QA, READY_FOR_NEXT_STEP, COMPLETED, QUARANTINED, REWORK_NEEDED, REWORK_IN_PROGRESS, ON_HOLD, SCRAPPED, CANCELLED, SHIPPED, IN_STOCK, AWAITING_PICKUP, CORE_BANKED, RMA_CLOSED, DISMANTLED
+   */
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "AT_OUTSIDE_PROCESS"
+  | "AWAITING_QA"
+  | "READY_FOR_NEXT_STEP"
+  | "COMPLETED"
+  | "QUARANTINED"
+  | "REWORK_NEEDED"
+  | "REWORK_IN_PROGRESS"
+  | "ON_HOLD"
+  | "SCRAPPED"
+  | "CANCELLED"
+  | "SHIPPED"
+  | "IN_STOCK"
+  | "AWAITING_PICKUP"
+  | "CORE_BANKED"
+  | "RMA_CLOSED"
+  | "DISMANTLED";
 export type ShipmentLot = {
   id: string;
   lot_number: string;
@@ -8276,48 +8317,9 @@ export type Parts = {
    * The location's name ('' for none) — what lists and reports print.
    */
   storage_location: string;
+  customer_shipment: string | null;
+  customer_shipment_number: string | null;
 };
-export type PartsStatusEnum =
-  /**
-   * * `PENDING` - Pending
-   * `IN_PROGRESS` - In Progress
-   * `AT_OUTSIDE_PROCESS` - At Outside Process
-   * `AWAITING_QA` - Awaiting QA
-   * `READY_FOR_NEXT_STEP` - Ready for next step
-   * `COMPLETED` - Completed
-   * `QUARANTINED` - Quarantined
-   * `REWORK_NEEDED` - Rework Needed
-   * `REWORK_IN_PROGRESS` - Rework In Progress
-   * `ON_HOLD` - On Hold
-   * `SCRAPPED` - Scrapped
-   * `CANCELLED` - Cancelled
-   * `SHIPPED` - Shipped
-   * `IN_STOCK` - In Stock
-   * `AWAITING_PICKUP` - Awaiting Pickup
-   * `CORE_BANKED` - Core Banked
-   * `RMA_CLOSED` - RMA Closed
-   * `DISMANTLED` - Dismantled
-   *
-   * @enum PENDING, IN_PROGRESS, AT_OUTSIDE_PROCESS, AWAITING_QA, READY_FOR_NEXT_STEP, COMPLETED, QUARANTINED, REWORK_NEEDED, REWORK_IN_PROGRESS, ON_HOLD, SCRAPPED, CANCELLED, SHIPPED, IN_STOCK, AWAITING_PICKUP, CORE_BANKED, RMA_CLOSED, DISMANTLED
-   */
-  | "PENDING"
-  | "IN_PROGRESS"
-  | "AT_OUTSIDE_PROCESS"
-  | "AWAITING_QA"
-  | "READY_FOR_NEXT_STEP"
-  | "COMPLETED"
-  | "QUARANTINED"
-  | "REWORK_NEEDED"
-  | "REWORK_IN_PROGRESS"
-  | "ON_HOLD"
-  | "SCRAPPED"
-  | "CANCELLED"
-  | "SHIPPED"
-  | "IN_STOCK"
-  | "AWAITING_PICKUP"
-  | "CORE_BANKED"
-  | "RMA_CLOSED"
-  | "DISMANTLED";
 export type PaginatedPersonalRuleList = {
   /**
    * @example 123
@@ -21628,12 +21630,35 @@ const ReturnUnrepairedRequestRequest = z
     notes: z.string().default(""),
   })
   .partial();
+const PartsStatusEnum = z.enum([
+  "PENDING",
+  "IN_PROGRESS",
+  "AT_OUTSIDE_PROCESS",
+  "AWAITING_QA",
+  "READY_FOR_NEXT_STEP",
+  "COMPLETED",
+  "QUARANTINED",
+  "REWORK_NEEDED",
+  "REWORK_IN_PROGRESS",
+  "ON_HOLD",
+  "SCRAPPED",
+  "CANCELLED",
+  "SHIPPED",
+  "IN_STOCK",
+  "AWAITING_PICKUP",
+  "CORE_BANKED",
+  "RMA_CLOSED",
+  "DISMANTLED",
+]);
 const ShipmentPart = z.object({
   id: z.string().uuid(),
-  ERP_id: z.string().max(50),
+  ERP_id: z.string(),
+  part_type: z.string().uuid().nullable(),
   part_type_name: z.string().nullable(),
+  part_status: PartsStatusEnum,
   work_order_number: z.string().nullable(),
   order_number: z.string().nullable(),
+  has_return: z.boolean(),
 });
 const ShipmentLot = z.object({
   id: z.string().uuid(),
@@ -25023,26 +25048,6 @@ const PartTypeSelect = z.object({
   name: z.string().max(50),
   ID_prefix: z.string().max(50).nullish(),
 });
-const PartsStatusEnum = z.enum([
-  "PENDING",
-  "IN_PROGRESS",
-  "AT_OUTSIDE_PROCESS",
-  "AWAITING_QA",
-  "READY_FOR_NEXT_STEP",
-  "COMPLETED",
-  "QUARANTINED",
-  "REWORK_NEEDED",
-  "REWORK_IN_PROGRESS",
-  "ON_HOLD",
-  "SCRAPPED",
-  "CANCELLED",
-  "SHIPPED",
-  "IN_STOCK",
-  "AWAITING_PICKUP",
-  "CORE_BANKED",
-  "RMA_CLOSED",
-  "DISMANTLED",
-]);
 const Parts = z.object({
   id: z.string().uuid(),
   ERP_id: z.string().max(50),
@@ -25099,6 +25104,8 @@ const Parts = z.object({
   rejoined_at: z.string().datetime({ offset: true }).nullable(),
   location: z.string().uuid().nullable(),
   storage_location: z.string(),
+  customer_shipment: z.string().uuid().nullable(),
+  customer_shipment_number: z.string().nullable(),
 });
 const PaginatedPartsList = z.object({
   count: z.number().int(),
@@ -31841,6 +31848,7 @@ export const schemas = {
   CustomerReturn,
   PaginatedCustomerReturnList,
   ReturnUnrepairedRequestRequest,
+  PartsStatusEnum,
   ShipmentPart,
   ShipmentLot,
   CustomerShipment,
@@ -32205,7 +32213,6 @@ export const schemas = {
   PartTypeQualitySummary,
   PatchedPartTypeSourcingRequest,
   PartTypeSelect,
-  PartsStatusEnum,
   Parts,
   PaginatedPartsList,
   PartsRequest,

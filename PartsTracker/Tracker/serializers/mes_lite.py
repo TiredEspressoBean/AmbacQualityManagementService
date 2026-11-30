@@ -643,6 +643,9 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
     lot_split_reason = serializers.SerializerMethodField()
     reserved_for_core_number = serializers.CharField(
         source='reserved_for_core.core_number', read_only=True, allow_null=True)
+    # The shipment it left on (its SHP number), for the part page; null until it ships.
+    customer_shipment_number = serializers.CharField(
+        source='customer_shipment.shipment_number', read_only=True, allow_null=True)
 
     # Write fields
     step = TenantScopedPrimaryKeyRelatedField(queryset=Steps.unscoped.all(), required=False, allow_null=True)
@@ -692,7 +695,8 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
                   # Lot-split genealogy (PART grain — distinct from WorkOrder.split_reason/at).
                   'split_from_lot', 'lot_split_reason', 'lot_split_at', 'rejoined_at',
                   # Where the unit sits. Changed only by a recorded move (Parts/move).
-                  'location', 'storage_location')
+                  'location', 'storage_location',
+                  'customer_shipment', 'customer_shipment_number')
         read_only_fields = (
             'created_at', 'updated_at', 'requires_sampling', 'needs_qa', 'qa_completed', 'quality_info',
             'part_type_info', 'step_info', 'has_error', 'part_type_name', 'process_name', 'order_name',
@@ -706,7 +710,9 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
             # Lot-split state is driven by split_from_lot / rejoin_to_lot services, not direct writes.
             # (lot_split_reason is a SerializerMethodField below, inherently read-only.)
             'split_from_lot', 'lot_split_at', 'rejoined_at',
-            'reserved_for_core', 'reserved_for_core_number', 'location', 'storage_location')
+            'reserved_for_core', 'reserved_for_core_number', 'location', 'storage_location',
+            # Set by Ship / void (services/mes/shipping), never by an edit.
+            'customer_shipment', 'customer_shipment_number')
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

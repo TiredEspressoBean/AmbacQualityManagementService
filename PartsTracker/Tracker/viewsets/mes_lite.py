@@ -382,6 +382,7 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             'work_order', 'work_order__process',
             # The serializer reports the core role a part plays; read it on the same pass.
             'core_role',
+            'customer_shipment',
         )
 
     @extend_schema(

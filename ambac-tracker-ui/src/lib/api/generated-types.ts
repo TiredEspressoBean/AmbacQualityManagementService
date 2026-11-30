@@ -31948,6 +31948,9 @@ export interface components {
             readonly location: string | null;
             /** @description The location's name ('' for none) — what lists and reports print. */
             readonly storage_location: string;
+            /** Format: uuid */
+            readonly customer_shipment: string | null;
+            readonly customer_shipment_number: string | null;
         };
         PartsBulkIncrementInputRequest: {
             ids: string[];
@@ -38365,10 +38368,14 @@ export interface components {
         ShipmentPart: {
             /** Format: uuid */
             readonly id: string;
-            ERP_id: string;
+            readonly ERP_id: string;
+            /** Format: uuid */
+            readonly part_type: string | null;
             readonly part_type_name: string | null;
+            readonly part_status: components["schemas"]["PartsStatusEnum"];
             readonly work_order_number: string | null;
             readonly order_number: string | null;
+            readonly has_return: boolean;
         };
         /**
          * @description * `SCRAP` - SCRAP

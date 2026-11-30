@@ -2010,6 +2010,9 @@ class CustomerShipment(SecureModel, VoidableModel):
         verbose_name = 'Customer Shipment'
         verbose_name_plural = 'Customer Shipments'
         ordering = ['-shipped_at']
+        permissions = [
+            ("void_customershipment", "Can void a shipment"),
+        ]
         indexes = [models.Index(fields=['customer', 'shipped_at'])]
         constraints = [
             models.UniqueConstraint(

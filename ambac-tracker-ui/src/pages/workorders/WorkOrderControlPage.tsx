@@ -277,6 +277,9 @@ const STATUS_OPTIONS: MockPartStatus[] = [
     "SCRAPPED",
 ];
 
+/** Units that have left the work: no rework from here (services/mes/splits). */
+const GONE_STATUSES = new Set(["SHIPPED", "RMA_CLOSED", "SCRAPPED", "CANCELLED", "DISMANTLED"]);
+
 /** What a lead's correction may set (services/mes/part_status.CORRECTABLE_STATUSES, plus
  *  Cancelled for a unit that shouldn't exist). Everything else has its own action. */
 const CORRECTABLE_STATUSES = ["PENDING", "IN_PROGRESS", "IN_STOCK", "AWAITING_PICKUP", "CANCELLED"] as const;
@@ -2057,7 +2060,11 @@ export function WorkOrderControlPage() {
                                             </TableCell>
                                             <TableCell className="font-mono text-sm">
                                                 <span className="inline-flex items-center gap-1.5">
-                                                    {p.serial}
+                                                    {/* The unit's own page: its history, its returns (walk 2026-11-30). */}
+                                                    <Link to="/details/$model/$id" params={{ model: "Parts", id: String(p.id) }}
+                                                          className="text-primary underline-offset-2 hover:underline">
+                                                        {p.serial}
+                                                    </Link>
                                                     {p.split_from_lot && (
                                                         <Badge
                                                             variant="outline"
@@ -2150,6 +2157,9 @@ export function WorkOrderControlPage() {
                                                                 Rejoin lot
                                                             </DropdownMenuItem>
                                                         )}
+                                                        {/* A unit that has left (shipped, scrapped…) comes back
+                                                            through Receive return…, not rework; the server refuses it. */}
+                                                        {!GONE_STATUSES.has(String(p.status)) && (
                                                         <DropdownMenuItem
                                                             onClick={() => {
                                                                 setReworkDialogIds([p.id]);
@@ -2159,6 +2169,7 @@ export function WorkOrderControlPage() {
                                                         >
                                                             Send to rework…
                                                         </DropdownMenuItem>
+                                                        )}
                                                         {/* Quarantine is Raise NCR…, scrap is Scrap… with its
                                                             reason: no split shortcut round either (2026-11-30). */}
                                                         {mayScrap && (
