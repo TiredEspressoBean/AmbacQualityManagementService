@@ -719,7 +719,6 @@ def rollback_part_step(
     operator,
     reason: str | None = None,
     override_id=None,
-    allow_terminal_exit: bool = False,
 ) -> dict:
     """
     Roll back this part to the previous step in the workflow.
@@ -747,12 +746,11 @@ def rollback_part_step(
     """
     from Tracker.models.qms import StepTransitionLog, StepOverride, OverrideStatus, BlockType
 
-    # Rollback moves the part back to IN_PROGRESS — i.e. out of any terminal
-    # status. Block that unless an elevated caller authorized it.
-    if part.part_status in TERMINAL_PART_STATUSES and not allow_terminal_exit:
+    # Rollback moves the part back to IN_PROGRESS — i.e. out of any terminal status,
+    # which no rollback does: a finished or scrapped unit changes through its own action.
+    if part.part_status in TERMINAL_PART_STATUSES:
         raise ValueError(
-            f"Cannot roll back a part in terminal status {part.part_status} "
-            "without elevated permission"
+            f"Cannot roll back a part in terminal status {part.part_status}."
         )
 
     # A core is rolled back only WITHIN a teardown or rebuild, where its stage does not
@@ -1033,7 +1031,6 @@ def bulk_rollback(
     operator,
     reason: str = "",
     override_id=None,
-    allow_terminal_exit: bool = False,
 ) -> list[BulkResult]:
     """Rollback each listed part one step. Parts needing approval are reported as not ok."""
     results: list[BulkResult] = []
@@ -1048,7 +1045,6 @@ def bulk_rollback(
             try:
                 result = rollback_part_step(
                     part, operator=operator, reason=reason, override_id=override_id,
-                    allow_terminal_exit=allow_terminal_exit,
                 )
                 if result.get('success'):
                     transaction.savepoint_commit(sid)

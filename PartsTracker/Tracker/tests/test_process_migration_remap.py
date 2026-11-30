@@ -146,6 +146,23 @@ class ProcessMigrationRemapTests(TenantContextMixin, TestCase):
         self.part_r.refresh_from_db()
         self.assertEqual(open_ncr_for_part(self.part_r).pk, first.pk)
 
+    def test_hold_on_a_unit_in_decided_rework_raises_its_own_ncr(self):
+        """An open NCR whose decision is made (rework under way) holds nothing: the held
+        unit gets a new NCR naming the change, not a silent join (review 2026-11-30)."""
+        from Tracker.services.qms.ncr import open_ncr_for_part
+        from Tracker.tests.base import make_disposition
+        Parts.objects.filter(pk=self.part_r.pk).update(part_status=PartsStatus.REWORK_IN_PROGRESS)
+        decided = make_disposition(tenant=self.tenant, part=self.part_r, step=self.step_r,
+                                   disposition_type="REWORK", current_state="IN_PROGRESS")
+        self.part_r.refresh_from_db()
+        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": HOLD}},
+                              user=self.user, why="process change PCO-0009")
+        self.part_r.refresh_from_db()
+        self.assertEqual(self.part_r.part_status, PartsStatus.QUARANTINED)
+        ncr = open_ncr_for_part(self.part_r)
+        self.assertNotEqual(ncr.pk, decided.ncr_id)
+        self.assertIn("PCO-0009", ncr.description)
+
     def test_scrap_resolution_is_a_scrap_with_its_reason(self):
         from django.contrib.contenttypes.models import ContentType
         from Tracker.models import RecordEdit

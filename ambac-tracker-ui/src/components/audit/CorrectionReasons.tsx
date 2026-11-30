@@ -3,6 +3,7 @@
  * field · old → new · reason, who and when. Shown inside a record's History so the
  * "why" sits beside the "what". Renders nothing when the record has no corrections.
  */
+import { getStatusLabel } from "@/components/ui/status-badge";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 
@@ -43,7 +44,8 @@ export function CorrectionReasons({ contentType, objectId }: { contentType: numb
         { title: "Corrections", edits: all.filter((e) => !isDecision(e)) },
     ].filter((g) => g.edits.length > 0);
     const valueLabel = (field: string, v: string | null | undefined) =>
-        DECISION_FIELD_LABELS[field]?.[v ?? ""] ?? show(v);
+        field === "part_status" && v ? getStatusLabel(v)
+            : DECISION_FIELD_LABELS[field]?.[v ?? ""] ?? show(v);
 
     return (
         <div className="space-y-3">

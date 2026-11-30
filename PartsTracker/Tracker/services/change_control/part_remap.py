@@ -114,6 +114,21 @@ def remap_workorder_parts(wo, new_process, resolutions: dict | None, *, user=Non
     return unresolved
 
 
+def _held_by_an_ncr(part) -> bool:
+    """Quarantined under an open NCR whose decision for it isn't made yet (or that has
+    its failed record and no decision at all)."""
+    from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.ncr import open_ncr_for_part
+    if part.part_status != PartsStatus.QUARANTINED:
+        return False
+    ncr = open_ncr_for_part(part)
+    if ncr is None:
+        return False
+    return not (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                .filter(part=part, ncr=ncr, archived=False).exclude(current_state='CLOSED')
+                .exclude(disposition_type='').exists())
+
+
 def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,
                       why: str = "a process change") -> None:
     """A stranded unit goes through the paths any unit does (user ruling 2026-11-30):
@@ -135,9 +150,12 @@ def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,
         part.save(update_fields=["step", "updated_at"])
     elif action == HOLD:
         from Tracker.services.mes.parts import end_open_executions
-        from Tracker.services.qms.ncr import open_ncr_for_part, raise_ncr_for_parts
-        # Raised while it still sits at the removed step, so the record says where.
-        if open_ncr_for_part(part) is None:
+        from Tracker.services.qms.ncr import raise_ncr_for_parts
+        # Raised while it still sits at the removed step, so the record says where. It
+        # joins the NCR already holding it only when one is: a decided disposition (a
+        # unit in rework, say) holds nothing, and joining it left the unit unheld with
+        # the change unnamed (review 2026-11-30).
+        if not _held_by_an_ncr(part):
             raise_ncr_for_parts(
                 [part], user=user,
                 description=f"Held by {why}: the step it was at ({part.step.name}) was "

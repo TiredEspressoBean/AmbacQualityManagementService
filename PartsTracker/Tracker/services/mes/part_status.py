@@ -98,6 +98,11 @@ def _each(tenant_id, part_ids, fn):
     return results
 
 
+# Statuses whose unit has an open visit worth keeping: in work, or held where it stands.
+# Anything else ends the visit, or the traveler reads the step "In Progress" for good.
+_KEEPS_VISIT = frozenset({S.IN_PROGRESS, S.ON_HOLD})
+
+
 def _write(part, new, reason, user) -> None:
     from Tracker.services.mes.parts import (
         TERMINAL_PART_STATUSES, _cascade_work_order_completion, end_open_executions,
@@ -106,19 +111,24 @@ def _write(part, new, reason, user) -> None:
     part.part_status = new
     part.save(update_fields=['part_status', 'updated_at'])
     _record(part, old, new, reason, user)
-    if new in (S.SCRAPPED, S.CANCELLED):
+    if new not in _KEEPS_VISIT:
         end_open_executions(part)
     if new in TERMINAL_PART_STATUSES:
         _cascade_work_order_completion(part)
 
 
+# Gone already: nothing left to scrap. A unit on the shelf or awaiting pickup can still
+# be damaged, so those scrap like any other (review 2026-11-30).
+_NOT_SCRAPPABLE = frozenset({S.SHIPPED, S.SCRAPPED, S.CANCELLED, S.RMA_CLOSED, S.DISMANTLED})
+
+
 def scrap_part(part, *, reason: str, user) -> None:
     """Scrap one part, its reason recorded. Refused while a disposition is open (its
     decision scraps it) and for a part that's already gone."""
-    from Tracker.services.mes.parts import TERMINAL_PART_STATUSES, status_set_refusal
+    from Tracker.services.mes.parts import status_set_refusal
     from Tracker.services.reman.core_part import scrap_if_core
     reason = _reason(reason)
-    if part.part_status in TERMINAL_PART_STATUSES:
+    if part.part_status in _NOT_SCRAPPABLE:
         raise StatusChangeRefused(f"{part.ERP_id} is {part.get_part_status_display()}; "
                                   f"there's nothing to scrap.")
     refusal = status_set_refusal(part, S.SCRAPPED)
@@ -191,7 +201,22 @@ def correct_status_refusal(part, new_status) -> str | None:
         return set_by_its_own_action(part.part_status) + " Correct it through that action."
     if new_status not in CORRECTABLE_STATUSES and new_status != S.CANCELLED:
         return set_by_its_own_action(new_status)
-    return status_set_refusal(part, new_status)
+    return in_progress_refusal(part, new_status) or status_set_refusal(part, new_status)
+
+
+def in_progress_refusal(part, new_status, *, step_id=None) -> str | None:
+    """In Progress means at a step of a work order still being worked: a unit with no
+    step, or one put back to work on a finished order, is a status nothing else agrees
+    with. `step_id` is the step being set with it (an import row), if any."""
+    if new_status != S.IN_PROGRESS or part is None or part.part_status == S.IN_PROGRESS:
+        return None
+    if (step_id or part.step_id) is None:
+        return "In Progress needs a step."
+    wo = part.work_order
+    if wo is not None and wo.workorder_status == 'COMPLETED':
+        return (f"{wo.ERP_id} is complete; a unit can't go back to work on it. "
+                f"Rework it through an NCR or a new work order.")
+    return None
 
 
 def correct_status(tenant_id, part_ids, new_status, *, reason: str, user):

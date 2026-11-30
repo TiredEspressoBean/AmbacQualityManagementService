@@ -977,9 +977,6 @@ function applyAction(part: MockPart, steps: MockStep[], action: Action): MockPar
         const prev = Math.max(0, stepIdx - 1);
         return { ...part, step_id: steps[prev].id, status: "IN_PROGRESS", updated_at: new Date().toISOString() };
     }
-    if (action.kind === "scrap") {
-        return { ...part, status: "SCRAPPED", updated_at: new Date().toISOString() };
-    }
     if (action.kind === "split") {
         // Local visual hint while the API call resolves. The real
         // split_from_cohort + split_reason fields land on refetch.
@@ -1084,7 +1081,8 @@ export function WorkOrderControlPage() {
 
     const [partAction, setPartAction] = useState<"hold" | "release" | "correct" | null>(null);
     const [partActionReason, setPartActionReason] = useState("");
-    const [correctTarget, setCorrectTarget] = useState<CorrectableStatus>("IN_PROGRESS");
+    // Empty on every opening: a remembered target re-offered "Cancelled", which is final.
+    const [correctTarget, setCorrectTarget] = useState<CorrectableStatus | "">("");
     const [scrapDialogOpen, setScrapDialogOpen] = useState(false);
     const [reworkDialogOpen, setReworkDialogOpen] = useState(false);
     const [reworkDialogIds, setReworkDialogIds] = useState<string[]>([]);
@@ -1288,8 +1286,12 @@ export function WorkOrderControlPage() {
     }
 
     function applyToIds(ids: string[], action: Action) {
-        // No optimistic move for a rollback: it may wait on approval, or be refused.
-        if (action.kind !== "rewind") {
+        // No optimistic change where the server may refuse: a rollback (it may wait on
+        // approval) and the status actions (an open disposition, a core…). A refused row
+        // kept its optimistic status, since the refetch returned identical data and the
+        // rows were never reset (walk 2026-11-30). Those rows update from the refetch.
+        const serverDecides = ["rewind", "scrap", "hold", "release", "correct"].includes(action.kind);
+        if (!serverDecides) {
             setParts((prev) => prev.map((p) => (ids.includes(p.id) ? applyAction(p, wo?.steps ?? [], action) : p)));
         }
         if (action.kind === "advance") {
@@ -2225,7 +2227,7 @@ export function WorkOrderControlPage() {
                                 </Button>
                             )}
                             {mayCorrectStatus && (
-                                <Button size="sm" variant="outline" onClick={() => setPartAction("correct")}>
+                                <Button size="sm" variant="outline" onClick={() => { setCorrectTarget(""); setPartAction("correct"); }}>
                                     Correct status…
                                 </Button>
                             )}
@@ -2374,7 +2376,7 @@ export function WorkOrderControlPage() {
                     {partAction === "correct" && (
                         <Select value={correctTarget} onValueChange={(v) => { if (v) setCorrectTarget(v as CorrectableStatus); }}>
                             <SelectTrigger>
-                                <SelectValue />
+                                <SelectValue placeholder="Choose the status it should have" />
                             </SelectTrigger>
                             <SelectContent>
                                 {CORRECTABLE_STATUSES.map((s) => (
@@ -2399,10 +2401,11 @@ export function WorkOrderControlPage() {
                             Cancel
                         </Button>
                         <Button
-                            disabled={!partActionReason.trim()}
+                            disabled={!partActionReason.trim() || (partAction === "correct" && !correctTarget)}
                             onClick={() => {
                                 const reason = partActionReason.trim();
                                 if (partAction === "correct") {
+                                    if (!correctTarget) return;
                                     applyToSelected({ kind: "correct", status: correctTarget, reason });
                                 } else if (partAction) {
                                     applyToSelected({ kind: partAction, reason });
@@ -2420,7 +2423,7 @@ export function WorkOrderControlPage() {
             <Dialog open={scrapDialogOpen} onOpenChange={setScrapDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Scrap {selected.size} parts</DialogTitle>
+                        <DialogTitle>Scrap {selected.size} part(s)</DialogTitle>
                         <DialogDescription>
                             This is final. A part with an open disposition is scrapped by that decision instead.
                         </DialogDescription>

@@ -1024,16 +1024,24 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
 
     def update_instance(self, instance: models.Model, data: Dict[str, Any]) -> models.Model:
         step = data.pop('step', None)
+        was = instance.part_status
         part = super().update_instance(instance, data)
         if step is not None and self._place(part, step):
             self.unchanged = False   # the step moved even if nothing else did
+        if was == 'IN_PROGRESS' and part.part_status != was:
+            # Out of work (to stock, say): its visit ends, or the traveler reads the step
+            # "In Progress" for good (review 2026-11-30).
+            from Tracker.services.mes.parts import end_open_executions
+            end_open_executions(part)
         return part
 
-    def _check_status(self, transformed, existing) -> None:
+    def _check_status(self, row, transformed, existing) -> None:
         """An import loads current state only (user ruling 2026-11-30): pending, in
-        progress, in stock or awaiting pickup. Anything else is set by its own action. A
-        part's current status read back (an exported file) changes nothing."""
-        from Tracker.services.mes.part_status import IMPORTABLE_STATUSES, set_by_its_own_action
+        progress (at a step), in stock or awaiting pickup. Anything else is set by its own
+        action. A part's current status read back (an exported file) changes nothing."""
+        from Tracker.services.mes.part_status import (
+            IMPORTABLE_STATUSES, in_progress_refusal, set_by_its_own_action,
+        )
         status = transformed.get('part_status')
         if status is None:
             return
@@ -1042,6 +1050,14 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             return
         if status not in IMPORTABLE_STATUSES:
             raise serializers.ValidationError({'part_status': set_by_its_own_action(status)})
+        has_step = row.get('step') not in (None, '')
+        if existing is None:
+            if status == 'IN_PROGRESS' and not has_step:
+                raise serializers.ValidationError({'part_status': "In Progress needs a step."})
+            return
+        refusal = in_progress_refusal(existing, status, step_id=True if has_step else None)
+        if refusal:
+            raise serializers.ValidationError({'part_status': refusal})
         if existing is not None:
             # Nor may it take a part OUT of an event's status (un-scrap, un-ship, release
             # a quarantine) or past an open disposition.
@@ -1093,7 +1109,7 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         """
         from Tracker.models import ProcessStep, Steps
         from Tracker.services.step_refs import SEPARATOR, step_ref
-        self._check_status(transformed, existing)
+        self._check_status(row, transformed, existing)
         raw = row.get('step')
         if raw in (None, ''):
             return

@@ -9,6 +9,7 @@
  * values the previous revision ended with.
  */
 import { HOLD_LABELS } from "@/components/receiving/lotStatus";
+import { getStatusLabel } from "@/components/ui/status-badge";
 import { useMemo } from "react";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -50,6 +51,8 @@ const showField = (field: string, v: unknown, locationNames?: Map<string, string
         const codes = String(n).match(/[A-Z][A-Z_]+/g) ?? [];
         if (codes.length) return codes.map((c) => HOLD_LABELS[c] ?? c).join(", ");
     }
+    // A part's status reads as its label, not its code (walk 2026-11-30).
+    if (n !== null && field === "part_status") return getStatusLabel(String(n));
     if (n !== null && field === "location" && locationNames?.has(String(n))) {
         return locationNames.get(String(n))!;
     }

@@ -72,6 +72,14 @@ class ScrapTests(_Fixture):
         self.assertFalse(r.ok)
         self.assertIn("nothing to scrap", r.error)
 
+    def test_a_unit_damaged_on_the_shelf_can_be_scrapped(self):
+        for i, status in enumerate((S.IN_STOCK, S.AWAITING_PICKUP)):
+            p = self._part(f"PSA-SHELF{i}", status)
+            [r] = scrap_parts(self.tenant_a.id, [p.id], reason="dropped", user=self.user_a)
+            self.assertTrue(r.ok, r.error)
+            p.refresh_from_db()
+            self.assertEqual(p.part_status, S.SCRAPPED)
+
     def test_an_open_disposition_decides_instead(self):
         disp = make_disposition(tenant=self.tenant_a, part=self.part, step=self.step,
                                 assigned_to=self.user_a)
@@ -138,6 +146,30 @@ class CorrectStatusTests(_Fixture):
         self.assertFalse(r.ok)
         self.assertIn("set by its own action", r.error)
 
+    def test_a_correction_out_of_work_ends_the_open_visit(self):
+        visit = StepExecution.objects.create(tenant=self.tenant_a, part=self.part,
+                                             step=self.step, visit_number=1,
+                                             status="IN_PROGRESS")
+        [r] = correct_status(self.tenant_a.id, [self.part.id], S.PENDING,
+                             reason="never actually started", user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, "CANCELLED")
+        self.assertIsNotNone(visit.exited_at)
+
+    def test_back_to_work_needs_a_step_and_an_open_order(self):
+        shelf = Parts.objects.create(tenant=self.tenant_a, ERP_id="PSA-NOSTEP", part_type=self.pt,
+                                     work_order=self.wo, part_status=S.IN_STOCK)
+        [r] = correct_status(self.tenant_a.id, [shelf.id], S.IN_PROGRESS, reason="x",
+                             user=self.user_a)
+        self.assertEqual((r.ok, r.error), (False, "In Progress needs a step."))
+        stocked = self._part("PSA-DONEWO", S.IN_STOCK)
+        WorkOrder.objects.filter(pk=self.wo.pk).update(workorder_status="COMPLETED")
+        [r] = correct_status(self.tenant_a.id, [stocked.id], S.IN_PROGRESS, reason="x",
+                             user=self.user_a)
+        self.assertFalse(r.ok)
+        self.assertIn("is complete", r.error)
+
     def test_cancel_is_allowed_and_final(self):
         [r] = correct_status(self.tenant_a.id, [self.part.id], S.CANCELLED,
                              reason="entered twice", user=self.user_a)
@@ -194,6 +226,19 @@ class StatusActionApiTests(_Fixture):
         self.assertEqual(r.status_code, 400, r.content)
         self.part.refresh_from_db()
         self.assertEqual(self.part.part_status, S.IN_PROGRESS)
+
+    def test_staff_get_no_way_out_of_a_terminal_status_by_rollback(self):
+        scrapped = self._part("PSA-RB", S.SCRAPPED)
+        self.lead.is_staff = True
+        self.lead.save(update_fields=["is_staff"])
+        self.authenticate_as(self.lead, self.tenant_a)
+        r = self.client.post("/api/Parts/bulk_rollback/",
+                             {"ids": [str(scrapped.id)], "reason": "scrapped the wrong one"},
+                             format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["results"][0]["ok"], r.content)
+        scrapped.refresh_from_db()
+        self.assertEqual(scrapped.part_status, S.SCRAPPED)
 
     def test_the_old_free_set_status_is_gone(self):
         self.authenticate_as(self.lead, self.tenant_a)

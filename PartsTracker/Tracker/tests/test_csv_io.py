@@ -809,6 +809,43 @@ class PartsStepImportTests(APITestCase):
         part.refresh_from_db()
         self.assertEqual(part.part_status, "SCRAPPED")
 
+    def test_in_progress_needs_a_step(self):
+        from Tracker.models import Parts
+        r = self._upload("ERP_id,part_type,work_order,part_status\nP-NOSTEP,Pump,WO-STEP,IN_PROGRESS",
+                         mode="create")
+        self.assertIn("In Progress needs a step", str(r.json()["results"][0]["errors"]), r.content)
+        r = self._upload("ERP_id,part_type,work_order,part_status,step\nP-STEP,Pump,WO-STEP,IN_PROGRESS,Cut",
+                         mode="create")
+        self.assertEqual(r.json()["summary"]["created"], 1, r.content)
+        stocked = Parts.objects.create(tenant=self.tenant, ERP_id="P-SHELF", part_type=self.pt,
+                                       work_order=self.wo, part_status="IN_STOCK")
+        r = self._upload(f"id,part_status\n{stocked.id},IN_PROGRESS", mode="update")
+        self.assertIn("In Progress needs a step", str(r.json()["results"][0]["errors"]), r.content)
+
+    def test_an_import_does_not_pass_an_open_disposition(self):
+        from Tracker.models import Parts
+        from Tracker.tests.base import make_disposition
+        part = Parts.objects.create(tenant=self.tenant, ERP_id="P-DISP", part_type=self.pt,
+                                    work_order=self.wo, step=self.build_steps["Cut"],
+                                    part_status="IN_PROGRESS")
+        disp = make_disposition(tenant=self.tenant, part=part, step=self.build_steps["Cut"])
+        r = self._upload(f"id,part_status\n{part.id},IN_STOCK", mode="update")
+        self.assertIn(disp.disposition_number, str(r.json()["results"][0]["errors"]), r.content)
+        part.refresh_from_db()
+        self.assertEqual(part.part_status, "IN_PROGRESS")
+
+    def test_leaving_work_by_import_ends_the_open_visit(self):
+        from Tracker.models import Parts, StepExecution
+        part = Parts.objects.create(tenant=self.tenant, ERP_id="P-TOSTK", part_type=self.pt,
+                                    work_order=self.wo, step=self.build_steps["Test"],
+                                    part_status="IN_PROGRESS")
+        visit = StepExecution.objects.create(tenant=self.tenant, part=part,
+                                             step=self.build_steps["Test"], status="IN_PROGRESS")
+        r = self._upload(f"id,part_status\n{part.id},IN_STOCK", mode="update")
+        self.assertEqual(r.json()["summary"]["updated"], 1, r.content)
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, "CANCELLED")
+
     def test_a_core_part_is_not_moved_by_import(self):
         from datetime import date
         from Tracker.services.reman.core_part import create_core

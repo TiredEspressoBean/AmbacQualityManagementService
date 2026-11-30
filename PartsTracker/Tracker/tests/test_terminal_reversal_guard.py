@@ -64,8 +64,8 @@ class TerminalReversalGuardTests(TenantContextMixin, VectorTestCase):
 
     def test_non_terminal_correction_is_unaffected(self):
         part = self._part("P-NORMAL", PartsStatus.PENDING)
-        [result] = correct_status(self.tenant.id, [part.id], PartsStatus.IN_PROGRESS,
-                                  reason="started on paper", user=self.operator)
+        [result] = correct_status(self.tenant.id, [part.id], PartsStatus.IN_STOCK,
+                                  reason="built before go-live, on the shelf", user=self.operator)
         self.assertTrue(result.ok, result.error)
         part.refresh_from_db()
-        self.assertEqual(part.part_status, PartsStatus.IN_PROGRESS)
+        self.assertEqual(part.part_status, PartsStatus.IN_STOCK)

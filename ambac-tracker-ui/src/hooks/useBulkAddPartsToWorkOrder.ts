@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
 import { getCookie } from "@/lib/utils";
-import type { PartsStatusEnum } from "@/lib/api/generated";
 
 type BulkAddPartsVariables = {
     workOrderId: string;
@@ -9,7 +8,6 @@ type BulkAddPartsVariables = {
     step: string;
     quantity: number;
     erp_id_start?: number;
-    part_status?: PartsStatusEnum;
 };
 
 export const useBulkAddPartsToWorkOrder = () => {

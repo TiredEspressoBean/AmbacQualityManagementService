@@ -1066,19 +1066,14 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         ids = request.data.get("ids") or []
         if not isinstance(ids, list):
             return Response({"detail": "ids must be a list"}, status=status.HTTP_400_BAD_REQUEST)
-        # Elevated users may reverse parts out of a terminal status (e.g. un-scrap).
-        # Placeholder gate; precise elevated-role policy (admins, QA/prod managers)
-        # is deferred — see remediation plan 0d.
-        allow_terminal_exit = bool(
-            getattr(request.user, "is_superuser", False) or getattr(request.user, "is_staff", False)
-        )
+        # No way out of a terminal status here, staff or not (2026-11-30): a finished or
+        # scrapped unit changes through its own action.
         results = svc(
             tenant_id=self.tenant.id if self.tenant else None,
             part_ids=ids,
             operator=request.user,
             reason=request.data.get("reason", "") or "",
             override_id=request.data.get("override_id"),
-            allow_terminal_exit=allow_terminal_exit,
         )
         return Response({"results": [r.to_dict() for r in results]})
 
