@@ -673,6 +673,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         disposition_qs = self.qs_for_user(QuarantineDisposition).filter(
             created_at__gte=start_date,
             archived=False,
+        ).exclude(
+            # A customer return's decision is on its receipt FAIL — out of the inspected
+            # count above, so out of the rates on it too (2026-11-30).
+            quality_reports__customer_return_receipt__isnull=False,
         )
         if process:
             disposition_qs = disposition_qs.filter(

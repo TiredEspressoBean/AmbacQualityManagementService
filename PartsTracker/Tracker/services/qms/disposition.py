@@ -268,9 +268,10 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         # Scrap and return end the unit's time here, so the visit it was on ends too.
         if new_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED):
             end_open_executions(part)
-            # …and a customer return's, with the outcome the decision gave it.
-            from Tracker.services.qms.customer_return import settle
-            settle(part)
+        # A customer return follows its unit — a scrap closes it, a scrap re-decided as
+        # rework opens it again (services/qms/customer_return.follow).
+        from Tracker.services.qms.customer_return import follow
+        follow(part)
 
 
 # USE_AS_IS and REPAIR accept known-nonconforming product, so the standard treats

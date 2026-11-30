@@ -120,12 +120,12 @@ def _write(part, new, reason, user) -> None:
     if ends_visit(new):
         end_open_executions(part)
     if new in TERMINAL_PART_STATUSES:
-        _cascade_work_order_completion(part)
-    elif old in (S.IN_STOCK, S.AWAITING_PICKUP):
-        # A returned unit taken back out of stock: its return, closed Into stock, is open
-        # again (review 2026-11-30).
-        from Tracker.services.qms.customer_return import reopen
-        reopen(part, outcomes=('TO_STOCK',))
+        _cascade_work_order_completion(part)   # follows a customer return too
+    else:
+        # A customer's returned unit: its return follows it (back at work: open; a hold:
+        # unchanged) — services/qms/customer_return.follow.
+        from Tracker.services.qms.customer_return import follow
+        follow(part)
 
 
 # Gone already: nothing left to scrap. A unit on the shelf or awaiting pickup can still

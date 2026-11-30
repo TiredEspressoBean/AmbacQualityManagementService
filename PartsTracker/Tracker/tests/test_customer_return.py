@@ -292,7 +292,8 @@ class ReturnOutcomeTests(_ReturnFixture):
         back = cr.returned_part
         QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
         Parts.objects.filter(pk=back.pk).update(part_status=S.IN_PROGRESS)
-        for status, expect in ((S.IN_STOCK, "CLOSED"), (S.IN_PROGRESS, "OPEN")):
+        # Back to Pending (In Progress is refused on the work order stocking completed).
+        for status, expect in ((S.IN_STOCK, "CLOSED"), (S.PENDING, "OPEN")):
             [r] = correct_status(self.tenant_a.id, [back.pk], status, reason="recount",
                                  user=self.user_a)
             self.assertTrue(r.ok, r.error)
@@ -327,6 +328,88 @@ class ReturnOutcomeTests(_ReturnFixture):
         self.assertEqual(shippable(plain), "already completed")
         self.assertFalse(any(p["id"] == str(plain.pk)
                              for g in ready_to_ship(self.tenant_a) for p in g["parts"]))
+
+    def _worked(self, cr):
+        """The returned unit worked: its decision carried out and closed, back at work."""
+        back = cr.returned_part
+        QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
+        Parts.objects.filter(pk=back.pk).update(part_status=S.IN_PROGRESS)
+        back.refresh_from_db()
+        return back
+
+    def test_the_import_follows_the_unit(self):
+        """One rule (follow): into stock closes Into stock, stock to awaiting pickup leaves it
+        closed (the review found the import reopening it), back to work opens it."""
+        import io
+        cr = self._receive()
+        back = self._worked(cr)
+        self.authenticate_superuser(self.tenant_a)
+
+        def upload(status):
+            f = io.BytesIO(f"id,part_status\n{back.id},{status}".encode()); f.name = "p.csv"
+            r = self.client.post("/api/Parts/import/", {"file": f, "mode": "update"}, format="multipart")
+            self.assertEqual(r.json()["summary"]["errors"], 0, r.content)
+            cr.refresh_from_db()
+            return cr.status, cr.outcome
+
+        self.assertEqual(upload("IN_STOCK"), ("CLOSED", "TO_STOCK"))
+        self.assertEqual(upload("AWAITING_PICKUP"), ("CLOSED", "TO_STOCK"))
+
+    def test_a_hold_on_a_stocked_return_changes_nothing(self):
+        from Tracker.services.mes.part_status import correct_status, hold_parts, release_parts
+        cr = self._receive()
+        back = self._worked(cr)
+        [r] = correct_status(self.tenant_a.id, [back.pk], S.IN_STOCK, reason="booked in",
+                             user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        cr.refresh_from_db()
+        closed_at = cr.closed_at
+        for act in (hold_parts, release_parts):
+            [r] = act(self.tenant_a.id, [back.pk], reason="label check", user=self.user_a)
+            self.assertTrue(r.ok, r.error)
+            cr.refresh_from_db()
+            self.assertEqual((cr.status, cr.outcome, cr.closed_at), ("CLOSED", "TO_STOCK", closed_at))
+
+    def test_another_open_decision_goes_first(self):
+        from Tracker.services.qms.ncr import raise_ncr_for_parts
+        cr = self._receive()
+        self._decide(cr, "RETURN_TO_CUSTOMER")
+        raise_ncr_for_parts([cr.returned_part], user=self.user_a, description="Cracked body found")
+        with self.assertRaisesRegex(ValueError, "another decision still open"):
+            return_unrepaired(cr, user=self.user_a)
+
+    def test_voiding_a_finished_returns_shipment_puts_it_back_finished(self):
+        from Tracker.services.mes.shipping import ship, void_shipment
+        cr = self._receive()
+        back = self._worked(cr)
+        Parts.objects.filter(pk=back.pk).update(part_status=S.COMPLETED)   # route ended
+        WorkOrder.objects.filter(pk=cr.work_order_id).update(workorder_status=WorkOrderStatus.COMPLETED)
+        back.refresh_from_db()
+        shipment = ship(tenant=self.tenant_a, user=self.user_a, parts=[back])
+        void_shipment(shipment, user=self.user_a, reason="wrong box")
+        back.refresh_from_db()
+        cr.refresh_from_db()
+        self.assertEqual(back.part_status, S.COMPLETED)
+        self.assertEqual(cr.status, "OPEN")              # it waits on the board again
+        self.assertEqual(WorkOrder.objects.get(pk=cr.work_order_id).workorder_status,
+                         WorkOrderStatus.COMPLETED)
+
+    def test_a_finished_return_with_an_open_decision_does_not_ship(self):
+        from Tracker.services.mes.shipping import ready_to_ship, shippable
+        cr = self._receive()
+        self._decide(cr, "REWORK")                        # a real decision, left open
+        Parts.objects.filter(pk=cr.returned_part_id).update(part_status=S.COMPLETED)
+        back = Parts.objects.get(pk=cr.returned_part_id)
+        self.assertIn("open disposition", shippable(back) or "")
+        self.assertFalse(any(p["id"] == str(back.pk)
+                             for g in ready_to_ship(self.tenant_a) for p in g["parts"]))
+
+    def test_the_receipt_stays_out_of_the_dashboards_per_step_figures(self):
+        self.authenticate_superuser(self.tenant_a)
+        urls = ("/api/dashboard/quality-rates/", "/api/dashboard/defects-by-process/")
+        before = [self.client.get(u).json() for u in urls]
+        self._receive()
+        self.assertEqual([self.client.get(u).json() for u in urls], before)
 
     def test_return_unrepaired_refuses_a_held_unit(self):
         cr = self._receive()

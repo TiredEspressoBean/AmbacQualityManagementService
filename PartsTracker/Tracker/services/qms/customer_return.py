@@ -16,11 +16,11 @@ the customer requires one), scrap, use as is, or RETURN_TO_CUSTOMER — and, for
 `return_unrepaired` ships it back as it came: no CoC, a returned-as-received note, the
 unit ending RMA_CLOSED.
 
-The return is OPEN until an event ends its unit; that event sets its outcome, once
-(`settle`): shipped again, scrapped, returned unrepaired, into stock, cancelled. A unit
-that is COMPLETED or AWAITING_PICKUP is not at the customer or on the shelf yet, so the
-return stays open; a route that ends RMA_CLOSED doesn't end it — only `return_unrepaired`
-does. Voiding the shipment that ended it reopens it (`reopen`).
+The return follows its unit (`follow`, called after every write of a returned unit's
+status — the single source of truth): a unit at an end closes it with that end's outcome
+(shipped again, scrapped, returned unrepaired, into stock, cancelled); a unit back at
+work opens it again; a hold changes nothing. A route that ends RMA_CLOSED isn't a return
+sent back — only return_unrepaired, which ships it, is.
 """
 from __future__ import annotations
 
@@ -31,14 +31,20 @@ from Tracker.models import PartsStatus
 
 S = PartsStatus
 
-# The unit's ending, and the outcome it gives the return. Return unrepaired is set by
-# return_unrepaired itself; COMPLETED / AWAITING_PICKUP end nothing.
-_OUTCOME_OF = {
+# Where the unit is, and what that makes the return. RMA_CLOSED counts only when it went on
+# a shipment (return_unrepaired), not as a route's terminal status.
+_ENDS = {
     S.SHIPPED: 'SHIPPED_AGAIN',
     S.SCRAPPED: 'SCRAPPED',
     S.IN_STOCK: 'TO_STOCK',
+    S.AWAITING_PICKUP: 'TO_STOCK',
     S.CANCELLED: 'CANCELLED',
+    S.RMA_CLOSED: 'RETURNED_UNREPAIRED',
 }
+# Back at work: the return is open. ON_HOLD isn't here — a hold isn't a change of end.
+_AT_WORK = frozenset({S.PENDING, S.IN_PROGRESS, S.AWAITING_QA, S.READY_FOR_NEXT_STEP,
+                      S.REWORK_NEEDED, S.REWORK_IN_PROGRESS, S.QUARANTINED, S.COMPLETED,
+                      S.AT_OUTSIDE_PROCESS})
 OUTCOME_LABELS = {
     'SHIPPED_AGAIN': 'Shipped again',
     'SCRAPPED': 'Scrapped',
@@ -55,44 +61,36 @@ def outcome(customer_return) -> str | None:
     return customer_return.outcome or None
 
 
-def _open_return_of(part):
+def follow(part) -> None:
+    """Set `part`'s return from where the unit now is — the one rule, called after every
+    write of a returned unit's status (status actions, import, ship, void, the completion
+    cascade, a disposition, return_unrepaired). At an end: closed with that end's outcome
+    (when it reaches the end — a re-close stamps the new time). Back at work: open. On
+    hold, or anything else: unchanged. No-op for a part that isn't a returned unit. Saved
+    row by row, so the audit log records each change."""
     from Tracker.models import CustomerReturn
     if not getattr(part, 'returned_from_id', None):
-        return None
-    return (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(returned_part_id=part.pk, status='OPEN').first())
-
-
-def settle(part, *, ending: str | None = None) -> None:
-    """End `part`'s open return with the outcome its ending gives — once. Called by the
-    events that end a unit (the work-order completion cascade, a disposition's status
-    change, return_unrepaired). No-op for a part that isn't a returned unit, or whose
-    status ends nothing (COMPLETED, AWAITING_PICKUP, a route's RMA_CLOSED)."""
-    customer_return = _open_return_of(part)
+        return
+    customer_return = (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
+                       .filter(returned_part_id=part.pk).first())
     if customer_return is None:
         return
-    result = ending or _OUTCOME_OF.get(part.part_status)
-    if not result:
+    status = part.part_status
+    ending = _ENDS.get(status)
+    if status == S.RMA_CLOSED and not part.customer_shipment_id:
+        ending = None   # a route's RMA_CLOSED: not sent back
+    if ending:
+        if customer_return.status == 'CLOSED' and customer_return.outcome == ending:
+            return
+        customer_return.status, customer_return.outcome = 'CLOSED', ending
+        customer_return.closed_at = timezone.now()
+    elif status in _AT_WORK:
+        if customer_return.status == 'OPEN':
+            return
+        customer_return.status, customer_return.outcome, customer_return.closed_at = 'OPEN', '', None
+    else:
         return
-    customer_return.status = 'CLOSED'
-    customer_return.outcome = result
-    customer_return.closed_at = timezone.now()
     customer_return.save(update_fields=['status', 'outcome', 'closed_at', 'updated_at'])
-
-
-def reopen(part, *, outcomes=('SHIPPED_AGAIN', 'RETURNED_UNREPAIRED')) -> None:
-    """The event that ended `part`'s return was undone — the shipment voided, the unit taken
-    back out of stock (`outcomes=('TO_STOCK',)`): the unit is back, and so is the return.
-    Saved row by row, so the audit log records it."""
-    from Tracker.models import CustomerReturn
-    if not getattr(part, 'returned_from_id', None):
-        return
-    for customer_return in (CustomerReturn.objects  # tenant-safe: keyed to an in-tenant part
-                            .filter(returned_part_id=part.pk, status='CLOSED', outcome__in=list(outcomes))):
-        customer_return.status = 'OPEN'
-        customer_return.outcome = ''
-        customer_return.closed_at = None
-        customer_return.save(update_fields=['status', 'outcome', 'closed_at', 'updated_at'])
 
 
 def receive_refusal(part) -> str | None:
@@ -270,7 +268,7 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
                     complete_disposition_resolution(d, user)
             except ValueError:
                 pass
-        settle(part, ending='RETURNED_UNREPAIRED')
+        follow(part)
         _cascade_work_order_completion(part)
     return shipment
 
@@ -290,9 +288,9 @@ def status_before_return_unrepaired(part) -> str:
 def undo_return_unrepaired(part, *, user, reason: str) -> str:
     """A void of the shipment that sent `part` back unrepaired: it didn't go. The unit is
     back as it was (held, from the record of the return) with a fresh visit at its step,
-    its Return to customer decision open again so it can be sent back for real, and its
-    return reopened — each saved, so the audit log has it. Returns the status it goes back
-    to; the caller saves the part."""
+    its Return to customer decision open again so it can be sent back for real — each
+    saved, so the audit log has it. Returns the status it goes back to; the caller saves
+    the part, and `follow` reopens the return from it."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import Parts, QuarantineDisposition, RecordEdit, StepExecution
     from Tracker.services.qms.ncr import sync_state
@@ -318,5 +316,4 @@ def undo_return_unrepaired(part, *, user, reason: str) -> str:
         ncr_ids.add(decision.ncr_id)
     for ncr_id in ncr_ids:
         sync_state(ncr_id)   # reopening a decision reopens its NCR
-    reopen(part)
     return prior

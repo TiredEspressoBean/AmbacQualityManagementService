@@ -216,7 +216,7 @@ function VoidShipmentDialog({ shipment, open, onOpenChange }: {
     const [reason, setReason] = useState("");
     const [refusal, setRefusal] = useState<string | null>(null);
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={(o) => { if (!o) setRefusal(null); onOpenChange(o); }}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Void {shipment.shipment_number}?</DialogTitle>

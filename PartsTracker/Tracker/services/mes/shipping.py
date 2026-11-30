@@ -84,6 +84,11 @@ def shippable(part) -> str | None:
         # A reman unit's readiness is its stage, not its route.
         return core_shippable(core)
     if ships_as_stock(part):
+        # A returned unit finished on its route with a decision still open (rework left
+        # open for its containment, say) waits for it: the decision moves it.
+        if part.part_status == "COMPLETED":
+            from Tracker.services.mes.parts import status_set_refusal
+            return status_set_refusal(part, "SHIPPED")
         return None
     if part.part_status in TERMINAL_PART_STATUSES:
         return f"already {part.get_part_status_display().lower()}"
@@ -93,8 +98,10 @@ def shippable(part) -> str | None:
 
 
 def _ready_parts(tenant):
-    from django.db.models import Q
-    from Tracker.models import Parts, Steps
+    from django.db.models import Exists, OuterRef, Q
+    from Tracker.models import Parts, QuarantineDisposition, Steps
+    open_decision = (QuarantineDisposition.unscoped  # tenant-safe: correlated to a tenant-filtered part
+                     .filter(part=OuterRef("pk"), archived=False).exclude(current_state="CLOSED"))
     ship_steps = list(Steps.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, is_terminal=True, terminal_status__iexact=SHIP_TERMINAL)
         .values_list("id", flat=True))
@@ -108,7 +115,8 @@ def _ready_parts(tenant):
                      # A customer's returned unit in stock — or finished (COMPLETED) on a
                      # returns route — is theirs, order or not.
                      & ((Q(part_status__in=FROM_STOCK) & (on_order | Q(returned_from__isnull=False)))
-                        | Q(part_status="COMPLETED", returned_from__isnull=False)
+                        | (Q(part_status="COMPLETED", returned_from__isnull=False)
+                           & ~Exists(open_decision))
                         | (Q(step_id__in=ship_steps)
                            & ~Q(part_status__in=[
                                "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK",
@@ -222,7 +230,8 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
         locked = list(Parts.objects.select_for_update(of=("self",))  # tenant-safe: explicit tenant filter
                       .filter(tenant=tenant, id__in=ids)
                       .select_related("step", "part_type", "order__company",
-                                      "work_order__related_order__company"))
+                                      "work_order__related_order__company",
+                                      "customer_return__customer"))
         if len(locked) != len(set(ids)):
             raise ValueError("Some of those parts weren't found.")
         problems = [f"{p.ERP_id}: {why}" for p in locked if (why := shippable(p))]
@@ -256,6 +265,7 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
         if not customer.is_customer:
             raise ValueError(f"{customer.name} isn't set up as a customer.")
 
+        part_ct = ContentType.objects.get_for_model(Parts)
         shipment = CustomerShipment.objects.create(
             tenant=tenant, customer=customer, shipped_by=user if getattr(user, "is_authenticated", False) else None,
             carrier=carrier.strip(), tracking_number=tracking_number.strip(),
@@ -269,6 +279,12 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
                 dispatch_core(core, shipment, user)
                 continue
             if ships_as_stock(p):
+                # What it was before it went, so a void puts it back exactly (a returned
+                # unit finished COMPLETED isn't stock).
+                RecordEdit.objects.create(
+                    tenant=tenant, content_type=part_ct, object_id=p.id, field_name="part_status",
+                    old_value=p.part_status, new_value=PartsStatus.SHIPPED,
+                    reason=f"Shipped on {shipment.shipment_number}", edited_by=user)
                 p.part_status = PartsStatus.SHIPPED
                 p.customer_shipment = shipment
                 p.save(update_fields=["part_status", "customer_shipment"])
@@ -377,16 +393,26 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                     tenant=p.tenant, part=p, step=p.step, status="PENDING",
                     visit_number=StepExecution.get_visit_count_for_update(p, p.step) + 1)
             else:
-                p.part_status = PartsStatus.IN_STOCK
+                # Back to what it was before it went (the record ship wrote), else stock.
+                before = (RecordEdit.objects  # tenant-safe: explicit tenant filter
+                          .filter(tenant=p.tenant, content_type=part_ct, object_id=p.id,
+                                  field_name="part_status", new_value=PartsStatus.SHIPPED,
+                                  reason=f"Shipped on {shipment.shipment_number}")
+                          .order_by("-edited_at").first())
+                prior = before.old_value if before is not None else ""
+                p.part_status = prior if prior in (PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP,
+                                                   PartsStatus.COMPLETED) else PartsStatus.IN_STOCK
             # The shipment keeps its list of what was on it, through this record.
             RecordEdit.objects.create(
                 tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name="customer_shipment",
                 old_value=str(shipment.id), new_value="", reason=reason.strip(), edited_by=user)
             p.customer_shipment = None
             p.save(update_fields=["part_status", "customer_shipment"])
-            returns.reopen(p)   # a returned unit shipped again: its return is open again
+            returns.follow(p)   # a returned unit: its return follows it back
             wo = p.work_order
-            if wo is not None and wo.workorder_status == WorkOrderStatus.COMPLETED:
+            # A unit that was finished (COMPLETED) before it shipped leaves its order complete.
+            if (wo is not None and wo.workorder_status == WorkOrderStatus.COMPLETED
+                    and p.part_status != PartsStatus.COMPLETED):
                 wo.workorder_status = WorkOrderStatus.IN_PROGRESS
                 wo.true_completion = None
                 wo.save(update_fields=["workorder_status", "true_completion"])

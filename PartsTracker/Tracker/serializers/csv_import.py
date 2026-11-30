@@ -1035,12 +1035,10 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             from Tracker.services.mes.parts import end_open_executions
             end_open_executions(part)
         if part.part_status != was:
-            # A customer's returned unit: into stock ends its return, out of stock reopens
-            # it — as the status actions do (services/qms/customer_return).
-            from Tracker.services.qms.customer_return import reopen, settle
-            settle(part)
-            if was in ('IN_STOCK', 'AWAITING_PICKUP'):
-                reopen(part, outcomes=('TO_STOCK',))
+            # A customer's returned unit: its return follows it, as for every status write
+            # (services/qms/customer_return.follow).
+            from Tracker.services.qms.customer_return import follow
+            follow(part)
         return part
 
     def _check_status(self, row, transformed, existing) -> None:
