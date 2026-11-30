@@ -92,8 +92,12 @@ its end (shipped, scrapped, into stock, sent back unrepaired, cancelled), and
 the return closes then. A unit that has finished its work but hasn't left or
 gone onto the shelf keeps its return open. It waits on the Shipping page under
 the return's customer, whichever process it was worked through, until it ships.
-A return closed *Into stock* reopens if the unit is taken back out of stock (by
-**Correct status…** or an import).
+A finished unit with a decision still open on it isn't offered there, and
+shipping it is refused, naming the decision.
+The return follows its unit. If the unit goes back to work after reaching an
+end (taken out of stock, or a shipment voided), the return reopens, and it
+closes again at the unit's next end. Putting the unit on hold doesn't change
+the return.
 
 A unit shipped again goes to the return's customer automatically, unless it has
 since been put on another order. Its delivery isn't counted in on-time delivery,
