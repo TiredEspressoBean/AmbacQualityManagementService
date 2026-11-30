@@ -1028,51 +1028,55 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         part = super().update_instance(instance, data)
         if step is not None and self._place(part, step):
             self.unchanged = False   # the step moved even if nothing else did
-        if was == 'IN_PROGRESS' and part.part_status != was:
-            # Out of work (to stock, say): its visit ends, or the traveler reads the step
-            # "In Progress" for good (review 2026-11-30).
+        from Tracker.services.mes.part_status import ends_visit
+        if part.part_status != was and ends_visit(part.part_status):
+            # Out of work (to stock, say): its visit ends, by the same rule as the status
+            # actions (part_status.ends_visit).
             from Tracker.services.mes.parts import end_open_executions
             end_open_executions(part)
         return part
 
     def _check_status(self, row, transformed, existing) -> None:
         """An import loads current state only (user ruling 2026-11-30): pending, in
-        progress (at a step), in stock or awaiting pickup. Anything else is set by its own
-        action. A part's current status read back (an exported file) changes nothing."""
+        progress (at a step of an open work order), in stock or awaiting pickup. Anything
+        else is set by its own action, and a part already in such a status is changed
+        through that action. The same rules as Correct status (services/mes/part_status).
+        A part's current status read back (an exported file) changes nothing."""
         from Tracker.services.mes.part_status import (
-            IMPORTABLE_STATUSES, in_progress_refusal, set_by_its_own_action,
+            IMPORTABLE_STATUSES, in_progress_refusal, pending_refusal, set_by_its_own_action,
         )
+        from Tracker.services.mes.parts import status_set_refusal
         status = transformed.get('part_status')
         if status is None:
             return
         if existing is not None and status == existing.part_status:
             transformed.pop('part_status')
             return
+
+        def refuse(message):
+            raise serializers.ValidationError({'part_status': message})
+
         if status not in IMPORTABLE_STATUSES:
-            raise serializers.ValidationError({'part_status': set_by_its_own_action(status)})
+            refuse(set_by_its_own_action(status))
+        if existing is not None and existing.part_status not in IMPORTABLE_STATUSES:
+            # Nor out of an event's status: no un-scrap, un-ship or quarantine release.
+            refuse(set_by_its_own_action(existing.part_status) + " Change it through that action.")
         has_step = row.get('step') not in (None, '')
-        if existing is None:
-            if status == 'IN_PROGRESS' and not has_step:
-                raise serializers.ValidationError({'part_status': "In Progress needs a step."})
-            return
-        refusal = in_progress_refusal(existing, status, step_id=True if has_step else None)
+        refusal = (in_progress_refusal(existing, status, step_id=True if has_step else None,
+                                       work_order=transformed.get('work_order'))
+                   or pending_refusal(existing, status))
         if refusal:
-            raise serializers.ValidationError({'part_status': refusal})
-        if existing is not None:
-            # Nor may it take a part OUT of an event's status (un-scrap, un-ship, release
-            # a quarantine) or past an open disposition.
-            from Tracker.services.mes.parts import status_set_refusal
-            if existing.part_status not in IMPORTABLE_STATUSES:
-                raise serializers.ValidationError({'part_status': set_by_its_own_action(
-                    existing.part_status) + " Change it through that action."})
-            refusal = status_set_refusal(existing, status)
-            if refusal:
-                raise serializers.ValidationError({'part_status': refusal})
-            from Tracker.services.reman.core_part import assert_status_settable
-            try:
-                assert_status_settable(existing, status)   # a core follows its stage
-            except ValueError as exc:
-                raise serializers.ValidationError({'part_status': str(exc)})
+            refuse(refusal)
+        if existing is None:
+            return
+        refusal = status_set_refusal(existing, status)   # an open disposition decides
+        if refusal:
+            refuse(refusal)
+        from Tracker.services.reman.core_part import assert_status_settable
+        try:
+            assert_status_settable(existing, status)   # a core follows its stage
+        except ValueError as exc:
+            refuse(str(exc))
 
     def _place(self, part, step) -> bool:
         from Tracker.services.mes.parts import place_part_at_step
@@ -1122,6 +1126,10 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         # part's own process below, so only that half is needed.
         if SEPARATOR in str(raw):
             raw = str(raw).split(SEPARATOR, 1)[1].strip()
+        # A move: a person's hold forbids it until Release (ruling 2026-11-30).
+        from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
+        if existing is not None and is_held_by_hand(existing):
+            raise serializers.ValidationError({'step': on_hold_refusal(existing)})
         # A missing reverse one-to-one raises a subclass of AttributeError, so getattr's
         # default covers an ordinary part.
         if existing is not None and getattr(existing, 'core_role', None) is not None:

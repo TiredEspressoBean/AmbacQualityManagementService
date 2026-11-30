@@ -97,6 +97,16 @@ class ProcessMigrationRemapTests(TenantContextMixin, TestCase):
         self.assertEqual(len(unresolved), 1)
         self.assertEqual(unresolved[0]["part_id"], str(self.part_r.id))
 
+    def test_a_finished_unit_at_a_removed_step_is_not_stranded(self):
+        """Review 2026-11-30: a shipped (or stocked) unit counted as stranded, so its
+        SCRAP aborted the migration and its HOLD raised an NCR on a delivered unit."""
+        for i, status in enumerate((PartsStatus.SHIPPED, PartsStatus.IN_STOCK,
+                                    PartsStatus.AWAITING_PICKUP)):
+            Parts.objects.create(tenant=self.tenant, ERP_id=f"P-GONE{i}", part_type=self.pt,
+                                 work_order=self.wo, step=self.step_r, part_status=status)
+        unresolved = remap_workorder_parts(self.wo, self.new_proc, None)
+        self.assertEqual([u["part_id"] for u in unresolved], [str(self.part_r.id)])
+
     def test_relocate_resolution_moves_part(self):
         resolutions = {
             str(self.part_r.id): {"action": RELOCATE, "target_step_id": str(self.step_u.id)},
@@ -162,6 +172,29 @@ class ProcessMigrationRemapTests(TenantContextMixin, TestCase):
         ncr = open_ncr_for_part(self.part_r)
         self.assertNotEqual(ncr.pk, decided.ncr_id)
         self.assertIn("PCO-0009", ncr.description)
+
+    def test_a_held_unit_re_pointed_by_the_change_releases_from_its_finished_visit(self):
+        """Review 2026-11-30: a held unit whose visit finished at X, re-pointed to X\u2032 by
+        the change, found no finished visit at X\u2032 on Release."""
+        from django.utils import timezone
+        from Tracker.models import StepExecution
+        from Tracker.services.mes.part_status import hold_parts, release_parts
+        [r] = hold_parts(self.tenant.id, [self.part_m.id], reason="gauge suspect", user=self.user)
+        self.assertTrue(r.ok, r.error)
+        StepExecution.objects.create(tenant=self.tenant, part=self.part_m, step=self.step_m_old,
+                                     visit_number=1, status="COMPLETED",
+                                     exited_at=timezone.now())
+        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": SCRAP}},
+                              user=self.user)
+        WorkOrder.objects.filter(pk=self.wo.pk).update(process=self.new_proc)
+        self.part_m.refresh_from_db()
+        self.assertEqual(self.part_m.step_id, self.step_m_new.id)
+        [r] = release_parts(self.tenant.id, [self.part_m.id], reason="gauge fine", user=self.user)
+        self.assertTrue(r.ok, r.error)
+        self.part_m.refresh_from_db()
+        # Carried on from the finished visit: past the step (the last one here), not left
+        # In Progress at X\u2032 with no visit.
+        self.assertEqual(self.part_m.part_status, PartsStatus.COMPLETED)
 
     def test_scrap_resolution_is_a_scrap_with_its_reason(self):
         from django.contrib.contenttypes.models import ContentType

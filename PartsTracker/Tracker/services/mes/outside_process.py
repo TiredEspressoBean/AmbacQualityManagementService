@@ -362,6 +362,12 @@ def accept_return(report, user=None):
             part = ex.part
             if part is None or ex.exited_at is not None:
                 continue
+            from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
+            if is_held_by_hand(part):
+                # Accepting the return doesn't clear a person's hold; it waits at the
+                # step for Release (ruling 2026-11-30).
+                held.append(f"{part.ERP_id}: {on_hold_refusal(part)}")
+                continue
             # Back from the vendor and accepted: at work on the step again, which is
             # what the engine advances from.
             part.part_status = PartsStatus.IN_PROGRESS

@@ -37,7 +37,7 @@ class BulkPartActionsApiTests(APITestCase):
                 tenant=cls.tenant, name="BulkOps", description="bulk action tests",
                 is_custom=True)
             group.permissions.add(*Permission.objects.filter(
-                codename__in=["view_parts", "add_parts", "change_parts"]))
+                codename__in=["view_parts", "add_parts", "change_parts", "force_advance_part"]))
             UserRole.objects.create(user=cls.user, group=group)
             cls.company = Companies.objects.create(tenant=cls.tenant, name="Acme")
             cls.order = Orders.objects.create(

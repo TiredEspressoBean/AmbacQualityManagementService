@@ -296,7 +296,7 @@ def _consume_step_material(part, step, operator) -> None:
 
 def advance_part_step(
     part: Parts, operator=None, decision_result=None, skip_gate_check: bool = False,
-    decided_by=None,
+    decided_by=None, finish_held: bool = False, _resume_after_hold: bool = False,
 ) -> str:
     """
     Advance part to next step using workflow engine logic.
@@ -317,6 +317,9 @@ def advance_part_step(
             gate. Set only by callers (the lot-cohesion engine) that have
             ALREADY gated this part — avoids re-running the gate, the dominant
             cost when advancing a large cohort (3d). Direct callers leave False.
+        finish_held: The operator's completion (the lot engine). A part on hold has its
+            visit finished as normal but stays ON_HOLD at its step; every other mover
+            is refused (user ruling 2026-11-30). Release carries it on from there.
         decided_by: Who *authorized* the transition, when that differs from who
             was at the keyboard. Under a co-signature — a lead resolving a
             MANUAL decision at an operator's station — the authorizer chose the
@@ -332,6 +335,7 @@ def advance_part_step(
         "marked_ready" — waiting for other parts in batch
         "advanced"     — step advanced
         "escalated"    — routed to escalation due to cycle limit
+        "held"         — on hold: its visit finished, the part stays where it is
 
     Raises:
         ValueError: If step advancement is blocked by validation requirements.
@@ -341,6 +345,13 @@ def advance_part_step(
 
     if not part.step or not part.part_type:
         raise ValueError("Current step or part type is missing.")
+
+    # A hold is cleared by Release and nothing else (user ruling 2026-11-30): the
+    # operator's completion finishes the visit and leaves the part held; any other mover
+    # (force advance, MRB, a decision's routing…) is refused before anything is written.
+    held = not _resume_after_hold and is_held_by_hand(part)
+    if held and not finish_held:
+        raise ValueError(on_hold_refusal(part))
 
     # Reman hooks (services/reman/core_steps.py) — each a no-op for a part that plays no
     # core role. A core finishing its first step having never been "started" still
@@ -414,7 +425,16 @@ def advance_part_step(
     # step the part is LEAVING (not the one it enters) because that's the work that
     # actually used it. Deliberately after the gate check and execution close, and
     # deliberately un-raising: bookkeeping must never strand a finished part.
-    _consume_step_material(part, part.step, operator)
+    if not _resume_after_hold:   # drawn when the visit finished, before its hold's release
+        _consume_step_material(part, part.step, operator)
+
+    if held:
+        # Done here, and held here. The visit keeps where it would have gone; Release
+        # carries the part on from it (part_status.release_part).
+        if current_execution:
+            current_execution.next_step = next_step
+            current_execution.save()
+        return "held"
 
     if next_step is None:
         # Preserve HELD statuses at the terminal boundary. A QUARANTINED or
@@ -641,6 +661,19 @@ def advance_part_step(
     _attempt_lot_rejoin(part, operator)
 
     return "escalated" if was_escalated else "advanced"
+
+
+def is_held_by_hand(part) -> bool:
+    """On a person's hold (Hold / Release). A core's ON_HOLD is its stage's (waiting on
+    the release call or the customer) and follows the reman flow instead."""
+    if part.part_status != PartsStatus.ON_HOLD:
+        return False
+    from Tracker.services.reman.core_steps import core_of
+    return core_of(part) is None
+
+
+def on_hold_refusal(part) -> str:
+    return f"{part.ERP_id} is on hold — release the hold first."
 
 
 def _close_open_rework_disposition(part, operator) -> None:

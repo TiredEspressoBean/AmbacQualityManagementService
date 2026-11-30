@@ -531,4 +531,15 @@ def start_execution(execution, operator, *, authorizer=None, reason=None, machin
     if execution.part_id:
         from Tracker.services.reman.core_steps import on_step_started
         on_step_started(execution.part, operator)
+        # A unit's work has begun: Pending becomes In Progress, as an advance makes it.
+        # Left Pending through its whole first step, a started unit read as unstarted —
+        # to a hold's record, a correction, a quantity split, a shortened order (walk
+        # 2026-11-30). Only from Pending; any other status is the part's own. Saved, so
+        # the audit log records it.
+        from Tracker.models import PartsStatus
+        part = execution.part
+        part.refresh_from_db(fields=['part_status'])
+        if part.part_status == PartsStatus.PENDING:
+            part.part_status = PartsStatus.IN_PROGRESS
+            part.save(update_fields=['part_status', 'updated_at'])
     return execution

@@ -337,9 +337,10 @@ async function completePart(ctx: CompletionContext): Promise<void> {
             const description = reasonList.length > 0
                 ? reasonList.slice(0, 3).map((r) => r.trim()).join(" ")
                 : `Waiting on ${othersWaiting} other unit${othersWaiting === 1 ? "" : "s"} in the lot.`;
-            // A hold on THIS unit is named for what it waits on and stays up long enough
-            // to read; the operator stays on the step (below) so they can act on it.
-            const hold = { description, duration: 12000 };
+            // A hold on THIS unit is named for what it waits on and stays up until the
+            // operator closes it — a timed toast was gone before anyone read why Complete
+            // did nothing (walk 2026-11-30). The operator stays on the step (below).
+            const hold = { description, duration: Infinity, closeButton: true };
             const heading = holdHeading(reasonList);
             if (heading) {
                 toast.warning(heading, hold);

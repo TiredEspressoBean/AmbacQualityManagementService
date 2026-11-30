@@ -310,6 +310,8 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         'hold': ['change_parts'],
         'release': ['clear_workorder_hold'],
         'correct_status': ['correct_part_status'],
+        # Force advance: a lead's, gated like any advance (ruling 2026-11-30).
+        'bulk_increment': ['force_advance_part'],
     }
 
     @extend_schema(request=None, responses={200: dict},
@@ -1103,7 +1105,8 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
 
         Pull this part off its WorkOrder cohort so it advances solo.
         Quarantine, rework, and scrap all flow through this endpoint
-        (see PartSplitReason). Body:
+        (see PartSplitReason: Send to rework and Split selection; scrap and quarantine are
+        refused, they have their own actions). Body:
             { "reason": "rework", "rework_target_step_id": "<uuid?>",
               "notes": "<optional>" }
         """
@@ -1124,6 +1127,22 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             if target_step is None:
                 return Response({"detail": "rework_target_step_id not found"},
                                 status=status.HTTP_400_BAD_REQUEST)
+
+        # A held unit doesn't move, by a split or anything else, until Release (ruling
+        # 2026-11-30) — checked before Send to rework files its failure.
+        from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
+        if is_held_by_hand(part):
+            return Response({"detail": on_hold_refusal(part)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Scrap and quarantine are status changes with their own actions (user rulings
+        # 2026-11-30): a split-scrap took change_parts and no reason past Scrap's
+        # change_ncr gate, and a split-quarantine held a unit with no NCR to release it.
+        if reason == PartSplitReason.SCRAP:
+            return Response({"detail": "Scrap it with Scrap…, which records why."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if reason == PartSplitReason.QUARANTINE:
+            return Response({"detail": "Raise an NCR to hold it; the NCR's decision moves it."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         notes = (request.data.get("notes") or "").strip()
         if reason == "rework" and not notes:

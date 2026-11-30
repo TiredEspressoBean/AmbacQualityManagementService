@@ -176,14 +176,48 @@ def try_advance_lot(
         return result
 
 
+def moves_with_its_lot(part) -> bool:
+    """Lock-step: the part's step moves its lot all-or-none (a COHORT step with no
+    batch-scope substep) and the part hasn't been split off it."""
+    from Tracker.models import Substep, SubstepScope
+    step = part.step
+    if step is None or part.work_order_id is None or part.split_from_lot:
+        return False
+    if getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART':
+        return False
+    return not Substep.objects.filter(step=step, scope=SubstepScope.BATCH,
+                                      archived=False).exists()
+
+
+def _not_started_note(part) -> str:
+    return f"{part.ERP_id} hasn't been started at this step."
+
+
+def _with_hold(part, blockers: list) -> list:
+    """A held unit's blockers say it's held too: when another gate refuses it first, the
+    hold was missing from the list and reappeared only once that gate cleared (walk
+    2026-11-30)."""
+    from Tracker.services.mes.parts import is_held_by_hand
+    if is_held_by_hand(part):
+        return list(blockers) + [_held_note(part)]
+    return blockers
+
+
+def _held_note(part) -> str:
+    return (f"{part.ERP_id} is on hold. Its work here is recorded; it moves on when the "
+            f"hold is released.")
+
+
 def _evaluate_and_advance(
     *,
     wo: "WorkOrder",
     step: "Steps",
     operator,
 ) -> LotAdvanceResult:
-    from Tracker.models import Parts
-    from Tracker.services.mes.parts import advance_part_step, TERMINAL_PART_STATUSES
+    from Tracker.models import Parts, PartsStatus
+    from Tracker.services.mes.parts import (
+        advance_part_step, TERMINAL_PART_STATUSES, is_held_by_hand,
+    )
 
     # Terminal parts (scrapped/cancelled/shipped/…) are not live cohort
     # members — they must never block or be re-advanced. Exclude them so a
@@ -254,16 +288,20 @@ def _evaluate_and_advance(
         for p in cohort:
             se = StepExecution.get_current_execution(p)
             if se is None:
-                result.blockers_by_part[str(p.id)] = ['No active StepExecution']
+                result.blockers_by_part[str(p.id)] = (
+                    [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
                 continue
             can_advance, blockers = step.can_advance_from_step(se, wo)
             if not can_advance:
-                result.blockers_by_part[str(p.id)] = blockers
+                result.blockers_by_part[str(p.id)] = _with_hold(p, blockers)
                 continue
             try:
                 with transaction.atomic():
-                    outcome = advance_part_step(p, operator=operator, skip_gate_check=True)
-                if outcome == "marked_ready":
+                    outcome = advance_part_step(p, operator=operator, skip_gate_check=True,
+                                                finish_held=True)
+                if outcome == "held":
+                    result.blockers_by_part[str(p.id)] = [_held_note(p)]
+                elif outcome == "marked_ready":
                     staged.append(p)   # done here; moves with its lot (decided below)
                 else:
                     result.parts_advanced.append(str(p.id))
@@ -283,14 +321,48 @@ def _evaluate_and_advance(
         # individually-inspected QA steps, set part_advancement_mode to
         # PER_PART on the Step definition instead.
         per_part_blockers: dict[str, list[str]] = {}
+        from Tracker.services.mes.part_status import released_finished_visit
+        held = []   # on a person's hold: done here or not, the lot waits for its release
+        ready = []  # staged READY, its visit closed: the last one's lot sweep moves it
+        done = {}   # released after finishing while held: moved on from that visit
         for p in cohort:
             se = StepExecution.get_current_execution(p)
             if se is None:
-                per_part_blockers[str(p.id)] = ['No active StepExecution']
+                finished = None if is_held_by_hand(p) else released_finished_visit(p)
+                if is_held_by_hand(p):
+                    held.append(p)   # its visit finished while held
+                elif p.part_status == PartsStatus.READY_FOR_NEXT_STEP:
+                    ready.append(p)
+                elif finished is not None:
+                    done[p.pk] = finished
+                else:
+                    per_part_blockers[str(p.id)] = [_not_started_note(p)]
                 continue
             can_advance, blockers = step.can_advance_from_step(se, wo)
             if not can_advance:
-                per_part_blockers[str(p.id)] = blockers
+                per_part_blockers[str(p.id)] = _with_hold(p, blockers)
+            elif is_held_by_hand(p):
+                # Its work is done: the visit finishes and the part stays held (user
+                # ruling 2026-11-30). The lot moves with it once it's released. A
+                # routing refusal is that part's blocker, not an error on someone
+                # else's Complete.
+                try:
+                    with transaction.atomic():
+                        advance_part_step(p, operator=operator, skip_gate_check=True,
+                                          finish_held=True)
+                except ValueError as exc:
+                    per_part_blockers[str(p.id)] = [str(exc)]
+                    continue
+                held.append(p)
+
+        if held:
+            # A held unit holds its lot, as any unfinished one does (lock-step; a manual
+            # split is the way out — ruling 2026-10-21).
+            names = ", ".join(sorted(p.ERP_id for p in held))
+            for p in held:
+                per_part_blockers[str(p.id)] = [_held_note(p)]
+            for p in cohort:
+                per_part_blockers.setdefault(str(p.id), [f"Lot held by {names} (on hold)"])
 
         if per_part_blockers:
             # A lock-step lot waits for its slowest part. When that is another context's
@@ -310,11 +382,20 @@ def _evaluate_and_advance(
             try:
                 with transaction.atomic():
                     for p in cohort:
+                        if p in ready:
+                            continue   # moved by the lot sweep of the last one to finish
                         # 3d: the engine just gated every cohort part above, so
                         # skip the redundant per-part gate inside advance_part_step
                         # (it re-runs can_advance_from_step — the dominant cost).
                         current = p
-                        advance_part_step(p, operator=operator, skip_gate_check=True)
+                        if p.pk in done:
+                            # On from the visit it finished while held: no second draw.
+                            advance_part_step(
+                                p, operator=operator, skip_gate_check=True,
+                                decision_result=done[p.pk].decision_result or None,
+                                _resume_after_hold=True)
+                        else:
+                            advance_part_step(p, operator=operator, skip_gate_check=True)
                         advanced.append(str(p.id))
             except ValueError as exc:
                 result.status = 'blocked'
@@ -327,17 +408,22 @@ def _evaluate_and_advance(
     for p in split_parts:
         se = StepExecution.get_current_execution(p)
         if se is None:
-            result.split_parts_blocked[str(p.id)] = ['No active StepExecution']
+            result.split_parts_blocked[str(p.id)] = (
+                [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
             continue
         can_advance, blockers = step.can_advance_from_step(se, wo)
         if not can_advance:
-            result.split_parts_blocked[str(p.id)] = blockers
+            result.split_parts_blocked[str(p.id)] = _with_hold(p, blockers)
             continue
         try:
             with transaction.atomic():
                 # Already gated immediately above — skip the redundant re-gate.
-                advance_part_step(p, operator=operator, skip_gate_check=True)
-            result.split_parts_advanced.append(str(p.id))
+                outcome = advance_part_step(p, operator=operator, skip_gate_check=True,
+                                            finish_held=True)
+            if outcome == "held":
+                result.split_parts_blocked[str(p.id)] = [_held_note(p)]
+            else:
+                result.split_parts_advanced.append(str(p.id))
         except Exception as exc:  # noqa: BLE001
             logger.exception("Split-part advance failed for %s: %s", p.id, exc)
             result.split_parts_blocked[str(p.id)] = [str(exc)]

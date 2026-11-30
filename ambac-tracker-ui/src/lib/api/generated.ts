@@ -50262,7 +50262,8 @@ remain, and the ESCALATION target it routes to once the cap is exceeded
 
 Pull this part off its WorkOrder cohort so it advances solo.
 Quarantine, rework, and scrap all flow through this endpoint
-(see PartSplitReason). Body:
+(see PartSplitReason: Send to rework and Split selection; scrap and quarantine are
+refused, they have their own actions). Body:
     { &quot;reason&quot;: &quot;rework&quot;, &quot;rework_target_step_id&quot;: &quot;&lt;uuid?&gt;&quot;,
       &quot;notes&quot;: &quot;&lt;optional&gt;&quot; }`,
     requestFormat: "json",

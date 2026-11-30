@@ -3375,6 +3375,7 @@ class Parts(SecureModel):
             # A lead's correction of a wrong part status, with its reason
             # (services/mes/part_status; user ruling 2026-11-30).
             ("correct_part_status", "Can correct a part's recorded status"),
+            ("force_advance_part", "Can force a part on to its next step"),
         ]
 
     ERP_id = models.CharField(max_length=50)

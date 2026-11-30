@@ -2210,6 +2210,14 @@ class RecordEditViewSet(viewsets.ReadOnlyModelViewSet):
         ct, oid = request.query_params.get('content_type'), request.query_params.get('object_id')
         if not (ct and oid):
             raise ValidationError("Corrections are read per record: pass content_type and object_id.")
+        # A content type is its id; a name (`parts`) reached the lookup and 500ed.
+        if not str(ct).isdigit():
+            raise ValidationError({"content_type": "A content type id (a number)."})
+        try:
+            import uuid
+            uuid.UUID(str(oid))
+        except ValueError:
+            raise ValidationError({"object_id": "A record id (a UUID)."})
         if not can_open_record(ct, oid, request.user):
             raise PermissionDenied("You can't open this record, so its corrections aren't yours to read.")
         return super().list(request, *args, **kwargs)

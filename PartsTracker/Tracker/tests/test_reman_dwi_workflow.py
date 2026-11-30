@@ -785,15 +785,21 @@ class GenericPartServicesFollowTheStageTests(_RemanDwiBase):
         self.assertFalse(r.ok)
         self.assertEqual(self._reload(core).part.part_status, PartsStatus.DISMANTLED)
 
-    def test_hold_is_allowed_like_any_part(self):
-        from Tracker.services.mes.part_status import hold_parts
+    def test_a_persons_hold_is_refused_on_a_core(self):
+        """A core's ON_HOLD is its stage's (ruling 2026-11-30): Hold and Release don't
+        apply to it."""
+        from Tracker.services.mes.part_status import hold_parts, release_parts
         core = self._core()
         [r] = hold_parts(self.tenant.id, [core.part_id], reason="waiting on a fixture",
                          user=self.user)
-        self.assertTrue(r.ok, r.error)
-        core = self._reload(core)
-        self.assertEqual(core.part.part_status, PartsStatus.ON_HOLD)
-        self.assertEqual(core.status, 'IN_DISASSEMBLY')
+        self.assertFalse(r.ok)
+        self.assertIn("follows its stage", r.error)
+        self.assertEqual(self._reload(core).part.part_status, PartsStatus.IN_PROGRESS)
+        waiting = self._core(status='AWAITING_AUTHORISATION', number="CORE-G9")
+        [r] = release_parts(self.tenant.id, [waiting.part_id], reason="customer said yes",
+                            user=self.user)
+        self.assertFalse(r.ok)
+        self.assertIn("follows its stage", r.error)
 
     # --- lot split, quantity, rework split, make-up, rollback -------------------------
 

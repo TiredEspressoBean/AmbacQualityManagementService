@@ -199,6 +199,23 @@ class OutsideProcessInspectionTests(_OSPFixtureMixin, TenantTestCase):
             QualityReports.objects.filter(osp_shipment=self.shipment).count(), 1)
         self.assertTrue(self.report.measurements.filter(definition=self.char).exists())
 
+    def test_accepting_a_return_leaves_a_held_part_held(self):
+        """Ruling 2026-11-30: accepting the return doesn't clear a person's hold; that
+        part waits at the step for Release, the rest move on."""
+        from Tracker.services.mes.part_status import hold_parts
+        held = self.parts[0]
+        held.refresh_from_db()
+        [r] = hold_parts(self.tenant_a.id, [held.id], reason="paperwork missing",
+                         user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        self._inspect_return()
+        osp.accept_return(self.report, self.user_a)
+        held.refresh_from_db()
+        self.assertEqual((held.step_id, held.part_status), (self.osp_step.id, PartsStatus.ON_HOLD))
+        for p in self.parts[1:]:
+            p.refresh_from_db()
+            self.assertEqual(p.step_id, self.next_step.id)
+
     def test_accept_return_advances_parts(self):
         """Accepting moves the parts on. It used to mark them READY_FOR_NEXT_STEP and
         close their executions with no advance, stranding them at the OSP step."""

@@ -1032,6 +1032,15 @@ def _select_parts_for_split(
         if not part_ids:
             raise ValueError("part_ids is required for OPERATION/REWORK split")
         parts = list(base.filter(id__in=part_ids))
+        # A rework split restarts a unit from nothing, which a person's hold forbids until
+        # Release (ruling 2026-11-30). An OPERATION split doesn't move it: it stays held at
+        # its step on the child order — and splitting a held part off is the way out for
+        # the lot it was holding (ruling 2026-10-21).
+        if reason == WorkOrderSplitReason.REWORK:
+            from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
+            held = [p for p in parts if is_held_by_hand(p)]
+            if held:
+                raise ValueError(" ".join(on_hold_refusal(p) for p in held))
         if reason == WorkOrderSplitReason.REWORK:
             # A rework split restarts a part from nothing (PENDING, no step). A core's
             # part follows its reman stage, which that would leave behind; a core is

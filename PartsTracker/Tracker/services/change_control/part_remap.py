@@ -18,8 +18,10 @@ from typing import Any
 
 from Tracker.models import Parts, PartsStatus
 
-# Parts in these statuses are settled and not remapped.
-_SETTLED = (PartsStatus.COMPLETED, PartsStatus.SCRAPPED, PartsStatus.CANCELLED)
+# Parts in these statuses are settled and not remapped: every end status. A shipped or
+# stocked unit left at a removed step counted as stranded, so its SCRAP aborted the
+# migration and its HOLD raised an NCR on a unit at the customer (review 2026-11-30).
+from Tracker.services.mes.parts import TERMINAL_PART_STATUSES as _SETTLED  # noqa: E402
 
 # Resolution actions for a part stranded at a removed step.
 RELOCATE = "RELOCATE"  # move the part to a chosen surviving step in the new version

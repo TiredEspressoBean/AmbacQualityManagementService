@@ -111,6 +111,25 @@ class HoldReleaseTests(_Fixture):
             p.refresh_from_db()
             self.assertEqual(p.part_status, status)
 
+    def test_release_keeps_the_visit_a_rework_unit_was_on(self):
+        """Review 2026-11-30: a release back to REWORK_NEEDED cancelled the rework visit."""
+        rework = self._part("PSA-RW", S.REWORK_NEEDED)
+        visit = StepExecution.objects.create(tenant=self.tenant_a, part=rework, step=self.step,
+                                             visit_number=1, status="IN_PROGRESS")
+        hold_parts(self.tenant_a.id, [rework.id], reason="fixture loose", user=self.user_a)
+        [r] = release_parts(self.tenant_a.id, [rework.id], reason="tightened", user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        rework.refresh_from_db()
+        visit.refresh_from_db()
+        self.assertEqual((rework.part_status, visit.status), (S.REWORK_NEEDED, "IN_PROGRESS"))
+
+    def test_an_open_disposition_blocks_a_hold(self):
+        disp = make_disposition(tenant=self.tenant_a, part=self.part, step=self.step,
+                                assigned_to=self.user_a)
+        [r] = hold_parts(self.tenant_a.id, [self.part.id], reason="x", user=self.user_a)
+        self.assertFalse(r.ok)
+        self.assertIn(disp.disposition_number, r.error)
+
     def test_release_needs_a_hold(self):
         [r] = release_parts(self.tenant_a.id, [self.part.id], reason="go", user=self.user_a)
         self.assertFalse(r.ok)
@@ -150,12 +169,30 @@ class CorrectStatusTests(_Fixture):
         visit = StepExecution.objects.create(tenant=self.tenant_a, part=self.part,
                                              step=self.step, visit_number=1,
                                              status="IN_PROGRESS")
-        [r] = correct_status(self.tenant_a.id, [self.part.id], S.PENDING,
-                             reason="never actually started", user=self.user_a)
+        [r] = correct_status(self.tenant_a.id, [self.part.id], S.IN_STOCK,
+                             reason="finished last week, never booked in", user=self.user_a)
         self.assertTrue(r.ok, r.error)
         visit.refresh_from_db()
         self.assertEqual(visit.status, "CANCELLED")
         self.assertIsNotNone(visit.exited_at)
+
+    def test_back_to_pending_keeps_an_unstarted_visit_and_refuses_a_started_one(self):
+        """Review 2026-11-30: closing a PENDING arrival visit lost its assignee and
+        sampling and made the next start a visit too many."""
+        arrival = StepExecution.objects.create(tenant=self.tenant_a, part=self.part,
+                                               step=self.step, visit_number=1, status="PENDING")
+        [r] = correct_status(self.tenant_a.id, [self.part.id], S.PENDING,
+                             reason="not actually started", user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        arrival.refresh_from_db()
+        self.assertEqual(arrival.status, "PENDING")
+        started = self._part("PSA-STARTED")
+        StepExecution.objects.create(tenant=self.tenant_a, part=started, step=self.step,
+                                     visit_number=1, status="IN_PROGRESS")
+        [r] = correct_status(self.tenant_a.id, [started.id], S.PENDING, reason="x",
+                             user=self.user_a)
+        self.assertFalse(r.ok)
+        self.assertIn("has started its step", r.error)
 
     def test_back_to_work_needs_a_step_and_an_open_order(self):
         shelf = Parts.objects.create(tenant=self.tenant_a, ERP_id="PSA-NOSTEP", part_type=self.pt,
@@ -191,7 +228,8 @@ class StatusActionApiTests(_Fixture):
         self.lead = get_user_model().objects.create_user(
             username="psa-lead", email="lead@psa.test", password="x", tenant=self.tenant_a)
         self.grant_tenant_permissions(self.lead, self.tenant_a, _WORKER + [
-            "clear_workorder_hold", "correct_part_status", "change_ncr",
+            "clear_workorder_hold", "correct_part_status", "change_ncr", "view_recordedit",
+            "force_advance_part",
             "view_workorder", "add_workorder", "change_workorder"])
 
     def _post(self, action, **body):
@@ -209,6 +247,18 @@ class StatusActionApiTests(_Fixture):
             self.assertEqual(r.status_code, 403, f"{action}: {r.content}")
         self.part.refresh_from_db()
         self.assertEqual(self.part.part_status, S.ON_HOLD)
+
+    def test_force_advance_is_a_leads(self):
+        """Walk 2026-11-30: bulk_increment had no gate of its own (any change_parts
+        holder) while the screen read group names that don't exist."""
+        self.authenticate_as(self.user_a, self.tenant_a)
+        r = self.client.post("/api/Parts/bulk_increment/", {"ids": [str(self.part.id)]},
+                             format="json")
+        self.assertEqual(r.status_code, 403, r.content)
+        self.authenticate_as(self.lead, self.tenant_a)
+        r = self.client.post("/api/Parts/bulk_increment/", {"ids": [str(self.part.id)]},
+                             format="json")
+        self.assertEqual(r.status_code, 200, r.content)
 
     def test_a_lead_releases_and_corrects(self):
         self.authenticate_as(self.lead, self.tenant_a)
@@ -228,7 +278,18 @@ class StatusActionApiTests(_Fixture):
         self.assertEqual(self.part.part_status, S.IN_PROGRESS)
 
     def test_staff_get_no_way_out_of_a_terminal_status_by_rollback(self):
-        scrapped = self._part("PSA-RB", S.SCRAPPED)
+        """Set up so the rollback would otherwise go through: a completed visit at the
+        step before, the open one here (review 2026-11-30: with no visits it was refused
+        for a different reason, so it proved nothing)."""
+        from django.utils import timezone
+        scrapped = Parts.objects.create(tenant=self.tenant_a, ERP_id="PSA-RB", part_type=self.pt,
+                                        work_order=self.wo, step=self.step2,
+                                        part_status=S.SCRAPPED)
+        StepExecution.objects.create(tenant=self.tenant_a, part=scrapped, step=self.step,
+                                     visit_number=1, status="COMPLETED", next_step=self.step2,
+                                     exited_at=timezone.now())
+        StepExecution.objects.create(tenant=self.tenant_a, part=scrapped, step=self.step2,
+                                     visit_number=1, status="IN_PROGRESS")
         self.lead.is_staff = True
         self.lead.save(update_fields=["is_staff"])
         self.authenticate_as(self.lead, self.tenant_a)
@@ -237,8 +298,28 @@ class StatusActionApiTests(_Fixture):
                              format="json")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertFalse(r.json()["results"][0]["ok"], r.content)
+        self.assertIn("terminal status", r.json()["results"][0]["error"])
         scrapped.refresh_from_db()
         self.assertEqual(scrapped.part_status, S.SCRAPPED)
+
+    def test_record_edits_by_a_content_type_name_is_a_400_not_a_500(self):
+        self.authenticate_as(self.lead, self.tenant_a)
+        r = self.client.get("/api/RecordEdits/",
+                            {"content_type": "parts", "object_id": str(self.part.id)})
+        self.assertEqual(r.status_code, 400, r.content)
+        r = self.client.get("/api/RecordEdits/",
+                            {"content_type": "12", "object_id": "not-a-uuid"})
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_split_is_no_way_round_scrap_or_an_ncr(self):
+        self.authenticate_as(self.lead, self.tenant_a)
+        for reason, says in (("scrap", "Scrap it with Scrap"), ("quarantine", "Raise an NCR")):
+            r = self.client.post(f"/api/Parts/{self.part.id}/split_from_lot/",
+                                 {"reason": reason}, format="json")
+            self.assertEqual(r.status_code, 400, r.content)
+            self.assertIn(says, r.content.decode())
+        self.part.refresh_from_db()
+        self.assertEqual((self.part.part_status, self.part.split_from_lot), (S.IN_PROGRESS, False))
 
     def test_the_old_free_set_status_is_gone(self):
         self.authenticate_as(self.lead, self.tenant_a)

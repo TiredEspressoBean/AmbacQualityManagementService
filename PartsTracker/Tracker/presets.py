@@ -716,6 +716,11 @@ WORK_ORDER_HOLD_CLEAR = ['clear_workorder_hold']
 # QA Manager, Tenant Admin (user ruling 2026-11-30; services/mes/part_status).
 PART_STATUS_CORRECT = ['correct_part_status']
 
+# Force advance — moving a part on from Work Order Control, through the same gates as a
+# completion: Shift Lead, Production Manager, QA Manager, Tenant Admin (ruling
+# 2026-11-30). It had no gate of its own, so any operator could reach it by API.
+PART_FORCE_ADVANCE = ['force_advance_part']
+
 # An NCR's header — what's wrong, its severity, where found — and its containment are
 # the leads' and QA's, not operators' (user ruling 2026-11-17). Raising one is add_ncr.
 NCR_HEADER_WRITE = ['change_ncr']
@@ -760,6 +765,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
+            *PART_FORCE_ADVANCE,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -824,6 +830,7 @@ GROUP_PRESETS = {
         'permissions': [
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
+            *PART_FORCE_ADVANCE,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *SAMPLING_RULE_DELETE,
@@ -918,6 +925,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
+            *PART_FORCE_ADVANCE,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -986,6 +994,7 @@ GROUP_PRESETS = {
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
+            *PART_FORCE_ADVANCE,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *CORE_DECISION_PERMISSIONS,

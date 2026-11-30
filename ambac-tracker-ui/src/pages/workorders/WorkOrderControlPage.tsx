@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { ClearHoldDialog, type HoldSupervisor } from "@/components/workorders/ClearHoldDialog";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { apiErrorBody } from "@/lib/api/describeApiError";
@@ -103,7 +104,6 @@ import { useBulkRollbackParts } from "@/hooks/parts";
 import { usePartStatusAction } from "@/hooks/parts";
 import { useSplitPartFromLot, useRejoinPartToLot } from "@/hooks/parts";
 import type { PartSplitReason } from "@/hooks/parts";
-import { useAuthUser } from "@/hooks/useAuthUser";
 import { PendingDecisionsPanel } from "@/components/dwi/PendingDecisionsPanel";
 import { StepCompletionsList } from "@/components/dwi/StepCompletionsList";
 import { PartSamplingDecisions } from "@/components/parts/PartSamplingDecisions";
@@ -654,8 +654,7 @@ function StepStripReadyChip({
     stepId: string;
     onAdvanceReady: (stepId: string) => void;
 }) {
-    const { data: authUser } = useAuthUser();
-    const canForceAdvance = userCanForceAdvance(authUser);
+    const canForceAdvance = useCanForceAdvance();
     if (!canForceAdvance) {
         return <span className="text-[10px] text-muted-foreground">{readyCount} ready</span>;
     }
@@ -682,8 +681,7 @@ function ReadyIndicator({
     stepId: string;
     onAdvanceReady: (stepId: string) => void;
 }) {
-    const { data: authUser } = useAuthUser();
-    const canForceAdvance = userCanForceAdvance(authUser);
+    const canForceAdvance = useCanForceAdvance();
     return (
         <div onClick={(e) => e.stopPropagation()} className="w-[120px] text-right">
             {readyCount === 0 ? (
@@ -950,16 +948,11 @@ type Action =
  *  Default operator flow is event-driven; this button only appears for
  *  Production Managers and QA Managers who need to intervene when normal
  *  advancement is stuck. */
-const FORCE_ADVANCE_GROUPS = new Set([
-    "production_manager", "Production_Manager",
-    "qa_manager", "QA_Manager",
-    "tenant_admin", "Admin",
-]);
-
-function userCanForceAdvance(user: ReturnType<typeof useAuthUser>["data"]): boolean {
-    if (!user) return false;
-    if (user.is_superuser || user.is_staff) return true;
-    return (user.groups ?? []).some((g) => g.name && FORCE_ADVANCE_GROUPS.has(g.name));
+/** Force advance: the server's gate on bulk_increment (force_advance_part — Shift Lead,
+ *  Production Manager, QA Manager, Tenant Admin). It read group names that don't exist,
+ *  so only staff ever saw the button (walk 2026-11-30). */
+function useCanForceAdvance(): boolean {
+    return usePermissionSet().has("force_advance_part");
 }
 
 function applyAction(part: MockPart, steps: MockStep[], action: Action): MockPart {
@@ -1084,6 +1077,7 @@ export function WorkOrderControlPage() {
     // Empty on every opening: a remembered target re-offered "Cancelled", which is final.
     const [correctTarget, setCorrectTarget] = useState<CorrectableStatus | "">("");
     const [scrapDialogOpen, setScrapDialogOpen] = useState(false);
+    const [scrapIds, setScrapIds] = useState<string[]>([]);
     const [reworkDialogOpen, setReworkDialogOpen] = useState(false);
     const [reworkDialogIds, setReworkDialogIds] = useState<string[]>([]);
     const [reworkTargetStep, setReworkTargetStep] = useState<string | null>(null);
@@ -1120,6 +1114,12 @@ export function WorkOrderControlPage() {
     function exitSplitMode() {
         setSplitMode(null);
     }
+    // The panel renders above the parts table, while "Split selection…" is in the bulk
+    // bar at the bottom: with the table scrolled it opened out of sight (walk 2026-11-30).
+    const splitPanelRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (splitMode) splitPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, [splitMode]);
 
     // Parent WO — only fetched when this WO is a child (has parent_workorder_id).
     const parentWoId = wo?.parent_workorder_id ?? null;
@@ -1256,8 +1256,7 @@ export function WorkOrderControlPage() {
     const statusActionMutation = usePartStatusAction();
     const splitPart = useSplitPartFromLot();
     const rejoinPart = useRejoinPartToLot();
-    const { data: authUser } = useAuthUser();
-    const canForceAdvance = userCanForceAdvance(authUser);
+    const canForceAdvance = useCanForceAdvance();
     // Rework-split targets: real, tenant-scoped remanufacturing processes
     // (replaces the old hardcoded MOCK_REWORK_PROCESSES). The backend requires a
     // valid target_process_id for a REWORK split, so the picker must be real.
@@ -1290,7 +1289,7 @@ export function WorkOrderControlPage() {
         // approval) and the status actions (an open disposition, a core…). A refused row
         // kept its optimistic status, since the refetch returned identical data and the
         // rows were never reset (walk 2026-11-30). Those rows update from the refetch.
-        const serverDecides = ["rewind", "scrap", "hold", "release", "correct"].includes(action.kind);
+        const serverDecides = ["rewind", "scrap", "hold", "release", "correct", "split"].includes(action.kind);
         if (!serverDecides) {
             setParts((prev) => prev.map((p) => (ids.includes(p.id) ? applyAction(p, wo?.steps ?? [], action) : p)));
         }
@@ -1304,8 +1303,9 @@ export function WorkOrderControlPage() {
                 onSuccess: (data) => reportBulkFailures(data, "blocked"),
             });
         } else if (action.kind === "split") {
-            // Lot-cohesion engine: pull part(s) off the cohort so they
-            // advance solo. Quarantine, rework, and scrap flow through here.
+            // Lot-cohesion engine: pull part(s) off the cohort so they advance solo —
+            // Send to rework and Split selection. (Quarantine is Raise NCR…, scrap is
+            // Scrap…; the server refuses either as a split.)
             void Promise.all(
                 ids.map((id) =>
                     splitPart.mutateAsync({
@@ -1317,8 +1317,10 @@ export function WorkOrderControlPage() {
                         ...(action.notes ? { notes: action.notes } : {}),
                     }),
                 ),
-            ).catch(() => {
-                setBulkErrorBanner(`One or more parts failed to split.`);
+            ).catch((err: unknown) => {
+                // The server's reason (on hold, open disposition…), not a generic line.
+                const why = apiErrorMessage(err);
+                setBulkErrorBanner(why ? `Couldn't split: ${why}` : `One or more parts failed to split.`);
             });
         } else if (action.kind === "rejoin") {
             // Inverse of split: re-converge a reworked/cleared part with its
@@ -1810,7 +1812,7 @@ export function WorkOrderControlPage() {
             {currentHold && <WorkOrderHoldBanner hold={currentHold} />}
 
             {splitMode && (
-                <Card className="border-primary">
+                <Card className="border-primary" ref={splitPanelRef}>
                     <CardContent className="space-y-3 p-4">
                         <div className="flex items-center gap-2">
                             <Split className="h-4 w-4 text-primary" />
@@ -2157,18 +2159,23 @@ export function WorkOrderControlPage() {
                                                         >
                                                             Send to rework…
                                                         </DropdownMenuItem>
-                                                        <DropdownMenuItem
-                                                            onClick={() => applyToIds([p.id], { kind: "split", reason: "quarantine" })}
-                                                        >
-                                                            Split — quarantine
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuSeparator />
-                                                        <DropdownMenuItem
-                                                            variant="destructive"
-                                                            onClick={() => applyToIds([p.id], { kind: "split", reason: "scrap" })}
-                                                        >
-                                                            Split — scrap
-                                                        </DropdownMenuItem>
+                                                        {/* Quarantine is Raise NCR…, scrap is Scrap… with its
+                                                            reason: no split shortcut round either (2026-11-30). */}
+                                                        {mayScrap && (
+                                                            <>
+                                                                <DropdownMenuSeparator />
+                                                                <DropdownMenuItem
+                                                                    variant="destructive"
+                                                                    onClick={() => {
+                                                                        setScrapIds([p.id]);
+                                                                        setScrapReason("");
+                                                                        setScrapDialogOpen(true);
+                                                                    }}
+                                                                >
+                                                                    Scrap…
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
                                                     </DropdownMenuContent>
                                                 </DropdownMenu>
                                             </TableCell>
@@ -2260,7 +2267,11 @@ export function WorkOrderControlPage() {
                                 </Button>
                             )}
                             {mayScrap && (
-                                <Button size="sm" variant="destructive" onClick={() => setScrapDialogOpen(true)}>
+                                <Button size="sm" variant="destructive" onClick={() => {
+                                    setScrapIds(Array.from(selected));
+                                    setScrapReason("");
+                                    setScrapDialogOpen(true);
+                                }}>
                                     <XCircle className="mr-1 h-4 w-4" />
                                     Scrap…
                                 </Button>
@@ -2423,7 +2434,7 @@ export function WorkOrderControlPage() {
             <Dialog open={scrapDialogOpen} onOpenChange={setScrapDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Scrap {selected.size} part(s)</DialogTitle>
+                        <DialogTitle>Scrap {scrapIds.length} part(s)</DialogTitle>
                         <DialogDescription>
                             This is final. A part with an open disposition is scrapped by that decision instead.
                         </DialogDescription>
@@ -2444,7 +2455,7 @@ export function WorkOrderControlPage() {
                             variant="destructive"
                             disabled={!scrapReason.trim()}
                             onClick={() => {
-                                applyToSelected({ kind: "scrap", reason: scrapReason });
+                                applyToIds(scrapIds, { kind: "scrap", reason: scrapReason });
                                 setScrapDialogOpen(false);
                                 setScrapReason("");
                             }}

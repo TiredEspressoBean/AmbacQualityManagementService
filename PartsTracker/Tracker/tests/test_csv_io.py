@@ -822,6 +822,14 @@ class PartsStepImportTests(APITestCase):
         r = self._upload(f"id,part_status\n{stocked.id},IN_PROGRESS", mode="update")
         self.assertIn("In Progress needs a step", str(r.json()["results"][0]["errors"]), r.content)
 
+    def test_in_progress_needs_an_open_work_order(self):
+        from Tracker.models import WorkOrder, WorkOrderStatus
+        WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-DONE", quantity=1,
+                                 workorder_status=WorkOrderStatus.COMPLETED, process=self.build)
+        r = self._upload("ERP_id,part_type,work_order,part_status,step\n"
+                         "P-DONEWO,Pump,WO-DONE,IN_PROGRESS,Cut", mode="create")
+        self.assertIn("is complete", str(r.json()["results"][0]["errors"]), r.content)
+
     def test_an_import_does_not_pass_an_open_disposition(self):
         from Tracker.models import Parts
         from Tracker.tests.base import make_disposition

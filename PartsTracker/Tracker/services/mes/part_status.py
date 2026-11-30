@@ -98,9 +98,15 @@ def _each(tenant_id, part_ids, fn):
     return results
 
 
-# Statuses whose unit has an open visit worth keeping: in work, or held where it stands.
-# Anything else ends the visit, or the traveler reads the step "In Progress" for good.
-_KEEPS_VISIT = frozenset({S.IN_PROGRESS, S.ON_HOLD})
+# Statuses that take a unit out of work: its open visit ends with it, or the traveler
+# reads the step "In Progress" for good. Nothing else ends a visit — a release back to
+# rework, say, keeps the rework visit it was on (review 2026-11-30). One rule for the
+# status actions and the import (`ends_visit`).
+LEAVES_WORK = frozenset({S.SCRAPPED, S.CANCELLED, S.IN_STOCK, S.AWAITING_PICKUP})
+
+
+def ends_visit(new_status) -> bool:
+    return new_status in LEAVES_WORK
 
 
 def _write(part, new, reason, user) -> None:
@@ -111,7 +117,7 @@ def _write(part, new, reason, user) -> None:
     part.part_status = new
     part.save(update_fields=['part_status', 'updated_at'])
     _record(part, old, new, reason, user)
-    if new not in _KEEPS_VISIT:
+    if ends_visit(new):
         end_open_executions(part)
     if new in TERMINAL_PART_STATUSES:
         _cascade_work_order_completion(part)
@@ -151,13 +157,29 @@ _NOT_HOLDABLE = frozenset({S.ON_HOLD, S.QUARANTINED, S.AT_OUTSIDE_PROCESS, S.COR
                            S.RMA_CLOSED, S.COMPLETED, S.SCRAPPED, S.CANCELLED, S.SHIPPED})
 
 
+def _refuse_core(part) -> None:
+    """A core's status follows its reman stage (its ON_HOLD is the stage's: waiting on
+    the release call or the customer), so a person's hold can't be put on or taken off."""
+    from Tracker.services.reman.core_steps import core_of
+    core = core_of(part)
+    if core is not None:
+        raise StatusChangeRefused(f"{core.core_number} is a reman core; its status follows "
+                                  f"its stage.")
+
+
 def hold_part(part, *, reason: str, user) -> None:
-    from Tracker.services.reman.core_part import assert_status_settable
+    """Stop a unit where it stands. Its open visit stays open: work already done can be
+    completed (the part stays held); nothing moves it on until Release."""
+    from Tracker.services.mes.parts import status_set_refusal
     reason = _reason(reason)
+    _refuse_core(part)
     if part.part_status in _NOT_HOLDABLE:
         raise StatusChangeRefused(f"{part.ERP_id} is {part.get_part_status_display()} and "
                                   f"can't be put on hold.")
-    assert_status_settable(part, S.ON_HOLD)
+    # An open disposition decides what happens to the unit; no hand change crosses it.
+    refusal = status_set_refusal(part, S.ON_HOLD)
+    if refusal:
+        raise StatusChangeRefused(refusal)
     _write(part, S.ON_HOLD, reason, user)
 
 
@@ -166,23 +188,104 @@ def hold_parts(tenant_id, part_ids, *, reason: str, user):
     return _each(tenant_id, part_ids, lambda p: hold_part(p, reason=reason, user=user))
 
 
-def _status_before_hold(part):
-    """What the part was before its hold, from the hold's own record."""
+def hold_record(part):
+    """The Hold that put `part` where it is: the latest part_status RecordEdit, when it is
+    a hold and the audit log shows no status change since. None otherwise — an older
+    hold's prior status would be restored stale (review 2026-11-30)."""
+    from auditlog.models import LogEntry
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit
+    ct = ContentType.objects.get_for_model(type(part))
     edit = (RecordEdit.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(content_type=ContentType.objects.get_for_model(type(part)), object_id=part.id,
-                    field_name='part_status', new_value=S.ON_HOLD)
+            .filter(content_type=ct, object_id=part.id, field_name='part_status')
             .order_by('-edited_at').first())
-    prior = edit.old_value if edit is not None else None
-    return prior if prior in S.values and prior not in _NOT_HOLDABLE else S.IN_PROGRESS
+    if edit is None or edit.new_value != S.ON_HOLD:
+        return None
+    changed_since = (LogEntry.objects
+                     .filter(content_type=ct, object_pk=str(part.pk),
+                             timestamp__gt=edit.edited_at, changes__has_key='part_status')
+                     .exists())
+    return None if changed_since else edit
+
+
+def _visit_finished_while_held(part, hold):
+    """The visit completed after the hold, with nothing open since: the work is done and
+    Release should carry the part on from it. Not keyed to the part's step — a process
+    change may have re-pointed a held unit from the step it finished to its successor
+    (review 2026-11-30)."""
+    from Tracker.models import StepExecution
+    if part.step_id is None or StepExecution.get_current_execution(part) is not None:
+        return None
+    return (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(part=part, status='COMPLETED', archived=False,
+                    exited_at__gte=hold.edited_at)
+            .order_by('-exited_at').first())
+
+
+def released_finished_visit(part):
+    """For the lot engine: the visit a released part finished while it was held, or None.
+    Such a part has done its work at the step and has no open visit; on a lock-step step
+    it moves with its lot, from that visit, when the lot clears."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit, StepExecution
+    if StepExecution.get_current_execution(part) is not None:
+        return None
+    last = (RecordEdit.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(content_type=ContentType.objects.get_for_model(type(part)),
+                    object_id=part.id, field_name='part_status')
+            .order_by('-edited_at').first())
+    if last is None or last.old_value != S.ON_HOLD:
+        return None
+    visit = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+             .filter(part=part, archived=False).exclude(exited_at__isnull=True)
+             .order_by('-exited_at').first())
+    return visit if visit is not None and visit.status == 'COMPLETED' else None
 
 
 def release_part(part, *, reason: str, user) -> None:
+    """Take the hold off. The part gets back the status it had; if its visit was finished
+    while it was held, it goes on exactly as that completion would have taken it — the
+    next step, READY at a batch step, its end at the last — and its lot is offered the
+    move it was waiting on (user ruling 2026-11-30)."""
+    from Tracker.services.mes.parts import advance_part_step, status_set_refusal
     reason = _reason(reason)
+    _refuse_core(part)
     if part.part_status != S.ON_HOLD:
         raise StatusChangeRefused(f"{part.ERP_id} isn't on hold.")
-    _write(part, _status_before_hold(part), reason, user)
+    hold = hold_record(part)
+    if hold is None:
+        raise StatusChangeRefused(
+            "There's no hold on record to release; a lead can correct its status.")
+    prior = hold.old_value
+    if prior not in S.values or prior in _NOT_HOLDABLE:
+        prior = S.IN_PROGRESS
+    refusal = status_set_refusal(part, prior)
+    if refusal:
+        raise StatusChangeRefused(refusal)
+    finished = _visit_finished_while_held(part, hold)
+    _write(part, prior, reason, user)
+    wo, step_id = part.work_order, part.step_id
+    if wo is None or step_id is None:
+        return
+    from Tracker.services.mes.advancement import moves_with_its_lot, try_advance_lot
+    if finished is not None and not moves_with_its_lot(part):
+        # On its own (a per-part step, a split part): on from the finished visit now.
+        advance_part_step(part, operator=user, decision_result=finished.decision_result or None,
+                          skip_gate_check=True, _resume_after_hold=True)
+    elif prior == S.READY_FOR_NEXT_STEP:
+        # Held after it was staged: the lot it was holding may be ready to go.
+        from Tracker.services.mes.work_order import move_staged_lots_on
+        move_staged_lots_on(wo, user)
+    elif finished is None:
+        # Its visit is still open: it's back to work where it stands, and nothing moves
+        # until someone completes it — Release completes nothing.
+        return
+    # Its finished work is what its lot was waiting on. A lock-step lot moves only when
+    # every member clears: the engine counts this part's finished visit as done and moves
+    # it with the rest (review 2026-11-30: moving it alone left a lot-mate with work
+    # still open behind).
+    try_advance_lot(work_order_id=str(wo.id), step_id=str(step_id),
+                    tenant_id=str(part.tenant_id), operator=user)
 
 
 def release_parts(tenant_id, part_ids, *, reason: str, user):
@@ -197,22 +300,44 @@ def correct_status_refusal(part, new_status) -> str | None:
         return f"'{new_status}' isn't a part status."
     if part.part_status == S.CANCELLED:
         return "A cancelled part stays cancelled."
-    if part.part_status not in CORRECTABLE_STATUSES:
+    # An ON_HOLD with no hold on record can't be released (it has nothing to restore):
+    # that is a wrong record, which is what a correction is for.
+    from Tracker.services.mes.parts import is_held_by_hand
+    stranded_hold = is_held_by_hand(part) and hold_record(part) is None
+    if part.part_status not in CORRECTABLE_STATUSES and not stranded_hold:
         return set_by_its_own_action(part.part_status) + " Correct it through that action."
     if new_status not in CORRECTABLE_STATUSES and new_status != S.CANCELLED:
         return set_by_its_own_action(new_status)
-    return in_progress_refusal(part, new_status) or status_set_refusal(part, new_status)
+    return (in_progress_refusal(part, new_status) or pending_refusal(part, new_status)
+            or status_set_refusal(part, new_status))
 
 
-def in_progress_refusal(part, new_status, *, step_id=None) -> str | None:
+def pending_refusal(part, new_status) -> str | None:
+    """Back to Pending once its step has started would leave a started visit under a
+    unit that says nothing has begun; closing it would make the next start a visit too
+    many. A started step is finished, or rolled back (review 2026-11-30)."""
+    if new_status != S.PENDING or part is None or part.part_status == S.PENDING:
+        return None
+    from Tracker.models import StepExecution
+    started = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+               .filter(part=part, archived=False, exited_at__isnull=True,
+                       status='IN_PROGRESS').exists())
+    if started:
+        return (f"{part.ERP_id} has started its step; finish it or roll it back rather "
+                f"than set it to Pending.")
+    return None
+
+
+def in_progress_refusal(part, new_status, *, step_id=None, work_order=None) -> str | None:
     """In Progress means at a step of a work order still being worked: a unit with no
     step, or one put back to work on a finished order, is a status nothing else agrees
-    with. `step_id` is the step being set with it (an import row), if any."""
-    if new_status != S.IN_PROGRESS or part is None or part.part_status == S.IN_PROGRESS:
+    with. `part` is None for a unit being created; `step_id` / `work_order` are what an
+    import row sets with the status, if anything."""
+    if new_status != S.IN_PROGRESS or (part is not None and part.part_status == S.IN_PROGRESS):
         return None
-    if (step_id or part.step_id) is None:
+    if (step_id or getattr(part, 'step_id', None)) is None:
         return "In Progress needs a step."
-    wo = part.work_order
+    wo = work_order or getattr(part, 'work_order', None)
     if wo is not None and wo.workorder_status == 'COMPLETED':
         return (f"{wo.ERP_id} is complete; a unit can't go back to work on it. "
                 f"Rework it through an NCR or a new work order.")

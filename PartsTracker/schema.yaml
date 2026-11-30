@@ -24429,7 +24429,8 @@ paths:
 
         Pull this part off its WorkOrder cohort so it advances solo.
         Quarantine, rework, and scrap all flow through this endpoint
-        (see PartSplitReason). Body:
+        (see PartSplitReason: Send to rework and Split selection; scrap and quarantine are
+        refused, they have their own actions). Body:
             { "reason": "rework", "rework_target_step_id": "<uuid?>",
               "notes": "<optional>" }
       parameters:
