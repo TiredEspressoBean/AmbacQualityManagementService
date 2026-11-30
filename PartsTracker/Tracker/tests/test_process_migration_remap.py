@@ -83,6 +83,10 @@ class ProcessMigrationRemapTests(TenantContextMixin, TestCase):
         self.part_m = mkpart("P-M", self.step_m_old)
         self.part_r = mkpart("P-R", self.step_r)
 
+        from django.contrib.auth import get_user_model
+        self.user = get_user_model().objects.create_user(
+            username="mig-lead", email="lead@mig.test", password="x", tenant=self.tenant)
+
     def test_ports_modified_leaves_unchanged_flags_removed(self):
         unresolved = remap_workorder_parts(self.wo, self.new_proc, None)
 
@@ -111,19 +115,55 @@ class ProcessMigrationRemapTests(TenantContextMixin, TestCase):
         with self.assertRaises(ValueError):
             remap_workorder_parts(self.wo, self.new_proc, resolutions)
 
-    def test_hold_resolution_quarantines(self):
-        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": HOLD}})
+    def _visit(self, part, step):
+        from Tracker.models import StepExecution
+        return StepExecution.objects.create(
+            tenant=self.tenant, part=part, step=step, visit_number=1, status="IN_PROGRESS")
+
+    def test_hold_resolution_raises_an_ncr_that_says_why(self):
+        """F (ruling 2026-11-30): a held stranded unit is held by an NCR naming the change
+        and the removed step, and the visit it was on is ended."""
+        from Tracker.services.qms.ncr import open_ncr_for_part
+        visit = self._visit(self.part_r, self.step_r)
+        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": HOLD}},
+                              user=self.user, why="process change PCO-0007")
 
         self.part_r.refresh_from_db()
         self.assertIsNone(self.part_r.step_id)
         self.assertEqual(self.part_r.part_status, PartsStatus.QUARANTINED)
+        ncr = open_ncr_for_part(self.part_r)
+        self.assertIsNotNone(ncr, "the hold is an NCR, not a bare status")
+        self.assertIn("PCO-0007", ncr.description)
+        self.assertIn("Removed", ncr.description)
+        visit.refresh_from_db()
+        self.assertIsNotNone(visit.exited_at, "the visit at the removed step is ended")
 
-    def test_scrap_resolution(self):
-        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": SCRAP}})
+    def test_hold_joins_the_open_ncr_a_unit_already_has(self):
+        from Tracker.services.qms.ncr import open_ncr_for_part, raise_ncr_for_parts
+        first = raise_ncr_for_parts([self.part_r], user=self.user, description="burr on seat")
+        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": HOLD}},
+                              user=self.user)
+        self.part_r.refresh_from_db()
+        self.assertEqual(open_ncr_for_part(self.part_r).pk, first.pk)
+
+    def test_scrap_resolution_is_a_scrap_with_its_reason(self):
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.models import RecordEdit
+        visit = self._visit(self.part_r, self.step_r)
+        remap_workorder_parts(self.wo, self.new_proc, {str(self.part_r.id): {"action": SCRAP}},
+                              user=self.user, why="process change PCO-0007")
 
         self.part_r.refresh_from_db()
         self.assertIsNone(self.part_r.step_id)
         self.assertEqual(self.part_r.part_status, PartsStatus.SCRAPPED)
+        edit = RecordEdit.objects.get(
+            content_type=ContentType.objects.get_for_model(Parts), object_id=self.part_r.id,
+            field_name="part_status")
+        self.assertEqual(edit.new_value, PartsStatus.SCRAPPED)
+        self.assertIn("PCO-0007", edit.reason)
+        self.assertEqual(edit.edited_by, self.user)
+        visit.refresh_from_db()
+        self.assertIsNotNone(visit.exited_at)
 
     def test_migration_rejected_when_stranded_unresolved(self):
         with self.assertRaises(StrandedPartsNeedResolution) as ctx:

@@ -155,7 +155,7 @@ export const partsMutationKeys = {
     increment: ["parts", "increment"] as const,
     bulkIncrement: ["parts", "bulk-increment"] as const,
     bulkRollback: ["parts", "bulk-rollback"] as const,
-    bulkSetStatus: ["parts", "bulk-set-status"] as const,
+    statusAction: ["parts", "status-action"] as const,
     splitFromLot: ["parts", "split-from-lot"] as const,
     rejoinToLot: ["parts", "rejoin-to-lot"] as const,
     advanceLot: ["parts", "advance-lot"] as const,
@@ -191,10 +191,12 @@ const invalidateAllParts = (queryClient: QueryClient) =>
         predicate: (q) => q.queryKey[0] === partsKeys.all[0],
     });
 
-// `status` from the contract, not a bare string: the endpoint takes a
-// PartsStatusEnum, and as a string an unknown status compiled and was rejected
-// by the client at the call.
-type BulkSetStatusVariables = Parameters<typeof api.api_Parts_bulk_set_status_create>[0];
+// A part's status changes by hand only through its own action, each with a reason
+// (user rulings 2026-11-30): scrap, hold, release, or a lead's correction.
+type PartStatusActionVariables =
+    | { action: "scrap" | "hold" | "release"; ids: string[]; reason: string }
+    | { action: "correct_status"; ids: string[]; reason: string;
+        status: Parameters<typeof api.api_Parts_correct_status_create>[0]["status"] };
 
 // =============================================================================
 // Mutation option factories
@@ -285,16 +287,22 @@ export const bulkRollbackPartsMutationOptions = (queryClient: QueryClient) =>
         meta: { errorMessage: "Couldn't roll back parts" },
     });
 
-export const bulkSetStatusPartsMutationOptions = (queryClient: QueryClient) =>
-    mutationOptions<Awaited<ReturnType<typeof api.api_Parts_bulk_set_status_create>>, unknown, BulkSetStatusVariables>({
-        mutationKey: partsMutationKeys.bulkSetStatus,
-        mutationFn: (payload) =>
-            api.api_Parts_bulk_set_status_create(
-                { ids: payload.ids, status: payload.status, reason: payload.reason },
-                { headers: csrfHeaders() },
-            ),
+export const partStatusActionMutationOptions = (queryClient: QueryClient) =>
+    mutationOptions<Awaited<ReturnType<typeof api.api_Parts_scrap_create>>, unknown, PartStatusActionVariables>({
+        mutationKey: partsMutationKeys.statusAction,
+        mutationFn: (v) => {
+            const opts = { headers: csrfHeaders() };
+            const body = { ids: v.ids, reason: v.reason };
+            switch (v.action) {
+                case "scrap": return api.api_Parts_scrap_create(body, opts);
+                case "hold": return api.api_Parts_hold_create(body, opts);
+                case "release": return api.api_Parts_release_create(body, opts);
+                case "correct_status": return api.api_Parts_correct_status_create({ ...body, status: v.status }, opts);
+            }
+        },
         onSuccess: () => invalidateAllParts(queryClient),
-        meta: { errorMessage: "Couldn't update part status", successMessage: "Part status updated" },
+        // Per-part results: the caller reports which parts were refused and why.
+        meta: { errorMessage: "Couldn't change the parts' status" },
     });
 
 // =============================================================================
@@ -330,9 +338,9 @@ export const useBulkRollbackParts = () => {
     return useMutation(bulkRollbackPartsMutationOptions(queryClient));
 };
 
-export const useBulkSetStatusParts = () => {
+export const usePartStatusAction = () => {
     const queryClient = useQueryClient();
-    return useMutation(bulkSetStatusPartsMutationOptions(queryClient));
+    return useMutation(partStatusActionMutationOptions(queryClient));
 };
 
 // -----------------------------------------------------------------------------

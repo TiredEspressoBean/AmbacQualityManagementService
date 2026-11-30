@@ -58,7 +58,6 @@ import { StatusBadge as PartStatusBadge, getStatusColors, STATUS_COLORS } from "
 import {
     AlertTriangle,
     ArrowLeft,
-    CheckCircle2,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -99,10 +98,9 @@ import { useRetrieveParts } from "@/hooks/parts";
 import { usePartTraveler } from "@/hooks/parts";
 import { useRetrieveProcessWithSteps } from "@/hooks/useRetrieveProcessWithSteps";
 import { useRetrieveProcesses } from "@/hooks/useRetrieveProcesses";
-import { useUpdatePart } from "@/hooks/parts";
 import { useBulkIncrementParts } from "@/hooks/parts";
 import { useBulkRollbackParts } from "@/hooks/parts";
-import { useBulkSetStatusParts } from "@/hooks/parts";
+import { usePartStatusAction } from "@/hooks/parts";
 import { useSplitPartFromLot, useRejoinPartToLot } from "@/hooks/parts";
 import type { PartSplitReason } from "@/hooks/parts";
 import { useAuthUser } from "@/hooks/useAuthUser";
@@ -278,6 +276,11 @@ const STATUS_OPTIONS: MockPartStatus[] = [
     "REWORK_IN_PROGRESS",
     "SCRAPPED",
 ];
+
+/** What a lead's correction may set (services/mes/part_status.CORRECTABLE_STATUSES, plus
+ *  Cancelled for a unit that shouldn't exist). Everything else has its own action. */
+const CORRECTABLE_STATUSES = ["PENDING", "IN_PROGRESS", "IN_STOCK", "AWAITING_PICKUP", "CANCELLED"] as const;
+type CorrectableStatus = (typeof CORRECTABLE_STATUSES)[number];
 
 function prettyStatus(s: string) {
     return s.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -934,9 +937,12 @@ function StepHistoryPanel({ part }: { part: MockPart }) {
 type Action =
     | { kind: "advance" }
     | { kind: "rewind"; reason: string }
-    | { kind: "move"; stepId: string }
-    | { kind: "status"; status: MockPartStatus }
+    // A status changes by hand only through its own action, with a reason (user rulings
+    // 2026-11-30): scrap, hold, release, a lead's correction.
     | { kind: "scrap"; reason: string }
+    | { kind: "hold"; reason: string }
+    | { kind: "release"; reason: string }
+    | { kind: "correct"; status: CorrectableStatus; reason: string }
     | { kind: "split"; reason: PartSplitReason; reworkTargetStepId?: string; notes?: string }
     | { kind: "rejoin" };
 
@@ -970,12 +976,6 @@ function applyAction(part: MockPart, steps: MockStep[], action: Action): MockPar
     if (action.kind === "rewind") {
         const prev = Math.max(0, stepIdx - 1);
         return { ...part, step_id: steps[prev].id, status: "IN_PROGRESS", updated_at: new Date().toISOString() };
-    }
-    if (action.kind === "move") {
-        return { ...part, step_id: action.stepId, status: "IN_PROGRESS", updated_at: new Date().toISOString() };
-    }
-    if (action.kind === "status") {
-        return { ...part, status: action.status, updated_at: new Date().toISOString() };
     }
     if (action.kind === "scrap") {
         return { ...part, status: "SCRAPPED", updated_at: new Date().toISOString() };
@@ -1082,10 +1082,9 @@ export function WorkOrderControlPage() {
     const [statusFilter, setStatusFilter] = useState<string>("all");
     const [search, setSearch] = useState("");
 
-    const [moveDialogOpen, setMoveDialogOpen] = useState(false);
-    const [moveTarget, setMoveTarget] = useState<string | null>(null);
-    const [statusDialogOpen, setStatusDialogOpen] = useState(false);
-    const [statusTarget, setStatusTarget] = useState<MockPartStatus>("IN_PROGRESS");
+    const [partAction, setPartAction] = useState<"hold" | "release" | "correct" | null>(null);
+    const [partActionReason, setPartActionReason] = useState("");
+    const [correctTarget, setCorrectTarget] = useState<CorrectableStatus>("IN_PROGRESS");
     const [scrapDialogOpen, setScrapDialogOpen] = useState(false);
     const [reworkDialogOpen, setReworkDialogOpen] = useState(false);
     const [reworkDialogIds, setReworkDialogIds] = useState<string[]>([]);
@@ -1252,12 +1251,11 @@ export function WorkOrderControlPage() {
         });
     }
     const queryClient = useQueryClient();
-    const updatePart = useUpdatePart();
     const bulkIncrementMutation = useBulkIncrementParts();
     const bulkRollbackMutation = useBulkRollbackParts();
     // Parts waiting on a reason before they're rolled back (null = no prompt open).
     const [rewindIds, setRewindIds] = useState<string[] | null>(null);
-    const bulkSetStatusMutation = useBulkSetStatusParts();
+    const statusActionMutation = usePartStatusAction();
     const splitPart = useSplitPartFromLot();
     const rejoinPart = useRejoinPartToLot();
     const { data: authUser } = useAuthUser();
@@ -1354,19 +1352,21 @@ export function WorkOrderControlPage() {
                     }
                 },
             });
-        } else if (action.kind === "status") {
-            bulkSetStatusMutation.mutate({ ids, status: action.status }, {
-                onSuccess: (data) => reportBulkFailures(data, "could not be updated"),
-            });
         } else if (action.kind === "scrap") {
-            bulkSetStatusMutation.mutate({ ids, status: "SCRAPPED", reason: action.reason }, {
+            statusActionMutation.mutate({ action: "scrap", ids, reason: action.reason }, {
                 onSuccess: (data) => reportBulkFailures(data, "could not be scrapped"),
             });
-        } else if (action.kind === "move") {
-            void Promise.all(
-                ids.map((id) => updatePart.mutateAsync({ id, data: { step: action.stepId } })),
-            ).then(() => {
-                queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "parts" });
+        } else if (action.kind === "hold") {
+            statusActionMutation.mutate({ action: "hold", ids, reason: action.reason }, {
+                onSuccess: (data) => reportBulkFailures(data, "could not be put on hold"),
+            });
+        } else if (action.kind === "release") {
+            statusActionMutation.mutate({ action: "release", ids, reason: action.reason }, {
+                onSuccess: (data) => reportBulkFailures(data, "could not be released"),
+            });
+        } else if (action.kind === "correct") {
+            statusActionMutation.mutate({ action: "correct_status", ids, status: action.status, reason: action.reason }, {
+                onSuccess: (data) => reportBulkFailures(data, "could not be corrected"),
             });
         }
     }
@@ -1398,6 +1398,8 @@ export function WorkOrderControlPage() {
     // NCR's header (change_ncr). An operator stops a part (Quarantine) or raises an NCR
     // (user ruling 2026-11-18, R4).
     const mayScrap = perms.has("change_ncr");
+    const mayHoldPart = perms.has("change_parts");
+    const mayCorrectStatus = perms.has("correct_part_status");
     function clearHold(notes: string, supervisor?: HoldSupervisor) {
         clearHoldMutation.mutate({ id: workOrderId, notes, supervisor }, {
             onSuccess: () => setClearHoldOpen(false),
@@ -2105,21 +2107,14 @@ export function WorkOrderControlPage() {
                                                     >
                                                         <ChevronLeft className="h-4 w-4" />
                                                     </Button>
-                                                    <Select
-                                                        value={p.step_id}
-                                                        onValueChange={(v) => applyToIds([p.id], { kind: "move", stepId: v })}
-                                                    >
-                                                        <SelectTrigger className="h-8 w-36">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {wo.steps.map((s) => (
-                                                                <SelectItem key={s.id} value={s.id}>
-                                                                    {s.order}. {s.name}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
+                                                    {/* Read-only: a unit moves by its work (or the
+                                                        gated Force advance), never by picking a step. */}
+                                                    <span className="w-36 truncate text-sm">
+                                                        {(() => {
+                                                            const s = wo.steps.find((x) => x.id === p.step_id);
+                                                            return s ? `${s.order}. ${s.name}` : "—";
+                                                        })()}
+                                                    </span>
                                                     {canForceAdvance && (
                                                         <Button
                                                             size="icon"
@@ -2141,19 +2136,6 @@ export function WorkOrderControlPage() {
                                                         </Button>
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem
-                                                            onClick={() => applyToIds([p.id], { kind: "status", status: "AWAITING_QA" })}
-                                                        >
-                                                            Send to QA
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem
-                                                            onClick={() =>
-                                                                applyToIds([p.id], { kind: "status", status: "READY_FOR_NEXT_STEP" })
-                                                            }
-                                                        >
-                                                            Mark ready for next step
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuSeparator />
                                                         {/* Splits: pull the part off the WO cohort so it advances solo.
                                                             The engine treats these as the only sanctioned exception
                                                             actions; status changes don't move the part out of the lot. */}
@@ -2231,27 +2213,22 @@ export function WorkOrderControlPage() {
                                     <ChevronRight className="ml-1 h-4 w-4" />
                                 </Button>
                             )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setMoveTarget(wo.steps[0].id);
-                                    setMoveDialogOpen(true);
-                                }}
-                            >
-                                Move to step…
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => setStatusDialogOpen(true)}>
-                                Set status…
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => applyToSelected({ kind: "status", status: "AWAITING_QA" })}
-                            >
-                                <CheckCircle2 className="mr-1 h-4 w-4" />
-                                Send to QA
-                            </Button>
+                            {mayHoldPart && (
+                                <Button size="sm" variant="outline" onClick={() => setPartAction("hold")}>
+                                    <PauseCircle className="mr-1 h-4 w-4" />
+                                    Hold…
+                                </Button>
+                            )}
+                            {mayClearHold && (
+                                <Button size="sm" variant="outline" onClick={() => setPartAction("release")}>
+                                    Release…
+                                </Button>
+                            )}
+                            {mayCorrectStatus && (
+                                <Button size="sm" variant="outline" onClick={() => setPartAction("correct")}>
+                                    Correct status…
+                                </Button>
+                            )}
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -2277,21 +2254,13 @@ export function WorkOrderControlPage() {
                                     })}
                                 >
                                     <FileWarning className="mr-1 h-4 w-4" />
-                                    Raise NCR
+                                    Raise NCR…
                                 </Button>
                             )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => applyToSelected({ kind: "status", status: "QUARANTINED" })}
-                            >
-                                <AlertTriangle className="mr-1 h-4 w-4" />
-                                Quarantine
-                            </Button>
                             {mayScrap && (
                                 <Button size="sm" variant="destructive" onClick={() => setScrapDialogOpen(true)}>
                                     <XCircle className="mr-1 h-4 w-4" />
-                                    Scrap
+                                    Scrap…
                                 </Button>
                             )}
                             <Button
@@ -2324,42 +2293,6 @@ export function WorkOrderControlPage() {
             <WorkOrderCoresCard cores={realWo?.cores ?? []} workOrderId={realWo?.id ? String(realWo.id) : undefined} />
 
             {!hasOpenExceptions && exceptionsCard}
-
-            <Dialog open={moveDialogOpen} onOpenChange={setMoveDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Move {selected.size} parts to step</DialogTitle>
-                        <DialogDescription>
-                            Parts will be moved to the selected step. Status is set to In Progress.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <Select value={moveTarget ?? ""} onValueChange={setMoveTarget}>
-                        <SelectTrigger>
-                            <SelectValue placeholder="Select a step" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {wo.steps.map((s) => (
-                                <SelectItem key={s.id} value={s.id}>
-                                    {s.order}. {s.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <DialogFooter>
-                        <Button variant="ghost" onClick={() => setMoveDialogOpen(false)}>
-                            Cancel
-                        </Button>
-                        <Button
-                            onClick={() => {
-                                if (moveTarget) applyToSelected({ kind: "move", stepId: moveTarget });
-                                setMoveDialogOpen(false);
-                            }}
-                        >
-                            Move
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             <Dialog open={reworkDialogOpen} onOpenChange={setReworkDialogOpen}>
                 <DialogContent>
@@ -2420,34 +2353,65 @@ export function WorkOrderControlPage() {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
+            {/* Hold / Release / Correct status: each a dedicated action whose reason is
+                recorded against every part. Everything else about a part's status is set
+                by the work itself (a step, an NCR's disposition, a shipment). */}
+            <Dialog open={partAction !== null} onOpenChange={(o) => { if (!o) setPartAction(null); }}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Set status for {selected.size} parts</DialogTitle>
+                        <DialogTitle>
+                            {partAction === "hold" && `Hold ${selected.size} part(s)`}
+                            {partAction === "release" && `Release ${selected.size} part(s)`}
+                            {partAction === "correct" && `Correct the status of ${selected.size} part(s)`}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {partAction === "hold" && "Held parts stop where they are until a lead releases them."}
+                            {partAction === "release" && "Each part goes back to the status it had before its hold."}
+                            {partAction === "correct" &&
+                                "For a status recorded wrong. Cancelled is final. Statuses set by their own action (a step, an NCR, a shipment) can't be corrected here."}
+                        </DialogDescription>
                     </DialogHeader>
-                    <Select value={statusTarget} onValueChange={(v) => setStatusTarget(v as MockPartStatus)}>
-                        <SelectTrigger>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {STATUS_OPTIONS.map((s) => (
-                                <SelectItem key={s} value={s}>
-                                    {prettyStatus(s)}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    {partAction === "correct" && (
+                        <Select value={correctTarget} onValueChange={(v) => { if (v) setCorrectTarget(v as CorrectableStatus); }}>
+                            <SelectTrigger>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {CORRECTABLE_STATUSES.map((s) => (
+                                    <SelectItem key={s} value={s}>
+                                        {prettyStatus(s)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
+                    <div className="space-y-1">
+                        <Label htmlFor="part-action-reason">
+                            {partAction === "hold" && "Why is it held? *"}
+                            {partAction === "release" && "Why can it go on? *"}
+                            {partAction === "correct" && "What's wrong with the recorded status? *"}
+                        </Label>
+                        <Textarea id="part-action-reason" rows={2} value={partActionReason}
+                            onChange={(e) => setPartActionReason(e.target.value)} />
+                    </div>
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setStatusDialogOpen(false)}>
+                        <Button variant="ghost" onClick={() => setPartAction(null)}>
                             Cancel
                         </Button>
                         <Button
+                            disabled={!partActionReason.trim()}
                             onClick={() => {
-                                applyToSelected({ kind: "status", status: statusTarget });
-                                setStatusDialogOpen(false);
+                                const reason = partActionReason.trim();
+                                if (partAction === "correct") {
+                                    applyToSelected({ kind: "correct", status: correctTarget, reason });
+                                } else if (partAction) {
+                                    applyToSelected({ kind: partAction, reason });
+                                }
+                                setPartAction(null);
+                                setPartActionReason("");
                             }}
                         >
-                            Apply
+                            {partAction === "hold" ? "Hold" : partAction === "release" ? "Release" : "Correct"}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -2458,11 +2422,11 @@ export function WorkOrderControlPage() {
                     <DialogHeader>
                         <DialogTitle>Scrap {selected.size} parts</DialogTitle>
                         <DialogDescription>
-                            This is terminal. Parts moved to SCRAPPED cannot be recovered without a rework flow.
+                            This is final. A part with an open disposition is scrapped by that decision instead.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-2">
-                        <label className="text-sm">Reason</label>
+                        <label className="text-sm">Why is it scrapped? *</label>
                         <Input
                             value={scrapReason}
                             onChange={(e) => setScrapReason(e.target.value)}

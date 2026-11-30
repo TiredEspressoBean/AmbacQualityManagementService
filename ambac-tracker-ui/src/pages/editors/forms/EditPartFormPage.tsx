@@ -10,7 +10,6 @@ import {z} from "zod"
 import {Button} from "@/components/ui/button"
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from "@/components/ui/form"
 import {Input} from "@/components/ui/input"
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select"
 import {getStatusLabel} from "@/components/ui/status-badge"
 import {Checkbox} from "@/components/ui/checkbox"
 
@@ -28,12 +27,9 @@ import {useRetrieveOrder} from "@/hooks/useRetrieveOrder.ts";
 import {DocumentUploader} from "@/pages/editors/forms/DocumentUploader.tsx";
 import {isFieldRequired} from "@/lib/zod-config";
 
-const PART_STATUS = schemas.PartsStatusEnum.options;
-
 // Use generated schema with extension for archived field (not in API schema)
 const formSchema = schemas.PartsRequest.pick({
     ERP_id: true,
-    part_status: true,
     order: true,
     part_type: true,
     step: true,
@@ -44,7 +40,7 @@ const formSchema = schemas.PartsRequest.pick({
 });
 
 // Use strict OpenAPI request type instead of inferring from zodios passthrough schema
-type FormValues = Pick<Schema<"PartsRequest">, "ERP_id" | "part_status" | "order" | "part_type" | "step" | "work_order"> & {
+type FormValues = Pick<Schema<"PartsRequest">, "ERP_id" | "order" | "part_type" | "step" | "work_order"> & {
     archived?: boolean;
 };
 
@@ -84,7 +80,6 @@ export default function PartFormPage() {
         resolver: zodResolver(formSchema) as Resolver<FormValues, any, FormValues>,
         defaultValues: {
             ERP_id: part?.ERP_id ?? "",
-            part_status: part?.part_status ?? PART_STATUS[0],
             order: part?.order ?? null,
             part_type: part?.part_type ?? "",
             step: part?.step ?? "",
@@ -97,7 +92,6 @@ export default function PartFormPage() {
         if (mode === "edit" && part) {
             form.reset({
                 ERP_id: part.ERP_id ?? "",
-                part_status: part.part_status ?? PART_STATUS[0],
                 order: part.order ?? null,
                 part_type: part.part_type ?? "",
                 step: part.step ?? "",
@@ -148,7 +142,7 @@ export default function PartFormPage() {
     // A refusal aimed at one field ("INJ-… has an open disposition …") goes under that
     // field, where the change was made; the toast carries the sentence without the
     // field name the generic message would put in front of it.
-    const FIELDS: (keyof FormValues)[] = ["ERP_id", "part_status", "order", "part_type", "step", "work_order"];
+    const FIELDS: (keyof FormValues)[] = ["ERP_id", "order", "part_type", "step", "work_order"];
     function showFieldRefusal(error: unknown): string | undefined {
         const body = apiErrorBody(error);
         for (const field of FIELDS) {
@@ -224,27 +218,18 @@ export default function PartFormPage() {
                         </FormItem>)}
                     />
 
-                    <FormField
-                        control={form.control}
-                        name="part_status"
-                        render={({field}) => (<FormItem>
-                            <FormLabel>Status</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                                <FormControl>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select the current status of the part"/>
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {PART_STATUS.map((status) => (<SelectItem key={status} value={status}>
-                                        {getStatusLabel(status)}
-                                    </SelectItem>))}
-                                </SelectContent>
-                            </Select>
-                            <FormDescription>Status of the part</FormDescription>
-                            <FormMessage/>
-                        </FormItem>)}
-                    />
+                    {/* Read-only: a status is set by events and by the part's own actions
+                        (scrap, hold, release, a lead's correction), each recording why. */}
+                    {mode === "edit" && part && (
+                        <div className="space-y-1">
+                            <p className="text-sm font-medium">Status</p>
+                            <p className="text-sm">{getStatusLabel(part.part_status ?? "")}</p>
+                            <p className="text-[0.8rem] text-muted-foreground">
+                                Changed by the work itself, or from Work Order Control (scrap, hold,
+                                release, correct status).
+                            </p>
+                        </div>
+                    )}
                     <FormField
                         control={form.control}
                         name="order"

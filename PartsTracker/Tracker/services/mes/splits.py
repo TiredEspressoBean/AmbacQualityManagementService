@@ -118,6 +118,13 @@ def split_part_from_lot(
         update_fields = ['split_from_lot', 'lot_split_reason', 'lot_split_at']
 
         if reason == PartSplitReason.QUARANTINE:
+            # A unit that's gone (shipped, scrapped, cancelled, finished) isn't held by a
+            # split — the same rule a failed inspection follows (quality_report.
+            # _NOT_QUARANTINED_ON_FAIL); it went quarantined from any status before.
+            from Tracker.services.qms.quality_report import _NOT_QUARANTINED_ON_FAIL
+            if part.part_status in _NOT_QUARANTINED_ON_FAIL:
+                raise ValueError(f"{part.ERP_id} is {part.get_part_status_display()}; a "
+                                 f"finished unit can't be quarantined.")
             # A part split off the cohort must land in a DEFINED held state, never drift
             # down the route solo. Quarantine holds it: QUARANTINED is excluded from
             # scheduling and preserved through transitions (HELD_PART_STATUSES), matching

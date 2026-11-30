@@ -252,6 +252,14 @@ class PartsByOrderView(ListAPIView):
         return Parts.objects.for_user(self.request.user).filter(order__id=order_id)
 
 
+def _status_action_fields():
+    """The body of a part status action. Fresh field instances per serializer: a field
+    object is bound to the first serializer that uses it, so one shared dict left the
+    others with no body in the schema."""
+    return {"ids": serializers.ListField(child=serializers.UUIDField()),
+            "reason": serializers.CharField()}
+
+
 @extend_schema_view(list=extend_schema(parameters=[
     OpenApiParameter(name='ordering', description='Which field to order by, prepend "-" for descending.',
                      required=False, type=str), ]))
@@ -295,6 +303,13 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         # it (doc audit 2026-11-17: the refusal said "release the reservation first"
         # and nothing could).
         'release_reservation': ['accept_component'],
+        # Hand status changes, each its own action (services/mes/part_status). Scrap is
+        # QA-level, as the screen always gated it; anyone who works parts may hold one,
+        # a lead releases it; a correction is a lead's.
+        'scrap': ['change_ncr'],
+        'hold': ['change_parts'],
+        'release': ['clear_workorder_hold'],
+        'correct_status': ['correct_part_status'],
     }
 
     @extend_schema(request=None, responses={200: dict},
@@ -1194,45 +1209,59 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             "prior_reason": result.prior_reason,
         })
 
-    @extend_schema(
-        request=inline_serializer(
-            name="PartsBulkSetStatusInput",
-            fields={
-                "ids": serializers.ListField(child=serializers.UUIDField()),
-                "status": serializers.ChoiceField(choices=PartsStatus.choices),
-                "reason": serializers.CharField(required=False, allow_blank=True),
-            },
-        ),
-        responses={200: inline_serializer(
-            name="BulkSetStatusResponse",
-            fields={"results": serializers.ListField(child=serializers.DictField())},
-        )},
-    )
-    @action(detail=False, methods=["post"], url_path="bulk_set_status")
-    def bulk_set_status(self, request):
-        from Tracker.services.mes.parts import bulk_set_status as svc
+    # A part's status changes by hand only through these actions, each recording its
+    # reason (services/mes/part_status; user rulings 2026-11-30). The free
+    # bulk_set_status, and its staff-only way out of a terminal status, are gone.
+    _BULK_RESULT = inline_serializer(
+        name="PartStatusActionResponse",
+        fields={"results": serializers.ListField(child=serializers.DictField())})
+
+    def _status_action(self, request, fn, **extra):
         ids = request.data.get("ids") or []
-        new_status = request.data.get("status")
-        if not isinstance(ids, list) or not new_status:
-            return Response({"detail": "ids (list) and status are required"},
-                            status=status.HTTP_400_BAD_REQUEST)
-        # Elevated users may move a part out of a terminal status (e.g. un-scrap).
-        # Placeholder gate; precise elevated-role policy is deferred — see plan 0d.
-        allow_terminal_exit = bool(
-            getattr(request.user, "is_superuser", False) or getattr(request.user, "is_staff", False)
-        )
+        if not isinstance(ids, list) or not ids:
+            return Response({"detail": "ids (list) is required"}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            results = svc(
-                tenant_id=self.tenant.id if self.tenant else None,
-                part_ids=ids,
-                new_status=new_status,
-                operator=request.user,
-                reason=request.data.get("reason"),
-                allow_terminal_exit=allow_terminal_exit,
-            )
+            results = fn(self.tenant.id if self.tenant else None, ids,
+                         reason=request.data.get("reason"), user=request.user, **extra)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"results": [r.to_dict() for r in results]})
+
+    @extend_schema(request=inline_serializer(name="PartsScrapInput", fields=_status_action_fields()),
+                   responses={200: _BULK_RESULT},
+                   description="Scrap parts, with the reason recorded on each. An open disposition decides instead.")
+    @action(detail=False, methods=["post"], url_path="scrap")
+    def scrap(self, request):
+        from Tracker.services.mes.part_status import scrap_parts
+        return self._status_action(request, scrap_parts)
+
+    @extend_schema(request=inline_serializer(name="PartsHoldInput", fields=_status_action_fields()),
+                   responses={200: _BULK_RESULT},
+                   description="Put parts on hold, with the reason recorded on each.")
+    @action(detail=False, methods=["post"], url_path="hold")
+    def hold(self, request):
+        from Tracker.services.mes.part_status import hold_parts
+        return self._status_action(request, hold_parts)
+
+    @extend_schema(request=inline_serializer(name="PartsReleaseInput", fields=_status_action_fields()),
+                   responses={200: _BULK_RESULT},
+                   description="Release held parts to the status they had before the hold, with the reason recorded.")
+    @action(detail=False, methods=["post"], url_path="release")
+    def release(self, request):
+        from Tracker.services.mes.part_status import release_parts
+        return self._status_action(request, release_parts)
+
+    @extend_schema(request=inline_serializer(name="PartsCorrectStatusInput", fields={
+                       **_status_action_fields(),
+                       "status": serializers.ChoiceField(choices=PartsStatus.choices)}),
+                   responses={200: _BULK_RESULT},
+                   description="A lead's correction of a wrong status, between pending, in progress, "
+                               "in stock and awaiting pickup (or to cancelled), with the reason recorded.")
+    @action(detail=False, methods=["post"], url_path="correct_status")
+    def correct_status(self, request):
+        from Tracker.services.mes.part_status import correct_status
+        return self._status_action(request, lambda t, ids, **kw: correct_status(
+            t, ids, request.data.get("status"), **kw))
 
     @extend_schema(
         responses={200: PartTravelerResponseSerializer},
@@ -3151,7 +3180,6 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             "part_type": TenantScopedPrimaryKeyRelatedField(queryset=PartTypes.unscoped.all()),
             "step": TenantScopedPrimaryKeyRelatedField(queryset=Steps.unscoped.all()),
             "quantity": serializers.IntegerField(min_value=1),
-            "part_status": serializers.ChoiceField(choices=PartsStatus.choices, default=PartsStatus.PENDING, required=False),
             "erp_id_start": serializers.IntegerField(default=1, required=False, min_value=1),
         }),
         responses={201: inline_serializer(name="WorkOrderBulkAddPartsResponse", fields={
@@ -3164,7 +3192,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
     def bulk_add_parts(self, request, pk=None):
         """Create N Parts on this WO. Atomic.
 
-        Body: { part_type, step, quantity, part_status?, erp_id_start? }
+        Body: { part_type, step, quantity, erp_id_start? } — new units start PENDING; a status
+        is set by events and the dedicated actions, never at creation (2026-11-30).
         Returns: { count, created_part_ids }
         """
         from Tracker.services.mes.work_order import bulk_add_parts_to_workorder
@@ -3174,7 +3203,6 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         part_type_id = request.data.get('part_type')
         step_id = request.data.get('step')
         quantity = request.data.get('quantity')
-        part_status_val = request.data.get('part_status', PartsStatus.PENDING)
         erp_id_start = request.data.get('erp_id_start', 1)
 
         if not all([part_type_id, step_id, quantity]):
@@ -3188,10 +3216,6 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         except (TypeError, ValueError):
             return Response({"detail": "quantity and erp_id_start must be integers"},
                             status=status.HTTP_400_BAD_REQUEST)
-        if part_status_val not in PartsStatus.values:
-            return Response({"detail": f"Invalid part_status: {part_status_val}"},
-                            status=status.HTTP_400_BAD_REQUEST)
-
         try:
             part_type = PartTypes.objects.get(id=part_type_id)
             step = Steps.objects.get(id=step_id)
@@ -3206,7 +3230,6 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                 step=step,
                 quantity=quantity_int,
                 erp_id_start=erp_id_start_int,
-                part_status=part_status_val,
                 count_as_started=True,
             )
         except ValueError as e:

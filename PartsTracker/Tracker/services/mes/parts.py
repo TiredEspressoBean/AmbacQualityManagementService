@@ -235,6 +235,35 @@ def _cascade_work_order_completion_for_subject(wo) -> None:
     wo.save(update_fields=['workorder_status', 'true_completion'])
 
 
+def _log_bulk_part_moves(parts, before: dict, actor) -> None:
+    """One audit-log entry per part a lot move changed with bulk_update — which skips
+    save(), so the audit log (save-driven) recorded nothing for the lot-mates that rode
+    along (user ruling 2026-11-30: every status change leaves a per-part record). One
+    insert for the whole lot, in the move's own transaction; the shape the audit log
+    writes for a save, with the step and status before and after."""
+    from auditlog.cid import get_cid
+    from auditlog.models import LogEntry
+    from django.contrib.contenttypes.models import ContentType
+    if not parts:
+        return
+    ct = ContentType.objects.get_for_model(Parts)
+    cid = get_cid()
+    entries = []
+    for p in parts:
+        old_step, old_status = before.get(p.pk, (None, None))
+        changes = {}
+        if old_step != p.step_id:
+            changes['step'] = [str(old_step) if old_step else 'None', str(p.step_id)]
+        if old_status != p.part_status:
+            changes['part_status'] = [str(old_status), str(p.part_status)]
+        if changes:
+            entries.append(LogEntry(
+                content_type=ct, object_pk=str(p.pk), object_repr=str(p)[:200],
+                action=LogEntry.Action.UPDATE, changes=changes,
+                actor=actor if getattr(actor, 'is_authenticated', False) else None, cid=cid))
+    LogEntry.objects.bulk_create(entries)
+
+
 def _consume_step_material(part, step, operator) -> None:
     """Record the BOM material this step consumed. Never raises — see
     `services/mes/consumption.py` for why consumption doesn't gate advancement.
@@ -493,10 +522,12 @@ def advance_part_step(
         # Move the cohort first. Sampling counts the parts at the target step from the
         # database, so judging each part before its siblings' moves were saved left
         # the cohort out of the count: every-Nth never fired on a lot advance.
+        before = {p.pk: (p.step_id, p.part_status) for p in ready_parts}
         for p in ready_parts:
             p.step = next_step
             p.part_status = PartsStatus.IN_PROGRESS
         Parts.objects.bulk_update(ready_parts, ["step", "part_status"])
+        _log_bulk_part_moves(ready_parts, before, operator)
 
         for p in ready_parts:
             evaluator = SamplingFallbackApplier(part=p)
@@ -1028,67 +1059,6 @@ def bulk_rollback(
                         id=pid, ok=False,
                         error=result.get('message') or "Rollback requires approval",
                     ))
-            except Exception as exc:
-                transaction.savepoint_rollback(sid)
-                results.append(BulkResult(id=pid, ok=False, error=str(exc)))
-    return results
-
-
-def bulk_set_status(
-    tenant_id,
-    part_ids: list,
-    new_status: str,
-    operator,
-    reason: str | None = None,
-    allow_terminal_exit: bool = False,
-) -> list[BulkResult]:
-    """Directly set part_status on each listed part. Cascades WO completion on terminal transitions.
-
-    Leaving a terminal status (e.g. un-scrapping) is blocked unless
-    `allow_terminal_exit=True` is passed by an elevated caller (see viewset).
-    """
-    from Tracker.services.reman.core_part import assert_status_settable, scrap_if_core
-
-    if new_status not in PartsStatus.values:
-        raise ValueError(f"Invalid part status: {new_status}")
-
-    results: list[BulkResult] = []
-    with transaction.atomic():
-        parts = _load_parts_scoped(tenant_id, part_ids, lock=True)
-        for pid in part_ids:
-            part = parts.get(str(pid))
-            if part is None:
-                results.append(BulkResult(id=pid, ok=False, error="Part not found"))
-                continue
-            sid = transaction.savepoint()
-            try:
-                if _blocks_terminal_exit(part.part_status, new_status, allow_terminal_exit):
-                    transaction.savepoint_rollback(sid)
-                    results.append(BulkResult(
-                        id=pid, ok=False,
-                        error=f"Cannot leave terminal status {part.part_status} without elevated permission",
-                    ))
-                    continue
-                refusal = status_set_refusal(part, new_status)
-                if refusal:
-                    transaction.savepoint_rollback(sid)
-                    results.append(BulkResult(id=pid, ok=False, error=refusal))
-                    continue
-                # A core's part follows its reman stage: an ending is refused, and a
-                # scrap is made to the stage, which cascades itself.
-                assert_status_settable(part, new_status)
-                if new_status == PartsStatus.SCRAPPED and scrap_if_core(part, reason="set in bulk"):
-                    transaction.savepoint_commit(sid)
-                    results.append(BulkResult(id=pid, ok=True))
-                    continue
-                part.part_status = new_status
-                part.save(update_fields=['part_status', 'updated_at'])
-                if new_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED):
-                    end_open_executions(part)
-                if new_status in TERMINAL_PART_STATUSES:
-                    _cascade_work_order_completion(part)
-                transaction.savepoint_commit(sid)
-                results.append(BulkResult(id=pid, ok=True))
             except Exception as exc:
                 transaction.savepoint_rollback(sid)
                 results.append(BulkResult(id=pid, ok=False, error=str(exc)))

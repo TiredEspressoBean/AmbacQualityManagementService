@@ -1001,10 +1001,14 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         # set it although the API keeps `step` read-only (the API moves a part through
         # the advancement engine). It is set directly, as a change-control RELOCATE is:
         # no step executions are created for the steps it skips.
-        import_only_fields = ['step']
+        # part_status is read-only on the API (dedicated actions set it); an import may
+        # still load the current state a migration needs (_check_status).
+        import_only_fields = ['step', 'part_status']
         import_column_help = {
             'step': ("Step name within the part's work-order process (or its ID). Needs "
                      "work_order on the row or already on the part. Not for reman cores."),
+            'part_status': ("Pending, In Progress, In Stock or Awaiting Pickup — current state "
+                            "only; other statuses are set by their own actions."),
         }
 
     # Placing a part at its step is recorded as a move (services/mes/parts.
@@ -1025,6 +1029,35 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             self.unchanged = False   # the step moved even if nothing else did
         return part
 
+    def _check_status(self, transformed, existing) -> None:
+        """An import loads current state only (user ruling 2026-11-30): pending, in
+        progress, in stock or awaiting pickup. Anything else is set by its own action. A
+        part's current status read back (an exported file) changes nothing."""
+        from Tracker.services.mes.part_status import IMPORTABLE_STATUSES, set_by_its_own_action
+        status = transformed.get('part_status')
+        if status is None:
+            return
+        if existing is not None and status == existing.part_status:
+            transformed.pop('part_status')
+            return
+        if status not in IMPORTABLE_STATUSES:
+            raise serializers.ValidationError({'part_status': set_by_its_own_action(status)})
+        if existing is not None:
+            # Nor may it take a part OUT of an event's status (un-scrap, un-ship, release
+            # a quarantine) or past an open disposition.
+            from Tracker.services.mes.parts import status_set_refusal
+            if existing.part_status not in IMPORTABLE_STATUSES:
+                raise serializers.ValidationError({'part_status': set_by_its_own_action(
+                    existing.part_status) + " Change it through that action."})
+            refusal = status_set_refusal(existing, status)
+            if refusal:
+                raise serializers.ValidationError({'part_status': refusal})
+            from Tracker.services.reman.core_part import assert_status_settable
+            try:
+                assert_status_settable(existing, status)   # a core follows its stage
+            except ValueError as exc:
+                raise serializers.ValidationError({'part_status': str(exc)})
+
     def _place(self, part, step) -> bool:
         from Tracker.services.mes.parts import place_part_at_step
         return place_part_at_step(part, step, user=self.user,
@@ -1042,8 +1075,10 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             if status_value in valid_statuses:
                 result['part_status'] = status_value
             else:
-                self.warnings.append(f"Invalid part_status '{result['part_status']}', using PENDING")
-                result['part_status'] = PartsStatus.PENDING
+                # Refused, not quietly made Pending: a row that says a status nobody has
+                # is a mistake to fix, not a unit to start.
+                raise serializers.ValidationError(
+                    {'part_status': f"'{result['part_status']}' isn't a part status."})
 
         return result
 
@@ -1058,6 +1093,7 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         """
         from Tracker.models import ProcessStep, Steps
         from Tracker.services.step_refs import SEPARATOR, step_ref
+        self._check_status(transformed, existing)
         raw = row.get('step')
         if raw in (None, ''):
             return

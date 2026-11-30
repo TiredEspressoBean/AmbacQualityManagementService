@@ -127,7 +127,7 @@ def baseline_for(temporary_version):
     return find_current_approved(baseline)
 
 
-def return_to_baseline(work_order, *, resolutions=None):
+def return_to_baseline(work_order, *, resolutions=None, user=None):
     """Move a work order off a temporary change onto the baseline, re-pointing its
     parts by step identity exactly as a migration does. Raises
     `StrandedPartsNeedResolution` when parts sit at a step the baseline lacks."""
@@ -144,7 +144,8 @@ def return_to_baseline(work_order, *, resolutions=None):
     with transaction.atomic():
         work_order.process = baseline
         work_order.save(update_fields=['process', 'updated_at'])
-        unresolved = remap_workorder_parts(work_order, baseline, resolutions)
+        unresolved = remap_workorder_parts(work_order, baseline, resolutions, user=user,
+                                           why="the return from a temporary change")
         if unresolved:
             raise StrandedPartsNeedResolution(unresolved)
     return work_order
@@ -352,7 +353,8 @@ def put_in_force(pcr, draft, new_version, selected_workorder_ids, *, user, resol
             targets[wo.process_id] = target
         wo.process = target
         wo.save(update_fields=['process', 'updated_at'])
-        unresolved.extend(remap_workorder_parts(wo, target, resolutions))
+        unresolved.extend(remap_workorder_parts(wo, target, resolutions, user=user,
+                                                why=f"temporary change {pcr.artifact_number}"))
         migrated.append(wo.id)
     if unresolved:
         raise StrandedPartsNeedResolution(unresolved)

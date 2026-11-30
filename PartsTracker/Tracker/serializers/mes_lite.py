@@ -698,6 +698,11 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
             'part_type_info', 'step_info', 'has_error', 'part_type_name', 'process_name', 'order_name',
             'step_name', 'step_description', 'work_order_erp_id', 'process', 'awaiting_recapture',
             'total_rework_count', 'step',  # Step changes must go through increment action for validation
+            # Set by events and by the dedicated actions (Parts/scrap, hold, release,
+            # correct_status), each recording why; a free edit let anyone take a unit
+            # past quarantine, gates and shipping (user ruling 2026-11-30). New parts start
+            # PENDING.
+            'part_status',
             # Lot-split state is driven by split_from_lot / rejoin_to_lot services, not direct writes.
             # (lot_split_reason is a SerializerMethodField below, inherently read-only.)
             'split_from_lot', 'lot_split_at', 'rejoined_at',
@@ -711,12 +716,7 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
         if 'work_order' in attrs and self.instance is not None:
             from Tracker.services.reman.reservation import assert_work_order_allowed
             assert_work_order_allowed(self.instance, attrs['work_order'])
-        if self.instance is not None and 'part_status' in attrs:
-            from Tracker.services.mes.parts import status_set_refusal
-            refusal = status_set_refusal(self.instance, attrs['part_status'])
-            if refusal:
-                raise serializers.ValidationError({'part_status': refusal})
-        if self.instance is not None and ('part_status' in attrs or 'work_order' in attrs):
+        if self.instance is not None and 'work_order' in attrs:
             self._validate_core_part(attrs)
         # Into rework only through Send to rework, which asks why and opens the NCR QA
         # sees — a bare step move put a part on a rework step with no record at all

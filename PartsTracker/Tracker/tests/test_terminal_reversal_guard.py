@@ -1,8 +1,9 @@
-"""Tests for the terminal-status reversal guard (Phase 0d).
+"""Tests for the terminal-status reversal guard.
 
-Leaving a terminal status (especially SCRAPPED) must not be a casual status
-change. `bulk_set_status` / `rollback_part_step` block it unless an elevated
-caller passes `allow_terminal_exit=True`.
+Leaving a terminal status (especially SCRAPPED) is never a casual status change. Since
+2026-11-30 there is no elevated way round it either: the only hand correction
+(`correct_status`) moves between the ordinary statuses, and a scrapped, shipped or
+completed unit is "set by its own action". CANCELLED is final.
 """
 from django.contrib.auth import get_user_model
 
@@ -14,7 +15,7 @@ from Tracker.models import (
     PartsStatus,
     Tenant,
 )
-from Tracker.services.mes.parts import bulk_set_status
+from Tracker.services.mes.part_status import correct_status
 from Tracker.tests.base import TenantContextMixin, VectorTestCase
 
 
@@ -37,53 +38,34 @@ class TerminalReversalGuardTests(TenantContextMixin, VectorTestCase):
             order_status=OrdersStatus.IN_PROGRESS,
         )
 
-    def _scrapped_part(self, erp):
+    def _part(self, erp, status):
         return Parts.objects.create(
             tenant=self.tenant, ERP_id=erp, work_order=None, order=self.order,
-            part_status=PartsStatus.SCRAPPED,
+            part_status=status,
         )
 
-    def test_cannot_un_scrap_without_elevated_permission(self):
-        part = self._scrapped_part("P-SCRAP1")
-        results = bulk_set_status(
-            tenant_id=self.tenant.id,
-            part_ids=[part.id],
-            new_status=PartsStatus.IN_PROGRESS,
-            operator=self.operator,
-        )
-        self.assertEqual(len(results), 1)
-        self.assertFalse(results[0].ok)
-        self.assertIn("terminal", (results[0].error or "").lower())
-
+    def test_cannot_un_scrap(self):
+        part = self._part("P-SCRAP1", PartsStatus.SCRAPPED)
+        [result] = correct_status(self.tenant.id, [part.id], PartsStatus.IN_PROGRESS,
+                                  reason="scrapped the wrong one", user=self.operator)
+        self.assertFalse(result.ok)
+        self.assertIn("set by its own action", result.error)
         part.refresh_from_db()
         self.assertEqual(part.part_status, PartsStatus.SCRAPPED)  # unchanged
 
-    def test_elevated_caller_may_reverse_terminal(self):
-        part = self._scrapped_part("P-SCRAP2")
-        results = bulk_set_status(
-            tenant_id=self.tenant.id,
-            part_ids=[part.id],
-            new_status=PartsStatus.IN_PROGRESS,
-            operator=self.operator,
-            allow_terminal_exit=True,
-        )
-        self.assertTrue(results[0].ok)
-
+    def test_cancelled_is_final(self):
+        part = self._part("P-CANC", PartsStatus.CANCELLED)
+        [result] = correct_status(self.tenant.id, [part.id], PartsStatus.PENDING,
+                                  reason="wanted after all", user=self.operator)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.error, "A cancelled part stays cancelled.")
         part.refresh_from_db()
-        self.assertEqual(part.part_status, PartsStatus.IN_PROGRESS)
+        self.assertEqual(part.part_status, PartsStatus.CANCELLED)
 
-    def test_non_terminal_status_change_is_unaffected(self):
-        """A normal (non-terminal) status change still works without the flag."""
-        part = Parts.objects.create(
-            tenant=self.tenant, ERP_id="P-NORMAL", work_order=None, order=self.order,
-            part_status=PartsStatus.PENDING,
-        )
-        results = bulk_set_status(
-            tenant_id=self.tenant.id,
-            part_ids=[part.id],
-            new_status=PartsStatus.IN_PROGRESS,
-            operator=self.operator,
-        )
-        self.assertTrue(results[0].ok)
+    def test_non_terminal_correction_is_unaffected(self):
+        part = self._part("P-NORMAL", PartsStatus.PENDING)
+        [result] = correct_status(self.tenant.id, [part.id], PartsStatus.IN_PROGRESS,
+                                  reason="started on paper", user=self.operator)
+        self.assertTrue(result.ok, result.error)
         part.refresh_from_db()
         self.assertEqual(part.part_status, PartsStatus.IN_PROGRESS)

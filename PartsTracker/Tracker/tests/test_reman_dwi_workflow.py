@@ -756,40 +756,43 @@ class GenericPartServicesFollowTheStageTests(_RemanDwiBase):
         core.part.refresh_from_db()
         return core
 
-    # --- bulk set status ---------------------------------------------------------------
+    # --- the status actions (scrap, hold, correct) --------------------------------------
 
-    def test_bulk_scrap_scraps_the_core(self):
-        from Tracker.services.mes.parts import bulk_set_status
+    def test_scrap_scraps_the_core(self):
+        from Tracker.services.mes.part_status import scrap_parts
         core = self._core()
-        [r] = bulk_set_status(self.tenant.id, [core.part_id], PartsStatus.SCRAPPED, self.user)
+        [r] = scrap_parts(self.tenant.id, [core.part_id], reason="cracked body", user=self.user)
         self.assertTrue(r.ok, r.error)
         core = self._reload(core)
         self.assertEqual(core.status, 'SCRAPPED')
         self.assertEqual(core.part.part_status, PartsStatus.SCRAPPED)
 
-    def test_bulk_completing_a_core_is_refused(self):
-        from Tracker.services.mes.parts import bulk_set_status
+    def test_cancelling_a_core_is_refused(self):
+        """A core ends by its reman stage, not by a correction."""
+        from Tracker.services.mes.part_status import correct_status
         core = self._core()
-        [r] = bulk_set_status(self.tenant.id, [core.part_id], PartsStatus.COMPLETED, self.user)
+        [r] = correct_status(self.tenant.id, [core.part_id], PartsStatus.CANCELLED,
+                             reason="entered twice", user=self.user)
         self.assertFalse(r.ok)
         self.assertIn("reman stage", r.error)
         self.assertEqual(self._reload(core).part.part_status, PartsStatus.IN_PROGRESS)
 
-    def test_bulk_reopening_an_ended_core_is_refused_even_when_elevated(self):
-        from Tracker.services.mes.parts import bulk_set_status
+    def test_reopening_an_ended_core_is_refused(self):
+        from Tracker.services.mes.part_status import correct_status
         core = self._core(status='HARVESTED', number="CORE-G2")
-        [r] = bulk_set_status(self.tenant.id, [core.part_id], PartsStatus.IN_PROGRESS,
-                              self.user, allow_terminal_exit=True)
+        [r] = correct_status(self.tenant.id, [core.part_id], PartsStatus.IN_PROGRESS,
+                             reason="harvested by mistake", user=self.user)
         self.assertFalse(r.ok)
         self.assertEqual(self._reload(core).part.part_status, PartsStatus.DISMANTLED)
 
-    def test_bulk_quarantine_is_allowed_like_any_part(self):
-        from Tracker.services.mes.parts import bulk_set_status
+    def test_hold_is_allowed_like_any_part(self):
+        from Tracker.services.mes.part_status import hold_parts
         core = self._core()
-        [r] = bulk_set_status(self.tenant.id, [core.part_id], PartsStatus.QUARANTINED, self.user)
+        [r] = hold_parts(self.tenant.id, [core.part_id], reason="waiting on a fixture",
+                         user=self.user)
         self.assertTrue(r.ok, r.error)
         core = self._reload(core)
-        self.assertEqual(core.part.part_status, PartsStatus.QUARANTINED)
+        self.assertEqual(core.part.part_status, PartsStatus.ON_HOLD)
         self.assertEqual(core.status, 'IN_DISASSEMBLY')
 
     # --- lot split, quantity, rework split, make-up, rollback -------------------------
@@ -841,22 +844,19 @@ class GenericPartServicesFollowTheStageTests(_RemanDwiBase):
         from Tracker.serializers.mes_lite import PartsSerializer
         return PartsSerializer(core.part, data=data, partial=True)
 
-    def test_the_parts_api_refuses_to_scrap_or_move_a_core_part(self):
+    def test_the_parts_api_refuses_to_move_a_core_part(self):
+        """An edit can't scrap one either: part_status is read-only on an edit
+        (2026-11-30), so it is dropped, not applied."""
         core = self._core()
         s = self._patch(core, part_status=PartsStatus.SCRAPPED)
-        self.assertFalse(s.is_valid())
-        self.assertIn('part_status', s.errors)
+        self.assertTrue(s.is_valid(), s.errors)
+        self.assertNotIn('part_status', s.validated_data)
         other = WorkOrder.objects.create(
             ERP_id="WO-CORE-002", workorder_status=WorkOrderStatus.IN_PROGRESS,
             process=self.process, quantity=1, tenant=self.tenant)
         s = self._patch(core, work_order=str(other.id))
         self.assertFalse(s.is_valid())
         self.assertIn('work_order', s.errors)
-
-    def test_the_parts_api_allows_a_hold_on_a_core_part(self):
-        core = self._core()
-        s = self._patch(core, part_status=PartsStatus.QUARANTINED)
-        self.assertTrue(s.is_valid(), s.errors)
 
 
 class HarvestedCoreCountsAsDoneOnProgressTests(_RemanDwiBase):

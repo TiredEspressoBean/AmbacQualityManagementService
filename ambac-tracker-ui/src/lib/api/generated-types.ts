@@ -9841,7 +9841,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/Parts/bulk_set_status/": {
+    "/api/Parts/correct_status/": {
         parameters: {
             query?: never;
             header?: never;
@@ -9850,15 +9850,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * @description Parts CRUD with CSV import/export support.
-         *
-         *     Import/Export endpoints (auto-configured from model):
-         *     - GET /import-template/ - Download import template (CSV or Excel)
-         *     - POST /import/ - Import data from CSV/Excel file
-         *     - GET /export/ - Export filtered data to CSV/Excel
-         */
-        post: operations["api_Parts_bulk_set_status_create"];
+        /** @description A lead's correction of a wrong status, between pending, in progress, in stock and awaiting pickup (or to cancelled), with the reason recorded. */
+        post: operations["api_Parts_correct_status_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9876,6 +9869,23 @@ export interface paths {
         get: operations["api_Parts_export_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Parts/hold/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Put parts on hold, with the reason recorded on each. */
+        post: operations["api_Parts_hold_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9978,6 +9988,40 @@ export interface paths {
         put?: never;
         /** @description Move serialised units to a location, recorded. All or nothing. */
         post: operations["api_Parts_move_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Parts/release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Release held parts to the status they had before the hold, with the reason recorded. */
+        post: operations["api_Parts_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Parts/scrap/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Scrap parts, with the reason recorded on each. An open disposition decides instead. */
+        post: operations["api_Parts_scrap_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23130,11 +23174,6 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        BulkSetStatusResponse: {
-            results: {
-                [key: string]: unknown;
-            }[];
-        };
         BulkUserActivationInputRequest: {
             user_ids: number[];
             is_active: boolean;
@@ -31417,6 +31456,11 @@ export interface components {
             readonly part_type_name: string | null;
             part_status?: components["schemas"]["PartsStatusEnum"];
         };
+        PartStatusActionResponse: {
+            results: {
+                [key: string]: unknown;
+            }[];
+        };
         /** @description Response for GET /api/Parts/{id}/traveler/ */
         PartTravelerResponse: {
             /** Format: uuid */
@@ -31660,7 +31704,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             ERP_id: string;
-            part_status?: components["schemas"]["PartsStatusEnum"];
+            readonly part_status: components["schemas"]["PartsStatusEnum"];
             readonly requires_sampling: boolean;
             readonly needs_qa: boolean;
             readonly qa_completed: boolean;
@@ -31748,10 +31792,14 @@ export interface components {
             /** Format: uuid */
             override_id?: string | null;
         };
-        PartsBulkSetStatusInputRequest: {
+        PartsCorrectStatusInputRequest: {
             ids: string[];
+            reason: string;
             status: components["schemas"]["PartsStatusEnum"];
-            reason?: string;
+        };
+        PartsHoldInputRequest: {
+            ids: string[];
+            reason: string;
         };
         PartsRejoinToLotInputRequest: {
             notes?: string;
@@ -31761,10 +31809,13 @@ export interface components {
             rejoined: boolean;
             prior_reason: string | null;
         };
+        PartsReleaseInputRequest: {
+            ids: string[];
+            reason: string;
+        };
         /** @description Enhanced parts serializer using model methods */
         PartsRequest: {
             ERP_id: string;
-            part_status?: components["schemas"]["PartsStatusEnum"];
             /** Format: uuid */
             order?: string | null;
             /** Format: uuid */
@@ -31779,6 +31830,10 @@ export interface components {
             sampling_ruleset?: string | null;
             sampling_context?: unknown;
             archived?: boolean;
+        };
+        PartsScrapInputRequest: {
+            ids: string[];
+            reason: string;
         };
         /**
          * @description * `quarantine` - Quarantine
@@ -33226,7 +33281,6 @@ export interface components {
         /** @description Enhanced parts serializer using model methods */
         PatchedPartsRequest: {
             ERP_id?: string;
-            part_status?: components["schemas"]["PartsStatusEnum"];
             /** Format: uuid */
             order?: string | null;
             /** Format: uuid */
@@ -42353,8 +42407,6 @@ export interface components {
             /** Format: uuid */
             step: string;
             quantity: number;
-            /** @default PENDING */
-            part_status: components["schemas"]["PartsStatusEnum"];
             /** @default 1 */
             erp_id_start: number;
         };
@@ -61223,7 +61275,7 @@ export interface operations {
             };
         };
     };
-    api_Parts_bulk_set_status_create: {
+    api_Parts_correct_status_create: {
         parameters: {
             query?: {
                 /** @description Filter by multiple status values. */
@@ -61235,9 +61287,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PartsBulkSetStatusInputRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PartsBulkSetStatusInputRequest"];
-                "multipart/form-data": components["schemas"]["PartsBulkSetStatusInputRequest"];
+                "application/json": components["schemas"]["PartsCorrectStatusInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartsCorrectStatusInputRequest"];
+                "multipart/form-data": components["schemas"]["PartsCorrectStatusInputRequest"];
             };
         };
         responses: {
@@ -61246,7 +61298,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BulkSetStatusResponse"];
+                    "application/json": components["schemas"]["PartStatusActionResponse"];
                 };
             };
         };
@@ -61277,6 +61329,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+        };
+    };
+    api_Parts_hold_create: {
+        parameters: {
+            query?: {
+                /** @description Filter by multiple status values. */
+                status__in?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartsHoldInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartsHoldInputRequest"];
+                "multipart/form-data": components["schemas"]["PartsHoldInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartStatusActionResponse"];
                 };
             };
         };
@@ -61469,6 +61549,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MovePartsResult"];
+                };
+            };
+        };
+    };
+    api_Parts_release_create: {
+        parameters: {
+            query?: {
+                /** @description Filter by multiple status values. */
+                status__in?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartsReleaseInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartsReleaseInputRequest"];
+                "multipart/form-data": components["schemas"]["PartsReleaseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartStatusActionResponse"];
+                };
+            };
+        };
+    };
+    api_Parts_scrap_create: {
+        parameters: {
+            query?: {
+                /** @description Filter by multiple status values. */
+                status__in?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartsScrapInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartsScrapInputRequest"];
+                "multipart/form-data": components["schemas"]["PartsScrapInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartStatusActionResponse"];
                 };
             };
         };

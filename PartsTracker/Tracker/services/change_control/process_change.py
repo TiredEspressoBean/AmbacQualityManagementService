@@ -690,6 +690,7 @@ def implement_pco(
                 disposition=migration_disposition,
                 selected_workorder_ids=selected_workorder_ids or [],
                 resolutions=stranded_resolutions,
+                user=user, why=f"process change {pco.artifact_number}",
             )
 
         pco.migration_disposition = migration_disposition
@@ -977,6 +978,8 @@ def _apply_workorder_migrations(
     disposition: str,
     selected_workorder_ids: list[UUID],
     resolutions: dict | None = None,
+    user=None,
+    why: str = "a process change",
 ) -> list[UUID]:
     """Apply WO process FK migrations per the disposition.
 
@@ -1008,7 +1011,7 @@ def _apply_workorder_migrations(
     for wo in qs:
         wo.process = new_version
         wo.save(update_fields=['process', 'updated_at'])
-        unresolved.extend(remap_workorder_parts(wo, new_version, resolutions))
+        unresolved.extend(remap_workorder_parts(wo, new_version, resolutions, user=user, why=why))
         migrated.append(wo.id)
 
     if unresolved:

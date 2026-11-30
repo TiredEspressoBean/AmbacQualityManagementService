@@ -3372,6 +3372,9 @@ class Parts(SecureModel):
             # 4a — resolving a MANUAL decision-point step (choosing the routing
             # branch) is a manager/lead-tier call, not routine advancement.
             ("resolve_step_decision", "Can resolve a manual decision-point step (choose the routing branch)"),
+            # A lead's correction of a wrong part status, with its reason
+            # (services/mes/part_status; user ruling 2026-11-30).
+            ("correct_part_status", "Can correct a part's recorded status"),
         ]
 
     ERP_id = models.CharField(max_length=50)

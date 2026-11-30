@@ -308,25 +308,20 @@ class OpenDispositionHoldsThePartTests(_QuarantineFixture):
         self.authenticate_as(self.user_a, self.tenant_a)
 
     def test_an_edit_cannot_release_it(self):
+        """part_status is read-only on an edit (ruling 2026-11-30): ignored, not applied."""
         for status in ("COMPLETED", "IN_STOCK", "SCRAPPED"):
-            r = self.client.patch(f"/api/Parts/{self.part.id}/", {"part_status": status},
-                                  format="json")
-            self.assertEqual(r.status_code, 400, r.content)
-            self.assertIn(self.disp.disposition_number, r.content.decode())
+            self.client.patch(f"/api/Parts/{self.part.id}/", {"part_status": status},
+                              format="json")
         self.part.refresh_from_db()
         self.assertEqual(self.part.part_status, "QUARANTINED")
 
-    def test_bulk_set_status_cannot_release_it(self):
-        from Tracker.services.mes.parts import bulk_set_status
-        [result] = bulk_set_status(self.tenant_a.id, [self.part.id], "COMPLETED", self.user_a)
+    def test_scrap_cannot_release_it(self):
+        from Tracker.services.mes.part_status import scrap_parts
+        [result] = scrap_parts(self.tenant_a.id, [self.part.id], reason="bad", user=self.user_a)
         self.assertFalse(result.ok)
         self.assertIn(self.disp.disposition_number, result.error)
-
-    def test_once_closed_the_status_is_editable_again(self):
-        QuarantineDisposition.objects.filter(pk=self.disp.pk).update(current_state="CLOSED")  # tenant-safe: fixture
-        r = self.client.patch(f"/api/Parts/{self.part.id}/", {"part_status": "IN_PROGRESS"},
-                              format="json")
-        self.assertEqual(r.status_code, 200, r.content)
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.part_status, "QUARANTINED")
 
 
 class DecidedDispositionTests(_QuarantineFixture):

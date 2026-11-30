@@ -59,13 +59,13 @@ class BulkPartActionsApiTests(APITestCase):
     def tearDown(self):
         reset_current_tenant(self._token)
 
-    def test_bulk_set_status_finds_the_part_when_the_id_arrives_as_a_string(self):
+    def test_hold_finds_the_part_when_the_id_arrives_as_a_string(self):
         """The regression: a string id must resolve to the part, not 'Part not found'."""
         from Tracker.models import PartsStatus
 
         res = self.client.post(
-            "/api/Parts/bulk_set_status/",
-            {"ids": [str(self.part.id)], "status": PartsStatus.QUARANTINED},
+            "/api/Parts/hold/",
+            {"ids": [str(self.part.id)], "reason": "waiting on a gauge"},
             format="json",
         )
         self.assertEqual(res.status_code, 200)
@@ -75,15 +75,15 @@ class BulkPartActionsApiTests(APITestCase):
 
         # The point of the endpoint: it actually wrote.
         self.part.refresh_from_db()
-        self.assertEqual(self.part.part_status, PartsStatus.QUARANTINED)
+        self.assertEqual(self.part.part_status, PartsStatus.ON_HOLD)
 
     def test_a_genuinely_absent_id_still_reports_part_not_found(self):
         """The error path must survive the fix — a real miss still reads as a miss."""
         import uuid
 
         res = self.client.post(
-            "/api/Parts/bulk_set_status/",
-            {"ids": [str(uuid.uuid4())], "status": "QUARANTINED"},
+            "/api/Parts/hold/",
+            {"ids": [str(uuid.uuid4())], "reason": "waiting on a gauge"},
             format="json",
         )
         self.assertEqual(res.status_code, 200)
@@ -113,11 +113,10 @@ class BulkPartActionsApiTests(APITestCase):
         """The fix keys by `str(id)`; the in-process callers that pass ORM `UUID`s — and
         which were the only ones ever working — must keep working."""
         from Tracker.models import PartsStatus
-        from Tracker.services.mes.parts import bulk_set_status
+        from Tracker.services.mes.part_status import hold_parts
 
-        [result] = bulk_set_status(
-            tenant_id=self.tenant.id, part_ids=[self.part.id],
-            new_status=PartsStatus.ON_HOLD, operator=self.user)
+        [result] = hold_parts(self.tenant.id, [self.part.id], reason="waiting on a gauge",
+                              user=self.user)
         self.assertTrue(result.ok, f"UUID caller regressed: {result.error!r}")
 
         self.part.refresh_from_db()

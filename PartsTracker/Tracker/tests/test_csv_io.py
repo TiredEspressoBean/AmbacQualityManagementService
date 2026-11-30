@@ -774,6 +774,41 @@ class PartsStepImportTests(APITestCase):
         empty.refresh_from_db()
         self.assertEqual(empty.process_id, self.repair.id)
 
+    def test_an_import_loads_only_the_current_state_statuses(self):
+        """Ruling 2026-11-30 (A): go-live is current state — in work, in stock, awaiting
+        pickup. A status an event sets (shipped, completed, scrapped…) is refused."""
+        from Tracker.models import Parts
+        r = self._upload("ERP_id,part_type,work_order,part_status\nP-STK,Pump,WO-STEP,IN_STOCK",
+                         mode="create")
+        self.assertEqual(r.json()["summary"]["created"], 1, r.content)
+        self.assertEqual(Parts.objects.get(ERP_id="P-STK").part_status, "IN_STOCK")
+        for i, status in enumerate(("SHIPPED", "COMPLETED", "SCRAPPED", "QUARANTINED")):
+            r = self._upload(f"ERP_id,part_type,work_order,part_status\nP-EV{i},Pump,WO-STEP,{status}",
+                             mode="create")
+            body = r.json()
+            self.assertEqual(body["summary"]["errors"], 1, r.content)
+            self.assertIn("set by its own action", str(body["results"][0]["errors"]))
+            self.assertFalse(Parts.objects.filter(ERP_id=f"P-EV{i}").exists())
+
+    def test_an_unknown_status_is_an_error_not_pending(self):
+        r = self._upload("ERP_id,part_type,work_order,part_status\nP-UNK,Pump,WO-STEP,DONEISH",
+                         mode="create")
+        body = r.json()
+        self.assertEqual(body["summary"]["errors"], 1, r.content)
+        self.assertIn("isn't a part status", str(body["results"][0]["errors"]))
+
+    def test_re_importing_an_event_status_a_part_already_has_is_no_change(self):
+        """An exported scrapped part comes back with its own status: nothing to refuse."""
+        from Tracker.models import Parts
+        part = Parts.objects.create(tenant=self.tenant, ERP_id="P-GONE", part_type=self.pt,
+                                    work_order=self.wo, part_status="SCRAPPED")
+        r = self._upload(f"id,part_status\n{part.id},SCRAPPED", mode="update")
+        self.assertEqual(r.json()["summary"]["unchanged"], 1, r.content)
+        r = self._upload(f"id,part_status\n{part.id},IN_STOCK", mode="update")
+        self.assertEqual(r.json()["summary"]["errors"], 1, r.content)
+        part.refresh_from_db()
+        self.assertEqual(part.part_status, "SCRAPPED")
+
     def test_a_core_part_is_not_moved_by_import(self):
         from datetime import date
         from Tracker.services.reman.core_part import create_core

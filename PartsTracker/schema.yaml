@@ -24635,16 +24635,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/BulkRollbackResponse'
           description: ''
-  /api/Parts/bulk_set_status/:
+  /api/Parts/correct_status/:
     post:
-      operationId: api_Parts_bulk_set_status_create
-      description: |-
-        Parts CRUD with CSV import/export support.
-
-        Import/Export endpoints (auto-configured from model):
-        - GET /import-template/ - Download import template (CSV or Excel)
-        - POST /import/ - Import data from CSV/Excel file
-        - GET /export/ - Export filtered data to CSV/Excel
+      operationId: api_Parts_correct_status_create
+      description: A lead's correction of a wrong status, between pending, in progress,
+        in stock and awaiting pickup (or to cancelled), with the reason recorded.
       parameters:
       - in: query
         name: status__in
@@ -24661,13 +24656,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PartsBulkSetStatusInputRequest'
+              $ref: '#/components/schemas/PartsCorrectStatusInputRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PartsBulkSetStatusInputRequest'
+              $ref: '#/components/schemas/PartsCorrectStatusInputRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PartsBulkSetStatusInputRequest'
+              $ref: '#/components/schemas/PartsCorrectStatusInputRequest'
         required: true
       security:
       - cookieAuth: []
@@ -24677,7 +24672,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BulkSetStatusResponse'
+                $ref: '#/components/schemas/PartStatusActionResponse'
           description: ''
   /api/Parts/export/{export_format}/:
     get:
@@ -24727,6 +24722,44 @@ paths:
                 type: string
                 format: binary
                 description: File download
+          description: ''
+  /api/Parts/hold/:
+    post:
+      operationId: api_Parts_hold_create
+      description: Put parts on hold, with the reason recorded on each.
+      parameters:
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Filter by multiple status values.
+        explode: true
+        style: form
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartsHoldInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PartsHoldInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PartsHoldInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartStatusActionResponse'
           description: ''
   /api/Parts/import/:
     post:
@@ -24962,6 +24995,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MovePartsResult'
+          description: ''
+  /api/Parts/release/:
+    post:
+      operationId: api_Parts_release_create
+      description: Release held parts to the status they had before the hold, with
+        the reason recorded.
+      parameters:
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Filter by multiple status values.
+        explode: true
+        style: form
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartsReleaseInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PartsReleaseInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PartsReleaseInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartStatusActionResponse'
+          description: ''
+  /api/Parts/scrap/:
+    post:
+      operationId: api_Parts_scrap_create
+      description: Scrap parts, with the reason recorded on each. An open disposition
+        decides instead.
+      parameters:
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Filter by multiple status values.
+        explode: true
+        style: form
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartsScrapInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PartsScrapInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PartsScrapInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartStatusActionResponse'
           description: ''
   /api/Parts/select/:
     get:
@@ -54611,16 +54722,6 @@ components:
             additionalProperties: {}
       required:
       - results
-    BulkSetStatusResponse:
-      type: object
-      properties:
-        results:
-          type: array
-          items:
-            type: object
-            additionalProperties: {}
-      required:
-      - results
     BulkUserActivationInputRequest:
       type: object
       properties:
@@ -71482,6 +71583,16 @@ components:
       - ERP_id
       - id
       - part_type_name
+    PartStatusActionResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - results
     PartTravelerResponse:
       type: object
       description: Response for GET /api/Parts/{id}/traveler/
@@ -71944,7 +72055,9 @@ components:
           type: string
           maxLength: 50
         part_status:
-          $ref: '#/components/schemas/PartsStatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/PartsStatusEnum'
+          readOnly: true
         requires_sampling:
           type: boolean
           readOnly: true
@@ -72150,6 +72263,7 @@ components:
       - lot_split_reason
       - needs_qa
       - order_name
+      - part_status
       - part_type
       - part_type_info
       - part_type_name
@@ -72195,7 +72309,7 @@ components:
           nullable: true
       required:
       - ids
-    PartsBulkSetStatusInputRequest:
+    PartsCorrectStatusInputRequest:
       type: object
       properties:
         ids:
@@ -72203,13 +72317,29 @@ components:
           items:
             type: string
             format: uuid
-        status:
-          $ref: '#/components/schemas/PartsStatusEnum'
         reason:
           type: string
+          minLength: 1
+        status:
+          $ref: '#/components/schemas/PartsStatusEnum'
       required:
       - ids
+      - reason
       - status
+    PartsHoldInputRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - ids
+      - reason
     PartsRejoinToLotInputRequest:
       type: object
       properties:
@@ -72229,6 +72359,20 @@ components:
       - part_id
       - prior_reason
       - rejoined
+    PartsReleaseInputRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - ids
+      - reason
     PartsRequest:
       type: object
       description: Enhanced parts serializer using model methods
@@ -72237,8 +72381,6 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-        part_status:
-          $ref: '#/components/schemas/PartsStatusEnum'
         order:
           type: string
           format: uuid
@@ -72268,6 +72410,20 @@ components:
       required:
       - ERP_id
       - part_type
+    PartsScrapInputRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - ids
+      - reason
     PartsSplitFromLotInputReasonEnum:
       enum:
       - quarantine
@@ -74800,8 +74956,6 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-        part_status:
-          $ref: '#/components/schemas/PartsStatusEnum'
         order:
           type: string
           format: uuid
@@ -93117,10 +93271,6 @@ components:
         quantity:
           type: integer
           minimum: 1
-        part_status:
-          allOf:
-          - $ref: '#/components/schemas/PartsStatusEnum'
-          default: PENDING
         erp_id_start:
           type: integer
           minimum: 1

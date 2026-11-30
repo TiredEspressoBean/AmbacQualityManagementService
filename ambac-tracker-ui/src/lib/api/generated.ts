@@ -8115,7 +8115,7 @@ export type Parts = {
    * @maxLength 50
    */
   ERP_id: string;
-  part_status?: PartsStatusEnum | undefined;
+  part_status: PartsStatusEnum;
   requires_sampling: boolean;
   needs_qa: boolean;
   qa_completed: boolean;
@@ -13490,26 +13490,13 @@ export type PartTypesRequest = {
     (string | null)
     | undefined;
 };
-export type PartsBulkSetStatusInputRequest = {
+export type PartsCorrectStatusInputRequest = {
   ids: Array<string>;
-  status: PartsStatusEnum;
-  reason?: string | undefined;
-};
-export type PartsRequest = {
   /**
    * @minLength 1
-   * @maxLength 50
    */
-  ERP_id: string;
-  part_status?: PartsStatusEnum | undefined;
-  order?: (string | null) | undefined;
-  part_type: string;
-  step?: (string | null) | undefined;
-  work_order?: (string | null) | undefined;
-  sampling_rule?: (string | null) | undefined;
-  sampling_ruleset?: (string | null) | undefined;
-  sampling_context?: unknown | undefined;
-  archived?: boolean | undefined;
+  reason: string;
+  status: PartsStatusEnum;
 };
 export type PartsSplitFromLotInputRequest = {
   reason: PartsSplitFromLotInputReasonEnum;
@@ -14916,22 +14903,6 @@ export type PatchedPartTypesRequest = Partial<{
    * Canonical preference for the teardown picker. When set, the operator's bulk-teardown dialog preselects this Process. Optional: when null, the picker has no preselection and (for automation paths) WO creation refuses to resolve a default.
    */
   default_disassembly_process: string | null;
-}>;
-export type PatchedPartsRequest = Partial<{
-  /**
-   * @minLength 1
-   * @maxLength 50
-   */
-  ERP_id: string;
-  part_status: PartsStatusEnum;
-  order: string | null;
-  part_type: string;
-  step: string | null;
-  work_order: string | null;
-  sampling_rule: string | null;
-  sampling_ruleset: string | null;
-  sampling_context: unknown;
-  archived: boolean;
 }>;
 export type PatchedPersonalRuleRequest = Partial<{
   /**
@@ -19771,23 +19742,6 @@ export type WorkOrderPriorityChange = {
   reason: string;
   changed_by: string | null;
   changed_at: string;
-};
-export type WorkOrderBulkAddPartsInputRequest = {
-  part_type: string;
-  step: string;
-  /**
-   * @minimum 1
-   */
-  quantity: number;
-  part_status?: /**
-   * @default "PENDING"
-   */
-  PartsStatusEnum | undefined;
-  erp_id_start?: /**
-   * @default 1
-   * @minimum 1
-   */
-  number | undefined;
 };
 export type WorkOrderHoursReport = {
   rows: Array<WorkOrderHoursRow>;
@@ -24931,7 +24885,7 @@ const PartsStatusEnum = z.enum([
 const Parts = z.object({
   id: z.string().uuid(),
   ERP_id: z.string().max(50),
-  part_status: PartsStatusEnum.optional(),
+  part_status: PartsStatusEnum,
   requires_sampling: z.boolean(),
   needs_qa: z.boolean(),
   qa_completed: z.boolean(),
@@ -24993,7 +24947,6 @@ const PaginatedPartsList = z.object({
 });
 const PartsRequest = z.object({
   ERP_id: z.string().min(1).max(50),
-  part_status: PartsStatusEnum.optional(),
   order: z.string().uuid().nullish(),
   part_type: z.string().uuid(),
   step: z.string().uuid().nullish(),
@@ -25006,7 +24959,6 @@ const PartsRequest = z.object({
 const PatchedPartsRequest = z
   .object({
     ERP_id: z.string().min(1).max(50),
-    part_status: PartsStatusEnum,
     order: z.string().uuid().nullable(),
     part_type: z.string().uuid(),
     step: z.string().uuid().nullable(),
@@ -25298,13 +25250,17 @@ const PartsBulkRollbackInputRequest = z.object({
 const BulkRollbackResponse = z.object({
   results: z.array(z.object({}).partial().passthrough()),
 });
-const PartsBulkSetStatusInputRequest = z.object({
+const PartsCorrectStatusInputRequest = z.object({
   ids: z.array(z.string().uuid()),
+  reason: z.string().min(1),
   status: PartsStatusEnum,
-  reason: z.string().optional(),
 });
-const BulkSetStatusResponse = z.object({
+const PartStatusActionResponse = z.object({
   results: z.array(z.object({}).partial().passthrough()),
+});
+const PartsHoldInputRequest = z.object({
+  ids: z.array(z.string().uuid()),
+  reason: z.string().min(1),
 });
 const MovePartsRequestRequest = z.object({
   part_ids: z.array(z.string().uuid()),
@@ -25312,6 +25268,14 @@ const MovePartsRequestRequest = z.object({
   reason: z.string().optional().default(""),
 });
 const MovePartsResult = z.object({ moved: z.number().int() });
+const PartsReleaseInputRequest = z.object({
+  ids: z.array(z.string().uuid()),
+  reason: z.string().min(1),
+});
+const PartsScrapInputRequest = z.object({
+  ids: z.array(z.string().uuid()),
+  reason: z.string().min(1),
+});
 const PartSelect = z.object({
   id: z.string().uuid(),
   ERP_id: z.string().max(50),
@@ -29680,7 +29644,6 @@ const WorkOrderBulkAddPartsInputRequest = z.object({
   part_type: z.string().uuid(),
   step: z.string().uuid(),
   quantity: z.number().int().gte(1),
-  part_status: PartsStatusEnum.optional().default("PENDING"),
   erp_id_start: z.number().int().gte(1).optional().default(1),
 });
 const WorkOrderBulkAddPartsResponse = z.object({
@@ -32122,10 +32085,13 @@ export const schemas = {
   BulkResultResponse,
   PartsBulkRollbackInputRequest,
   BulkRollbackResponse,
-  PartsBulkSetStatusInputRequest,
-  BulkSetStatusResponse,
+  PartsCorrectStatusInputRequest,
+  PartStatusActionResponse,
+  PartsHoldInputRequest,
   MovePartsRequestRequest,
   MovePartsResult,
+  PartsReleaseInputRequest,
+  PartsScrapInputRequest,
   PartSelect,
   PlantCalendarExceptionKindEnum,
   PlantClosureRecurrenceEnum,
@@ -50413,20 +50379,15 @@ Import/Export endpoints (auto-configured from model):
   },
   {
     method: "post",
-    path: "/api/Parts/bulk_set_status/",
-    alias: "api_Parts_bulk_set_status_create",
-    description: `Parts CRUD with CSV import/export support.
-
-Import/Export endpoints (auto-configured from model):
-- GET /import-template/ - Download import template (CSV or Excel)
-- POST /import/ - Import data from CSV/Excel file
-- GET /export/ - Export filtered data to CSV/Excel`,
+    path: "/api/Parts/correct_status/",
+    alias: "api_Parts_correct_status_create",
+    description: `A lead&#x27;s correction of a wrong status, between pending, in progress, in stock and awaiting pickup (or to cancelled), with the reason recorded.`,
     requestFormat: "json",
     parameters: [
       {
         name: "body",
         type: "Body",
-        schema: PartsBulkSetStatusInputRequest,
+        schema: PartsCorrectStatusInputRequest,
       },
       {
         name: "status__in",
@@ -50434,7 +50395,7 @@ Import/Export endpoints (auto-configured from model):
         schema: z.array(z.string()).optional(),
       },
     ],
-    response: BulkSetStatusResponse,
+    response: PartStatusActionResponse,
   },
   {
     method: "get",
@@ -50470,6 +50431,26 @@ Import/Export endpoints (auto-configured from model):
       },
     ],
     response: z.instanceof(File),
+  },
+  {
+    method: "post",
+    path: "/api/Parts/hold/",
+    alias: "api_Parts_hold_create",
+    description: `Put parts on hold, with the reason recorded on each.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: PartsHoldInputRequest,
+      },
+      {
+        name: "status__in",
+        type: "Query",
+        schema: z.array(z.string()).optional(),
+      },
+    ],
+    response: PartStatusActionResponse,
   },
   {
     method: "post",
@@ -50597,6 +50578,46 @@ Import/Export endpoints (auto-configured from model):
       },
     ],
     response: z.object({ moved: z.number().int() }),
+  },
+  {
+    method: "post",
+    path: "/api/Parts/release/",
+    alias: "api_Parts_release_create",
+    description: `Release held parts to the status they had before the hold, with the reason recorded.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: PartsReleaseInputRequest,
+      },
+      {
+        name: "status__in",
+        type: "Query",
+        schema: z.array(z.string()).optional(),
+      },
+    ],
+    response: PartStatusActionResponse,
+  },
+  {
+    method: "post",
+    path: "/api/Parts/scrap/",
+    alias: "api_Parts_scrap_create",
+    description: `Scrap parts, with the reason recorded on each. An open disposition decides instead.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: PartsScrapInputRequest,
+      },
+      {
+        name: "status__in",
+        type: "Query",
+        schema: z.array(z.string()).optional(),
+      },
+    ],
+    response: PartStatusActionResponse,
   },
   {
     method: "get",
@@ -52384,7 +52405,10 @@ Lifecycle endpoints:
       },
     ],
     response: ProcessChangeRequest,
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "patch",
     path: "/api/process-change-requests/:id/",
@@ -52462,10 +52486,7 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-requests/:id/cancel/",
@@ -57710,7 +57731,10 @@ TenantScopedMixin), and direct create/update/delete are gone.`,
       },
     ],
     response: z.instanceof(File),
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "post",
     path: "/api/spc-baselines/freeze/",
@@ -57779,10 +57803,7 @@ Response:
       },
     ],
     response: SPCCapabilityResponse,
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/spc/data/",
@@ -63466,7 +63487,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "post",
     path: "/api/TimeEntries/:id/clock_out/",
@@ -63531,10 +63555,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/TimeEntries/my_hours/",

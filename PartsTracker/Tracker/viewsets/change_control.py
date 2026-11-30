@@ -445,7 +445,8 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return Response({'detail': "That work order isn't on this temporary change."},
                             status=400)
         try:
-            return_to_baseline(wo, resolutions=request.data.get('stranded_resolutions') or None)
+            return_to_baseline(wo, resolutions=request.data.get('stranded_resolutions') or None,
+                               user=request.user)
         except StrandedPartsNeedResolution as exc:
             return Response({'detail': str(exc), 'stranded': exc.stranded}, status=400)
         except ValueError as exc:

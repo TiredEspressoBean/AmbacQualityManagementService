@@ -712,6 +712,10 @@ SCHEDULING_PLANNER_PERMISSIONS = [
 # Placing a hold is unchanged.
 WORK_ORDER_HOLD_CLEAR = ['clear_workorder_hold']
 
+# Correcting a part's recorded status, with a reason: Shift Lead, Production Manager,
+# QA Manager, Tenant Admin (user ruling 2026-11-30; services/mes/part_status).
+PART_STATUS_CORRECT = ['correct_part_status']
+
 # An NCR's header — what's wrong, its severity, where found — and its containment are
 # the leads' and QA's, not operators' (user ruling 2026-11-17). Raising one is add_ncr.
 NCR_HEADER_WRITE = ['change_ncr']
@@ -755,6 +759,7 @@ GROUP_PRESETS = {
         'permissions': [
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
+            *PART_STATUS_CORRECT,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -818,6 +823,7 @@ GROUP_PRESETS = {
         'description': 'Quality management, approvals, CAPA control',
         'permissions': [
             *WORK_ORDER_HOLD_CLEAR,
+            *PART_STATUS_CORRECT,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *SAMPLING_RULE_DELETE,
@@ -911,6 +917,7 @@ GROUP_PRESETS = {
         'permissions': [
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
+            *PART_STATUS_CORRECT,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             'cancel_workorder',
@@ -978,6 +985,7 @@ GROUP_PRESETS = {
         'permissions': [
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
+            *PART_STATUS_CORRECT,
             *NCR_HEADER_WRITE,
             'apply_cyclecount',
             *CORE_DECISION_PERMISSIONS,

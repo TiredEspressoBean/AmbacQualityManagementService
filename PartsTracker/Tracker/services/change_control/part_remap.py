@@ -79,7 +79,8 @@ def classify_parts_for_migration(wo, new_process) -> dict:
     return {"portable_count": portable, "stranded": stranded}
 
 
-def remap_workorder_parts(wo, new_process, resolutions: dict | None) -> list[dict]:
+def remap_workorder_parts(wo, new_process, resolutions: dict | None, *, user=None,
+                          why: str = "a process change") -> list[dict]:
     """Re-point a migrating WO's in-flight parts to ``new_process``.
 
     Ports every part whose step survives (matched by ``identity_id``; unchanged
@@ -108,12 +109,17 @@ def remap_workorder_parts(wo, new_process, resolutions: dict | None) -> list[dic
         if not res:
             unresolved.append(_stranded_info(part, wo))
             continue
-        _apply_resolution(part, res, by_identity)
+        _apply_resolution(part, res, by_identity, user=user, why=why)
 
     return unresolved
 
 
-def _apply_resolution(part, res: dict, by_identity: dict) -> None:
+def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,
+                      why: str = "a process change") -> None:
+    """A stranded unit goes through the paths any unit does (user ruling 2026-11-30):
+    HOLD raises (or joins) an NCR that holds it and says why; SCRAP is a scrap with its
+    reason. Both end the visit it was on. Set directly, they left no NCR, no reason, the
+    old visit open and the work order uncompleted."""
     action = (res.get("action") or "").upper()
     if action == RELOCATE:
         target_id = str(res.get("target_step_id") or "")
@@ -128,17 +134,28 @@ def _apply_resolution(part, res: dict, by_identity: dict) -> None:
         part.step = target
         part.save(update_fields=["step", "updated_at"])
     elif action == HOLD:
+        from Tracker.services.mes.parts import end_open_executions
+        from Tracker.services.qms.ncr import open_ncr_for_part, raise_ncr_for_parts
+        # Raised while it still sits at the removed step, so the record says where.
+        if open_ncr_for_part(part) is None:
+            raise_ncr_for_parts(
+                [part], user=user,
+                description=f"Held by {why}: the step it was at ({part.step.name}) was "
+                            f"removed from the new version.")
+        part.refresh_from_db()
+        end_open_executions(part)
         part.step = None
-        part.part_status = PartsStatus.QUARANTINED
-        part.save(update_fields=["step", "part_status", "updated_at"])
+        part.save(update_fields=["step", "updated_at"])
     elif action == SCRAP:
-        from Tracker.services.reman.core_part import scrap_if_core
-
+        from Tracker.services.mes.part_status import scrap_part
+        # The scrap action: its reason recorded, the visit ended, the work order
+        # cascaded; a core scraps through its stage.
+        scrap_part(part, user=user,
+                   reason=f"Scrapped by {why}: the step it was at ({part.step.name}) was "
+                          f"removed from the new version.")
+        part.refresh_from_db()
         part.step = None
-        # A core is scrapped by its stage; its part follows (core_part.scrap_if_core).
-        scrap_if_core(part, reason="stranded by a process change")
-        part.part_status = PartsStatus.SCRAPPED
-        part.save(update_fields=["step", "part_status", "updated_at"])
+        part.save(update_fields=["step", "updated_at"])
     else:
         raise ValueError(
             f"Unknown stranded-part resolution action: {res.get('action')!r} "
