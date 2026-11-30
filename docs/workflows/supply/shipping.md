@@ -12,8 +12,9 @@ The page gathers two kinds of thing, grouped by order:
 - **Units waiting at their route's Ship step** — a terminal step whose status is
   *Shipped*, so the unit has finished its work and is waiting to leave
 - **Finished stock on an order**
-- **A customer's returned unit** put back into stock, listed under that customer
-  (see [Customer Returns](../quality/customer-returns.md))
+- **A customer's returned unit** that has finished its work or been put into
+  stock, listed under that customer (see [Customer
+  Returns](../quality/customer-returns.md))
 
 Finished stock that isn't on any order (spares, exchange units, build-to-stock)
 isn't listed, because nobody is waiting on it. Ship it with **Ship stock…**

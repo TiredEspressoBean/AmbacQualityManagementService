@@ -90,7 +90,10 @@ a decision on a customer's returned unit only."*
 Nobody sets the outcome by hand. It's recorded when the returned unit reaches
 its end (shipped, scrapped, into stock, sent back unrepaired, cancelled), and
 the return closes then. A unit that has finished its work but hasn't left or
-gone onto the shelf keeps its return open.
+gone onto the shelf keeps its return open. It waits on the Shipping page under
+the return's customer, whichever process it was worked through, until it ships.
+A return closed *Into stock* reopens if the unit is taken back out of stock (by
+**Correct status…** or an import).
 
 A unit shipped again goes to the return's customer automatically, unless it has
 since been put on another order. Its delivery isn't counted in on-time delivery,
@@ -118,11 +121,16 @@ It takes **Carrier**, **Tracking number**, **Packing-slip / ERP reference** and
   Either way the unit can't be decided again.
 
 It's refused for a unit on hold (*"&lt;part&gt; is on hold — release the hold
-first."*) or one with another finding still to decide (*"&lt;part&gt; has a
-decision still to make (DISP-…); decide it first."*).
+first."*), or one with any other decision still open, decided or not
+(*"&lt;part&gt; has another decision still open (DISP-…); settle it first."*).
 
-Voiding that shipment puts the unit back under its hold, and reopens the
-decision and the return, so it can be sent again.
+Voiding that shipment puts the unit back under its hold at its step, ready to
+work, and reopens the decision and the return, so it can be sent again. The
+unit's history records it: *"Shipment voided — not returned unrepaired after
+all: &lt;reason&gt;"*.
+
+A return's work order can't be cancelled while the return is open: *"RMA-… is
+still open; its NCR decides the unit."*
 
 The Returned As Received note says the unit is returned without repair and that
 *no conformance to a repair standard is certified*. For each unit it gives **Our
