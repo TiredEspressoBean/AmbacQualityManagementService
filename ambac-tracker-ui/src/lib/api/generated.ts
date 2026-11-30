@@ -5846,6 +5846,8 @@ export type NCRMember = {
   current_state: string | null;
   awaiting_decision: boolean;
   held: boolean;
+  shipment_number: string | null;
+  customer_name: string | null;
   requested: boolean;
 };
 export type NCRReportRef = {
@@ -24069,6 +24071,8 @@ const NCRMember = z.object({
   current_state: z.string().nullable(),
   awaiting_decision: z.boolean(),
   held: z.boolean(),
+  shipment_number: z.string().nullable(),
+  customer_name: z.string().nullable(),
   requested: z.boolean(),
 });
 const NCRReportRef = z.object({
@@ -46481,6 +46485,11 @@ Not deleted: an NCR is closed by its decisions.`,
         name: "batch_execution",
         type: "Query",
         schema: z.string().uuid().optional(),
+      },
+      {
+        name: "batch_execution__parts",
+        type: "Query",
+        schema: z.array(z.string().uuid()).optional(),
       },
       {
         name: "capa_decision",

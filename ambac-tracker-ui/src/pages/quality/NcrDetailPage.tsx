@@ -211,7 +211,11 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                                                 load failed: its decision is for the record. */}
                                             {!m.held && (
                                                 <span className="block text-xs text-muted-foreground">
-                                                    {m.part_status === "SHIPPED" ? "Already shipped" : "Already past the step"}
+                                                    {/* Where it went: an escape after delivery starts here
+                                                        (customer notice, recall) — walk 2026-11-30. */}
+                                                    {m.shipment_number
+                                                        ? `Shipped on ${m.shipment_number}${m.customer_name ? ` to ${m.customer_name}` : ""}`
+                                                        : m.part_status === "SHIPPED" ? "Already shipped" : "Already past the step"}
                                                 </span>
                                             )}
                                         </td>
@@ -269,6 +273,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                 onOpenChange={setDecideOpen}
                 dispositions={chosenWaiting.length ? chosenWaiting : null}
                 count={chosenWaiting.length || waiting.length}
+                waiting={waiting}
                 onDone={() => { setChosen([]); onChanged(); }}
             />
             {/* Mounted only while open: its picker loads parts. */}
@@ -277,9 +282,9 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
     );
 }
 
-function DecideDialog({ ncr, open, onOpenChange, dispositions, count, onDone }: {
+function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, onDone }: {
     ncr: Ncr; open: boolean; onOpenChange: (o: boolean) => void;
-    dispositions: string[] | null; count: number; onDone: () => void;
+    dispositions: string[] | null; count: number; waiting: Ncr["members"]; onDone: () => void;
 }) {
     const canApprove = usePermissionSet().has("approve_disposition");
     const [type, setType] = useState<DispositionType | "">("");
@@ -290,6 +295,16 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, onDone }: 
     const [cosignError, setCosignError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const concession = CONCESSION_DECISIONS.includes(type);
+    // A shipped unit can't be scrapped or returned to the supplier: on a load whose units
+    // are all gone, one shipped member refused the whole decision. Such a decision leaves
+    // them out (said so in the dialog); they're decided on their own (walk 2026-11-30).
+    const asked = dispositions ?? waiting.map((m) => String(m.disposition_id));
+    const shippedOut = (type === "SCRAP" || type === "RETURN_TO_SUPPLIER")
+        ? waiting.filter((m) => m.part_status === "SHIPPED" && asked.includes(String(m.disposition_id)))
+        : [];
+    const sent = shippedOut.length
+        ? asked.filter((id) => !shippedOut.some((m) => String(m.disposition_id) === id))
+        : null;
 
     useEffect(() => {
         if (open) { setType(""); setNotes(""); setReference(""); setReferenceDate(undefined); setError(null); }
@@ -301,8 +316,9 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, onDone }: 
             ...(notes.trim() ? { notes: notes.trim() } : {}),
             ...(concession && reference.trim() ? { customer_approval_reference: reference.trim() } : {}),
             ...(concession && referenceDate ? { customer_approval_date: referenceDate } : {}),
-            // The chosen rows, or everything by name — the server refuses a request with neither.
-            ...(dispositions ? { dispositions } : { all: true }),
+            // The chosen rows, or everything by name — the server refuses a request with
+            // neither. Shipped units left out of a scrap are sent as an explicit list.
+            ...(sent ? { dispositions: sent } : dispositions ? { dispositions } : { all: true }),
             ...(cosign ? { cosign_email: cosign.email, cosign_password: cosign.password } : {}),
         }, { params: { id: String(ncr.id) } }),
         // Refusals show in the dialog that asked, where the person can fix them.
@@ -329,6 +345,10 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, onDone }: 
     };
     const submit = () => {
         if (!type || needsReference) return;
+        if (sent && sent.length === 0) {
+            setError("Every one of these has shipped; a shipped unit can't be scrapped or returned to the supplier.");
+            return;
+        }
         if (type === "SCRAP") { setScrapAsk(true); return; }
         record();
     };
@@ -373,6 +393,14 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, onDone }: 
                             <Textarea id="ncr-notes" value={notes} onChange={(e) => setNotes(e.target.value)}
                                       className="resize-none" placeholder="Why — kept on each part's disposition" />
                         </div>
+                        {shippedOut.length > 0 && (
+                            <p className="text-sm text-muted-foreground">
+                                {shippedOut.length} shipped part{shippedOut.length === 1 ? "" : "s"} left out
+                                ({shippedOut.map((m) => m.erp_id).join(", ")}): a shipped unit can't be
+                                {type === "SCRAP" ? " scrapped" : " returned to the supplier"}. Decide{" "}
+                                {shippedOut.length === 1 ? "it" : "them"} on {shippedOut.length === 1 ? "its" : "their"} own.
+                            </p>
+                        )}
                         {error && <p className="text-sm text-destructive">{error}</p>}
                     </div>
                     <DialogFooter>

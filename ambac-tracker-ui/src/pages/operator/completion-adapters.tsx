@@ -339,8 +339,10 @@ async function completePart(ctx: CompletionContext): Promise<void> {
             const lotLines = others.slice(0, 3).map((r) => r.trim());
             const lotMore = others.length > 3 ? ` …and ${others.length - 3} more.` : "";
             const lotPart = lotLines.length > 0 ? ` In the lot: ${lotLines.join(" ")}${lotMore}` : "";
+            // Each reason ends as a sentence, so "In the lot:" never runs on from it.
+            const sentence = (r: string) => (/[.!?]$/.test(r.trim()) ? r.trim() : `${r.trim()}.`);
             const description = reasonList.length > 0
-                ? reasonList.slice(0, 3).map((r) => r.trim()).join(" ") + lotPart
+                ? reasonList.slice(0, 3).map(sentence).join(" ") + lotPart
                 : (lotLines.length > 0
                     ? `Waiting on the lot. ${lotLines.join(" ")}${lotMore}`
                     : `Waiting on ${othersWaiting} other unit${othersWaiting === 1 ? "" : "s"} in the lot.`);

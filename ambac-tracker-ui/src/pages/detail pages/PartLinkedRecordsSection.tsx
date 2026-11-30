@@ -6,6 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { PartBlockersCard } from "@/components/parts/PartBlockersCard";
 import { PartReservationNotice } from "@/components/parts/PartReservationNotice";
 import { LifeTrackingSection } from "@/components/life-limits/LifeTrackingSection";
+import { PartFailedLoadNotice } from "@/components/parts/PartFailedLoadNotice";
 
 // Compact list of QRs + Dispositions filtered by part id, rendered under the
 // info sections on the part-detail page. Each row deep-links into the
@@ -23,6 +24,8 @@ export function PartLinkedRecordsSection({ modelData }: {
                 <PartReservationNotice partId={String(modelData.id)}
                     coreNumber={modelData.reserved_for_core_number} />
             )}
+            {/* A failed load it was in, by its NCR — even when it had left the step. */}
+            {modelData?.id != null && <PartFailedLoadNotice partId={String(modelData.id)} />}
             {/* What holds the part at its step, and a way past the blocks that allow one. */}
             {modelData?.id != null && <PartBlockersCard partId={String(modelData.id)} />}
             {/* Its life limits: reset or extend one that stops its work starting. */}

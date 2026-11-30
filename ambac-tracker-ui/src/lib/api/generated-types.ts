@@ -28870,6 +28870,8 @@ export interface components {
             current_state: string | null;
             awaiting_decision: boolean;
             held: boolean;
+            shipment_number: string | null;
+            customer_name: string | null;
             requested: boolean;
         };
         NCRRef: {
@@ -57326,6 +57328,7 @@ export interface operations {
                 assigned_to?: number;
                 assigned_to__isnull?: boolean;
                 batch_execution?: string;
+                batch_execution__parts?: string[];
                 /**
                  * @description * `PROMOTED` - CAPA raised
                  *     * `NOT_REQUIRED` - No CAPA needed

@@ -454,6 +454,32 @@ class BatchInspectionRecordTests(TenantContextMixin, VectorTestCase):
         self.assertEqual(set(by_part), {stocked.id, working.id})
         self.assertTrue(by_part[stocked.id].held)
 
+    def test_a_failed_load_names_where_its_shipped_member_went(self):
+        """Walk 2026-11-30: a shipped member of a failed load has no decision, so the NCR
+        is the only place an escape after delivery starts — it says which shipment and
+        customer; and the part finds its load's NCR (its page's notice)."""
+        from Tracker.models import NCR, Companies, CustomerShipment
+        from Tracker.services.qms.ncr import members
+        stocked, shipped, _ = self.parts
+        customer = Companies.objects.create(tenant=self.tenant, name="Midwest Fleet",
+                                            is_customer=True)
+        shipment = CustomerShipment.objects.create(tenant=self.tenant, customer=customer)
+        Parts.objects.filter(pk=shipped.pk).update(part_status=PartsStatus.SHIPPED,
+                                                   customer_shipment=shipment)
+        Parts.objects.filter(pk=stocked.pk).update(part_status=PartsStatus.IN_STOCK)
+        submit_substep(
+            substep=self.batch_insp, batch_execution=self.batch, user=self.user,
+            captures=[{"node_id": str(uuid4()), "kind": "measurement",
+                       "measurement_definition_id": str(self.md.id), "value_numeric": 9.0}],
+        )
+        ncr = NCR.objects.get(batch_execution=self.batch)
+        row = next(r for r in members(ncr) if r["part_id"] == shipped.pk)
+        self.assertEqual((row["held"], row["disposition_id"], row["part_status"]),
+                         (False, None, PartsStatus.SHIPPED))
+        self.assertEqual((row["shipment_number"], row["customer_name"]),
+                         (shipment.shipment_number, "Midwest Fleet"))
+        self.assertEqual(list(NCR.objects.filter(batch_execution__parts=shipped)), [ncr])
+
     def test_failing_batch_cycle_disposition_is_idempotent(self):
         """Re-capturing a still-failing cycle doesn't pile up NCRs or decisions."""
         from Tracker.models import NCR, QuarantineDisposition

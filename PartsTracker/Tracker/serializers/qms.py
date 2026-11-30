@@ -902,6 +902,9 @@ class NCRMemberSerializer(serializers.Serializer):
     awaiting_decision = serializers.BooleanField()
     # Not held: a failed load's part already past the step, or a part already gone.
     held = serializers.BooleanField()
+    # Where it went, if it shipped — for an escape found after delivery.
+    shipment_number = serializers.CharField(allow_null=True)
+    customer_name = serializers.CharField(allow_null=True)
     # A whole-lot reject request: the outcome asked for, confirmed or declined on the lot.
     requested = serializers.BooleanField()
 

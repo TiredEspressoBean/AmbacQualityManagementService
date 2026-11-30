@@ -19276,6 +19276,15 @@ paths:
           type: string
           format: uuid
       - in: query
+        name: batch_execution__parts
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+        explode: true
+        style: form
+      - in: query
         name: capa_decision
         schema:
           type: string
@@ -67023,11 +67032,18 @@ components:
           type: boolean
         held:
           type: boolean
+        shipment_number:
+          type: string
+          nullable: true
+        customer_name:
+          type: string
+          nullable: true
         requested:
           type: boolean
       required:
       - awaiting_decision
       - current_state
+      - customer_name
       - disposition_id
       - disposition_number
       - disposition_type
@@ -67038,6 +67054,7 @@ components:
       - part_id
       - part_status
       - requested
+      - shipment_number
     NCRRef:
       type: object
       properties:

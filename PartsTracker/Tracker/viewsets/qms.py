@@ -174,6 +174,9 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
     filterset_fields = {
         'state': ['exact'], 'severity': ['exact'], 'step': ['exact'], 'work_order': ['exact'],
         'batch_execution': ['exact'], 'capa_decision': ['exact', 'isnull'],
+        # A part's failed loads: its page names the NCR even when the part had left the
+        # step (no decision of its own) — walk 2026-11-30.
+        'batch_execution__parts': ['exact'],
         'dispositions__part': ['exact'],
         # A combined NCR's CAPA call is the one it was combined into: "awaiting a CAPA
         # decision" asks combined_into__isnull=true as well.
@@ -215,7 +218,7 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
                 .select_related('step', 'work_order', 'raised_by', 'assigned_to', 'containment_completed_by',
                                 'containment_corrected_by',
                                 'capa_decided_by', 'batch_execution', 'combined_into')
-                .prefetch_related('dispositions__part', 'dispositions__material_lot',
+                .prefetch_related('dispositions__part__customer_shipment__customer', 'dispositions__material_lot',
                                   'batch_execution__parts', 'reports__part', 'reports__defects__error_type',
                                   'capas', 'combined_from')
                 .distinct())

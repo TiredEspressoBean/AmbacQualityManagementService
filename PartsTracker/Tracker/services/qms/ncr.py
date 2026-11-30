@@ -360,13 +360,24 @@ def member_dispositions(ncr):
     if 'dispositions' in getattr(ncr, '_prefetched_objects_cache', {}):
         return sorted((d for d in ncr.dispositions.all() if not d.archived), key=lambda d: d.created_at)
     return list(ncr.dispositions.filter(archived=False)
-                .select_related('part', 'material_lot').order_by('created_at'))
+                .select_related('part__customer_shipment__customer', 'material_lot').order_by('created_at'))
+
+
+def _shipped(part) -> dict:
+    """Where a part went, if it has shipped (a shipment not voided): what QA needs when
+    a failure is found after delivery — whom to tell, what to recall."""
+    s = getattr(part, 'customer_shipment', None) if part is not None else None
+    if s is None or s.is_voided:
+        return {'shipment_number': None, 'customer_name': None}
+    return {'shipment_number': s.shipment_number,
+            'customer_name': s.customer.name if s.customer_id else None}
 
 
 def members(ncr) -> list[dict]:
     """What the NCR covers, one row per part (or lot): its latest decision, and whether
     that one still waits for a decision. A failed load's parts that had already moved
-    past the step are listed too (held: False), so nothing in the load is hidden."""
+    past the step are listed too (held: False), so nothing in the load is hidden — with
+    the shipment and customer of any that had shipped."""
     rows, seen = [], {}
     for d in member_dispositions(ncr):
         key = d.part_id or d.material_lot_id or d.pk
@@ -383,6 +394,7 @@ def members(ncr) -> list[dict]:
             # An inspector's whole-lot reject request: the outcome asked for, nobody's
             # decision yet — confirmed or declined on the lot, not decided here.
             'requested': bool(d.disposition_type) and not is_decided(d),
+            **_shipped(d.part if d.part_id else None),
         }
         if key in seen:
             rows[seen[key]] = row  # the latest decision on it
@@ -390,13 +402,15 @@ def members(ncr) -> list[dict]:
             seen[key] = len(rows)
             rows.append(row)
     if ncr.batch_execution_id:
-        for p in sorted(ncr.batch_execution.parts.all(), key=lambda p: p.ERP_id):
+        load = ncr.batch_execution.parts.select_related('customer_shipment__customer')
+        for p in sorted(load, key=lambda p: p.ERP_id):
             if p.pk not in seen:
                 rows.append({'part_id': p.pk, 'erp_id': p.ERP_id, 'part_status': p.part_status,
                              'material_lot_id': None, 'lot_number': None,
                              'disposition_id': None, 'disposition_number': None,
                              'disposition_type': None, 'current_state': None,
-                             'awaiting_decision': False, 'held': False, 'requested': False})
+                             'awaiting_decision': False, 'held': False, 'requested': False,
+                             **_shipped(p)})
     return rows
 
 
