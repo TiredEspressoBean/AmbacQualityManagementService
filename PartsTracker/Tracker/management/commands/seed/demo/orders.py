@@ -1013,9 +1013,9 @@ class DemoOrdersSeeder(BaseSeeder):
         # the hot load is one whose units have all moved past containment (shipped or
         # completed): the FAIL verdict has demo data without quarantining units other
         # exhibits rely on — a live unit in it left a Ship-step injector quarantined.
-        from Tracker.services.qms.batch_disposition import _QUARANTINABLE
+        from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
         contained_none = [be for be in batches
-                          if not be.parts.filter(part_status__in=_QUARANTINABLE).exists()]
+                          if not be.parts.exclude(part_status__in=NOT_QUARANTINED_ON_FAIL).exists()]
         hot_load = (contained_none or batches)[-1] if len(batches) > 1 else None
 
         count = 0

@@ -429,6 +429,33 @@ class BatchInspectionRecordTests(TenantContextMixin, VectorTestCase):
         ncr = NCR.objects.get(batch_execution=self.batch)
         self.assertEqual(ncr.dispositions.count(), len(self.parts))
 
+    def test_failing_batch_cycle_holds_stock_and_records_what_shipped(self):
+        """Ruling 2026-11-11 (ISO 9001 8.7): a failed cycle holds every member but the ones
+        gone for good, so a stocked member can't ship; a shipped one is left where it is,
+        with a decision for the record (review 2026-11-30)."""
+        from Tracker.models import NCR
+        from Tracker.services.qms.batch_disposition import PAST_STEP_NOTE
+        stocked, shipped, working = self.parts
+        for p, status in ((stocked, PartsStatus.IN_STOCK), (shipped, PartsStatus.SHIPPED),
+                          (working, PartsStatus.ON_HOLD)):
+            p.part_status = status
+            p.save(update_fields=["part_status"])
+        submit_substep(
+            substep=self.batch_insp, batch_execution=self.batch, user=self.user,
+            captures=[{"node_id": str(uuid4()), "kind": "measurement",
+                       "measurement_definition_id": str(self.md.id), "value_numeric": 9.0}],
+        )
+        for p, status in ((stocked, PartsStatus.QUARANTINED), (shipped, PartsStatus.SHIPPED),
+                          (working, PartsStatus.QUARANTINED)):
+            p.refresh_from_db()
+            self.assertEqual(p.part_status, status, p.ERP_id)
+        ncr = NCR.objects.get(batch_execution=self.batch)
+        by_part = {d.part_id: d for d in ncr.dispositions.all()}
+        self.assertEqual(set(by_part), {p.id for p in self.parts})
+        self.assertEqual((by_part[shipped.id].held, by_part[shipped.id].resolution_notes),
+                         (False, PAST_STEP_NOTE))
+        self.assertTrue(by_part[stocked.id].held)
+
     def test_failing_batch_cycle_disposition_is_idempotent(self):
         """Re-capturing a still-failing cycle doesn't pile up NCRs or decisions."""
         from Tracker.models import NCR, QuarantineDisposition

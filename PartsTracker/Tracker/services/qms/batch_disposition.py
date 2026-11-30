@@ -6,10 +6,11 @@ inspection report (a wash/heat-treat/plating cycle) goes FAIL, the whole load
 is suspect — not one part. Its NCR covers the load (ncr.ncr_for_failed_report
 raised it, batch_execution set), and here we:
 
-  1. Contain the load — quarantine the member parts still moving through
-     production. Already-terminal parts (completed, scrapped, shipped) are left
-     as-is: we don't retroactively un-complete them, but the NCR still lists the
-     full load for QA review, so nothing is hidden.
+  1. Contain the load — quarantine every member a part's own failure would hold: all
+     but the units gone for good (shipped, scrapped, cancelled, completed —
+     quality_report.NOT_QUARANTINED_ON_FAIL). A unit in stock or awaiting pickup is
+     held, or it ships (ruling 2026-11-11). The ones left alone are still on the NCR,
+     decided for the record, so nothing is hidden.
   2. Open a decision (disposition) for each held part, under the NCR — the same
      per-part decision any failure gets, so each part is held, decided, routed and
      closed the way a single part is. QA decides them together or a few at a time
@@ -21,10 +22,14 @@ that already contained the load doesn't contain it again.
 """
 from __future__ import annotations
 
-# Flow states whose parts are still in production and can be safely held.
-# Terminal / resolved states (COMPLETED, SCRAPPED, SHIPPED, IN_STOCK, …) are
-# deliberately excluded — see module docstring.
-_QUARANTINABLE = {"IN_PROGRESS", "AWAITING_QA", "READY_FOR_NEXT_STEP", "AT_OUTSIDE_PROCESS"}
+
+
+def quarantinable(part) -> bool:
+    """Held by its load's failure: anything a part's own failure would hold. It held
+    only units still in flow, so a failed cycle left its stocked members free to ship
+    (review 2026-11-30)."""
+    from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
+    return part.part_status not in NOT_QUARANTINED_ON_FAIL
 
 # On the record decision of a load's part that had already left the step when the cycle
 # failed — not held, decided for the record. ncr.members reads it as held: False.
@@ -62,7 +67,7 @@ def contain_failed_batch(report) -> None:
 
     members = list(batch.parts.all())
     # Contain: hold the members still in production.
-    held = [p for p in members if p.part_status in _QUARANTINABLE]
+    held = [p for p in members if quarantinable(p)]
     # One save per part, not bulk_update: a quarantine is a quality record, and only a
     # save writes the part's audit entry (with who triggered it). A load is tens of
     # parts, not thousands.
@@ -79,16 +84,18 @@ def contain_failed_batch(report) -> None:
         f" ({len(held)} held, {len(members) - len(held)} already past this step)."
     )
     ncr.save(update_fields=["description", "updated_at"])
-    # A decision per held part. When every part had already moved past the step, there
-    # is nothing to hold, but the NCR still needs a decision on the load: one per part,
-    # as a record of what was decided about what had left.
-    for p in (held or members):
+    # A decision per part of the load. A held part's holds it; one that had gone for good
+    # (shipped, completed…) gets a decision for the record of what was decided about what
+    # had left — in a mixed load too, where it used to get none (review 2026-11-30).
+    held_ids = {p.pk for p in held}
+    for p in members:
+        is_held = p.pk in held_ids
         disposition = QuarantineDisposition.objects.create(
             assigned_to=None,  # the QA queue, like every auto-opened disposition
             ncr=ncr, part=p, step=batch.step,
-            # Not held: it had left the step — a decision for the record (held=False),
-            # which holds nothing (nonconformance.undecided_disposition).
-            held=bool(held), resolution_notes="" if held else PAST_STEP_NOTE,
+            # Not held: it had left — a decision for the record (held=False), which
+            # holds nothing (nonconformance.undecided_disposition).
+            held=is_held, resolution_notes="" if is_held else PAST_STEP_NOTE,
         )
         disposition.quality_reports.add(report)
 
@@ -103,7 +110,7 @@ def join_failed_load(batch, parts) -> None:
         return
     report = ncr.reports.order_by('created_at').first()
     for p in parts:
-        if p.part_status not in _QUARANTINABLE:
+        if not quarantinable(p):
             continue
         p.part_status = PartsStatus.QUARANTINED
         p.save(update_fields=["part_status"])
