@@ -797,7 +797,8 @@ class DemoQaWalkSeeder(BaseSeeder):
                                                'notes', 'Burr where the cross-drilling breaks into the bore.')}]})
             elif node_type == 'equipmentRolesField' and self.equipment is not None:
                 # An instrument is recorded as the gauge it is, a machine as production.
-                is_gauge = any(w in self.equipment.name for w in ('Micrometer', 'Caliper', 'CMM', 'Gauge'))
+                is_gauge = any(w in self.equipment.name
+                               for w in ('Micrometer', 'Caliper', 'CMM', 'Gauge', 'Thermometer'))
                 captures.append({'node_id': node_id, 'kind': 'equipment_roles',
                                  'rows': [{'equipment_id': str(self.equipment.id),
                                            'role': (EquipmentRole.GAUGE if is_gauge

@@ -207,6 +207,19 @@ class DemoScenario(BaseSeeder):
         self.log("\n--- Phase 6d: Block on Out-of-Spec Exhibit ---")
         result['oos_block'] = self._seed_oos_block(result['companies'], result['users'])
 
+        # Phase 6d1: the escape load (a thermometer found reading low after the load
+        # shipped), its hand-raised NCR, and two customer returns. After the walks and the
+        # batch backfill (so the load isn't re-captured, nor picked as the hot load),
+        # before the wash-bath logger trace (which logs this load too).
+        self.log("\n--- Phase 6d1: Escape Load and Customer Returns ---")
+        from .escape import DemoEscapeSeeder
+        escape = DemoEscapeSeeder(self.stdout, self.style, self.tenant, scale=self.scale)
+        escape._verbose = self._verbose
+        companies = result['companies']
+        result['escape'] = escape.seed(
+            companies.get('customers', []) if isinstance(companies, dict) else [],
+            result['users'], result['manufacturing'])
+
         # Phase 6d2: the wash tank's logger trace through every finished load, and the
         # CAPA QA raised from its out-of-control point on the SPC page. After the walks,
         # whose finished Wash loads it logs too (enough readings for 20+ subgroups at

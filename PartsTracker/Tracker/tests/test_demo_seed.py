@@ -40,6 +40,40 @@ class DemoSeedFlowsTests(TestCase):
             blank = Steps.objects.filter(is_terminal=True, terminal_status="").values_list("name", flat=True)
             self.assertEqual(list(blank), [])
 
+    def test_the_escape_load_and_its_customer_returns(self):
+        """Phase 6d1: a thermometer found reading 8 °C low after its load shipped. Maria's
+        NCR holds the four units here with an open decision each and lists the two shipped
+        ones where they went; one came back yesterday onto that NCR (open), and an older
+        Great Lakes unit went back unrepaired (closed)."""
+        from Tracker.models import CalibrationRecord, CustomerReturn, NCR
+        from Tracker.services.qms.ncr import members
+        with tenant_context(self.tenant.id):
+            cal = CalibrationRecord.objects.get(certificate_number="CAL-TH1-2026-FAIL")
+            self.assertEqual((cal.result, cal.as_found_in_tolerance), ("FAIL", False))
+            ncr = NCR.objects.get(dispositions__part__ERP_id="INJ-ESC-003", state="OPEN")
+            # The load's own six (the unit that came back is a second row on the NCR).
+            rows = [m for m in members(ncr)
+                    if (m["erp_id"] or "").startswith("INJ-ESC-") and not m["is_returned_unit"]]
+            held = [m for m in rows if m["held"]]
+            gone = [m for m in rows if not m["held"]]
+            self.assertEqual(len(held), 4, rows)
+            self.assertTrue(all(m["awaiting_decision"] for m in held), held)
+            self.assertEqual(sorted(m["erp_id"] for m in gone), ["INJ-ESC-001", "INJ-ESC-002"])
+            self.assertTrue(all(m["shipment_number"] and m["customer_name"] == "Midwest Fleet Services"
+                                for m in gone), gone)
+            self.assertIsNone(ncr.containment_completed_at)
+            open_return = CustomerReturn.objects.get(customer_reference="MFS-RMA-2291")
+            self.assertEqual((open_return.status, open_return.ncr_id, open_return.original_part.ERP_id),
+                             ("OPEN", ncr.id, "INJ-ESC-001"))
+            self.assertTrue(any(m["is_returned_unit"] and m["held"] and m["awaiting_decision"]
+                                for m in members(ncr)))
+            closed = CustomerReturn.objects.get(customer_reference="GLD-RET-0147")
+            self.assertEqual((closed.status, closed.outcome, closed.returned_part.part_status),
+                             ("CLOSED", "RETURNED_UNREPAIRED", "RMA_CLOSED"))
+            # The rows they came back from stand as they shipped.
+            self.assertEqual(Parts.objects.get(ERP_id="INJ-0038-005", returned_from__isnull=True).part_status,
+                             "SHIPPED")
+
     def test_the_shipping_queue_has_work_and_history(self):
         with tenant_context(self.tenant.id):
             groups = ready_to_ship(self.tenant)
@@ -50,7 +84,8 @@ class DemoSeedFlowsTests(TestCase):
             missing = [(p.ERP_id, p.part_status, p.step.name) for p in at_ship.select_related("step")
                        if p.ERP_id not in ready and p.part_status != "SHIPPED"]
             self.assertEqual(queue.get("ORD-2024-0042"), 6, f"not ready: {missing}")
-            great_lakes = Parts.objects.filter(ERP_id__startswith="INJ-0038-")
+            # The rows as they shipped: a customer return is a second row for the same serial.
+            great_lakes = Parts.objects.filter(ERP_id__startswith="INJ-0038-", returned_from__isnull=True)
             self.assertEqual(great_lakes.filter(part_status="SHIPPED", customer_shipment__isnull=False).count(), 11)
             # 0038-010 was scrapped at inspection; a scrapped unit never went out.
             self.assertEqual(list(great_lakes.exclude(part_status="SHIPPED").values_list("ERP_id", "part_status")),
@@ -131,6 +166,10 @@ class DemoSeedFlowsTests(TestCase):
                              part__part_status__in=("SHIPPED", "COMPLETED", "SCRAPPED"))
                      .exclude(current_state="CLOSED")
                      .exclude(disposition_type="SCRAP", part__part_status="SCRAPPED")
+                     # A finding after delivery (the escape load): a shipped unit's decision
+                     # for the record — not held, saying what to do about a unit at the
+                     # customer — is open until QA makes it (ruling R6, 2026-11-18).
+                     .exclude(held=False, part__part_status="SHIPPED")
                      .values_list("disposition_number", "part__ERP_id"))
             self.assertEqual(list(stray), [])
 
