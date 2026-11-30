@@ -125,7 +125,7 @@ a failed load had already gone (shipped, scrapped, completed), each reads
 *Already past the step* under its serial and gets a decision kept as a record
 (its notes start *"Already past the step when its load failed — decided for the
 record."*), so the NCR can close. In a load where some parts were held, the
-ones already gone get no row; the NCR's description counts them.
+ones already gone get no row.
 
 **Decide all waiting (N)**, or tick rows and **Decide N chosen**: only the ones
 you chose are decided. The decision (*Rework*, *Repair (AS9100)*, *Scrap*, *Use
