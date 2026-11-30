@@ -84,18 +84,18 @@ def contain_failed_batch(report) -> None:
         f" ({len(held)} held, {len(members) - len(held)} already past this step)."
     )
     ncr.save(update_fields=["description", "updated_at"])
-    # A decision per part of the load. A held part's holds it; one that had gone for good
-    # (shipped, completed…) gets a decision for the record of what was decided about what
-    # had left — in a mixed load too, where it used to get none (review 2026-11-30).
-    held_ids = {p.pk for p in held}
-    for p in members:
-        is_held = p.pk in held_ids
+    # A decision per held part. When every part had already gone for good, there is
+    # nothing to hold, but the NCR still needs a decision on the load: one per part, as a
+    # record of what was decided about what had left. In a mixed load the ones gone are
+    # NOT given one: a "decide for all" would reach them, and a scrap for the held parts
+    # scrapped a completed unit (sweep 2026-11-30). The NCR's description counts them.
+    for p in (held or members):
         disposition = QuarantineDisposition.objects.create(
             assigned_to=None,  # the QA queue, like every auto-opened disposition
             ncr=ncr, part=p, step=batch.step,
             # Not held: it had left — a decision for the record (held=False), which
             # holds nothing (nonconformance.undecided_disposition).
-            held=is_held, resolution_notes="" if is_held else PAST_STEP_NOTE,
+            held=bool(held), resolution_notes="" if held else PAST_STEP_NOTE,
         )
         disposition.quality_reports.add(report)
 

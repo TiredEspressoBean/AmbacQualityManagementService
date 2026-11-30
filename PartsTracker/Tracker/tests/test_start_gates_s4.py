@@ -258,6 +258,22 @@ class StartGatesS4Tests(TenantTestCase):
         self.assertEqual([b['code'] for b in blockers], ['equipment_down'])
         self.assertNotIn("Also needed", resp.json()['detail'])
 
+    def test_a_first_start_work_puts_a_pending_unit_in_progress(self):
+        """Walk 2026-11-30: the Start dialog's first start (POST, no visit yet) runs
+        perform_create, not start_execution, and left the unit Pending."""
+        from auditlog.models import LogEntry
+        fresh = Parts.objects.create(tenant=self.tenant_a, ERP_id="S4-NEW", part_type=self.pt,
+                                     work_order=self.wo, step=self.step, part_status="PENDING")
+        self.authenticate_superuser(tenant=self.tenant_a)
+        r = self.client.post("/api/StepExecutions/", {
+            "part": str(fresh.id), "step": str(self.step.id), "status": "IN_PROGRESS",
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        fresh.refresh_from_db()
+        self.assertEqual(fresh.part_status, "IN_PROGRESS")
+        self.assertTrue(any(e.changes_dict.get("part_status") == ["PENDING", "IN_PROGRESS"]
+                            for e in LogEntry.objects.get_for_object(fresh)))
+
     # --- one open visit per part and step (gate walk 2026-11-12, D1)
     def test_a_create_for_a_part_with_an_open_visit_starts_that_visit(self):
         self.authenticate_superuser(tenant=self.tenant_a)

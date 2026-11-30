@@ -26,6 +26,8 @@ export type AdvanceOutcome = {
     mine: string[];
     /** Other units in the lot still blocked, i.e. what this one waits on. */
     othersWaiting: number;
+    /** Their reasons, each once — why the lot didn't move. */
+    others: string[];
     /** The lot stopped (cycle limit, routing error); `reason` says why. */
     halted: boolean;
     reason: string;
@@ -43,6 +45,8 @@ export function advanceOutcome(result: AdvanceResultLike, partId?: string): Adva
         advancedCount: advanced.length,
         mine,
         othersWaiting: Object.keys(byPart).filter((id) => id !== partId).length,
+        others: [...new Set(Object.entries(byPart)
+            .filter(([id]) => id !== partId).flatMap(([, lines]) => lines))],
         halted: result.status === "halted",
         reason: result.reason ?? "",
     };

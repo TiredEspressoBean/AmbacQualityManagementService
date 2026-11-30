@@ -429,12 +429,12 @@ class BatchInspectionRecordTests(TenantContextMixin, VectorTestCase):
         ncr = NCR.objects.get(batch_execution=self.batch)
         self.assertEqual(ncr.dispositions.count(), len(self.parts))
 
-    def test_failing_batch_cycle_holds_stock_and_records_what_shipped(self):
+    def test_failing_batch_cycle_holds_stock_and_leaves_what_shipped(self):
         """Ruling 2026-11-11 (ISO 9001 8.7): a failed cycle holds every member but the ones
-        gone for good, so a stocked member can't ship; a shipped one is left where it is,
-        with a decision for the record (review 2026-11-30)."""
+        gone for good, so a stocked member can't ship; a shipped one is left where it is —
+        with no decision of its own in a mixed load (a "decide for all"
+        would reach it)."""
         from Tracker.models import NCR
-        from Tracker.services.qms.batch_disposition import PAST_STEP_NOTE
         stocked, shipped, working = self.parts
         for p, status in ((stocked, PartsStatus.IN_STOCK), (shipped, PartsStatus.SHIPPED),
                           (working, PartsStatus.ON_HOLD)):
@@ -451,9 +451,7 @@ class BatchInspectionRecordTests(TenantContextMixin, VectorTestCase):
             self.assertEqual(p.part_status, status, p.ERP_id)
         ncr = NCR.objects.get(batch_execution=self.batch)
         by_part = {d.part_id: d for d in ncr.dispositions.all()}
-        self.assertEqual(set(by_part), {p.id for p in self.parts})
-        self.assertEqual((by_part[shipped.id].held, by_part[shipped.id].resolution_notes),
-                         (False, PAST_STEP_NOTE))
+        self.assertEqual(set(by_part), {stocked.id, working.id})
         self.assertTrue(by_part[stocked.id].held)
 
     def test_failing_batch_cycle_disposition_is_idempotent(self):

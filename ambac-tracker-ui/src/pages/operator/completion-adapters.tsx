@@ -319,7 +319,7 @@ async function completePart(ctx: CompletionContext): Promise<void> {
         const result = await completeStep.mutateAsync(partId);
         // This unit's own blockers, not another cohort member's — an operator looking at
         // one unit was once shown another's as if it were theirs (lib/advanceOutcome).
-        const { advancedCount, mine, othersWaiting, reason } = advanceOutcome(result, partId);
+        const { advancedCount, mine, othersWaiting, others, reason } = advanceOutcome(result, partId);
         if (result.status === "advanced") {
             toast.success(`Step complete — lot advanced (${advancedCount} part${advancedCount === 1 ? "" : "s"} moved).`);
         } else if (result.status === "blocked") {
@@ -334,9 +334,16 @@ async function completePart(ctx: CompletionContext): Promise<void> {
                 /First Piece Inspection required|QA signoff required|Sampling inspection required/i.test(r),
             );
             // Each reason is a sentence; joined as sentences, not with ";".
+            // The lot-mates' reasons too: they explain why the lot didn't move (walk
+            // 2026-11-30). A few, then a count.
+            const lotLines = others.slice(0, 3).map((r) => r.trim());
+            const lotMore = others.length > 3 ? ` …and ${others.length - 3} more.` : "";
+            const lotPart = lotLines.length > 0 ? ` In the lot: ${lotLines.join(" ")}${lotMore}` : "";
             const description = reasonList.length > 0
-                ? reasonList.slice(0, 3).map((r) => r.trim()).join(" ")
-                : `Waiting on ${othersWaiting} other unit${othersWaiting === 1 ? "" : "s"} in the lot.`;
+                ? reasonList.slice(0, 3).map((r) => r.trim()).join(" ") + lotPart
+                : (lotLines.length > 0
+                    ? `Waiting on the lot. ${lotLines.join(" ")}${lotMore}`
+                    : `Waiting on ${othersWaiting} other unit${othersWaiting === 1 ? "" : "s"} in the lot.`);
             // A hold on THIS unit is named for what it waits on and stays up until the
             // operator closes it — a timed toast was gone before anyone read why Complete
             // did nothing (walk 2026-11-30). The operator stays on the step (below).

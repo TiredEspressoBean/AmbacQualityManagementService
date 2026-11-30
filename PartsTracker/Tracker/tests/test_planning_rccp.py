@@ -81,7 +81,10 @@ class RccpTests(_RccpFixture, TestCase):
     def test_labor_capacity_tracks_crew_and_shift_calendar(self):
         """Capacity = rostered crew × the shift calendar's working hours — not
         wall-clock, so weekends/nights never inflate the promise."""
-        out = rccp.build_capacity_load(self.tenant, months=2)
+        # Mid-month: run after the last shift of a month's last day, the current bucket
+        # has nothing left and read 0 (sweep 2026-11-30).
+        now = timezone.now().replace(day=15, hour=12, minute=0, second=0, microsecond=0)
+        out = rccp.build_capacity_load(self.tenant, months=2, now=now)
         first = out["labor"]["series"][0]
         self.assertEqual(out["labor"]["crew_size"], 1)
         # An 8h Mon-Fri shift can never reach a month's calendar hours.

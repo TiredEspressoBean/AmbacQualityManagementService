@@ -3793,6 +3793,11 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
             if execution.part_id:
                 from Tracker.services.reman.core_steps import on_step_started
                 on_step_started(execution.part, self.request.user)
+                # The unit is started — In Progress, as start_execution makes it. This
+                # path (a first Start Work) skipped it and left the unit Pending (walk
+                # 2026-11-30).
+                from Tracker.services.mes.lifecycle import mark_part_started
+                mark_part_started(execution.part)
 
     def _open_visit(self, request):
         """The part's open visit at the step the request names, or None."""
