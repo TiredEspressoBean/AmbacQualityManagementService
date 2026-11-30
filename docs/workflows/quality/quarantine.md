@@ -39,18 +39,22 @@ dispositions* until someone takes it with **Take it**. See [Dispositions](dispos
 
 ### Manual Quarantine
 
-There are two manual routes, and they record different things.
+A part is never quarantined by setting its status. Every quarantine says what
+is wrong, because it comes with an NCR.
 
-**Holding specific parts** — from the work order's control page, tick the parts
-in the list and click **Quarantine**. This sets their status and nothing more:
-it holds the material but does not say what is wrong with it. To hold the parts
-*and* say what's wrong in one go, use **Raise NCR** from the same toolbar
-instead: it opens [an NCR](ncrs.md#raising-an-ncr-by-hand) with the ticked parts
-filled in.
+**Specific parts.** On the work order's control page, tick the parts in the
+list and click **Raise NCR…**. It opens [Raise NCR](ncrs.md#raising-an-ncr-by-hand)
+with the ticked parts filled in. Saving it quarantines each part, with its own
+decision under the NCR.
+
+To stop parts without saying anything is wrong with them yet, use **Hold…**
+from the same bar instead. Held parts are **On hold**, not quarantined. Each
+hold records its reason, and a lead releases it with **Release…**. See
+[Holding, releasing and correcting parts](../tracking/moving-parts.md#holding-releasing-and-correcting-parts).
 
 !!! warning "It acts on the whole selection"
-    **Quarantine**, like **Rework** and **Scrap** beside it, applies to every
-    ticked part rather than one row. Check the selection first.
+    The actions in that bar apply to every ticked part, not one row. Check the
+    selection first.
 
 **Raising it as a disposition** — when the problem belongs to the work order
 rather than to particular parts, open the **disposition form**. The work
@@ -118,9 +122,9 @@ For each quarantined part:
 ## Releasing from Quarantine
 
 Parts leave quarantine through a disposition. While a part has an open
-disposition, its status can't be changed by editing the part or by the bulk
-status action: *"&lt;part&gt; has an open disposition (&lt;DISP-…&gt;); its
-status changes through that disposition."* The disposition's decision moves it.
+disposition, no hand action changes its status: *"&lt;part&gt; has an open
+disposition (&lt;DISP-…&gt;); its status changes through that disposition."*
+The disposition's decision moves it.
 
 There are **five** decisions, and the decision needs `approve_disposition` — or
 a co-signature from someone who holds it:
@@ -225,13 +229,13 @@ chart anywhere.
 ## A whole load quarantined at once
 
 When a shared batch cycle fails (one ultrasonic wash, one heat-treat load), the
-system raises one [NCR](ncrs.md) over the load, marked *Failed batch load*. The
-parts from that load **still in production** (in progress, awaiting QA, ready for
-their next step, or at an outside process) are quarantined together, each with
-its own disposition under the NCR.
+system raises one [NCR](ncrs.md) over the load, marked *Failed batch load*. Every
+part from that load that **could still be used or delivered** is quarantined
+together, each with its own disposition under the NCR. That includes parts
+already in stock or awaiting pickup, and parts on hold.
 
-Parts from the load that had already moved on (completed, shipped, scrapped)
-aren't held. On the NCR they read *Already past the step*, and each gets a
+Parts from the load that are gone for good (shipped, scrapped, cancelled,
+completed, dismantled, or closed on a customer return) aren't held. On the NCR they read *Already past the step*, and each gets a
 decision kept as a record, so the NCR can close.
 
 Decide the load from the NCR's page like any NCR: **Decide all waiting**, or
@@ -248,17 +252,21 @@ for how shared cycles differ from per-part work.
 
 ## Permissions
 
-Quarantine is a part **status**, not a record of its own, so putting a part into
-it is an ordinary part write — by default **every staff role can do it**,
-including an Operator. That is deliberate: anyone who sees a problem should be able to stop
-the part.
+A part goes into quarantine only through an NCR: a failed inspection raises one,
+or a person raises one by hand with **Raise NCR…** (`add_ncr`). By default
+**every staff role can raise one**, including an Operator. That is deliberate:
+anyone who sees a problem should be able to stop the part.
+
+A part that is **on hold** and then fails an inspection is quarantined. The
+quarantine replaces the hold, and the part's disposition decides what happens
+to it next.
 
 The narrow permissions are the ones that decide what happens next:
 
 | Permission | Allows | Held by |
 |------------|--------|---------|
 | `view_parts` | See quarantined parts | Every staff role |
-| `add_parts` / `change_parts` | Put a part into quarantine; change its status while it has no open disposition | Every staff role |
+| `add_ncr` | Put a part into quarantine, by raising an NCR on it | Every staff role |
 | `approve_disposition` | **Decide** what happens to it | QA Manager, Tenant Admin |
 | `close_disposition` | **Close** the disposition once resolved | QA Inspector, Shift Lead, Production Manager, QA Manager, Tenant Admin |
 

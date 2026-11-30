@@ -22,7 +22,7 @@ found and where you are standing when you find it.
 |-----------|-------|
 | You're working the step and the substep asks for a result | Record it **in the step player** |
 | You just finished the step and then saw the problem | **Flag** beside your last finished step on Home — it opens *Record Inspection* ([inspection record](../quality/quality-reports.md#recording-an-inspection)) with the part, step and you filled in |
-| The part is already past that step, or you're not the one running it | **Quarantine** it from the parts list, or **Raise NCR** from the same toolbar to hold it and say what's wrong |
+| The part is already past that step, or you're not the one running it | Tick it in the parts list and **Raise NCR…**, which holds it and says what's wrong. **Hold…** only stops it, until a lead releases it |
 | Several parts share one problem | Tick them on the work order's control page and **Raise NCR**: one [NCR](../quality/ncrs.md#raising-an-ncr-by-hand) over all of them |
 | A machine or resource is down | **Report…** downtime on the work order |
 | The problem is the process or the whole lot | Raise a **disposition** or a **CAPA** — **Report…** links to both |
@@ -39,24 +39,27 @@ inspection record as well as the substep record, and a Fail puts the part on an
 [NCR](../quality/ncrs.md) by itself. This is the path that keeps the finding
 attached to the work that produced it.
 
-### Quarantining from the parts list
+### Raising an NCR from the parts list
 
-To hold parts that are already past the step, or that you are not running
+To flag parts that are already past the step, or that you are not running
 yourself:
 
 1. Open the work order's **control** page
 2. **Tick the parts** in the parts list
-3. Click **Quarantine** in the actions that appear
+3. Click **Raise NCR…** in the actions that appear
 
-The same selection also offers **Rework**, **Scrap**, **Split selection…** and
-**Raise NCR**. Quarantine holds the parts; it does not by itself say what is
-wrong with them. **Raise NCR** holds them *and* says what's wrong, with a
-decision for each part: see [Raising an NCR by
-hand](../quality/ncrs.md#raising-an-ncr-by-hand).
+It opens [Raise NCR](../quality/ncrs.md#raising-an-ncr-by-hand) with the ticked
+parts filled in. Saving it quarantines them and gives each a decision under the
+NCR. **Cancel** brings you back to the control page.
 
-!!! warning "Quarantine acts on the selection, not the row you clicked"
-    These are bulk actions on every ticked part. Check the selection before
-    clicking — quarantining a lot you did not mean to select stops all of it.
+If you only need the parts stopped while someone looks, **Hold…** does that
+instead. It asks *Why is it held?*, and the parts stay where they are until a
+lead releases them. A hold says nothing about what is wrong, so when a part
+is bad, raise the NCR.
+
+!!! warning "These act on the selection, not the row you clicked"
+    The actions in that bar apply to every ticked part. Check the selection
+    before clicking: holding a lot you did not mean to select stops all of it.
 
 ### Reporting downtime on the work order
 
@@ -76,7 +79,7 @@ resolves it there.
 !!! note "Quarantine and CAPA open their own forms"
     **Report…** also lists **Quarantine** and **CAPA**, but it does not raise
     either itself — each shows a link to the form that does: the disposition
-    form, or the CAPA form. To hold specific parts, quarantine them from the
+    form, or the CAPA form. For specific parts, raise an NCR on them from the
     parts list as above.
 
     Equipment whose type has **Track downtime** turned off is not offered.

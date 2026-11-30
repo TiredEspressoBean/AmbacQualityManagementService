@@ -184,7 +184,7 @@ What happens next depends on the substep:
   a disposition, by itself**. You do not flag it separately
 - Anywhere else, the reading is recorded as process data — it feeds SPC — and
   nothing is quarantined. If you think the part is bad, **tell your lead** or
-  quarantine it from the parts list
+  raise an NCR on it from the parts list
 
 ## Flagging Issues
 
@@ -194,7 +194,9 @@ you find it:
 - **Working the step** — record the result on the inspection-point substep in
   the step player. That writes the inspection record for you.
 - **Part already past the step** — tick it in the work order's parts list and
-  click **Quarantine**.
+  click **Raise NCR…**, which holds it and records what's wrong. If you only
+  need it stopped while someone looks, **Hold…** stops it with your reason,
+  and a lead releases it.
 - **A machine is down** — on Home, **Report a problem** → **Machine problem**,
   then what's wrong. Your station's machine and your current job are picked for
   you; **Record downtime** marks it down from now. (From a work order:
@@ -324,7 +326,7 @@ clock**.
 | Record measurement | Step player → measurement substep → enter value → **Confirm & next** |
 | Substep can't be done | Stop and tell your supervisor; required substeps can't be skipped |
 | Finish a step | Step player → review screen → **Complete step** |
-| Flag issue | In the player: record it on the inspection substep · Otherwise: tick the part → **Quarantine** |
+| Flag issue | In the player: record it on the inspection substep · Otherwise: tick the part → **Raise NCR…** |
 | Can't run the job | Tell your lead |
 | View instructions | They are the step player's substeps — there is no separate document to open |
 

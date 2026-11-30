@@ -47,8 +47,10 @@ step**.
     outstanding.
 
 !!! warning "Force advance doesn't skip requirements"
-    The work order control page has a force-advance control. It moves parts on
-    now, but only if the step's requirements are met, the same as any advance:
+    The work order control page has a **Force advance** button for Shift Lead,
+    Production Manager, QA Manager and Tenant Admin (`force_advance_part`). It
+    moves parts on now, but only if the step's requirements are met, the same
+    as any advance:
     one whose requirements aren't is refused, with the reason (*"Substep '…' not
     completed for this part"*, *"QA signoff required but not received"*). That
     holds for a part nobody has started at the step too: it counts as nothing done
@@ -209,11 +211,86 @@ If the part has already moved on, taking it out steps it back too, so the same
 window and approval rules apply. When approval is needed, the request goes to QA,
 and you take the part out once it is approved.
 
+## Holding, releasing and correcting parts
+
+A part's status is never set by hand. The work sets it: starting, finishing
+and shipping, a failed inspection, an NCR, a disposition. The part's edit
+form shows **Status** read-only: *"Changed by the work itself, or from Work
+Order Control (scrap, hold, release, correct status)."*
+
+There are four actions for what the work can't do on its own. Each is on the
+bar that appears when you tick parts on **WO Control**, and each asks for a
+reason, which is recorded with the change:
+
+| Action | What it does | Who has it |
+|--------|--------------|------------|
+| **Hold…** | Stops the parts where they are (**On hold**) until a lead releases them. Asks *Why is it held?* | Anyone who can change parts (`change_parts`), operators included |
+| **Release…** | Ends a hold. *"Each part goes back to the status it had before its hold."* Asks *Why can it go on?* | Shift Lead, Production Manager, QA (`clear_workorder_hold`) |
+| **Scrap…** | Scraps the parts. *"This is final. A part with an open disposition is scrapped by that decision instead."* Asks *Why is it scrapped?* | Holders of `change_ncr`: QA, Shift Lead, Production Manager |
+| **Correct status…** | Fixes a status that was recorded wrong. Asks *What's wrong with the recorded status?* | Shift Lead, Production Manager, QA Manager (`correct_part_status`) |
+
+A hold is not a quarantine. It says nothing about what is wrong with the part.
+When a part is bad, **Raise NCR…** from the same bar instead: see [Raising an
+NCR by hand](../quality/ncrs.md#raising-an-ncr-by-hand). Starting work on a
+held part is refused: *"&lt;part&gt; is on hold — release the hold before
+starting it."*
+
+A step already under way when the hold was placed can still be finished. The
+part then stays on hold where it is: *"&lt;part&gt; is on hold. Its work here is
+recorded; it moves on when the hold is released."* Where its lot moves
+together, the lot waits for it (*Lot held by &lt;part&gt; (on hold)*).
+**Release…** then sends it on as finishing the step would have, and the lot
+moves with it. Nothing else moves a held part. Force advance, a decision's
+routing, an outside-process return and shipping are each refused with
+*"&lt;part&gt; is on hold — release the hold first."* Sending it back a step
+is the exception: a rollback settles a hold, as below.
+
+To let the rest of a lot move on without a held part, split the held part off
+with **Split selection…**. It stays on hold, on its own work order.
+
+Hold and Release are refused:
+
+- while the part has an open disposition: its decision moves it;
+- on a reman core: *"&lt;core&gt; is a reman core; its status follows its
+  stage."*;
+- for Release, when no hold was recorded: *"There's no hold on record to
+  release; a lead can correct its status."*
+
+**Scrap…** also works on a finished part, in stock or awaiting pickup, for a
+unit damaged after its last step. It is in each part's row menu on WO Control
+too, for that one part.
+
+**Correct status…** only moves a part between **Pending**, **In progress**,
+**In stock** and **Awaiting pickup**, or to **Cancelled** for a part that
+shouldn't exist. *"Cancelled is final. Statuses set by their own action (a
+step, an NCR, a shipment) can't be corrected here."* Asking for one of those
+is refused, and the refusal names the action that sets it, for example
+*"Shipped is set by its own action (shipping), not by hand. Correct it through
+that action."* The other refusals:
+
+- *"A cancelled part stays cancelled."*
+- *"&lt;part&gt; has an open disposition (&lt;DISP-…&gt;); its status changes
+  through that disposition."*
+- *"In Progress needs a step."*
+- *"&lt;work order&gt; is complete; a unit can't go back to work on it. Rework
+  it through an NCR or a new work order."*
+- *"&lt;part&gt; has started its step; finish it or roll it back rather than
+  set it to Pending."*
+
+Moving a part to stock, awaiting pickup or cancelled ends any visit it had open.
+
+When several parts are ticked, each one is checked on its own. Parts that are
+refused are listed with their reasons, and the rest go through.
+
 ## Transition Permissions
 
 | Permission | Allows |
 |------------|--------|
-| `change_parts` | Basic part movement |
+| `change_parts` | Basic part movement, and **Hold…** |
+| `force_advance_part` | **Force advance** on WO Control |
+| `clear_workorder_hold` | **Release…** |
+| `change_ncr` | **Scrap…** |
+| `correct_part_status` | **Correct status…** |
 
 ## Troubleshooting
 

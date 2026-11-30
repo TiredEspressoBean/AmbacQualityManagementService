@@ -432,6 +432,30 @@ Times are in the tenant's shop-floor clock (the organisation's default
 timezone), on the way in and the way out. A time you export is the time you
 import.
 
+### A part's status
+
+A Parts import loads a part's **current state** only. `part_status` takes
+**Pending**, **In Progress**, **In Stock** or **Awaiting Pickup**. Every other
+status is set by its own action: a step, an NCR, a shipment. A row that asks
+for one is refused with the action that sets it, for example *"Scrapped is set
+by its own action (Scrap, or a disposition decision), not by hand."*
+
+An import that updates an existing part can't take it out of one of those
+statuses either. Re-importing an exported file is fine, because a part's
+current status, read back unchanged, changes nothing. The other refusals:
+
+- a status nobody has: *"'X' isn't a part status."* It is refused, not loaded
+  as Pending;
+- In Progress with no step: *"In Progress needs a step."*, or on a finished
+  work order: *"&lt;work order&gt; is complete; a unit can't go back to work on
+  it. Rework it through an NCR or a new work order."*;
+- Pending for a part whose step is under way: *"&lt;part&gt; has started its
+  step; finish it or roll it back rather than set it to Pending."*;
+- a part with an open disposition: *"&lt;part&gt; has an open disposition
+  (&lt;DISP-…&gt;); its status changes through that disposition."*
+
+A reman core's status follows its stage, so an import can't set it.
+
 ### Moving a part to a step
 
 A Parts import can set `step`, within the process of the part's **own work

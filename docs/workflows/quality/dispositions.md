@@ -220,9 +220,9 @@ the part *doesn't* move.
 **A disposition is a documented decision, not a routing action.**
 
 **While a part has an open disposition, its status changes only through that
-disposition.** Editing the part's status, or setting it with the bulk status
-action, is refused: *"&lt;part&gt; has an open disposition (&lt;DISP-…&gt;); its
-status changes through that disposition."* The disposition's decision moves it.
+disposition.** Scrap, Hold, Correct status and an import are each refused:
+*"&lt;part&gt; has an open disposition (&lt;DISP-…&gt;); its status changes
+through that disposition."* The disposition's decision moves it.
 
 **The decision is what releases a held part, and it routes it.** A part with an
 undecided disposition waits at its step. When you decide:
