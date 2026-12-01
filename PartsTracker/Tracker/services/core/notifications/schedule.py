@@ -41,7 +41,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 from typing import Iterable
 from zoneinfo import ZoneInfo
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from Tracker.models import (
@@ -187,9 +187,11 @@ def _lock_and_validate_due(schedule_id) -> NotificationSchedule | None:
 
 
 def _render_and_deliver(
-    sched: NotificationSchedule, *, fire_window_start: datetime,
-) -> None:
-    """Resolve recipients, render content per recipient, write outbox rows."""
+    sched: NotificationSchedule, *, fire_window_start: datetime, dispatch=None,
+) -> list[str]:
+    """Resolve recipients, render content per recipient, write outbox rows, and queue
+    their delivery. ``dispatch(outbox_id)`` overrides the queueing (the fire_schedule
+    command delivers inline, with no worker). Returns the ids of the rows written."""
     provider = get_provider(sched.provider_kind)
 
     # Merge in the schedule's scope_customer for customer-scoped schedules
@@ -205,7 +207,9 @@ def _render_and_deliver(
             "fire_schedule: param validation failed for schedule=%s provider=%s",
             sched.id, sched.provider_kind,
         )
-        return
+        return []
+    # Work every recipient shares, done once (training_due computes its list here).
+    validated_params = provider.prepare(validated_params=validated_params, tenant=sched.tenant)
 
     event_code = f"schedule:{sched.provider_kind}"
     fire_window_iso = fire_window_start.isoformat()
@@ -239,12 +243,18 @@ def _render_and_deliver(
                     row.save()
                 written += 1
                 written_ids.append(str(row.id))
-            except Exception:
-                # Most likely the idempotency-key UNIQUE constraint blocked
-                # a duplicate insert (retry-after-crash, racing fires).
-                # Log at info level — it means the dedup worked.
+            except IntegrityError:
+                # The idempotency key: this (schedule, window, recipient, channel) was
+                # already written — a retry after a crash, or a racing fire. The dedup
+                # working, so info, not an error.
                 logger.info(
                     "fire_schedule: skipped duplicate outbox row "
+                    "schedule=%s recipient=%s channel=%s",
+                    sched.id, recipient, channel,
+                )
+            except Exception:
+                logger.exception(
+                    "fire_schedule: couldn't write the outbox row "
                     "schedule=%s recipient=%s channel=%s",
                     sched.id, recipient, channel,
                 )
@@ -257,13 +267,16 @@ def _render_and_deliver(
     # Deliver them, as an event rule's rows are: nothing else picks up outbox rows, so
     # a schedule's stayed PENDING — never emailed, never marked sent (found 2026-11-30).
     if written_ids:
-        from .tasks import dispatch_outbox_row
+        if dispatch is None:
+            from .tasks import dispatch_outbox_row
+            dispatch = dispatch_outbox_row.delay
 
         def _queue(ids: list[str] = written_ids) -> None:
             for outbox_id in ids:
-                dispatch_outbox_row.delay(outbox_id)
+                dispatch(outbox_id)
 
         transaction.on_commit(_queue)
+    return written_ids
 
 
 def _resolve_recipients(
@@ -290,6 +303,16 @@ def _resolve_recipients(
             continue
         seen.add(key)
         yield ("user", user)
+
+    # Every active staff user, resolved now — not a list frozen when it was set up.
+    if sched.recipient_all_staff and sched.scope_kind == "tenant":
+        from Tracker.services.core.tenant_membership import active_staff
+        for user in active_staff(sched.tenant_id):
+            key = ("user", user.id)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield ("user", user)
 
     # Group members expanded to users via UserRole.
     for group in sched.recipient_groups.prefetch_related("role_assignments__user"):

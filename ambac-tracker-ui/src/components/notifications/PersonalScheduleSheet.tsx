@@ -105,7 +105,8 @@ export function PersonalScheduleSheet({
     const updateSchedule = useUpdatePersonalSchedule();
     const saving = createSchedule.isPending || updateSchedule.isPending;
 
-    const defaultProvider = providers?.[0]?.name ?? "customer_active_orders";
+    const defaultProvider = providers?.find((p) => (p.allowed_scopes ?? []).includes("personal"))?.name
+        ?? "customer_active_orders";
     const [form, setForm] = useState<FormState>(() => freshForm(defaultProvider));
 
     useEffect(() => {
@@ -188,7 +189,7 @@ export function PersonalScheduleSheet({
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {(providers ?? []).map((p) => (
+                                {(providers ?? []).filter((p) => (p.allowed_scopes ?? []).includes("personal")).map((p) => (
                                     <SelectItem key={p.name} value={p.name}>
                                         {p.title}
                                     </SelectItem>

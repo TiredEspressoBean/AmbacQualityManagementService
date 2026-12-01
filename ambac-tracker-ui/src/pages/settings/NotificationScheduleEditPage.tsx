@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { BasicsCard } from "@/components/notifications/schedule-editor/BasicsCard";
 import { ContentCard } from "@/components/notifications/schedule-editor/ContentCard";
 import { DeliveryCard } from "@/components/notifications/schedule-editor/DeliveryCard";
+import { PreviewCard } from "@/components/notifications/schedule-editor/PreviewCard";
 import { RecipientsCard } from "@/components/notifications/schedule-editor/RecipientsCard";
 import { ScheduleCard } from "@/components/notifications/schedule-editor/ScheduleCard";
 import { ScopeCard } from "@/components/notifications/schedule-editor/ScopeCard";
@@ -93,7 +94,9 @@ export function NotificationScheduleEditPage({
             <EditorBody
                 key={loadedDraft?.id ?? "new"}
                 initialDraft={loadedDraft ?? (lockedProvider
-                    ? { ...blankScheduleDraft(initialScope), providerKind: lockedProvider, channels: ["in_app"] }
+                    // A new reminder: everyone their own list, in-app (email is off by default).
+                    ? { ...blankScheduleDraft(initialScope), providerKind: lockedProvider, channels: ["in_app"],
+                        recipientAllStaff: true, providerParams: { audience: "own" } }
                     : blankScheduleDraft(initialScope))}
                 isNew={isNew}
                 lockedProvider={Boolean(lockedProvider)}
@@ -224,6 +227,7 @@ function EditorBody({
                 <ScheduleCard draft={draft} patch={patch} />
                 <RecipientsCard draft={draft} patch={patch} />
                 <DeliveryCard draft={draft} patch={patch} />
+                {draft.scope === "tenant" && <PreviewCard draft={draft} />}
             </div>
         </div>
     );

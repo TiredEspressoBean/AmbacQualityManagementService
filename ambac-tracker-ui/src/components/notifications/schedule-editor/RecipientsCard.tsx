@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MultiPicker } from "@/components/ui/multi-picker";
+import { Switch } from "@/components/ui/switch";
 
 import { useExternalContacts } from "@/hooks/externalContacts";
 import { useRetrieveUsers } from "@/hooks/useRetrieveUsers";
@@ -56,6 +57,21 @@ export function RecipientsCard({
                 <CardTitle className="text-base">Recipients</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+                {draft.scope === "tenant" && (
+                    <label className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
+                        <span>
+                            <span className="block text-sm font-medium">All active staff</span>
+                            <span className="block text-xs text-muted-foreground">
+                                Everyone working here when it fires — new starters included, suspended people left out.
+                            </span>
+                        </span>
+                        <Switch
+                            aria-label="All active staff"
+                            checked={draft.recipientAllStaff}
+                            onCheckedChange={(v) => patch({ recipientAllStaff: v })}
+                        />
+                    </label>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <MultiPicker
                         label="Groups"

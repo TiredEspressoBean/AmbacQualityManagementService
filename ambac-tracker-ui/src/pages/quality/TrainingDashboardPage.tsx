@@ -20,7 +20,11 @@ export const prefetchTrainingDashboard = (queryClient: QueryClient) => {
 export function TrainingDashboardPage() {
     const perms = usePermissionSet()
     const canReviewOverrides = perms.has("view_auditlog")
-    const canSeeDue = perms.has("view_training_matrix")
+    // Everyone sees their own training due; the whole register is for whoever records
+    // training (QA, leads, managers) — colleagues' gaps are HR-sensitive (walk 2026-11-30).
+    const seesEveryonesDue = perms.has("change_trainingrecord")
+    const canManageTypes = perms.has("add_trainingtype") || perms.has("change_trainingtype")
+    const canRecord = perms.has("add_trainingrecord")
     const canManageReminders = perms.has("change_notificationschedule")
     const { data: stats, isLoading: statsLoading } = useTrainingStats()
     const { data: expiringData, isLoading: expiringLoading } = useExpiringTraining()
@@ -105,15 +109,17 @@ export function TrainingDashboardPage() {
                             <div className="font-medium">Training Matrix</div>
                             <div className="text-sm text-muted-foreground">Competency levels &amp; coverage across operators</div>
                         </Link>
-                        {canSeeDue && (
-                            <Link
-                                to="/quality/training/due"
-                                className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                            >
-                                <div className="font-medium">Training Due</div>
-                                <div className="text-sm text-muted-foreground">Who is missing, overdue or about to expire on required training</div>
-                            </Link>
-                        )}
+                        <Link
+                            to="/quality/training/due"
+                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                        >
+                            <div className="font-medium">{seesEveryonesDue ? "Training Due" : "Your Training Due"}</div>
+                            <div className="text-sm text-muted-foreground">
+                                {seesEveryonesDue
+                                    ? "Who is missing, overdue or about to expire on required training"
+                                    : "Required training you're missing, overdue on or about to expire"}
+                            </div>
+                        </Link>
                         {canManageReminders && (
                             <Link
                                 to="/quality/training/reminders"
@@ -130,13 +136,15 @@ export function TrainingDashboardPage() {
                             <div className="font-medium">View All Training Records</div>
                             <div className="text-sm text-muted-foreground">Browse and manage training completions</div>
                         </Link>
-                        <Link
-                            to="/quality/training/types"
-                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                        >
-                            <div className="font-medium">Manage Training Types</div>
-                            <div className="text-sm text-muted-foreground">Configure training categories</div>
-                        </Link>
+                        {canManageTypes && (
+                            <Link
+                                to="/quality/training/types"
+                                className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                            >
+                                <div className="font-medium">Manage Training Types</div>
+                                <div className="text-sm text-muted-foreground">Configure training categories</div>
+                            </Link>
+                        )}
                         <Link
                             to="/quality/training/roles"
                             className="block p-3 rounded-lg border hover:bg-accent transition-colors"
@@ -153,13 +161,15 @@ export function TrainingDashboardPage() {
                                 <div className="text-sm text-muted-foreground">Steps worked without the training, on a supervisor&rsquo;s say-so</div>
                             </Link>
                         )}
-                        <Link
-                            to="/quality/training/records/new"
-                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                        >
-                            <div className="font-medium">Record New Training</div>
-                            <div className="text-sm text-muted-foreground">Add a training completion</div>
-                        </Link>
+                        {canRecord && (
+                            <Link
+                                to="/quality/training/records/new"
+                                className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                            >
+                                <div className="font-medium">Record New Training</div>
+                                <div className="text-sm text-muted-foreground">Add a training completion</div>
+                            </Link>
+                        )}
                     </CardContent>
                 </Card>
 
@@ -199,7 +209,7 @@ export function TrainingDashboardPage() {
                                                 {record.user_info?.full_name || record.user_info?.username}
                                             </span>
                                             <div className="flex items-center gap-1 shrink-0">
-                                                <Badge variant="outline" className="text-[10px]">L{record.level ?? 3}</Badge>
+                                                <Badge variant="outline" className="text-[10px]">{record.level_display === "Completed" ? "Completed" : `L${record.level ?? 3}`}</Badge>
                                                 <StatusBadge status="EXPIRING_SOON" size="sm" />
                                             </div>
                                         </div>
@@ -254,7 +264,7 @@ export function TrainingDashboardPage() {
                                                 {record.training_type_info?.name}
                                             </span>
                                             <div className="flex items-center gap-1 shrink-0">
-                                                <Badge variant="outline" className="text-[10px]">L{record.level ?? 3}</Badge>
+                                                <Badge variant="outline" className="text-[10px]">{record.level_display === "Completed" ? "Completed" : `L${record.level ?? 3}`}</Badge>
                                                 <StatusBadge
                                                     status={record.status?.toUpperCase() || 'CURRENT'}
                                                     size="sm"

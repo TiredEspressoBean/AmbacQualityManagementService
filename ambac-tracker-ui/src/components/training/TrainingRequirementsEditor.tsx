@@ -112,14 +112,18 @@ export function TrainingRequirementsEditor({
             ) : (
                 <ul className="divide-y rounded-md border">
                     {requirements.map((r) => {
-                        const info = r.training_type_info as { name?: string } | null | undefined;
+                        const info = r.training_type_info as { name?: string; completion_only?: boolean } | null | undefined;
                         return (
                             <li key={r.id} className="flex items-center justify-between gap-2 p-2 text-sm">
                                 <span className="font-medium">{info?.name ?? "—"}</span>
                                 <div className="flex items-center gap-2">
-                                    <Badge variant="outline" title={r.min_level_display ?? undefined}>
-                                        needs L{r.min_level}
-                                    </Badge>
+                                    {info?.completion_only ? (
+                                        <Badge variant="outline">needs it completed</Badge>
+                                    ) : (
+                                        <Badge variant="outline" title={r.min_level_display ?? undefined}>
+                                            needs L{r.min_level}
+                                        </Badge>
+                                    )}
                                     {!readOnly && (
                                         <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => remove(r.id)} title="Remove">
                                             <Trash2 className="h-4 w-4" />

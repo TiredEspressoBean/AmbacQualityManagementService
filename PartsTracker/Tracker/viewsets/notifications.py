@@ -262,6 +262,56 @@ class TenantScheduleViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     search_fields = ["name", "description", "provider_kind"]
     ordering_fields = ["created_at", "updated_at", "name", "cadence"]
     ordering = ["-created_at"]
+    # Preview writes nothing: gated as editing a schedule, not as adding one.
+    action_permissions = {"preview": ["change_notificationschedule"]}
+    crud_exempt_actions = {"preview"}
+
+    @extend_schema(
+        request=inline_serializer(name="SchedulePreviewInput", fields={
+            "provider_kind": serializers.CharField(),
+            "provider_params": serializers.JSONField(required=False),
+            "recipient": serializers.IntegerField(help_text="The user to preview it for."),
+        }),
+        responses={200: inline_serializer(name="SchedulePreview", fields={
+            "nothing_due": serializers.BooleanField(),
+            "subject": serializers.CharField(allow_blank=True),
+            "text": serializers.CharField(allow_blank=True),
+            "html": serializers.CharField(allow_blank=True),
+        })},
+        description="What this report would send one recipient now — nothing is written "
+                    "or sent. nothing_due means they'd get no message.",
+    )
+    @action(detail=False, methods=["post"], url_path="preview")
+    def preview(self, request):
+        from Tracker.models import User
+        from Tracker.services.core.notifications.scheduled_content import (
+            UnknownProviderError, get_provider,
+        )
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        try:
+            provider = get_provider(request.data.get("provider_kind") or "")
+        except UnknownProviderError:
+            return Response({"detail": "Unknown report."}, status=status.HTTP_400_BAD_REQUEST)
+        if "tenant" not in provider.allowed_scopes:
+            return Response({"detail": f"{provider.title} isn't a tenant report."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        recipient = User.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=request.tenant, pk=request.data.get("recipient") or 0).first()
+        if recipient is None:
+            return Response({"detail": "Pick someone in this organisation to preview for."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            params = provider.validate_params(request.data.get("provider_params") or {},
+                                              tenant=request.tenant)
+        except DRFValidationError as e:
+            return Response({"provider_params": e.detail}, status=status.HTTP_400_BAD_REQUEST)
+        params = provider.prepare(validated_params=params, tenant=request.tenant)
+        content = provider.build_content(validated_params=params, tenant=request.tenant,
+                                         recipient=recipient)
+        if content is None:
+            return Response({"nothing_due": True, "subject": "", "text": "", "html": ""})
+        return Response({"nothing_due": False, "subject": content.subject,
+                         "text": content.text, "html": content.html})
 
     @extend_schema(parameters=[OpenApiParameter(
         "provider_kind", str, description="Only schedules of this report (e.g. training_due).")])
@@ -347,6 +397,7 @@ class ScheduledContentProviderCatalogView(APIView):
                 "title": serializers.CharField(),
                 "description": serializers.CharField(),
                 "params_schema": serializers.JSONField(),
+                "allowed_scopes": serializers.ListField(child=serializers.CharField()),
             },
         )}
     )
@@ -371,6 +422,8 @@ class ScheduledContentProviderCatalogView(APIView):
                 "title": provider.title,
                 "description": provider.description,
                 "params_schema": params_schema,
+                # The editors offer a report only on the scopes it may be scheduled on.
+                "allowed_scopes": list(provider.allowed_scopes),
             })
         return Response(entries, status=status.HTTP_200_OK)
 

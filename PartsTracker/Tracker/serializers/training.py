@@ -90,10 +90,10 @@ class TrainingTypeSerializer(SecureModelMixin):
         model = TrainingType
         fields = [
             'id', 'name', 'description', 'validity_period_days',
-            'completion_only', 'complete_within_days',
+            'completion_only', 'complete_within_days', 'is_current_version',
             'created_at', 'updated_at', 'archived', 'version'
         ]
-        read_only_fields = ('id', 'created_at', 'updated_at', 'version')
+        read_only_fields = ('id', 'created_at', 'updated_at', 'version', 'is_current_version')
 
     _NON_VERSIONING_FIELDS = frozenset({'archived'})
 
@@ -251,6 +251,7 @@ class TrainingRequirementSerializer(SecureModelMixin):
                 'id': obj.training_type.id,
                 'name': obj.training_type.name,
                 'validity_period_days': obj.training_type.validity_period_days,
+                'completion_only': obj.training_type.completion_only,
             }
         return None
 

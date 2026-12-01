@@ -61,21 +61,30 @@ class TrainingDueProvider(ScheduledContentProvider):
     description = ("Required training that is missing, overdue or about to expire — "
                    "each person's own, or everyone's for whoever keeps the register.")
     param_serializer_class = _TrainingDueParams
+    # The tenant's own people: never on a personal or customer schedule.
+    allowed_scopes = ("tenant",)
 
-    def build_content(self, *, validated_params: dict, tenant, recipient) -> RenderedContent | None:
+    def prepare(self, *, validated_params: dict, tenant) -> dict:
+        # One calculation per fire, filtered per recipient below.
         from Tracker.services.training import training_due
-
-        own = validated_params.get("audience", AUDIENCE_OWN) == AUDIENCE_OWN
-        if own and not hasattr(recipient, "job_role_id"):
-            return None  # an external contact has no training of ours
         items = training_due(
             tenant,
             training_type_ids=validated_params.get("training_type_ids") or None,
             include_missing=validated_params.get("include_missing", True),
             include_overdue=validated_params.get("include_overdue", True),
             expiring_within_days=validated_params.get("expiring_within_days"),
-            user=recipient if own else None,
         )
+        return {**validated_params, "_items": items}
+
+    def build_content(self, *, validated_params: dict, tenant, recipient) -> RenderedContent | None:
+        if "_items" not in validated_params:
+            validated_params = self.prepare(validated_params=validated_params, tenant=tenant)
+        own = validated_params.get("audience", AUDIENCE_OWN) == AUDIENCE_OWN
+        if own and not hasattr(recipient, "job_role_id"):
+            return None  # an external contact has no training of ours
+        items = validated_params["_items"]
+        if own:
+            items = [i for i in items if i.user_id == recipient.pk]
         if not items:
             return None
 

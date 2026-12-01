@@ -117,6 +117,20 @@ def member_user_ids(tenant):
     return TenantMembership.objects.filter(tenant=tenant).values_list('user_id', flat=True)
 
 
+def active_staff(tenant):
+    """The tenant's working staff: active internal users, not suspended here, and not an
+    outside contact (`contact_role` set) — who an "all staff" requirement or recipient
+    means. A queryset of Users."""
+    from Tracker.models import TenantMembership, User
+
+    tenant_id = getattr(tenant, 'pk', tenant)
+    suspended = TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=tenant_id, status=TenantMembership.Status.SUSPENDED).values('user_id')
+    return (User.objects.filter(tenant_id=tenant_id, user_type='INTERNAL', is_active=True,  # tenant-safe: explicit tenant filter
+                                contact_role='')
+            .exclude(id__in=suspended))
+
+
 def _clear_perm_cache(user, tenant):
     try:
         from Tracker.services.core.user import clear_user_permission_cache

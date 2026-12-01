@@ -50,6 +50,8 @@ export interface ScheduleDraft {
     channels: string[];
     recipientUserIds: number[];
     recipientGroupIds: string[];
+    /** Every active staff user, resolved at each fire (tenant scope only). */
+    recipientAllStaff: boolean;
     scopeCustomerId: string;     // customer scope only
     recipientExternalIds: string[];  // customer scope only
     ownerUserId: number | null;  // personal scope, read-only
@@ -72,6 +74,7 @@ export function blankScheduleDraft(scope: ScheduleScope): ScheduleDraft {
         channels: ["email"],
         recipientUserIds: [],
         recipientGroupIds: [],
+        recipientAllStaff: false,
         scopeCustomerId: "",
         recipientExternalIds: [],
         ownerUserId: null,
@@ -111,6 +114,7 @@ export function tenantScheduleToDraft(row: TenantSchedule): ScheduleDraft {
         scope: "tenant",
         recipientUserIds: row.recipient_users ?? [],
         recipientGroupIds: row.recipient_groups ?? [],
+        recipientAllStaff: row.recipient_all_staff ?? false,
         scopeCustomerId: "",
         recipientExternalIds: [],
         ownerUserId: null,
@@ -123,6 +127,7 @@ export function customerScheduleToDraft(row: CustomerSchedule): ScheduleDraft {
         scope: "customer",
         recipientUserIds: row.recipient_users ?? [],
         recipientGroupIds: row.recipient_groups ?? [],
+        recipientAllStaff: false,
         scopeCustomerId: row.scope_customer ?? "",
         recipientExternalIds: row.recipient_external ?? [],
         ownerUserId: null,
@@ -135,6 +140,7 @@ export function personalScheduleToDraft(row: PersonalSchedule): ScheduleDraft {
         scope: "personal",
         recipientUserIds: [],
         recipientGroupIds: [],
+        recipientAllStaff: false,
         scopeCustomerId: "",
         recipientExternalIds: [],
         ownerUserId: row.owner_user ?? null,
@@ -166,6 +172,7 @@ function tenantPayload(draft: ScheduleDraft) {
         ...commonPayload(draft),
         recipient_users: draft.recipientUserIds,
         recipient_groups: draft.recipientGroupIds,
+        recipient_all_staff: draft.recipientAllStaff,
     };
 }
 

@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTenantSchedules, useUpdateTenantSchedule, type TenantSchedule } from "@/hooks/notificationSchedules";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { useTrainingTypes } from "@/hooks/useTrainingTypes";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -24,14 +25,18 @@ function when(s: TenantSchedule): string {
         : `${DAYS[s.day_of_week ?? 0]}s at ${at}`;
 }
 
-function what(s: TenantSchedule): string {
+function what(s: TenantSchedule, typeNames: Map<string, string>): string {
     const p = (s.provider_params ?? {}) as Record<string, unknown>;
     const parts = [];
     if (p.include_missing !== false) parts.push("missing");
     if (p.include_overdue !== false) parts.push("overdue");
     if (p.expiring_within_days !== null) parts.push(`expiring in ${p.expiring_within_days ?? 30} days`);
     const who = p.audience === "everyone" ? "Everyone's" : "Each person's own";
-    return `${who}: ${parts.join(", ") || "nothing"}`;
+    const ids = Array.isArray(p.training_type_ids) ? (p.training_type_ids as string[]) : [];
+    const which = ids.length
+        ? ids.map((id) => typeNames.get(String(id)) ?? "a removed training").join(", ")
+        : "every required training";
+    return `${who} ${parts.join(", ") || "nothing"} — ${which}`;
 }
 
 export function TrainingRemindersPage() {
@@ -40,6 +45,8 @@ export function TrainingRemindersPage() {
     const { data, isLoading } = useTenantSchedules({ provider_kind: "training_due", limit: 100 });
     const update = useUpdateTenantSchedule();
     const rows = data?.results ?? [];
+    const { data: typesData } = useTrainingTypes({ limit: 200 });
+    const typeNames = new Map((typesData?.results ?? []).map((t) => [String(t.id), t.name]));
 
     return (
         <div className="container mx-auto max-w-5xl space-y-4 p-6">
@@ -90,7 +97,7 @@ export function TrainingRemindersPage() {
                                             ) : s.name}
                                         </TableCell>
                                         <TableCell className="text-sm">{when(s)}</TableCell>
-                                        <TableCell className="text-sm">{what(s)}</TableCell>
+                                        <TableCell className="text-sm">{what(s, typeNames)}</TableCell>
                                         <TableCell className="space-x-1">
                                             {(Array.isArray(s.channels) ? s.channels as string[] : []).map((c) => (
                                                 <Badge key={c} variant="secondary">{c === "in_app" ? "In-app" : "Email"}</Badge>

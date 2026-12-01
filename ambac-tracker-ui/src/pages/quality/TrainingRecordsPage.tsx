@@ -70,6 +70,10 @@ export function TrainingRecordsPage() {
                     header: "Level",
                     renderCell: (record) => {
                         const lvl = record.level ?? 3;
+                        // A completion-only training has no level: it reads "Completed".
+                        if (record.level_display === "Completed") {
+                            return <Badge variant="outline">Completed</Badge>;
+                        }
                         return (
                             <Badge variant="outline" title={record.level_display ?? undefined}>
                                 L{lvl} {LEVEL_SHORT[lvl] ?? ""}

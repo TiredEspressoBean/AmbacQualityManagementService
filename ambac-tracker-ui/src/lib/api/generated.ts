@@ -12454,6 +12454,10 @@ export type TenantSchedule = {
   updated_at: string;
   recipient_users?: Array<number> | undefined;
   recipient_groups?: Array<string> | undefined;
+  recipient_all_staff?: /**
+   * Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only.
+   */
+  boolean | undefined;
 };
 export type PaginatedThreeDModelList = {
   /**
@@ -12766,6 +12770,7 @@ export type TrainingType = {
      */
     (number | null)
     | undefined;
+  is_current_version: boolean;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -16328,6 +16333,10 @@ export type PatchedTenantScheduleRequest = Partial<{
   channels: unknown;
   recipient_users: Array<number>;
   recipient_groups: Array<string>;
+  /**
+   * Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only.
+   */
+  recipient_all_staff: boolean;
 }>;
 export type PatchedTenantSettingsUpdateRequestRequest = Partial<{
   /**
@@ -19396,6 +19405,10 @@ export type TenantScheduleRequest = {
   unknown | undefined;
   recipient_users?: Array<number> | undefined;
   recipient_groups?: Array<string> | undefined;
+  recipient_all_staff?: /**
+   * Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only.
+   */
+  boolean | undefined;
 };
 export type TimeEntryRequest = {
   entry_type: TimeEntryTypeEnum;
@@ -29204,6 +29217,7 @@ const TrainingType = z.object({
   validity_period_days: z.number().int().gte(0).lte(2147483647).nullish(),
   completion_only: z.boolean().optional(),
   complete_within_days: z.number().int().gte(0).lte(2147483647).nullish(),
+  is_current_version: z.boolean(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -30777,6 +30791,7 @@ const ScheduledContentProviderCatalog = z.object({
   title: z.string(),
   description: z.string(),
   params_schema: z.unknown(),
+  allowed_scopes: z.array(z.string()),
 });
 const TenantSchedule = z.object({
   id: z.string().uuid(),
@@ -30796,6 +30811,7 @@ const TenantSchedule = z.object({
   updated_at: z.string().datetime({ offset: true }),
   recipient_users: z.array(z.number().int()).optional(),
   recipient_groups: z.array(z.string().uuid()).optional(),
+  recipient_all_staff: z.boolean().optional(),
 });
 const PaginatedTenantScheduleList = z.object({
   count: z.number().int(),
@@ -30817,6 +30833,7 @@ const TenantScheduleRequest = z.object({
   channels: z.unknown().optional(),
   recipient_users: z.array(z.number().int()).optional(),
   recipient_groups: z.array(z.string().uuid()).optional(),
+  recipient_all_staff: z.boolean().optional(),
 });
 const PatchedTenantScheduleRequest = z
   .object({
@@ -30833,8 +30850,20 @@ const PatchedTenantScheduleRequest = z
     channels: z.unknown(),
     recipient_users: z.array(z.number().int()),
     recipient_groups: z.array(z.string().uuid()),
+    recipient_all_staff: z.boolean(),
   })
   .partial();
+const SchedulePreviewInputRequest = z.object({
+  provider_kind: z.string().min(1),
+  provider_params: z.unknown().optional(),
+  recipient: z.number().int(),
+});
+const SchedulePreview = z.object({
+  nothing_due: z.boolean(),
+  subject: z.string(),
+  text: z.string(),
+  html: z.string(),
+});
 const PermissionListResponse = z.object({
   permissions: z.array(z.object({}).partial().passthrough()),
 });
@@ -32906,6 +32935,8 @@ export const schemas = {
   PaginatedTenantScheduleList,
   TenantScheduleRequest,
   PatchedTenantScheduleRequest,
+  SchedulePreviewInputRequest,
+  SchedulePreview,
   PermissionListResponse,
   PresetListResponse,
   ProcessChangeNoticeStatusEnum,
@@ -48402,6 +48433,21 @@ field metadata).`,
     response: z.void(),
   },
   {
+    method: "post",
+    path: "/api/notifications/schedules/tenant/preview/",
+    alias: "api_notifications_schedules_tenant_preview_create",
+    description: `What this report would send one recipient now — nothing is written or sent. nothing_due means they&#x27;d get no message.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: SchedulePreviewInputRequest,
+      },
+    ],
+    response: SchedulePreview,
+  },
+  {
     method: "get",
     path: "/api/OrderBook/:id/",
     alias: "api_OrderBook_retrieve",
@@ -52614,7 +52660,10 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "post",
     path: "/api/process-change-orders/:id/mark-approved/",
@@ -52636,10 +52685,7 @@ Enforces separation of duties (approver !&#x3D; PCO author).`,
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "get",
     path: "/api/process-change-requests/",
@@ -57941,7 +57987,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/spc-baselines/",
@@ -58001,10 +58050,7 @@ TenantScopedMixin), and direct create/update/delete are gone.`,
       },
     ],
     response: PaginatedSPCBaselineListList,
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/spc-baselines/:id/",
@@ -63762,7 +63808,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "get",
     path: "/api/TimeEntries/:id/",
@@ -63777,10 +63826,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "put",
     path: "/api/TimeEntries/:id/",
@@ -64018,9 +64064,10 @@ Creates user if doesn&#x27;t exist, sends invitation email via Celery.`,
     method: "get",
     path: "/api/TrainingDue/",
     alias: "api_TrainingDue_list",
-    description: `Everyone&#x27;s required training that is missing, overdue or expiring — the Training
-→ Due view. The same calculation as the &quot;Training due&quot; reminder schedule
-(&#x60;services.training.training_due&#x60;). Same gate as the matrix: an org-wide view.`,
+    description: `Required training that is missing, overdue or expiring — the Training → Due view.
+The same calculation as the &quot;Training due&quot; reminder schedule
+(&#x60;services.training.training_due&#x60;). Everyone&#x27;s for change_trainingrecord holders;
+anyone else gets their own.`,
     requestFormat: "json",
     parameters: [
       {

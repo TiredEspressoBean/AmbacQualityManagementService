@@ -98,17 +98,20 @@ function CellProgression({ userId, trainingType }: { userId: number; trainingTyp
 function CellButton({ op, column, cell }: { op: Operator; column: Column; cell: Cell | undefined }) {
     const level = (cell?.level ?? 0) as Level;
     const status = cell?.status ?? "";
+    // A completion-only training has no level: the server says "Completed".
+    const completed = cell?.level_display === "Completed";
+    const label = completed ? "Completed" : LEVEL_META[level].label;
     return (
         <Popover>
             <PopoverTrigger asChild>
                 <button
                     className="relative mx-auto flex h-9 w-9 items-center justify-center rounded hover:bg-muted"
                     // Expiry is shown by colour; say it in words for anyone not seeing the dot.
-                    aria-label={`${op.name} — ${column.name}: ${LEVEL_META[level].label}${
+                    aria-label={`${op.name} — ${column.name}: ${label}${
                         status === "EXPIRED" ? `, expired ${cell?.expires_date ?? ""}`
                             : status === "EXPIRING_SOON" ? `, expires ${cell?.expires_date ?? ""}` : ""}`}
                     // Name the skill and the level, not only the date (Shift Lead walk).
-                    title={`${column.name}: ${LEVEL_META[level].label}${
+                    title={`${column.name}: ${label}${
                         status === "EXPIRED" ? ` — expired ${cell?.expires_date ?? ""}`
                             : status === "EXPIRING_SOON" ? ` — expires ${cell?.expires_date ?? ""}` : ""}`}
                 >
@@ -122,8 +125,8 @@ function CellButton({ op, column, cell }: { op: Operator; column: Column; cell: 
                         <LevelPie level={level} />
                         <div>
                             <div className="font-medium">
-                                {LEVEL_META[level].label}
-                                {level > 0 && <span className="text-muted-foreground"> · L{level}</span>}
+                                {label}
+                                {level > 0 && !completed && <span className="text-muted-foreground"> · L{level}</span>}
                             </div>
                             <div className="text-xs text-muted-foreground">{op.name} — {column.name}</div>
                         </div>

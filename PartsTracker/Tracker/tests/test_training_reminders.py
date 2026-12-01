@@ -89,7 +89,9 @@ class TrainingDueTests(_Fixture):
     def test_a_new_hire_is_not_missing_until_the_grace_period_ends(self):
         self.harass.complete_within_days = 30
         self.harass.save(update_fields=["complete_within_days"])
-        create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        req = create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        # A long-standing requirement: the grace runs from joining.
+        type(req).objects.filter(pk=req.pk).update(created_at=timezone.now() - timedelta(days=400))
         self._joined(self.bob, days_ago=10)
         self.assertNotIn(("Bob", "Harassment Prevention"), self._due())
         self._joined(self.bob, days_ago=45)
@@ -141,6 +143,53 @@ class TrainingDueProviderTests(_Fixture):
             self.provider.validate_params({"training_type_ids": [str(other.id)]}, tenant=self.tenant_a)
 
 
+class DueReviewFixTests(_Fixture):
+    """Review of a420115e: who is listed, from when, and on which record."""
+
+    def test_a_suspended_person_is_neither_listed_nor_in_the_matrix(self):
+        from Tracker.services.core.tenant_membership import suspend_membership
+        create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        suspend_membership(self.bob, self.tenant_a)
+        self.assertNotIn(("Bob", "Harassment Prevention"), self._due())
+        names = {o["name"] for o in build_training_matrix(self.tenant_a)["operators"]}
+        self.assertNotIn("Bob", names)
+
+    def test_a_new_requirement_gives_long_standing_staff_the_grace_period_too(self):
+        self.harass.complete_within_days = 30
+        self.harass.save(update_fields=["complete_within_days"])
+        req = create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        # Bob joined 400 days ago; the requirement is new: not missing yet.
+        self.assertNotIn(("Bob", "Harassment Prevention"), self._due())
+        type(req).objects.filter(pk=req.pk).update(created_at=timezone.now() - timedelta(days=40))
+        item = self._due()[("Bob", "Harassment Prevention")]
+        self.assertEqual((item.status, item.days), (DUE_MISSING, 10))
+
+    def test_the_longest_lasting_record_at_the_level_decides(self):
+        create_training_requirement(tenant=self.tenant_a, training_type=self.cmm, job_role=self.role)
+        # Qualified, lapsed; a later Trainee-level record still in date.
+        self._record(self.alice, self.cmm, completed_days_ago=400, level=3,
+                     expires=self.today - timedelta(days=5))
+        self._record(self.alice, self.cmm, completed_days_ago=10, level=1,
+                     expires=self.today + timedelta(days=300))
+        item = self._due(expiring_within_days=30)[("Alice", "CMM Operation")]
+        self.assertEqual((item.status, item.days), (DUE_OVERDUE, 5))
+        # A qualified renewal that outlasts a shorter one: in date, not expiring.
+        self._record(self.alice, self.cmm, completed_days_ago=5, level=3,
+                     expires=self.today + timedelta(days=200))
+        self._record(self.alice, self.cmm, completed_days_ago=300, level=4,
+                     expires=self.today + timedelta(days=3))
+        self.assertNotIn(("Alice", "CMM Operation"), self._due(expiring_within_days=30))
+
+    def test_a_requirement_on_an_old_version_is_refused(self):
+        from django.core.exceptions import ValidationError
+        new = self.harass.create_new_version(change_description="v2", description="Updated")
+        old = TrainingType.all_tenants.get(pk=self.harass.pk)
+        self.assertFalse(old.is_current_version)
+        with self.assertRaises(ValidationError):
+            create_training_requirement(tenant=self.tenant_a, training_type=old, all_staff=True)
+        create_training_requirement(tenant=self.tenant_a, training_type=new, all_staff=True)
+
+
 class InAppScheduleTests(_Fixture):
 
     def setUp(self):
@@ -156,9 +205,11 @@ class InAppScheduleTests(_Fixture):
 
     @patch("Tracker.services.core.notifications.tasks.dispatch_outbox_row.delay")
     def test_in_app_delivers_once_per_window_and_is_dispatched(self, delay):
+        from Tracker.services.core.notifications.schedule import _render_and_deliver
         sched = self._due_schedule(channels=["in_app"], recipient_users=[self.alice, self.bob])
+        window = timezone.now()
         with self.captureOnCommitCallbacks(execute=True):
-            fire_schedule(sched.id)
+            _render_and_deliver(sched, fire_window_start=window)
         rows = list(NotificationOutbox.objects.filter(event_code="schedule:training_due"))
         self.assertEqual([(r.user_id, r.channel) for r in rows], [(self.alice.id, "in_app")])
         self.assertEqual(rows[0].rendered_action_url, "/quality/training/due")
@@ -167,9 +218,9 @@ class InAppScheduleTests(_Fixture):
         self.authenticate_as(self.alice, self.tenant_a)
         feed = self.client.get("/api/notifications/feed/").json()
         self.assertIn("CMM Operation", str(feed))
-        # Fired again in the same window: nothing new.
+        # The same window again (a retried fire): the idempotency key holds it to one.
         with self.captureOnCommitCallbacks(execute=True):
-            fire_schedule(sched.id)
+            self.assertEqual(_render_and_deliver(sched, fire_window_start=window), [])
         self.assertEqual(NotificationOutbox.objects.filter(event_code="schedule:training_due").count(), 1)
 
     @patch("Tracker.services.core.notifications.tasks.dispatch_outbox_row.delay")
@@ -182,6 +233,32 @@ class InAppScheduleTests(_Fixture):
                    .values_list("channel", flat=True)), ["email", "in_app"])
         self.assertEqual(delay.call_count, 2)
 
+    @patch("Tracker.services.core.notifications.tasks.dispatch_outbox_row.delay")
+    def test_all_staff_recipient_resolves_at_fire_without_the_suspended(self, delay):
+        from Tracker.services.core.tenant_membership import suspend_membership
+        create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        sched = self._due_schedule(channels=["in_app"])
+        sched.recipient_all_staff = True
+        sched.save(update_fields=["recipient_all_staff"])
+        suspend_membership(self.bob, self.tenant_a)
+        with self.captureOnCommitCallbacks(execute=True):
+            fire_schedule(sched.id)
+        got = set(NotificationOutbox.objects.filter(event_code="schedule:training_due")
+                  .values_list("user_id", flat=True))
+        self.assertIn(self.alice.id, got)
+        self.assertNotIn(self.bob.id, got)
+
+    def test_the_fire_schedule_command_delivers_now_inline(self):
+        from io import StringIO
+        from django.core.management import call_command
+        sched = self._due_schedule(channels=["in_app"], recipient_users=[self.alice])
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):  # the command's commit, in a test
+            call_command("fire_schedule", str(sched.id), stdout=out)
+        row = NotificationOutbox.objects.get(event_code="schedule:training_due")
+        self.assertEqual(row.status, "sent")
+        self.assertIn("alice", out.getvalue())
+
 
 class ScheduleApiTests(_Fixture):
 
@@ -190,7 +267,7 @@ class ScheduleApiTests(_Fixture):
         self.grant_tenant_permissions(self.user_a, self.tenant_a, [
             "view_notificationschedule", "add_notificationschedule",
             "change_notificationschedule", "view_training_matrix", "view_trainingrecord",
-            "full_tenant_access"])
+            "change_trainingrecord", "full_tenant_access"])
         self.authenticate_as(self.user_a, self.tenant_a)
 
     def _body(self, **kw):
@@ -201,9 +278,11 @@ class ScheduleApiTests(_Fixture):
         return body
 
     def test_a_training_reminder_is_created_with_checked_params_and_listed_by_report(self):
-        r = self.client.post("/api/notifications/schedules/tenant/", self._body(), format="json")
+        r = self.client.post("/api/notifications/schedules/tenant/",
+                             self._body(recipient_all_staff=True), format="json")
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(r.json()["provider_params"]["include_missing"], True)
+        self.assertIs(r.json()["recipient_all_staff"], True)
         r = self.client.post("/api/notifications/schedules/tenant/", self._body(provider_params={"audience": "all"}),
                              format="json")
         self.assertEqual(r.status_code, 400, r.content)
@@ -212,13 +291,56 @@ class ScheduleApiTests(_Fixture):
         r = self.client.get("/api/notifications/schedules/tenant/", {"provider_kind": "training_due"})
         self.assertEqual(r.json()["count"] if isinstance(r.json(), dict) else len(r.json()), 1)
 
-    def test_the_due_view_is_the_same_calculation(self):
+    def test_the_register_cant_be_scheduled_on_a_personal_or_customer_schedule(self):
+        # Anyone may keep a personal schedule: training_due there would hand them the
+        # whole register (review 2026-11-30, HIGH).
+        from Tracker.models import Companies
+        self.authenticate_as(self.bob, self.tenant_a)
+        r = self.client.post("/api/notifications/schedules/personal/",
+                             self._body(provider_params={"audience": "everyone"}), format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.authenticate_as(self.user_a, self.tenant_a)
+        acme = Companies.objects.create(tenant=self.tenant_a, name="Acme")
+        self.grant_tenant_permissions(self.alice, self.tenant_a, [
+            "view_notificationschedule", "add_notificationschedule", "full_tenant_access"])
+        self.authenticate_as(self.alice, self.tenant_a)
+        r = self.client.post("/api/notifications/schedules/customer/",
+                             self._body(scope_customer=str(acme.id),
+                                        provider_params={"audience": "everyone"}), format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_an_enable_toggle_doesnt_re_judge_saved_params(self):
+        sched = make_tenant_schedule(self.tenant_a, provider_kind="customer_active_orders",
+                                     provider_params={})
+        r = self.client.patch(f"/api/notifications/schedules/tenant/{sched.id}/", {"enabled": False},
+                              format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_preview_shows_what_one_person_would_get_and_writes_nothing(self):
         create_training_requirement(tenant=self.tenant_a, training_type=self.cmm, job_role=self.role)
-        r = self.client.get("/api/TrainingDue/")
+        url = "/api/notifications/schedules/tenant/preview/"
+        body = {"provider_kind": "training_due", "provider_params": {"audience": "own"}}
+        r = self.client.post(url, {**body, "recipient": self.alice.id}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("CMM Operation", r.json()["subject"])
+        r = self.client.post(url, {**body, "recipient": self.bob.id}, format="json")
+        self.assertIs(r.json()["nothing_due"], True)
+        self.assertEqual(NotificationOutbox.objects.count(), 0)
+        self.authenticate_as(self.bob, self.tenant_a)
+        self.assertEqual(self.client.post(url, {**body, "recipient": self.bob.id},
+                                          format="json").status_code, 403)
+
+    def test_due_is_everyones_for_a_recorder_and_your_own_for_anyone_else(self):
+        create_training_requirement(tenant=self.tenant_a, training_type=self.cmm, job_role=self.role)
+        create_training_requirement(tenant=self.tenant_a, training_type=self.harass, all_staff=True)
+        r = self.client.get("/api/TrainingDue/", {"training_type": str(self.cmm.id)})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual([(i["user_name"], i["status"]) for i in r.json()], [("Alice", "MISSING")])
+        self.assertEqual(self.client.get("/api/TrainingDue/", {"training_type": "nope"}).status_code, 400)
         self.authenticate_as(self.bob, self.tenant_a)
-        self.assertEqual(self.client.get("/api/TrainingDue/").status_code, 403)
+        r = self.client.get("/api/TrainingDue/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual({i["user_name"] for i in r.json()}, {"Bob"})
 
     def test_a_completion_only_record_reads_completed(self):
         rec = self._record(self.bob, self.harass)

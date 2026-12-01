@@ -216,6 +216,11 @@ class NotificationSchedule(SecureModel):
         blank=True,
         related_name="notification_schedules",
     )
+    recipient_all_staff = models.BooleanField(
+        default=False,
+        help_text="Every active staff user of the tenant, resolved at each fire (suspended "
+                  "people left out). Tenant scope only.",
+    )
     recipient_external = models.ManyToManyField(
         "Tracker.ExternalContact",
         blank=True,
@@ -350,6 +355,11 @@ class NotificationSchedule(SecureModel):
         for c in self.channels:
             if not isinstance(c, str):
                 raise ValidationError({"channels": "Channels must be strings."})
+
+        if self.recipient_all_staff and self.scope_kind != SCOPE_TENANT:
+            raise ValidationError(
+                {"recipient_all_staff": "All staff is a recipient of tenant schedules only."}
+            )
 
         # Scope-shape (mirrors NotificationRule.clean()).
         if self.scope_kind == SCOPE_TENANT:

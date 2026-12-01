@@ -40824,9 +40824,10 @@ paths:
     get:
       operationId: api_TrainingDue_list
       description: |-
-        Everyone's required training that is missing, overdue or expiring — the Training
-        → Due view. The same calculation as the "Training due" reminder schedule
-        (`services.training.training_due`). Same gate as the matrix: an org-wide view.
+        Required training that is missing, overdue or expiring — the Training → Due view.
+        The same calculation as the "Training due" reminder schedule
+        (`services.training.training_due`). Everyone's for change_trainingrecord holders;
+        anyone else gets their own.
       parameters:
       - in: query
         name: expiring_within_days
@@ -49502,6 +49503,35 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/notifications/schedules/tenant/preview/:
+    post:
+      operationId: api_notifications_schedules_tenant_preview_create
+      description: What this report would send one recipient now — nothing is written
+        or sent. nothing_due means they'd get no message.
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchedulePreviewInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SchedulePreviewInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SchedulePreviewInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePreview'
+          description: ''
   /api/orders/{order_id}/parts/:
     get:
       operationId: api_orders_parts_list
@@ -77291,6 +77321,10 @@ components:
           items:
             type: string
             format: uuid
+        recipient_all_staff:
+          type: boolean
+          description: Every active staff user of the tenant, resolved at each fire
+            (suspended people left out). Tenant scope only.
     PatchedTenantSettingsUpdateRequestRequest:
       type: object
       properties:
@@ -84029,6 +84063,35 @@ components:
             type: integer
       required:
       - user_ids
+    SchedulePreview:
+      type: object
+      properties:
+        nothing_due:
+          type: boolean
+        subject:
+          type: string
+        text:
+          type: string
+        html:
+          type: string
+      required:
+      - html
+      - nothing_due
+      - subject
+      - text
+    SchedulePreviewInputRequest:
+      type: object
+      properties:
+        provider_kind:
+          type: string
+          minLength: 1
+        provider_params: {}
+        recipient:
+          type: integer
+          description: The user to preview it for.
+      required:
+      - provider_kind
+      - recipient
     ScheduleResult:
       type: object
       properties:
@@ -84303,7 +84366,12 @@ components:
         description:
           type: string
         params_schema: {}
+        allowed_scopes:
+          type: array
+          items:
+            type: string
       required:
+      - allowed_scopes
       - description
       - name
       - params_schema
@@ -90291,6 +90359,10 @@ components:
           items:
             type: string
             format: uuid
+        recipient_all_staff:
+          type: boolean
+          description: Every active staff user of the tenant, resolved at each fire
+            (suspended people left out). Tenant scope only.
       required:
       - created_at
       - id
@@ -90356,6 +90428,10 @@ components:
           items:
             type: string
             format: uuid
+        recipient_all_staff:
+          type: boolean
+          description: Every active staff user of the tenant, resolved at each fire
+            (suspended people left out). Tenant scope only.
       required:
       - name
       - provider_kind
@@ -91652,6 +91728,9 @@ components:
           nullable: true
           description: A new person has this many days from joining before a requirement
             for it counts as missing. Null = due from day one.
+        is_current_version:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -91668,6 +91747,7 @@ components:
       required:
       - created_at
       - id
+      - is_current_version
       - name
       - updated_at
       - version

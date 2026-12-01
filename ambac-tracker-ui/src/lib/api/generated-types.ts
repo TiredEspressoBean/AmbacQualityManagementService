@@ -16478,9 +16478,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Everyone's required training that is missing, overdue or expiring — the Training
-         *     → Due view. The same calculation as the "Training due" reminder schedule
-         *     (`services.training.training_due`). Same gate as the matrix: an org-wide view.
+         * @description Required training that is missing, overdue or expiring — the Training → Due view.
+         *     The same calculation as the "Training due" reminder schedule
+         *     (`services.training.training_due`). Everyone's for change_trainingrecord holders;
+         *     anyone else gets their own.
          */
         get: operations["api_TrainingDue_list"];
         put?: never;
@@ -20507,6 +20508,23 @@ export interface paths {
         head?: never;
         /** @description CRUD over tenant-scoped scheduled notifications. */
         patch: operations["api_notifications_schedules_tenant_partial_update"];
+        trace?: never;
+    };
+    "/api/notifications/schedules/tenant/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What this report would send one recipient now — nothing is written or sent. nothing_due means they'd get no message. */
+        post: operations["api_notifications_schedules_tenant_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/orders/{order_id}/parts/": {
@@ -34619,6 +34637,8 @@ export interface components {
             channels?: unknown;
             recipient_users?: number[];
             recipient_groups?: string[];
+            /** @description Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only. */
+            recipient_all_staff?: boolean;
         };
         PatchedTenantSettingsUpdateRequestRequest: {
             name?: string;
@@ -37952,6 +37972,18 @@ export interface components {
         ScheduleCrew: {
             user_ids: number[];
         };
+        SchedulePreview: {
+            nothing_due: boolean;
+            subject: string;
+            text: string;
+            html: string;
+        };
+        SchedulePreviewInputRequest: {
+            provider_kind: string;
+            provider_params?: unknown;
+            /** @description The user to preview it for. */
+            recipient: number;
+        };
         ScheduleResult: {
             /** Format: uuid */
             readonly id: string;
@@ -38064,6 +38096,7 @@ export interface components {
             title: string;
             description: string;
             params_schema: unknown;
+            allowed_scopes: string[];
         };
         /**
          * @description One Gantt row: a unit (part or core) + step on a machine, with the operator
@@ -41094,6 +41127,8 @@ export interface components {
             readonly updated_at: string;
             recipient_users?: number[];
             recipient_groups?: string[];
+            /** @description Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only. */
+            recipient_all_staff?: boolean;
         };
         /** @description Admin-authored, internal recipients only. */
         TenantScheduleRequest: {
@@ -41120,6 +41155,8 @@ export interface components {
             channels?: unknown;
             recipient_users?: number[];
             recipient_groups?: string[];
+            /** @description Every active staff user of the tenant, resolved at each fire (suspended people left out). Tenant scope only. */
+            recipient_all_staff?: boolean;
         };
         TenantSettingsResponse: {
             name: string;
@@ -41725,6 +41762,7 @@ export interface components {
             completion_only?: boolean;
             /** @description A new person has this many days from joining before a requirement for it counts as missing. Null = due from day one. */
             complete_within_days?: number | null;
+            readonly is_current_version: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -79469,6 +79507,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantSchedule"];
+                };
+            };
+        };
+    };
+    api_notifications_schedules_tenant_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SchedulePreviewInputRequest"];
+                "multipart/form-data": components["schemas"]["SchedulePreviewInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
                 };
             };
         };

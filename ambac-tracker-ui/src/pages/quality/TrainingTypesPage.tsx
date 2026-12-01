@@ -33,6 +33,7 @@ export function TrainingTypesPage() {
     return (
         <ModelEditorPage
             title="Training Types"
+            createLabel="New Training Type"
             modelName="TrainingType"
             useList={useTrainingTypesList}
             sortOptions={[
@@ -64,9 +65,11 @@ export function TrainingTypesPage() {
                         if (!type.validity_period_days) {
                             return <span className="text-muted-foreground">Never expires</span>;
                         }
+                        // Of what's left after whole years: 365 reads "1y", not "1y 5d".
                         const years = Math.floor(type.validity_period_days / 365);
-                        const months = Math.floor((type.validity_period_days % 365) / 30);
-                        const days = type.validity_period_days % 30;
+                        const rest = type.validity_period_days % 365;
+                        const months = Math.floor(rest / 30);
+                        const days = rest % 30;
 
                         const parts = [];
                         if (years > 0) parts.push(`${years}y`);

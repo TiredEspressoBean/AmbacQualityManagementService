@@ -63,6 +63,46 @@ class _BaseScheduleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(f"Unknown channel: {unknown[0]!r}.")
         return list(dict.fromkeys(value))
 
+    def _check_report(self, attrs, scope: str):
+        """The report must be allowed on this scope, and its params are the provider's to
+        judge — at write time, not at the first fire (which only logs a bad one and sends
+        nothing). Checked on create, and on an edit only when the report or its params
+        change: an enable toggle doesn't re-judge what was saved before."""
+        if self.instance is not None and "provider_kind" not in attrs and "provider_params" not in attrs:
+            return
+        kind = attrs.get("provider_kind", getattr(self.instance, "provider_kind", None))
+        if not kind:
+            return
+        from Tracker.services.core.notifications.scheduled_content import (
+            UnknownProviderError, get_provider,
+        )
+        try:
+            provider = get_provider(kind)
+        except UnknownProviderError:
+            raise serializers.ValidationError({"provider_kind": f"Unknown report: {kind!r}."})
+        if scope not in provider.allowed_scopes:
+            # A report about the tenant's own people on a personal or customer schedule
+            # would hand it to whoever subscribed (review 2026-11-30).
+            raise serializers.ValidationError(
+                {"provider_kind": f"{provider.title} can't be scheduled here."})
+        request = self.context.get("request")
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            return
+        params = dict(attrs.get("provider_params", getattr(self.instance, "provider_params", None)) or {})
+        stored_keys = set(params)
+        if scope == SCOPE_CUSTOMER:
+            # The fire passes the schedule's customer to the report; so does this check.
+            customer = attrs.get("scope_customer", getattr(self.instance, "scope_customer", None))
+            if customer is not None:
+                params.setdefault("customer_id", str(customer.pk))
+        try:
+            cleaned = provider.validate_params(params, tenant=tenant)
+        except serializers.ValidationError as e:
+            raise serializers.ValidationError({"provider_params": e.detail})
+        attrs["provider_params"] = {k: _jsonable(v) for k, v in cleaned.items()
+                                    if scope != SCOPE_CUSTOMER or k != "customer_id" or k in stored_keys}
+
     def create(self, validated_data):
         request = self.context.get("request")
         if request and request.user.is_authenticated:
@@ -103,29 +143,13 @@ class TenantScheduleSerializer(_BaseScheduleSerializer):
         fields = _BaseScheduleSerializer.Meta.fields + [
             "recipient_users",
             "recipient_groups",
+            # Every active staff user, resolved at each fire.
+            "recipient_all_staff",
         ]
 
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_TENANT
-        # The params are the provider's to judge, at write time rather than at the
-        # first fire (which only logs a bad one and sends nothing).
-        kind = attrs.get("provider_kind", getattr(self.instance, "provider_kind", None))
-        params = attrs.get("provider_params", getattr(self.instance, "provider_params", None)) or {}
-        request = self.context.get("request")
-        tenant = getattr(request, "tenant", None)
-        if kind and tenant is not None:
-            from Tracker.services.core.notifications.scheduled_content import (
-                UnknownProviderError, get_provider,
-            )
-            try:
-                provider = get_provider(kind)
-            except UnknownProviderError:
-                raise serializers.ValidationError({"provider_kind": f"Unknown report: {kind!r}."})
-            try:
-                cleaned = provider.validate_params(params, tenant=tenant)
-            except serializers.ValidationError as e:
-                raise serializers.ValidationError({"provider_params": e.detail})
-            attrs["provider_params"] = {k: _jsonable(v) for k, v in cleaned.items()}
+        self._check_report(attrs, SCOPE_TENANT)
         return attrs
 
 
@@ -167,6 +191,7 @@ class CustomerScheduleSerializer(_BaseScheduleSerializer):
 
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_CUSTOMER
+        self._check_report(attrs, SCOPE_CUSTOMER)
         # Belt-and-suspenders cross-tenant guard: external contacts must
         # belong to the same customer as scope_customer (mirrors the
         # customer rule serializer check).
@@ -200,6 +225,7 @@ class PersonalScheduleSerializer(_BaseScheduleSerializer):
 
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_PERSONAL
+        self._check_report(attrs, SCOPE_PERSONAL)
         return attrs
 
     def create(self, validated_data):

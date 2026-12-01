@@ -2,7 +2,7 @@
 
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCard";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -86,6 +86,16 @@ export default function EditTrainingTypeFormPage() {
 
     const createType = useCreateTrainingType();
     const updateType = useUpdateTrainingType();
+    // On a new type, "Required of all staff" is made with it, once it has an id.
+    const [allStaffOnCreate, setAllStaffOnCreate] = useState(false);
+    const createRequirement = useCreateTrainingRequirement();
+
+    // Requirements on the WORK (step / process / equipment) that completion-only would
+    // lower to "any in-date record" — said on the form before it's switched on.
+    const { data: reqData } = useTrainingRequirements(
+        { queries: { training_type: typeId ?? "", limit: 200 } }, { enabled: Boolean(typeId) });
+    const workRequirements = (reqData?.results ?? [])
+        .filter((r) => r.step || r.process || r.equipment_type).length;
 
     function onSubmit(values: FormValues) {
         const submitData = {
@@ -112,9 +122,15 @@ export default function EditTrainingTypeFormPage() {
             );
         } else {
             createType.mutate(submitData, {
-                onSuccess: () => {
+                onSuccess: (created) => {
                     toast.success("Training type created successfully!");
-                    navigate({ to: "/quality/training/types" });
+                    const done = () => navigate({ to: "/quality/training/types" });
+                    if (!allStaffOnCreate || !created?.id) { done(); return; }
+                    createRequirement.mutateAsync(
+                        { training_type: String(created.id), all_staff: true } as Parameters<typeof createRequirement.mutate>[0])
+                        .then(() => toast.success("Now required of all staff"))
+                        .catch(() => toast.error("Created, but couldn't make it required of all staff."))
+                        .finally(done);
                 },
                 onError: (err) => {
                     console.error("Creation failed:", err);
@@ -220,6 +236,26 @@ export default function EditTrainingTypeFormPage() {
                             </FormItem>
                         )}
                     />
+                    {form.watch("completion_only") && workRequirements > 0 && (
+                        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+                            {workRequirements} step, process or equipment requirement{workRequirements === 1 ? "" : "s"} ask
+                            {workRequirements === 1 ? "s" : ""} for this training. Any in-date record will satisfy the
+                            steps that require it, whatever its level.
+                        </p>
+                    )}
+
+                    {mode === "create" && (
+                        <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                            <div className="text-sm">
+                                <div className="font-medium">Required of all staff</div>
+                                <div className="text-muted-foreground">
+                                    Every active staff user must hold it, whatever their role.
+                                </div>
+                            </div>
+                            <Switch aria-label="Required of all staff" checked={allStaffOnCreate}
+                                    onCheckedChange={setAllStaffOnCreate} />
+                        </div>
+                    )}
 
                     {/* New-hire grace period */}
                     <FormField
@@ -273,7 +309,7 @@ export default function EditTrainingTypeFormPage() {
             </Form>
             {mode === "edit" && typeId && (
                 <div className="max-w-3xl mx-auto py-6">
-                    <div className="space-y-6"><AllStaffRequirementCard trainingTypeId={typeId} /><RecordHistoryCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /><RecordArchiveCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /></div>
+                    <div className="space-y-6">{trainingType?.is_current_version !== false && <AllStaffRequirementCard trainingTypeId={typeId} />}<RecordHistoryCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /><RecordArchiveCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /></div>
                 </div>
             )}
         </div>
@@ -294,10 +330,12 @@ function AllStaffRequirementCard({ trainingTypeId }: { trainingTypeId: string })
     const toggle = (on: boolean) => {
         if (on) {
             create.mutate({ training_type: trainingTypeId, all_staff: true } as Parameters<typeof create.mutate>[0], {
+                onSuccess: () => toast.success("Now required of all staff"),
                 onError: () => toast.error("Couldn't make it required of all staff."),
             });
         } else if (existing) {
             remove.mutate({ id: String(existing.id) }, {
+                onSuccess: () => toast.success("No longer required of all staff"),
                 onError: () => toast.error("Couldn't remove the all-staff requirement."),
             });
         }
@@ -314,7 +352,8 @@ function AllStaffRequirementCard({ trainingTypeId }: { trainingTypeId: string })
                         are set on Job Roles.
                     </div>
                 </div>
-                <Switch checked={Boolean(existing)} disabled={!canEdit || busy} onCheckedChange={toggle} />
+                <Switch aria-label="Required of all staff" checked={Boolean(existing)}
+                        disabled={!canEdit || busy} onCheckedChange={toggle} />
             </CardContent>
         </Card>
     );

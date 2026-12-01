@@ -518,9 +518,10 @@ class CompetenceMatrixView(APIView):
 
 
 class TrainingDueView(APIView):
-    """Everyone's required training that is missing, overdue or expiring — the Training
-    → Due view. The same calculation as the "Training due" reminder schedule
-    (`services.training.training_due`). Same gate as the matrix: an org-wide view."""
+    """Required training that is missing, overdue or expiring — the Training → Due view.
+    The same calculation as the "Training due" reminder schedule
+    (`services.training.training_due`). Everyone's for change_trainingrecord holders;
+    anyone else gets their own."""
 
     @extend_schema(
         parameters=[
@@ -532,15 +533,22 @@ class TrainingDueView(APIView):
         responses={200: TrainingDueItemSerializer(many=True)},
     )
     def get(self, request):
-        if not request.user.has_perm('Tracker.view_training_matrix'):
-            return Response({'detail': 'You do not have permission to view training due.'},
-                            status=status.HTTP_403_FORBIDDEN)
+        from uuid import UUID
         from Tracker.services.training import training_due
         try:
             within = int(request.query_params.get('expiring_within_days', 30))
         except ValueError:
             return Response({'detail': 'expiring_within_days must be a whole number.'},
                             status=status.HTTP_400_BAD_REQUEST)
+        try:
+            type_ids = [UUID(t) for t in request.query_params.getlist('training_type')]
+        except ValueError:
+            return Response({'detail': 'training_type must be a training type id.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        # Colleagues' gaps are HR-sensitive: the whole register is for whoever records
+        # training (QA, leads, managers); everyone else gets their own (walk 2026-11-30).
+        everyone = request.user.has_perm('Tracker.change_trainingrecord')
         items = training_due(request.tenant, expiring_within_days=max(within, 0),
-                             training_type_ids=request.query_params.getlist('training_type') or None)
+                             training_type_ids=type_ids or None,
+                             user=None if everyone else request.user)
         return Response(TrainingDueItemSerializer(items, many=True).data)

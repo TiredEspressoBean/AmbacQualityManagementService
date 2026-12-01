@@ -45,7 +45,7 @@ export function ContentCard({
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {(providers ?? []).map((p) => (
+                                {(providers ?? []).filter((p) => (p.allowed_scopes ?? []).includes(draft.scope)).map((p) => (
                                     <SelectItem key={p.name} value={p.name}>
                                         {p.title}
                                     </SelectItem>

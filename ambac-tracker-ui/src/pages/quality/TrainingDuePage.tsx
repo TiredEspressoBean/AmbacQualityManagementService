@@ -21,6 +21,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTrainingDue, type TrainingDueItem } from "@/hooks/useTrainingDue";
 import { parseDateOnly } from "@/lib/date-only";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 const STATUS_BADGE: Record<string, "destructive" | "secondary" | "outline"> = {
     OVERDUE: "destructive",
@@ -31,6 +32,9 @@ const STATUS_BADGE: Record<string, "destructive" | "secondary" | "outline"> = {
 export function TrainingDuePage() {
     const [within, setWithin] = useState(30);
     const [status, setStatus] = useState<string>("ALL");
+    // The whole register is for whoever records training; everyone else sees their own
+    // (the server narrows it too: TrainingDueView).
+    const everyone = usePermissionSet().has("change_trainingrecord");
     const { data, isLoading, error } = useTrainingDue(within);
 
     const rows = useMemo(
@@ -45,9 +49,10 @@ export function TrainingDuePage() {
                 <ArrowLeft className="mr-1 h-4 w-4" /> Training
             </Link>
             <div>
-                <h1 className="text-2xl font-bold">Training due</h1>
+                <h1 className="text-2xl font-bold">{everyone ? "Training due" : "Your training due"}</h1>
                 <p className="text-sm text-muted-foreground">
-                    Required training — by job role, or of all staff — that is missing, overdue or about to expire.
+                    {everyone ? "Required training" : "Training you're required to hold"} — by job role, or of all
+                    staff — that is missing, overdue or about to expire.
                     A new person isn't missing a training until its days-to-complete from joining have passed.
                 </p>
             </div>
@@ -78,12 +83,16 @@ export function TrainingDuePage() {
                 <CardContent>
                     {error ? (
                         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <AlertTriangle className="h-4 w-4" /> You don't have access to the organisation's training register.
+                            <AlertTriangle className="h-4 w-4" /> Couldn't load training due.
                         </p>
                     ) : isLoading ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
                     ) : rows.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Nothing due. Everyone holds what their role and the all-staff requirements ask for.</p>
+                        <p className="text-sm text-muted-foreground">
+                            {everyone
+                                ? "Nothing due. Everyone holds what their role and the all-staff requirements ask for."
+                                : "Nothing due. You hold everything your role and the all-staff requirements ask for."}
+                        </p>
                     ) : (
                         <Table>
                             <TableHeader>

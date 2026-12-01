@@ -53,6 +53,15 @@ class ScheduledContentProvider(abc.ABC):
     title: ClassVar[str]
     description: ClassVar[str]
     param_serializer_class: ClassVar[type[serializers.Serializer]]
+    # The schedule scopes this report may be used on. A report about the tenant's own
+    # people (training due) is tenant-only: on a personal or customer schedule it would
+    # hand the whole register to whoever subscribed (review 2026-11-30).
+    allowed_scopes: ClassVar[tuple[str, ...]] = ("tenant", "customer", "personal")
+
+    def prepare(self, *, validated_params: dict, tenant) -> dict:
+        """Once per fire, before any recipient: work shared by every recipient goes here
+        and rides along in the returned params. Default: the params unchanged."""
+        return validated_params
 
     def validate_params(self, params: dict, *, tenant) -> dict:
         """Run the registered param serializer with a tenant in context.
