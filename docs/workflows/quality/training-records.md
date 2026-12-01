@@ -48,6 +48,73 @@ training is the highest level among their in-date records for it.
 - **Training Overrides** (on **Quality** > **Training**): every start
   a supervisor authorised for someone who wasn't qualified, with the reason. A
   person who keeps appearing here needs a record, not more overrides.
+- **Training Due** (`/quality/training/due`): whose required training is
+  **missing**, **overdue** (and for how long), or **expiring** within a window
+  you choose, by person and training. Filter by status. People who record
+  training (`change_trainingrecord`: QA Manager, Production Manager, Shift
+  Lead, Document Controller, Engineering, Tenant Admin) see everyone. Anyone
+  else sees **Your Training Due**: only their own. Suspended people aren't
+  listed.
+
+## Training everyone must have
+
+Some training isn't about a step or a machine: harassment prevention, safety
+orientation, anything the law or your own policy requires of every employee. Set
+these up on the training type:
+
+| Field | |
+|-------|--|
+| **Required of all staff** | Every active staff member must hold it, whatever their job role. Nobody falls through for lacking a role. It's a switch on the form, and saves as soon as you flip it (*Now required of all staff*) |
+| **Completion only** | Done or not done. Records read *Completed* instead of a competency level, and the record form doesn't ask for one. If steps require this training, any in-date record then satisfies them, whatever its level, and the form warns you how many steps that affects: keep levels for training that qualifies people for work |
+| **Days to complete after joining** | A new person isn't counted as *missing* until this many days after they joined. When you add the requirement, everyone already here gets the same number of days from that point |
+| **Validity** | How long a completion lasts, as for any training: 730 days for a two-year cycle |
+
+A requirement for all staff (or a job role) is a **register**, not a gate:
+nobody is stopped from working for lacking it. Only a requirement on a step,
+process or equipment type refuses a start. What keeps people on track is the
+**Due** list and the reminders below.
+
+UQMES keeps the record and does the reminding. It doesn't run the course
+itself, and which law applies where is for your HR process to decide.
+
+## Reminders
+
+**Quality** > **Training** > **Reminders** (`/quality/training/reminders`) sends
+recurring reminders about training that's due, on a schedule you set. Each
+reminder has:
+
+- **When**: weekly or monthly, on a day and at a time.
+- **Who**: **All active staff** (the default for a new reminder; suspended
+  people are left out), or chosen groups and people.
+- **How**: **In-app** (the notification feed) and/or **Email**, where email is
+  switched on for your deployment.
+- **Which training**: one or more training types, or all of them.
+- **What counts**: missing, overdue, and/or expiring within N days.
+- **Whose list** (training reminders are organisation-wide schedules only; a
+  personal or customer schedule can't carry them):
+  - **Their own**: each recipient gets only what *they* have due. Someone with
+    nothing due gets nothing, so a reminder sent to all staff nags only the
+    people who need it, every week, until their record exists.
+  - **Everyone's**: the recipient gets the whole list. Send it to HR or a
+    supervisor to follow up on whoever is still overdue.
+
+Before you rely on a reminder, use its **Preview**: pick a person and see
+exactly what they'd get today, or *Nothing due: no message*. Nothing is sent.
+
+For example:
+
+- *Harassment prevention, weekly, Mondays 7:00, to all active staff, their own list.*
+- *Harassment prevention, weekly, to HR, everyone's list, overdue only.*
+- *Machine qualifications, monthly, to the Shift Leads, everyone's list,
+  expiring within 30 days.*
+
+Managing reminders needs `change_notificationschedule` (QA Manager, Production
+Manager, Tenant Admin by default). They are notification schedules, so they also
+appear under **Settings** > **Notifications** > **Schedules**.
+
+Separately from reminders, every training record still sends its
+**expiring soon** notice (60 and 30 days ahead) and its **expired** notice. See
+[Notification Rules](../../admin/setup/notification-rules.md).
 
 ## Correcting a record
 

@@ -132,7 +132,11 @@ and so notifies nobody until someone writes one.
 ## Schedules
 
 The **Schedules** tab handles recurring digests rather than event reactions —
-a weekly or monthly summary sent on a timetable. Schedules have two scope tabs,
+a weekly or monthly summary sent on a timetable. A schedule delivers **in-app**
+(the notification feed), by **email** where email is switched on, or both.
+Training reminders are schedules too, and are easier to set up from **Quality**
+> **Training** > **Reminders** (see [Training
+Records](../../workflows/quality/training-records.md#reminders)). Schedules have two scope tabs,
 **Tenant-wide** and **Customer-scoped** — there are no personal schedules.
 
 !!! note "Schedules don't deliver reports"
@@ -145,6 +149,13 @@ a weekly or monthly summary sent on a timetable. Schedules have two scope tabs,
 Individual users manage their personal rules and preferences from **My
 Notifications** in the sidebar profile menu (`/profile/notifications`), not from
 this page.
+
+A **customer** user can also schedule a weekly digest of their own company's
+active orders there (**Schedule a digest**). It arrives in their notification
+feed, and by email where email is switched on. Staff aren't offered it: they
+have no "my orders". Training reminders can't be personal schedules, because
+they list other people's training; set them up under **Quality** >
+**Training** > **Reminders**.
 
 ## Next Steps
 
