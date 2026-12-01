@@ -195,6 +195,28 @@ def claimable_approvals(queryset, user):
     return qs.exclude(pk__in=own_barred) if own_barred else qs
 
 
+def pending_approvals_for(queryset, user):
+    """Filter a (tenant-scoped) ApprovalRequest queryset to what's waiting on `user` to
+    decide: PENDING, routed to them or one of their groups, not yet answered by them —
+    leaving out their own request where they may not approve it (PM walk 2026-10-21),
+    and a sequential request whose open stage isn't theirs. One definition, read by the
+    approvals inbox endpoint and the "Needs you" list."""
+    from django.db.models import Q
+    user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
+    qs = queryset.filter(status=Approval_Status_Type.PENDING).filter(
+        Q(approver_assignments__user=user)
+        | Q(group_assignments__group_id__in=[g.id for g in user_groups]),
+    ).exclude(responses__approver=user).distinct()
+    own_undecidable = [a.pk for a in qs.filter(requested_by=user)
+                       if not self_approval_permitted(a, user)]
+    if own_undecidable:
+        qs = qs.exclude(pk__in=own_undecidable)
+    not_yet = [a.pk for a in qs.filter(sequence_type='SEQUENTIAL') if not a.can_approve(user)]
+    if not_yet:
+        qs = qs.exclude(pk__in=not_yet)
+    return qs
+
+
 # =========================================================================
 # ApprovalRequest — factory
 # =========================================================================

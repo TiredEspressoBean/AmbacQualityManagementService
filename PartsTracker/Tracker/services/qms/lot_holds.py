@@ -22,10 +22,17 @@ def _write(lot, codes: list[str]) -> None:
     from Tracker.services.mes.inventory import following_children
     # Pieces still following the lot (inventory.FOLLOW_FROM) carry its holds too:
     # held, released and cleared with it, as its status is.
+    from django.utils import timezone
     children = following_children(lot)
+    was_held = bool(holds(lot))
     lot.hold_reasons = codes
     lot.hold_reason = codes[0] if codes else ""
-    lot.save(update_fields=["hold_reasons", "hold_reason", "updated_at"])
+    # When it went on hold: stamped by the first hold, kept while any remain.
+    if codes and not was_held:
+        lot.held_at = timezone.now()
+    elif not codes:
+        lot.held_at = None
+    lot.save(update_fields=["hold_reasons", "hold_reason", "held_at", "updated_at"])
     for child in children:
         _write(child, list(codes))
 

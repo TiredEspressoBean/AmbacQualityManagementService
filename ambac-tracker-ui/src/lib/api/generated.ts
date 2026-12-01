@@ -5995,6 +5995,22 @@ export type NCRRequest = Partial<{
    */
   containment_performed_by: number | null;
 }>;
+export type NeedsYou = {
+  overdue: Array<AttentionItem>;
+  due_today: Array<AttentionItem>;
+  this_week: Array<AttentionItem>;
+  upcoming: Array<AttentionItem>;
+  total: number;
+};
+export type AttentionItem = {
+  kind: string;
+  object_id: string;
+  title: string;
+  detail: string;
+  due: string | null;
+  link: string;
+  record: unknown;
+};
 export type OperatorHoursReport = {
   rows: Array<OperatorHoursRow>;
 };
@@ -16353,6 +16369,10 @@ export type PatchedTenantSettingsUpdateRequestRequest = Partial<{
    */
   default_timezone: string;
   change_control_mode: ChangeControlModeEnum;
+  /**
+   * @minimum 0
+   */
+  receiving_grace_days: number;
   allowed_domains: Array</**
    * @minLength 1
    */
@@ -24451,6 +24471,22 @@ const CombineNCRsRequest = z.object({
   into: z.string().uuid(),
   ncrs: z.array(z.string().uuid()),
 });
+const AttentionItem = z.object({
+  kind: z.string(),
+  object_id: z.string(),
+  title: z.string(),
+  detail: z.string(),
+  due: z.string().nullable(),
+  link: z.string(),
+  record: z.unknown().nullable(),
+});
+const NeedsYou = z.object({
+  overdue: z.array(AttentionItem),
+  due_today: z.array(AttentionItem),
+  this_week: z.array(AttentionItem),
+  upcoming: z.array(AttentionItem),
+  total: z.number().int(),
+});
 const NotificationEventTypeCatalog = z.object({
   code: z.string(),
   label: z.string(),
@@ -31461,6 +31497,7 @@ const TenantSettingsResponse = z.object({
   address: z.string().nullable(),
   default_timezone: z.string(),
   change_control_mode: z.string(),
+  receiving_grace_days: z.number().int(),
   logo_url: z.string().nullable(),
   allowed_domains: z.array(z.string()),
 });
@@ -31475,6 +31512,7 @@ const PatchedTenantSettingsUpdateRequestRequest = z
     address: z.string().nullable(),
     default_timezone: z.string().min(1),
     change_control_mode: ChangeControlModeEnum,
+    receiving_grace_days: z.number().int().gte(0),
     allowed_domains: z.array(z.string().min(1)),
   })
   .partial();
@@ -31489,6 +31527,7 @@ const TenantSettingsUpdateResponse = z.object({
   address: z.string().nullable(),
   default_timezone: z.string(),
   change_control_mode: z.string(),
+  receiving_grace_days: z.number().int(),
   logo_url: z.string().nullable(),
   allowed_domains: z.array(z.string()),
 });
@@ -32242,6 +32281,8 @@ export const schemas = {
   CorrectContainmentRequest,
   api_NCRs_decide_create_Body,
   CombineNCRsRequest,
+  AttentionItem,
+  NeedsYou,
   NotificationEventTypeCatalog,
   OrderProjectionStateEnum,
   OrderProjection,
@@ -47315,6 +47356,23 @@ Not deleted: an NCR is closed by its decisions.`,
   },
   {
     method: "get",
+    path: "/api/NeedsYou/",
+    alias: "api_NeedsYou_retrieve",
+    description: `What is waiting on you, from every area: grouped overdue / due today / this week
+/ upcoming. Assigned work is the assignee&#x27;s; unassigned work is everyone&#x27;s who holds
+the permission its area acts with.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "limit",
+        type: "Query",
+        schema: z.number().int().optional(),
+      },
+    ],
+    response: NeedsYou,
+  },
+  {
+    method: "get",
     path: "/api/NotificationEventTypes/",
     alias: "api_NotificationEventTypes_list",
     description: `Returns the EVENT_REGISTRY catalog (event_code, label, description,
@@ -47693,7 +47751,10 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: PaginatedCustomerRuleList,
-  },
+  }
+]);
+
+const endpoints3 = makeApi([
   {
     method: "post",
     path: "/api/notifications/rules/customer/",
@@ -47711,10 +47772,7 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: CustomerRule,
-  }
-]);
-
-const endpoints3 = makeApi([
+  },
   {
     method: "get",
     path: "/api/notifications/rules/customer/:id/",
@@ -52608,7 +52666,10 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "post",
     path: "/api/process-change-orders/:id/cancel/",
@@ -52645,10 +52706,7 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-orders/:id/implement/",
@@ -57980,7 +58038,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.instanceof(File),
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "post",
     path: "/api/Shifts/import/",
@@ -58001,10 +58062,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
         schema: z.unknown(),
       },
     ],
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Shifts/metadata/",
@@ -63739,7 +63797,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "get",
     path: "/api/TimeEntries/",
@@ -63815,10 +63876,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: PaginatedTimeEntryList,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "post",
     path: "/api/TimeEntries/",

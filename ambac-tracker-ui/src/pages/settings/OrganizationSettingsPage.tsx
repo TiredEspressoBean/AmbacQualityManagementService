@@ -65,6 +65,9 @@ const formSchema = z.object({
     // Receiving: how far over the ordered quantity a delivery may be before the clerk has
     // to accept the overage. Blank = no limit. Kept in Tenant.settings.
     over_receipt_tolerance_pct: z.string().regex(/^(\d+(\.\d+)?)?$/, "A percentage, or blank for no limit"),
+    // How long a received lot may wait (held, or for inspection) before it's overdue on
+    // "Needs you". A Tenant column, sent as-is.
+    receiving_grace_days: z.coerce.number().int().min(0, "0 or more days"),
     // System-use notice shown at sign-in; blank shows nothing. Kept in Tenant.settings.
     sign_in_notice: z.string().max(4000),
     sign_in_notice_requires_ack: z.boolean(),
@@ -127,6 +130,7 @@ export function OrganizationSettingsPage() {
                 ((settings as { change_control_mode?: string }).change_control_mode === "REGULATED"
                     ? "REGULATED"
                     : "SIMPLIFIED") as "SIMPLIFIED" | "REGULATED",
+            receiving_grace_days: (settings as { receiving_grace_days?: number }).receiving_grace_days ?? 1,
             over_receipt_tolerance_pct: (() => {
                 const v = (settings.settings as { over_receipt_tolerance_pct?: number | null } | undefined)?.over_receipt_tolerance_pct;
                 return v == null ? "" : String(v);
@@ -558,6 +562,24 @@ export function OrganizationSettingsPage() {
                                                 How much more than the ordered quantity a delivery may be before
                                                 the receiving clerk has to accept the overage on purpose. Blank:
                                                 any overage is taken and simply recorded.
+                                            </FormDescription>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={form.control}
+                                    name="receiving_grace_days"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Receiving grace (days)</FormLabel>
+                                            <FormControl>
+                                                <Input className="w-32" type="number" min={0} {...field} />
+                                            </FormControl>
+                                            <FormDescription>
+                                                How long a received lot may wait — on hold, or for inspection —
+                                                before it shows as overdue on people's "Needs you".
                                             </FormDescription>
                                             <FormMessage />
                                         </FormItem>

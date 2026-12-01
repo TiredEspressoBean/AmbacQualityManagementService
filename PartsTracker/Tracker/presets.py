@@ -730,6 +730,12 @@ SHIPMENT_VOID = ['void_customershipment']
 # ruling 2026-12-01), and Tenant Admin as for the other QA-Manager decisions.
 CORE_REOPEN = ['reopen_core']
 
+# The receiving decisions, split from change_materiallot (held by every staff role) —
+# user ruling 2026-12-01. Each gates its action and puts the waiting lots on the
+# holder's "Needs you".
+LOT_CHASE = ['chase_materiallot']        # Purchasing, Receiving, Planner, Production Manager, Tenant Admin
+LOT_INSPECT = ['inspect_materiallot']    # Receiving, QA Inspector, QA Manager, Tenant Admin
+
 # Receiving a customer's return (RMA) and sending one back unrepaired: QA Manager, QA
 # Inspector, Shift Lead, Production Manager, Tenant Admin and Receiving — returns land at
 # the dock (user ruling 2026-11-30). Receipt raises the holding NCR, so each holds add_ncr.
@@ -777,6 +783,8 @@ GROUP_PRESETS = {
         'description': 'Tenant administrator - full access within their organization',
         'permissions': [
             *CORE_REOPEN,
+            *LOT_CHASE,
+            *LOT_INSPECT,
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
@@ -846,6 +854,7 @@ GROUP_PRESETS = {
         'description': 'Quality management, approvals, CAPA control',
         'permissions': [
             *CORE_REOPEN,
+            *LOT_INSPECT,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,
@@ -904,6 +913,7 @@ GROUP_PRESETS = {
         'name': 'QA Inspector',
         'description': 'Perform inspections, create quality reports, initiate CAPAs',
         'permissions': [
+            *LOT_INSPECT,
             *CUSTOMER_RETURN,
             *WORK_ORDER_HOLD_CLEAR,
             *NCR_HEADER_WRITE,
@@ -943,6 +953,7 @@ GROUP_PRESETS = {
         'name': 'Production Manager',
         'description': 'Manage production operations, work orders, scheduling',
         'permissions': [
+            *LOT_CHASE,
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
@@ -1120,6 +1131,7 @@ GROUP_PRESETS = {
         'name': 'Purchasing',
         'description': 'Supplier management and receiving: supplier qualification, part approvals, expected receipts and incoming lots (purchase orders stay in the ERP)',
         'permissions': [
+            *LOT_CHASE,
             *STAFF_VIEW_PERMISSIONS,
             *CLASSIFIED_DOCUMENT_VIEW,
             *STAFF_OPERATIONAL_WRITE,
@@ -1169,6 +1181,9 @@ GROUP_PRESETS = {
         'description': 'Owns the plan: releasing work, promising dates, running and '
                        'adjusting the schedule, and the calendars it is built on',
         'permissions': [
+            # A late supplier is the planner's problem too: the Planner track chases one
+            # (user ruling 2026-12-01).
+            *LOT_CHASE,
             *WORK_ORDER_RELEASE,
             # Reprioritising is a planning call (user ruling 2026-11-12).
             'change_workorder_priority',
@@ -1233,6 +1248,8 @@ GROUP_PRESETS = {
         'description': 'The inbound dock: expected deliveries, receipt and incoming '
                        'inspection, holds, put-away and staging to the bench',
         'permissions': [
+            *LOT_CHASE,
+            *LOT_INSPECT,
             *CUSTOMER_RETURN,
             *STAFF_VIEW_PERMISSIONS,
             *CLASSIFIED_DOCUMENT_VIEW,

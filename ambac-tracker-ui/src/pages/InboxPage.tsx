@@ -40,10 +40,12 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 // Hooks
-import { useAuthUser } from "@/hooks/useAuthUser";
-import { useMyCapaTasks, type CapaTask } from "@/hooks/useMyCapaTasks";
-import { useMyDispositions, type MyDisposition } from "@/hooks/useMyDispositions";
-import { useMyPendingApprovals, type PendingApproval } from "@/hooks/useMyPendingApprovals";
+import type { CapaTask } from "@/hooks/useMyCapaTasks";
+import type { MyDisposition } from "@/hooks/useMyDispositions";
+import type { PendingApproval } from "@/hooks/useMyPendingApprovals";
+import { useNeedsYou, type AttentionItem, type AttentionBucket } from "@/hooks/useNeedsYou";
+import { getApprovalReferenceUrl } from "@/lib/inbox/approvalLink";
+import { Bell } from "lucide-react";
 import { useClaimableApprovals } from "@/hooks/useClaimableApprovals";
 import { useClaimApproval } from "@/hooks/useClaimApproval";
 import { useCompleteCapaTask } from "@/hooks/useCompleteCapaTask";
@@ -65,7 +67,9 @@ import { matchKey } from "@/lib/query-filters";
 // TYPES
 // ============================================================================
 
-type InboxItemType = "capa_task" | "approval" | "disposition";
+// "attention": any other "Needs you" kind (held lots, late deliveries, your training…) —
+// a link to where it's acted on.
+type InboxItemType = "capa_task" | "approval" | "disposition" | "attention";
 type UrgencyLevel = "overdue" | "due_today" | "due_this_week" | "upcoming";
 
 interface InboxItem {
@@ -159,61 +163,48 @@ function transformDisposition(disp: MyDisposition): InboxItem {
     };
 }
 
-function getApprovalReferenceUrl(approval: PendingApproval): string {
-    // Route to the artifact's own detail page, which hosts the real
-    // approval surface (ApprovalSignaturePanel for change control,
-    // DocumentApprovalTab / CapaApprovalTab elsewhere) — drawn signature
-    // + password capture. The inbox never approves inline; it routes.
-    const id = approval.object_id;
-    const contentType = approval.content_object_info?.type?.toLowerCase() ?? "";
-    const approvalType = approval.approval_type ?? "";
-
-    // Change-control artifacts.
-    if (contentType.includes("processchangerequest") || approvalType.startsWith("PCR")) {
-        return `/quality/change-control/pcrs/${id}`;
-    }
-    if (contentType.includes("processchangeorder") || approvalType.startsWith("PCO")) {
-        return `/quality/change-control/pcos/${id}`;
-    }
-    if (contentType.includes("processchangenotice") || approvalType.startsWith("PCN")) {
-        return `/quality/change-control/pcns/${id}`;
-    }
-    // Accepting a receiving lot with its sample unfinished: decided on the lot's page.
-    // A life-limit extension: decided on the tool's or part's page (its Life section).
-    if (approvalType === "LIFE_LIMIT_EXTENSION" && approval.content_object_info?.page) {
-        return approval.content_object_info.page;
-    }
-    if (approvalType === "RECEIVING_ACCEPT_INCOMPLETE" && approval.content_object_info?.material_lot_id) {
-        return `/production/receiving-inspection/${approval.content_object_info.material_lot_id}`;
-    }
-    // CAPA / Documents.
-    if (contentType.includes("capa") || approvalType.includes("CAPA")) {
-        return `/quality/capas/${id}`;
-    }
-    if (contentType.includes("document") || approvalType.includes("DOCUMENT")) {
-        return `/documents/${id}`;
-    }
-    return "#";
-}
-
 // ============================================================================
 // HELPERS
 // ============================================================================
 
-function getUrgencyLevel(dueDate?: Date, isOverdue?: boolean): UrgencyLevel {
-    if (isOverdue) return "overdue";
-    if (!dueDate) return "upcoming";
-
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000 - 1);
-    const endOfWeek = new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-    if (dueDate < startOfToday) return "overdue";
-    if (dueDate <= endOfToday) return "due_today";
-    if (dueDate <= endOfWeek) return "due_this_week";
-    return "upcoming";
+/** Any other "Needs you" kind: a row that links to where it's acted on. */
+function transformAttention(item: AttentionItem): InboxItem {
+    const dueDate = item.due ? parseDateOnly(item.due) : undefined;
+    return {
+        id: `${item.kind}-${item.object_id}`,
+        numericId: item.object_id,
+        type: "attention",
+        title: item.title,
+        description: item.detail || undefined,
+        reference: "",
+        referenceUrl: item.link,
+        dueDate,
+        status: "",
+        statusDisplay: ATTENTION_LABELS[item.kind] ?? "Needs you",
+        isOverdue: dueDate ? dueDate < new Date(new Date().toDateString()) : false,
+        createdAt: new Date(),
+    };
 }
+
+const ATTENTION_LABELS: Record<string, string> = {
+    held_lot: "Lot on hold",
+    awaiting_inspection: "To inspect",
+    late_delivery: "Late delivery",
+    training_due: "Your training",
+};
+
+/** One "Needs you" item as an Inbox row: the three kinds the Inbox always had keep
+ *  their full rows (record = the same object their own endpoints return). */
+function toInboxItem(item: AttentionItem): InboxItem {
+    if (item.kind === "capa_task" && item.record) return transformCapaTask(item.record as unknown as CapaTask);
+    if (item.kind === "approval" && item.record) return transformApproval(item.record as unknown as PendingApproval);
+    if (item.kind === "disposition" && item.record) return transformDisposition(item.record as unknown as MyDisposition);
+    return transformAttention(item);
+}
+
+const BUCKET_TO_URGENCY: Record<AttentionBucket, UrgencyLevel> = {
+    overdue: "overdue", due_today: "due_today", this_week: "due_this_week", upcoming: "upcoming",
+};
 
 function formatDueDate(dueDate?: Date, isOverdue?: boolean): string {
     if (!dueDate) return "No due date";
@@ -230,31 +221,6 @@ function formatDueDate(dueDate?: Date, isOverdue?: boolean): string {
     if (diffDays === 1) return "Due tomorrow";
     if (diffDays <= 7) return `Due in ${diffDays} days`;
     return `Due ${dueDate.toLocaleDateString()}`;
-}
-
-function groupByUrgency(items: InboxItem[]): Record<UrgencyLevel, InboxItem[]> {
-    const groups: Record<UrgencyLevel, InboxItem[]> = {
-        overdue: [],
-        due_today: [],
-        due_this_week: [],
-        upcoming: [],
-    };
-
-    items.forEach(item => {
-        const urgency = getUrgencyLevel(item.dueDate, item.isOverdue);
-        groups[urgency].push(item);
-    });
-
-    // Sort each group by due date
-    Object.keys(groups).forEach(key => {
-        groups[key as UrgencyLevel].sort((a, b) => {
-            if (!a.dueDate) return 1;
-            if (!b.dueDate) return -1;
-            return a.dueDate.getTime() - b.dueDate.getTime();
-        });
-    });
-
-    return groups;
 }
 
 // ============================================================================
@@ -274,6 +240,7 @@ const typeConfig: Record<InboxItemType, { icon: IconComponent; bgColor: string; 
     capa_task: { icon: ClipboardList, bgColor: "bg-primary/10", iconColor: "text-primary" },
     approval: { icon: FileSignature, bgColor: "bg-amber-100 dark:bg-amber-900/30", iconColor: "text-amber-700 dark:text-amber-400" },
     disposition: { icon: PackageSearch, bgColor: "bg-red-100 dark:bg-red-900/30", iconColor: "text-red-700 dark:text-red-400" },
+    attention: { icon: Bell, bgColor: "bg-muted", iconColor: "text-muted-foreground" },
 };
 
 // ============================================================================
@@ -501,6 +468,7 @@ function InboxItemCard({ item }: { item: InboxItem }) {
                     toast.success(`Task completed: ${item.title}`);
                     setShowCompleteModal(false);
                     queryClient.invalidateQueries(matchKey(["capa-my-tasks"]));
+                    queryClient.invalidateQueries(matchKey(["needs-you"]));
                 },
                 onError: (error: any) => {
                     const message = error?.response?.data?.error || "Failed to complete task";
@@ -596,7 +564,7 @@ function InboxItemCard({ item }: { item: InboxItem }) {
                                 Review
                             </Link>
                         </Button>
-                    ) : item.type === "disposition" ? (
+                    ) : item.type === "attention" ? null : item.type === "disposition" ? (
                         // Dispositions resolve on their own workflow surface
                         // (disposition type, containment, verification) — route.
                         <Button size="sm" variant="default" className="h-8 gap-1" asChild>
@@ -766,31 +734,23 @@ function EmptyState() {
 // ============================================================================
 
 export function InboxPage() {
-    const { data: user } = useAuthUser();
-    const { data: tasksData, isLoading: tasksLoading, error: tasksError } = useMyCapaTasks();
-    const { data: approvalsData, isLoading: approvalsLoading, error: approvalsError } = useMyPendingApprovals();
-    const { data: dispositionsData, isLoading: dispositionsLoading } = useMyDispositions(user?.pk);
-
-    const isLoading = tasksLoading || approvalsLoading || dispositionsLoading;
-    const hasError = tasksError || approvalsError;
-
-    // Transform data to InboxItems
-    const rawTasks = tasksData || [];
-    const rawApprovals = approvalsData || [];
-    const rawDispositions = dispositionsData || [];
-
-    const tasks = rawTasks.map(transformCapaTask);
-    const approvals = rawApprovals.map(transformApproval);
-    const dispositions = rawDispositions.map(transformDisposition);
-    const items = [...tasks, ...approvals, ...dispositions];
-
-    const grouped = groupByUrgency(items);
+    // One definition of "needs me" (GET /api/NeedsYou/) — the home card reads the same.
+    // The server buckets by the plant's today; the Inbox keeps them as given.
+    const { data, isLoading, error: hasError } = useNeedsYou();
+    const grouped: Record<UrgencyLevel, InboxItem[]> = {
+        overdue: [], due_today: [], due_this_week: [], upcoming: [],
+    };
+    for (const bucket of Object.keys(BUCKET_TO_URGENCY) as AttentionBucket[]) {
+        grouped[BUCKET_TO_URGENCY[bucket]] = (data?.[bucket] ?? []).map(toInboxItem);
+    }
+    const items = Object.values(grouped).flat();
 
     const overdueCount = grouped.overdue.length;
     const totalCount = items.length;
-    const capaTaskCount = tasks.length;
-    const approvalCount = approvals.length;
-    const dispositionCount = dispositions.length;
+    const capaTaskCount = items.filter((i) => i.type === "capa_task").length;
+    const approvalCount = items.filter((i) => i.type === "approval").length;
+    const dispositionCount = items.filter((i) => i.type === "disposition").length;
+    const otherCount = items.filter((i) => i.type === "attention").length;
 
     if (hasError) {
         return (
@@ -840,6 +800,11 @@ export function InboxPage() {
                         <PackageSearch className="h-4 w-4" />
                         Dispositions
                         {dispositionCount > 0 && <Badge variant="secondary">{dispositionCount}</Badge>}
+                    </TabsTrigger>
+                    <TabsTrigger value="other" className="gap-2">
+                        <Bell className="h-4 w-4" />
+                        Other
+                        {otherCount > 0 && <Badge variant="secondary">{otherCount}</Badge>}
                     </TabsTrigger>
                 </TabsList>
 
@@ -909,6 +874,22 @@ export function InboxPage() {
                             <UrgencySection urgency="due_today" items={grouped.due_today.filter(i => i.type === "disposition")} />
                             <UrgencySection urgency="due_this_week" items={grouped.due_this_week.filter(i => i.type === "disposition")} />
                             <UrgencySection urgency="upcoming" items={grouped.upcoming.filter(i => i.type === "disposition")} defaultOpen={false} />
+                        </>
+                    )}
+                </TabsContent>
+
+                {/* Everything else waiting on you: lots, deliveries, your training… */}
+                <TabsContent value="other" className="space-y-4">
+                    {isLoading ? (
+                        <LoadingSkeleton />
+                    ) : otherCount === 0 ? (
+                        <EmptyState />
+                    ) : (
+                        <>
+                            <UrgencySection urgency="overdue" items={grouped.overdue.filter(i => i.type === "attention")} />
+                            <UrgencySection urgency="due_today" items={grouped.due_today.filter(i => i.type === "attention")} />
+                            <UrgencySection urgency="due_this_week" items={grouped.due_this_week.filter(i => i.type === "attention")} />
+                            <UrgencySection urgency="upcoming" items={grouped.upcoming.filter(i => i.type === "attention")} defaultOpen={false} />
                         </>
                     )}
                 </TabsContent>

@@ -95,6 +95,14 @@ class Tenant(models.Model):
                   "different zones and one settings.TIME_ZONE can only suit one."
     )
 
+    # Shop practice, so the shop's setting (user ruling 2026-12-01): how long a received
+    # lot may wait at receiving — held, or waiting for inspection — before it's overdue
+    # on the "Needs you" list.
+    receiving_grace_days = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="Days a lot may wait at receiving (on hold, or for inspection) before "
+                  "it shows as overdue.")
+
     class ChangeControlMode(models.TextChoices):
         SIMPLIFIED = 'SIMPLIFIED', 'Simplified'
         REGULATED = 'REGULATED', 'Regulated'

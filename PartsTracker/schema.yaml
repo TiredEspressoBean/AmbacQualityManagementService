@@ -20196,6 +20196,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListMetadataResponse'
           description: ''
+  /api/NeedsYou/:
+    get:
+      operationId: api_NeedsYou_retrieve
+      description: |-
+        What is waiting on you, from every area: grouped overdue / due today / this week
+        / upcoming. Assigned work is the assignee's; unassigned work is everyone's who holds
+        the permission its area acts with.
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Keep the first N, overdue first.
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NeedsYou'
+          description: ''
   /api/NotificationEventTypes/:
     get:
       operationId: api_NotificationEventTypes_list
@@ -53923,6 +53948,34 @@ components:
           nullable: true
       required:
       - assigned_to
+    AttentionItem:
+      type: object
+      properties:
+        kind:
+          type: string
+        object_id:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        due:
+          type: string
+          format: date
+          nullable: true
+        link:
+          type: string
+        record:
+          nullable: true
+          readOnly: true
+      required:
+      - detail
+      - due
+      - kind
+      - link
+      - object_id
+      - record
+      - title
     AttentionTypeEnum:
       enum:
       - full
@@ -67654,6 +67707,33 @@ components:
             additionalProperties: {}
       required:
       - data
+    NeedsYou:
+      type: object
+      properties:
+        overdue:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItem'
+        due_today:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItem'
+        this_week:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItem'
+        upcoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionItem'
+        total:
+          type: integer
+      required:
+      - due_today
+      - overdue
+      - this_week
+      - total
+      - upcoming
     NotificationEventTypeCatalog:
       type: object
       properties:
@@ -77399,6 +77479,9 @@ components:
           minLength: 1
         change_control_mode:
           $ref: '#/components/schemas/ChangeControlModeEnum'
+        receiving_grace_days:
+          type: integer
+          minimum: 0
         allowed_domains:
           type: array
           items:
@@ -90511,6 +90594,8 @@ components:
           type: string
         change_control_mode:
           type: string
+        receiving_grace_days:
+          type: integer
         logo_url:
           type: string
           nullable: true
@@ -90527,6 +90612,7 @@ components:
       - default_timezone
       - logo_url
       - name
+      - receiving_grace_days
       - settings
       - status
       - tier
@@ -90561,6 +90647,8 @@ components:
           type: string
         change_control_mode:
           type: string
+        receiving_grace_days:
+          type: integer
         logo_url:
           type: string
           nullable: true
@@ -90577,6 +90665,7 @@ components:
       - default_timezone
       - logo_url
       - name
+      - receiving_grace_days
       - settings
       - status
       - tier

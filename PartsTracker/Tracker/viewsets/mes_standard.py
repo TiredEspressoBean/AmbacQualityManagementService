@@ -692,12 +692,14 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         # Who may expect a receipt may say it won't come.
         'cancel_expected': ['change_materiallot'],
         'move': ['change_materiallot'],
-        'chase': ['change_materiallot'],
+        # Chasing a supplier and the receiving decisions have their own perms: every
+        # staff role holds change_materiallot (user ruling 2026-12-01).
+        'chase': ['chase_materiallot'],
         # Receiving inspection (purchased material, Flow A).
-        'accept': ['change_materiallot'],
+        'accept': ['inspect_materiallot'],
         # Open to inspectors: without accept_incomplete_sample it waits as a request.
-        'accept_incomplete': ['change_materiallot'],
-        'reject': ['change_materiallot'],
+        'accept_incomplete': ['inspect_materiallot'],
+        'reject': ['inspect_materiallot'],
         'extend_shelf_life': ['change_materiallot'],
         # raise_scar creates a real CAPA row (SUPPLIER type) via
         # open_scar_for_lot. Without this it would fall through to the CRUD

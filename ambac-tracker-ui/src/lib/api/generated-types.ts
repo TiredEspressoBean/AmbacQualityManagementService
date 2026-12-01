@@ -7968,6 +7968,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/NeedsYou/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What is waiting on you, from every area: grouped overdue / due today / this week
+         *     / upcoming. Assigned work is the assignee's; unassigned work is everyone's who holds
+         *     the permission its area acts with.
+         */
+        get: operations["api_NeedsYou_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/NotificationEventTypes/": {
         parameters: {
             query?: never;
@@ -22769,6 +22790,16 @@ export interface components {
         AssignNCRRequest: {
             assigned_to: number | null;
         };
+        AttentionItem: {
+            kind: string;
+            object_id: string;
+            title: string;
+            detail: string;
+            /** Format: date */
+            due: string | null;
+            link: string;
+            readonly record: unknown;
+        };
         /**
          * @description * `full` - Full attention (operator tied to the machine)
          *     * `load_unload` - Load/unload only (machine runs unattended between)
@@ -29148,6 +29179,13 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        NeedsYou: {
+            overdue: components["schemas"]["AttentionItem"][];
+            due_today: components["schemas"]["AttentionItem"][];
+            this_week: components["schemas"]["AttentionItem"][];
+            upcoming: components["schemas"]["AttentionItem"][];
+            total: number;
+        };
         NotificationEventTypeCatalog: {
             code: string;
             label: string;
@@ -34674,6 +34712,7 @@ export interface components {
             address?: string | null;
             default_timezone?: string;
             change_control_mode?: components["schemas"]["ChangeControlModeEnum"];
+            receiving_grace_days?: number;
             allowed_domains?: string[];
         };
         /**
@@ -41194,6 +41233,7 @@ export interface components {
             address: string | null;
             default_timezone: string;
             change_control_mode: string;
+            receiving_grace_days: number;
             logo_url: string | null;
             allowed_domains: string[];
         };
@@ -41212,6 +41252,7 @@ export interface components {
             address: string | null;
             default_timezone: string;
             change_control_mode: string;
+            receiving_grace_days: number;
             logo_url: string | null;
             allowed_domains: string[];
         };
@@ -58336,6 +58377,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListMetadataResponse"];
+                };
+            };
+        };
+    };
+    api_NeedsYou_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Keep the first N, overdue first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeedsYou"];
                 };
             };
         };

@@ -375,6 +375,7 @@ urlpatterns += [
     path("api/orders/<uuid:order_id>/parts/", PartsByOrderView.as_view(), name="order-parts-list"),
     path("api/CompetenceMatrix/", CompetenceMatrixView.as_view(), name="competence-matrix"),
     path("api/TrainingDue/", TrainingDueView.as_view(), name="training-due"),
+    path("api/NeedsYou/", NeedsYouView.as_view(), name="needs-you"),
     # Legacy event-type catalog kept at this path; Phase 3 also exposes it at
     # /api/notifications/events/ below for the new frontend.
     path("api/NotificationEventTypes/", NotificationEventTypeCatalogView.as_view(), name="notification-event-types"),

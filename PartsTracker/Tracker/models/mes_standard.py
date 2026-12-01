@@ -1831,6 +1831,10 @@ class MaterialLot(SecureModel):
     # come from an unqualified supplier. `hold_reason` is the first of these, kept for
     # every filter and badge that reads one. Written only by services/qms/lot_holds.py.
     hold_reasons = models.JSONField(default=list, blank=True)
+    # When the lot went on hold (its first hold); cleared when the last is released.
+    # Written only by services/qms/lot_holds.py. A held lot is overdue on "Needs you"
+    # this long after, plus the shop's receiving grace.
+    held_at = models.DateTimeField(null=True, blank=True)
 
     # Shelf life tracking
     manufacture_date = models.DateField(null=True, blank=True)
@@ -1914,6 +1918,11 @@ class MaterialLot(SecureModel):
             # (user decision 2026-10-28, B12). A QA act; releasing it is the existing
             # release-hold path (approve_disposition).
             ('hold_materiallot', 'Can place a hold on a material lot'),
+            # The two receiving decisions, split out of change_materiallot (every staff
+            # role holds that) — user ruling 2026-12-01. Each gates its actions and says
+            # whose "Needs you" the waiting lots appear on.
+            ('chase_materiallot', 'Can chase a late delivery'),
+            ('inspect_materiallot', 'Can accept or reject an incoming lot'),
         ]
         indexes = [
             models.Index(fields=['lot_number']),

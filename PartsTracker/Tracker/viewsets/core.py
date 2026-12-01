@@ -2561,33 +2561,9 @@ class ApprovalRequestViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMix
     @action(detail=False, methods=['get'], url_path='my-pending', permission_classes=[IsAuthenticated, TenantAccessPermission])
     def my_pending(self, request):
         """Get all approval requests pending for current user"""
-        user = request.user
-
-        # Find approvals where user is assigned and hasn't responded (tenant-scoped groups)
-        # Use get_queryset() to ensure tenant filtering is applied
-        user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
-        user_group_ids = [g.id for g in user_groups]
-        pending_approvals = self.get_queryset().filter(
-            status='PENDING'
-        ).filter(
-            models.Q(approver_assignments__user=user) |
-            models.Q(group_assignments__group_id__in=user_group_ids)
-        ).exclude(
-            responses__approver=user
-        ).distinct()
-        # Your own request is yours to decide only where self-approval is permitted
-        # (nobody else can, or the template allows it). Listing the rest counted items
-        # the viewer couldn't act on (PM walk 2026-10-21).
-        from Tracker.services.core.approval import self_approval_permitted
-        own_undecidable = [a.pk for a in pending_approvals.filter(requested_by=user)
-                           if not self_approval_permitted(a, user)]
-        if own_undecidable:
-            pending_approvals = pending_approvals.exclude(pk__in=own_undecidable)
-        # A sequential request is yours only when your stage is the open one.
-        not_yet = [a.pk for a in pending_approvals.filter(sequence_type='SEQUENTIAL')
-                   if not a.can_approve(user)]
-        if not_yet:
-            pending_approvals = pending_approvals.exclude(pk__in=not_yet)
+        # One definition of "waiting on me" — the "Needs you" list reads the same one.
+        from Tracker.services.core.approval import pending_approvals_for
+        pending_approvals = pending_approvals_for(self.get_queryset(), request.user)
 
         page = self.paginate_queryset(pending_approvals)
         if page is not None:

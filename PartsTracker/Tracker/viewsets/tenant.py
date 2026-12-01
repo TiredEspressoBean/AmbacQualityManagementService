@@ -234,6 +234,7 @@ class TenantSettingsView(APIView):
                 'address': serializers.CharField(allow_blank=True, allow_null=True),
                 'default_timezone': serializers.CharField(),
                 'change_control_mode': serializers.CharField(),
+                'receiving_grace_days': serializers.IntegerField(),
                 'logo_url': serializers.CharField(allow_null=True),
                 'allowed_domains': serializers.ListField(child=serializers.CharField()),
             }
@@ -263,6 +264,7 @@ class TenantSettingsView(APIView):
             'address': tenant.address or None,
             'default_timezone': tenant.default_timezone,
             'change_control_mode': tenant.change_control_mode,
+            'receiving_grace_days': tenant.receiving_grace_days,
             'logo_url': logo_url,
             'allowed_domains': tenant.allowed_domains or [],
         })
@@ -281,6 +283,7 @@ class TenantSettingsView(APIView):
                 'change_control_mode': serializers.ChoiceField(
                     choices=['SIMPLIFIED', 'REGULATED'], required=False,
                 ),
+                'receiving_grace_days': serializers.IntegerField(required=False, min_value=0),
                 'allowed_domains': serializers.ListField(child=serializers.CharField(), required=False),
             }
         ),
@@ -297,6 +300,7 @@ class TenantSettingsView(APIView):
                 'address': serializers.CharField(allow_blank=True, allow_null=True),
                 'default_timezone': serializers.CharField(),
                 'change_control_mode': serializers.CharField(),
+                'receiving_grace_days': serializers.IntegerField(),
                 'logo_url': serializers.CharField(allow_null=True),
                 'allowed_domains': serializers.ListField(child=serializers.CharField()),
             }
@@ -356,6 +360,18 @@ class TenantSettingsView(APIView):
                 )
             tenant.change_control_mode = requested_mode
 
+        if 'receiving_grace_days' in request.data:
+            # How long a received lot may wait (held, or for inspection) before it's
+            # overdue on "Needs you" — shop practice, so the shop's setting.
+            try:
+                days = int(request.data['receiving_grace_days'])
+            except (TypeError, ValueError):
+                days = -1
+            if days < 0:
+                return Response({'detail': "receiving_grace_days must be a whole number of days, 0 or more."},
+                                status=400)
+            tenant.receiving_grace_days = days
+
         # Update SSO allowed domains
         if 'allowed_domains' in request.data:
             domains = request.data['allowed_domains']
@@ -382,6 +398,7 @@ class TenantSettingsView(APIView):
             'address': tenant.address or None,
             'default_timezone': tenant.default_timezone,
             'change_control_mode': tenant.change_control_mode,
+            'receiving_grace_days': tenant.receiving_grace_days,
             'logo_url': logo_url,
             'allowed_domains': tenant.allowed_domains or [],
         })

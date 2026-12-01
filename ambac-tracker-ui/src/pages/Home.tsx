@@ -1,3 +1,4 @@
+import { NeedsYouCard } from "@/components/home/NeedsYouCard";
 import { useAuthUser } from "@/hooks/useAuthUser";
 import Login from "@/components/auth/Login";
 import { resolveHomeBlocks } from "@/components/home/home-blocks";
@@ -58,6 +59,8 @@ function HomeForUser({ user }: { user: NonNullable<ReturnType<typeof useAuthUser
                         Use the sidebar to navigate to your workflow.
                     </p>
                 </div>
+                {/* What's waiting on them still leads, block list or not. */}
+                <div className="mt-8 w-full max-w-3xl"><NeedsYouCard /></div>
             </div>
         );
     }
@@ -82,6 +85,9 @@ function HomeForUser({ user }: { user: NonNullable<ReturnType<typeof useAuthUser
                 </div>
                 <PersonaSwitcher user={user} />
             </div>
+            {/* What's waiting on you, from every area, at the top; the role's blocks
+                below for now (backlog doc, story 3 retires the overlapping ones). */}
+            <NeedsYouCard />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {blocks.map((b) => (
                     // `empty:hidden` collapses the wrapper when the block

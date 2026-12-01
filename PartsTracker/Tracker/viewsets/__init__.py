@@ -123,6 +123,9 @@ from .qms import (
     StepExecutionMeasurementViewSet,
 )
 
+# "Needs you" — what's waiting on the requesting user
+from .attention import NeedsYouView
+
 # Training ViewSets
 from .training import (
     TrainingTypeViewSet,
@@ -464,6 +467,7 @@ __all__ = [
     'JobRoleViewSet',
     'CompetenceMatrixView',
     'TrainingDueView',
+    'NeedsYouView',
 
     # Calibration
     'CalibrationRecordViewSet',
