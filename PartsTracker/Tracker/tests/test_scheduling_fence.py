@@ -90,6 +90,15 @@ class FrozenFenceTests(TenantContextMixin, TestCase):
         self.assertGreaterEqual(warm.stickiness_cost, 0)
 
     def test_b_successive_re_solves_hold_frozen_work_and_get_no_worse(self):
+        # One clock for all three solves. The first frozen task starts at the solve's
+        # "now" (to the minute); a re-solve after that minute rolls over can't start it in
+        # the past and moves it — a load-dependent failure, not the fence's (sweep
+        # 2026-12-01, 18:41 → 18:42). The fence is what's under test, not the clock.
+        pinned = timezone.now()
+        with mock.patch.object(timezone, 'now', return_value=pinned):
+            self._held_through_re_solves()
+
+    def _held_through_re_solves(self):
         for i in range(3):
             self._wo(f"WO-C{i}", 2, due_days=4)
         r1 = self._solve()
