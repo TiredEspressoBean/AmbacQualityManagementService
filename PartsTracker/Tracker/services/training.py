@@ -59,7 +59,25 @@ def create_new_training_type_version(training_type, *, user=None, change_descrip
         )
         # tenant-safe: reverse relation of an in-tenant TrainingType row.
         training_type.requirements.all().update(training_type=new.pk)
+        _repoint_reminders(training_type, new)
     return new
+
+
+def _repoint_reminders(old, new) -> None:
+    """Training-due reminders that name this training follow it to its new version, as
+    its requirements do. The fire would still match the old id through the lineage, but
+    the editor lists current versions only: it showed the training un-ticked, and saving
+    widened the reminder to every training (walk 2026-11-30)."""
+    from Tracker.models import NotificationSchedule
+    old_id, new_id = str(old.pk), str(new.pk)
+    for sched in NotificationSchedule.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant_id=old.tenant_id, provider_kind='training_due',
+            provider_params__training_type_ids__contains=[old_id]):
+        params = dict(sched.provider_params)
+        params['training_type_ids'] = [new_id if t == old_id else t
+                                       for t in params['training_type_ids']]
+        # A param edit, not a schedule change: update() skips save()'s full_clean.
+        NotificationSchedule.objects.filter(pk=sched.pk).update(provider_params=params)  # tenant-safe: pk of a tenant-filtered row
 
 
 # ---- Writes: requirements and records ---------------------------------------

@@ -346,3 +346,66 @@ class ScheduleApiTests(_Fixture):
         rec = self._record(self.bob, self.harass)
         r = self.client.get(f"/api/TrainingRecords/{rec.id}/")
         self.assertEqual(r.json()["level_display"], "Completed")
+
+
+class FollowUpTests(_Fixture):
+    """Walk of e3bb351b: reminders follow a training's versions; the personal order
+    digest is the owner's company's."""
+
+    def setUp(self):
+        super().setUp()
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, [
+            "view_notificationschedule", "add_notificationschedule",
+            "change_notificationschedule", "full_tenant_access"])
+        self.authenticate_as(self.user_a, self.tenant_a)
+
+    def _reminder(self, type_ids):
+        r = self.client.post("/api/notifications/schedules/tenant/", {
+            "name": "CMM", "provider_kind": "training_due", "cadence": "weekly", "day_of_week": 0,
+            "time_of_day": "08:00:00", "channels": ["in_app"],
+            "provider_params": {"training_type_ids": type_ids}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def test_a_reminder_follows_its_training_to_a_new_version(self):
+        sched = self._reminder([str(self.cmm.id)])
+        new = self.cmm.create_new_version(change_description="v2", description="Revised")
+        r = self.client.get(f"/api/notifications/schedules/tenant/{sched['id']}/")
+        self.assertEqual(r.json()["provider_params"]["training_type_ids"], [str(new.id)])
+
+    def test_an_old_version_id_is_saved_as_the_current_one(self):
+        old_id = str(self.cmm.id)
+        new = self.cmm.create_new_version(change_description="v2", description="Revised")
+        sched = self._reminder([old_id])
+        self.assertEqual(sched["provider_params"]["training_type_ids"], [str(new.id)])
+
+    @patch("Tracker.services.core.notifications.tasks.dispatch_outbox_row.delay")
+    def test_a_customer_users_order_digest_is_of_their_company(self, delay):
+        from Tracker.models import Companies, NotificationSchedule
+        acme = Companies.objects.create(tenant=self.tenant_a, name="Acme", is_customer=True)
+        buyer = get_user_model().objects.create_user(
+            username="buyer", email="buyer@acme.test", password="x", tenant=self.tenant_a,
+            user_type="PORTAL", parent_company=acme)
+        body = {"name": "My orders", "provider_kind": "customer_active_orders", "cadence": "weekly",
+                "day_of_week": 0, "time_of_day": "08:00:00", "channels": ["in_app", "email"]}
+        self.authenticate_as(buyer, self.tenant_a)
+        r = self.client.post("/api/notifications/schedules/personal/", body, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertNotIn("customer_id", r.json()["provider_params"])
+        sched = NotificationSchedule.objects.get(pk=r.json()["id"])
+        sched.last_fired_at = timezone.now() - timedelta(days=365)
+        sched.save(update_fields=["last_fired_at"])
+        from Tracker.services.core.notifications.scheduled_content import RenderedContent
+        with patch("Tracker.services.core.notifications.scheduled_content.customer_active_orders."
+                   "CustomerActiveOrdersProvider.build_content",
+                   return_value=RenderedContent(subject="Your orders", html="", text="")) as build:
+            with self.captureOnCommitCallbacks(execute=True):
+                fire_schedule(sched.id)
+        self.assertEqual(str(build.call_args.kwargs["validated_params"]["customer_id"]), str(acme.id))
+        self.assertEqual(sorted(NotificationOutbox.objects.filter(user=buyer)
+                                .values_list("channel", flat=True)), ["email", "in_app"])
+        # Staff have no company: no order digest to have.
+        self.authenticate_as(self.bob, self.tenant_a)
+        r = self.client.post("/api/notifications/schedules/personal/", body, format="json")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("customer accounts", r.content.decode())

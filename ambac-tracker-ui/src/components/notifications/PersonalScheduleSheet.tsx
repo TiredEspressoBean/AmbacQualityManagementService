@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock } from "lucide-react";
 
+import { useAuthUser } from "@/hooks/useAuthUser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -95,18 +96,30 @@ interface Props {
     editingSchedule?: PersonalSchedule | null;
 }
 
+/** The reports a user may schedule for themselves: those allowed on a personal
+ *  schedule, and the order digest only for a customer account (it's "my company's
+ *  orders"; staff have no company to report on). */
+export function personalReports<P extends { name: string; allowed_scopes?: string[] | null }>(
+    providers: P[] | undefined, hasCompany: boolean,
+): P[] {
+    return (providers ?? []).filter((p) =>
+        (p.allowed_scopes ?? []).includes("personal")
+        && (p.name !== "customer_active_orders" || hasCompany));
+}
+
 export function PersonalScheduleSheet({
     open,
     onOpenChange,
     editingSchedule = null,
 }: Props) {
-    const { data: providers } = useScheduledContentProviders();
+    const { data: allProviders } = useScheduledContentProviders();
+    const { data: me } = useAuthUser();
+    const providers = personalReports(allProviders, Boolean(me?.parent_company));
     const createSchedule = useCreatePersonalSchedule();
     const updateSchedule = useUpdatePersonalSchedule();
     const saving = createSchedule.isPending || updateSchedule.isPending;
 
-    const defaultProvider = providers?.find((p) => (p.allowed_scopes ?? []).includes("personal"))?.name
-        ?? "customer_active_orders";
+    const defaultProvider = providers[0]?.name ?? "customer_active_orders";
     const [form, setForm] = useState<FormState>(() => freshForm(defaultProvider));
 
     useEffect(() => {
@@ -143,7 +156,8 @@ export function PersonalScheduleSheet({
             day_of_month: form.cadence === "monthly" ? form.dayOfMonth : null,
             time_of_day: `${form.timeOfDay}:00`,
             timezone: form.timezone,
-            channels: ["email"],
+            // In-app always lands (email may be off on the deployment); email too.
+            channels: ["in_app", "email"],
             enabled: true,
         };
         if (editingSchedule) {
@@ -189,7 +203,7 @@ export function PersonalScheduleSheet({
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {(providers ?? []).filter((p) => (p.allowed_scopes ?? []).includes("personal")).map((p) => (
+                                {providers.map((p) => (
                                     <SelectItem key={p.name} value={p.name}>
                                         {p.title}
                                     </SelectItem>

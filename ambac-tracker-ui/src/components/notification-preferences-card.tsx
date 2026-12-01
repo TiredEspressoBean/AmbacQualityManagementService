@@ -18,6 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAuthUser } from "@/hooks/useAuthUser";
 import {
     Card,
     CardContent,
@@ -55,6 +56,8 @@ function summarize(schedule: PersonalSchedule): string {
 }
 
 export function NotificationPreferencesCard() {
+    // The digest is of "my orders": a customer user's company's. Staff have none.
+    const { data: me } = useAuthUser();
     const { data, isLoading } = usePersonalSchedules();
     const deleteSchedule = useDeletePersonalSchedule();
     const [sheetOpen, setSheetOpen] = useState(false);
@@ -64,6 +67,9 @@ export function NotificationPreferencesCard() {
     const ordersSchedule = (data?.results ?? []).find(
         (s) => s.provider_kind === "customer_active_orders",
     );
+
+    // Not a customer account (and nothing left over from before): no orders to digest.
+    if (me && !me.parent_company && !ordersSchedule) return null;
 
     if (isLoading) {
         return (

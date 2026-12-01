@@ -91,17 +91,27 @@ class _BaseScheduleSerializer(serializers.ModelSerializer):
             return
         params = dict(attrs.get("provider_params", getattr(self.instance, "provider_params", None)) or {})
         stored_keys = set(params)
+        # The fire passes the customer to the report — the schedule's for a customer
+        # schedule, the owner's own company for a personal one; so does this check.
         if scope == SCOPE_CUSTOMER:
-            # The fire passes the schedule's customer to the report; so does this check.
             customer = attrs.get("scope_customer", getattr(self.instance, "scope_customer", None))
             if customer is not None:
                 params.setdefault("customer_id", str(customer.pk))
+        elif scope == SCOPE_PERSONAL:
+            owner = getattr(self.instance, "owner_user", None) or getattr(request, "user", None)
+            if getattr(owner, "parent_company_id", None):
+                params.setdefault("customer_id", str(owner.parent_company_id))
+            elif "customer_id" in provider.param_serializer_class().fields and "customer_id" not in params:
+                raise serializers.ValidationError(
+                    {"provider_kind": f"{provider.title} is for customer accounts: it reports "
+                                      f"on your company's orders."})
         try:
             cleaned = provider.validate_params(params, tenant=tenant)
         except serializers.ValidationError as e:
             raise serializers.ValidationError({"provider_params": e.detail})
+        # The merged customer isn't stored: it's the scope's, or the owner's, at each fire.
         attrs["provider_params"] = {k: _jsonable(v) for k, v in cleaned.items()
-                                    if scope != SCOPE_CUSTOMER or k != "customer_id" or k in stored_keys}
+                                    if scope == SCOPE_TENANT or k != "customer_id" or k in stored_keys}
 
     def create(self, validated_data):
         request = self.context.get("request")

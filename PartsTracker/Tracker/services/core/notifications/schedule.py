@@ -199,6 +199,9 @@ def _render_and_deliver(
     params: dict = dict(sched.provider_params or {})
     if sched.is_customer_scoped and sched.scope_customer_id:
         params.setdefault("customer_id", str(sched.scope_customer_id))
+    # A personal digest is of the owner's own company — "my orders" for a customer user.
+    if sched.is_personal and sched.owner_user_id and sched.owner_user.parent_company_id:
+        params.setdefault("customer_id", str(sched.owner_user.parent_company_id))
 
     try:
         validated_params = provider.validate_params(params, tenant=sched.tenant)

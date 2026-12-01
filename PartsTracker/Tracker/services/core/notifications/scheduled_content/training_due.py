@@ -47,7 +47,13 @@ class _TrainingDueParams(serializers.Serializer):
             tenant=tenant, id__in=value).values_list("id", flat=True))
         if len(found) != len(set(value)):
             raise serializers.ValidationError("A training type doesn't exist in this tenant.")
-        return value
+        # Stored as each training's CURRENT version — what the editor lists and ticks.
+        from Tracker.services.training import training_type_lineage
+        tenant_id = getattr(tenant, "pk", tenant)
+        lineage = training_type_lineage(tenant_id)
+        current = {lineage.get(t, t): t for t in TrainingType.all_tenants.filter(  # tenant-safe: explicit tenant filter
+            tenant_id=tenant_id, is_current_version=True).values_list("id", flat=True)}
+        return list(dict.fromkeys(current.get(lineage.get(t, t), t) for t in value))
 
 
 def _line(item, *, with_name: bool) -> str:

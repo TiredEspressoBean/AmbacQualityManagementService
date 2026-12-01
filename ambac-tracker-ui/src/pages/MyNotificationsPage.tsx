@@ -29,7 +29,8 @@ import {
     NotificationChannelMatrix,
     type ChannelMatrixValue,
 } from "@/components/notifications/NotificationChannelMatrix";
-import { PersonalScheduleSheet } from "@/components/notifications/PersonalScheduleSheet";
+import { PersonalScheduleSheet, personalReports } from "@/components/notifications/PersonalScheduleSheet";
+import { useAuthUser } from "@/hooks/useAuthUser";
 import { SubscribeToEventSheet } from "@/components/notifications/SubscribeToEventSheet";
 
 import {
@@ -40,6 +41,7 @@ import {
 } from "@/hooks/notificationRules";
 import {
     useDeletePersonalSchedule,
+    useScheduledContentProviders,
     usePersonalSchedules,
     useUpdatePersonalSchedule,
     type PersonalSchedule,
@@ -77,6 +79,10 @@ export function MyNotificationsPage() {
     const [sheetOpen, setSheetOpen] = useState(false);
     const [editingRule, setEditingRule] = useState<PersonalRule | null>(null);
     const [scheduleSheetOpen, setScheduleSheetOpen] = useState(false);
+    // Only offer a digest someone can actually have (staff: no order digest).
+    const { data: me } = useAuthUser();
+    const { data: digestProviders } = useScheduledContentProviders();
+    const canScheduleDigest = personalReports(digestProviders, Boolean(me?.parent_company)).length > 0;
     const [editingSchedule, setEditingSchedule] = useState<PersonalSchedule | null>(null);
 
     const openScheduleNew = () => {
@@ -218,10 +224,10 @@ export function MyNotificationsPage() {
                             Recurring email summaries delivered on a cadence you choose. Off by default — turn one on if you want a weekly or monthly update.
                         </CardDescription>
                     </div>
-                    <Button variant="outline" onClick={openScheduleNew}>
+                    {canScheduleDigest && <Button variant="outline" onClick={openScheduleNew}>
                         <Plus className="h-4 w-4 mr-2" />
                         Schedule a digest
-                    </Button>
+                    </Button>}
                 </CardHeader>
                 <CardContent>
                     {schedulesLoading ? (

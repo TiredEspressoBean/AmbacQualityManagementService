@@ -26,7 +26,8 @@ import { getCookie } from "@/lib/utils";
 export function PreviewCard({ draft }: { draft: ScheduleDraft }) {
     const [recipient, setRecipient] = useState("");
     const { data: usersResp } = useRetrieveUsers({ limit: 200 });
-    const users = usersResp?.results ?? [];
+    // Tenant schedules go to staff: customer and supplier contacts aren't recipients.
+    const users = (usersResp?.results ?? []).filter((u) => u.user_type === "INTERNAL");
     const preview = useMutation({
         mutationFn: () =>
             api.api_notifications_schedules_tenant_preview_create(
