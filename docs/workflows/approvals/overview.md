@@ -14,9 +14,11 @@ when the flow's conditions are met.
 
 ### Inbox
 
-Tabs for **All**, **Tasks**, **Approvals**, and **Dispositions**, each with a
-count, and the list grouped by due date into **Overdue**, **Due Today**, **This
-Week** and **Upcoming**.
+Tabs for **All**, **Tasks**, **Approvals**, **Dispositions** and **Other**, each
+with a count, and the list grouped by due date into **Overdue**, **Due Today**,
+**This Week** and **Upcoming**. It's the full list behind the Home page's
+**Needs you** card. **Other** holds the rest of those items (held lots, lots to
+inspect, late deliveries, your training due), each a link to where you act on it.
 
 Each approval row shows the item, its approval type, the request number
 (`APR-2026-0004`), who raised it, its status, and how overdue it is, with

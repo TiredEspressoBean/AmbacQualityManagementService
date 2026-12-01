@@ -99,7 +99,29 @@ Inspector**, **QA Manager**, **Production Manager**, **Shift Lead**,
 **Engineering**, **Document Controller**, **Purchasing**, **Planner**,
 **Receiving**, **Shipping**, **Auditor** and **Tenant Admin**.
 
-What you see on Home is the set of cards defined for *your* role, in that role's
+**Needs you** is at the top of every Home except the Operator's and the QA
+Inspector's. It lists what's waiting on *you*, whatever your roles, chosen by
+what you're allowed to act on, not by your job title:
+
+- work assigned to you (approvals, CAPA tasks, dispositions);
+- dispositions nobody has taken yet, if you're QA or a lead (QA Inspector, QA
+  Manager, Shift Lead, Production Manager, Tenant Admin: `change_ncr`).
+  Work someone else has taken is never shown to you;
+- lots held at receiving, if you can release them, and lots waiting for incoming
+  inspection, if you inspect;
+- late deliveries, if you chase them;
+- your own required training that's missing or overdue.
+
+Each row carries when it's due: **Overdue**, **Today**, **This week** or
+**Upcoming**. The card shows 8, overdue first, then **See all in Inbox (N)**.
+With nothing waiting it reads *Nothing is waiting on you.* The Inbox is the
+same list in full.
+
+A held lot or a lot waiting for inspection counts as overdue once it has waited
+longer than the shop's grace period: **Settings** > **Organization** >
+**Receiving grace (days)**, 1 by default.
+
+Below **Needs you**, what you see on Home is the set of cards defined for *your* role, in that role's
 order — which is why two people with different groups see different Homes.
 
 They are not all the same shape, and the difference is worth knowing before you

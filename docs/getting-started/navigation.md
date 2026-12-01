@@ -35,7 +35,7 @@ Three links sit at the top with no section header:
 - **Tracker** - Order status and progress
 
 ### Personal
-- **Inbox** - CAPA tasks and pending approvals (not work assignments—those come from your supervisor)
+- **Inbox** - everything waiting on you, grouped by due date: approvals, CAPA tasks, dispositions, and the other items on your Home page's **Needs you** card (held lots, lots to inspect, late deliveries, your own training due). Work on the floor comes from your queue, not the Inbox
 
 ### Production
 - **Work Orders** - Active work orders and their status

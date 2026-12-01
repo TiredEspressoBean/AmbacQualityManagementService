@@ -140,8 +140,10 @@ history.
 
 ### Chasing a late delivery
 
-**Chase…** appears on the Home *Late deliveries* card and on on-order rows. It
-records **what the supplier said**, optionally a **new promised date**, and opens
+**Chase…** appears on the Home *Late deliveries* card and on on-order rows, for
+Purchasing, Receiving, Planner, Production Manager and Tenant Admin
+(`chase_materiallot`).
+It records **what the supplier said**, optionally a **new promised date**, and opens
 a **pre-filled email** to that supplier's expediting contact — see [Outside
 contacts](../../admin/setup/companies.md#outside-contacts).
 
@@ -489,6 +491,9 @@ from a subcontract vendor — in one queue.**
 This is deliberately one queue rather than two. Purchased material and returning
 subcontract work both need the same thing on arrival, so **Inspect** opens the
 same runtime for both. Filter by source or status to narrow it.
+
+Accepting or rejecting an incoming lot is for Receiving, QA Inspector, QA
+Manager and Tenant Admin (`inspect_materiallot`).
 
 !!! tip "QA Inspectors get this on their Home page"
     If you're a QA Inspector, incoming work already appears on your Home queue,
