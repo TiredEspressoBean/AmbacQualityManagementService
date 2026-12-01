@@ -73,7 +73,9 @@ export function TrainingDashboardPage() {
                         <div className="text-2xl font-bold text-yellow-600">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.expiring_soon ?? 0)}
                         </div>
-                        <p className="text-xs text-muted-foreground">Within 30 days</p>
+                        {/* Every record, required or not — Training Due counts only required
+                            training, so the two numbers can differ. */}
+                        <p className="text-xs text-muted-foreground">Any training record, within 30 days</p>
                     </CardContent>
                 </Card>
 

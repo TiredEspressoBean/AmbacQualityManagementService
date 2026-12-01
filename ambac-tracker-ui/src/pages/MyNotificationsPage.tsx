@@ -221,7 +221,7 @@ export function MyNotificationsPage() {
                             Scheduled digests
                         </CardTitle>
                         <CardDescription>
-                            Recurring email summaries delivered on a cadence you choose. Off by default — turn one on if you want a weekly or monthly update.
+                            Recurring summaries on a cadence you choose — in your notifications, and by email where email is on. Off by default — turn one on if you want a weekly or monthly update.
                         </CardDescription>
                     </div>
                     {canScheduleDigest && <Button variant="outline" onClick={openScheduleNew}>
@@ -236,10 +236,16 @@ export function MyNotificationsPage() {
                         </p>
                     ) : personalSchedules.length === 0 ? (
                         <div className="rounded-md border border-dashed py-10 text-center text-muted-foreground">
-                            <p className="text-sm font-medium">No scheduled digests yet</p>
-                            <p className="text-xs mt-1">
-                                Click "Schedule a digest" to set one up.
-                            </p>
+                            {canScheduleDigest ? (
+                                <>
+                                    <p className="text-sm font-medium">No scheduled digests yet</p>
+                                    <p className="text-xs mt-1">
+                                        Click "Schedule a digest" to set one up.
+                                    </p>
+                                </>
+                            ) : (
+                                <p className="text-sm">No personal digests are available for your account.</p>
+                            )}
                         </div>
                     ) : (
                         <ul className="space-y-2">
@@ -396,7 +402,10 @@ function ScheduleRow({
                 </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-                <Badge variant="secondary" className="text-[10px]">Email</Badge>
+                {/* What it's stored to go out on: in-app, and email where email is on. */}
+                {(Array.isArray(schedule.channels) ? (schedule.channels as string[]) : ["email"]).map((c) => (
+                    <Badge key={c} variant="secondary" className="text-[10px]">{c === "in_app" ? "In-app" : "Email"}</Badge>
+                ))}
                 <Switch checked={schedule.enabled ?? true} onCheckedChange={onToggle} />
                 <Button size="icon" variant="ghost" onClick={onEdit} aria-label="Edit">
                     <Pencil className="h-4 w-4" />

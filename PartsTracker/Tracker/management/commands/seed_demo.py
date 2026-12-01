@@ -228,7 +228,10 @@ class Command(BaseCommand):
         PRESERVE = {
             'Tenant', 'TenantGroup', 'TenantLLMProvider',
             'TenantNotificationBranding', 'TenantNotificationDefault',
-            'NotificationTemplate', 'NotificationRule', 'NotificationSchedule',
+            # NotificationSchedule is NOT here: schedules are people's (a reminder, a
+            # digest), never provisioned, so a reseed clears them like other data —
+            # trainee copies start clean (walk 2026-12-01).
+            'NotificationTemplate', 'NotificationRule',
             'EscalationPolicy', 'EscalationStep', 'ArtifactSequence',
             'IntegrationConfig', 'Facility', 'Shift', 'WorkCenter',
         }

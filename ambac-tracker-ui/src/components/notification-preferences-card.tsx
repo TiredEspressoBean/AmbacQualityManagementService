@@ -95,7 +95,7 @@ export function NotificationPreferencesCard() {
                 <CardHeader>
                     <CardTitle>Notification Preferences</CardTitle>
                     <CardDescription>
-                        Manage your email notifications about your orders.
+                        A regular summary of your orders — in your notifications, and by email where email is on.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">

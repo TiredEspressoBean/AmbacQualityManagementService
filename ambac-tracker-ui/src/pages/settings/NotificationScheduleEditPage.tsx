@@ -8,11 +8,12 @@
  * `$scope` is 'tenant' | 'customer'. Personal schedules are managed from
  * `/profile/notifications`, not this page.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { useTenant } from "@/hooks/useTenant";
 import { Button } from "@/components/ui/button";
 
 import { BasicsCard } from "@/components/notifications/schedule-editor/BasicsCard";
@@ -130,6 +131,15 @@ function EditorBody({
     const [draft, setDraft] = useState<ScheduleDraft>(initialDraft);
     const patch = (updates: Partial<ScheduleDraft>) =>
         setDraft((current) => ({ ...current, ...updates }));
+
+    // A new schedule is on the plant's clock, not UTC (walk 2026-12-01).
+    const { data: tenantData } = useTenant();
+    const plantTz = tenantData?.tenant?.default_timezone;
+    useEffect(() => {
+        if (isNew && plantTz) {
+            setDraft((current) => (current.timezone === "UTC" ? { ...current, timezone: plantTz } : current));
+        }
+    }, [isNew, plantTz]);
 
     const close = () => navigate({ to: returnTo });
 

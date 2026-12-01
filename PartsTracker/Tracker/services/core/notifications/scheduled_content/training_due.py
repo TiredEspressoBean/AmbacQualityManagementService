@@ -86,6 +86,11 @@ class TrainingDueProvider(ScheduledContentProvider):
         if "_items" not in validated_params:
             validated_params = self.prepare(validated_params=validated_params, tenant=tenant)
         own = validated_params.get("audience", AUDIENCE_OWN) == AUDIENCE_OWN
+        # Everyone's gaps go only to whoever records training — the same rule as the Due
+        # view (walk 2026-12-01): sent to all staff, the rest get their own list.
+        if not own and not (hasattr(recipient, "has_perm")
+                            and recipient.has_perm("Tracker.change_trainingrecord")):
+            own = True
         if own and not hasattr(recipient, "job_role_id"):
             return None  # an external contact has no training of ours
         items = validated_params["_items"]

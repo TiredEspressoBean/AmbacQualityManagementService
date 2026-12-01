@@ -9,7 +9,7 @@
  *   Day of week (or month)
  *   Time of day
  *   Timezone
- *   Email (always on)
+ *   In-app, and email where email is on
  *   [Subscribe]
  *
  * Saves a personal NotificationSchedule via the API.
@@ -179,7 +179,7 @@ export function PersonalScheduleSheet({
                         {editingSchedule ? "Edit digest" : "Schedule a digest"}
                     </SheetTitle>
                     <SheetDescription>
-                        A recurring summary delivered to your email on the cadence you choose.
+                        A recurring summary on the cadence you choose — in your notifications, and by email where email is on.
                     </SheetDescription>
                 </SheetHeader>
 

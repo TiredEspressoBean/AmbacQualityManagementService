@@ -129,10 +129,18 @@ class TrainingDueProviderTests(_Fixture):
         self.assertEqual(content.action_url, "/quality/training/due")
         self.assertIsNone(self._build(self.bob, audience="own"))
 
-    def test_everyone_lists_the_whole_register_by_person(self):
-        content = self._build(self.bob, audience="everyone")
+    def test_everyone_lists_the_whole_register_by_person_for_a_recorder(self):
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ["change_trainingrecord"])
+        content = self._build(self.user_a, audience="everyone")
         self.assertIn("1 person", content.subject)
         self.assertIn("Alice", content.text)
+
+    def test_everyones_list_isnt_sent_to_someone_who_doesnt_record_training(self):
+        # Sent to all staff, the rest get their own — as the Due view (walk 2026-12-01).
+        self.assertIsNone(self._build(self.bob, audience="everyone"))
+        own = self._build(self.alice, audience="everyone")
+        self.assertIn("Your training", own.subject)
+        self.assertNotIn("Bob", own.text)
 
     def test_params_narrow_to_types_and_reject_another_tenants(self):
         self.assertIsNone(self._build(self.alice, audience="own",

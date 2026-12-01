@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { api } from "@/lib/api/generated";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
@@ -13,6 +15,12 @@ export function DeliveryCard({
     draft: ScheduleDraft;
     patch: (u: Partial<ScheduleDraft>) => void;
 }) {
+    // Whether this deployment sends email (the same public notice sign-in reads).
+    const { data: signIn } = useQuery({
+        queryKey: ["sign-in-notice"],
+        queryFn: () => api.auth_sign_in_notice_retrieve(),
+        staleTime: 5 * 60_000,
+    });
     const isChannelOn = (code: string) => draft.channels.includes(code);
     const setChannel = (code: string, on: boolean) => {
         const next = on
@@ -40,6 +48,11 @@ export function DeliveryCard({
                     <p className="text-xs text-muted-foreground">
                         In-app lands in each recipient's notifications. Customer contacts get email only.
                     </p>
+                    {draft.channels.includes("email") && signIn && !signIn.email_enabled && (
+                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                            Email is off for this deployment; it will be skipped.
+                        </p>
+                    )}
                     {draft.channels.length === 0 && (
                         <p className="text-xs text-destructive">Pick at least one channel.</p>
                     )}

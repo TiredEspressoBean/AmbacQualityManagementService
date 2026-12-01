@@ -103,6 +103,11 @@ function TrainingDueParams({
                         <SelectItem value="everyone">Everyone's, listed by person</SelectItem>
                     </SelectContent>
                 </Select>
+                {params.audience === "everyone" && (
+                    <p className="text-xs text-muted-foreground">
+                        Only people who record training get everyone's list; others get their own.
+                    </p>
+                )}
             </div>
 
             <div className="space-y-2">
