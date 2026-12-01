@@ -506,7 +506,7 @@ class CompetenceMatrixView(APIView):
         responses={200: TrainingMatrixSerializer},
     )
     def get(self, request):
-        if not request.user.has_perm('Tracker.view_training_matrix'):
+        if not request.user.has_tenant_perm('view_training_matrix', request.tenant):
             return Response(
                 {'detail': 'You do not have permission to view the training matrix.'},
                 status=status.HTTP_403_FORBIDDEN,
@@ -547,7 +547,7 @@ class TrainingDueView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         # Colleagues' gaps are HR-sensitive: the whole register is for whoever records
         # training (QA, leads, managers); everyone else gets their own (walk 2026-11-30).
-        everyone = request.user.has_perm('Tracker.change_trainingrecord')
+        everyone = request.user.has_tenant_perm('change_trainingrecord', request.tenant)
         items = training_due(request.tenant, expiring_within_days=max(within, 0),
                              training_type_ids=type_ids or None,
                              user=None if everyone else request.user)

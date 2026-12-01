@@ -135,3 +135,126 @@ class EndpointAndPermsTests(_Fixture):
         self.assertEqual(Tenant.objects.get(pk=self.tenant_a.pk).receiving_grace_days, 3)
         self.assertEqual(self.client.patch("/api/tenant/settings/", {"receiving_grace_days": -1},
                                            format="json").status_code, 400)
+
+
+class ReviewFixTests(_Fixture):
+    """Walk + review of 83458f50 (2026-12-01)."""
+
+    def test_unassigned_dispositions_are_for_qa_and_leads_until_taken(self):
+        from Tracker.models import NCR
+        qa = self._user("qa_u", ["change_ncr", "view_quarantinedisposition"])
+        op = self._user("op_u", ["view_quarantinedisposition", "change_quarantinedisposition"])
+        ncr = NCR.objects.create(tenant=self.tenant_a, description="Burr on bore")
+        d = QuarantineDisposition.objects.create(tenant=self.tenant_a, ncr=ncr, due_date=self.today)
+        key = ("disposition", f"Decide {d.disposition_number}")
+        self.assertIn(key, self._kinds(qa))
+        self.assertNotIn(key, self._kinds(op))
+        d.assigned_to = op
+        d.save(update_fields=["assigned_to"])
+        self.assertNotIn(key, self._kinds(qa))
+
+    def test_perms_are_checked_in_the_tenant_asked_about_with_no_request(self):
+        # A user of two tenants, change_ncr in A only: unassigned dispositions show in A,
+        # not in B — needs_you called directly, as a task would.
+        from Tracker.models import NCR
+        from Tracker.utils.tenant_context import tenant_context
+        u = self._user("two_t", ["change_ncr", "view_quarantinedisposition"])
+        self.grant_tenant_permissions(u, self.tenant_b, ["view_quarantinedisposition", "full_tenant_access"])
+        da = QuarantineDisposition.objects.create(
+            tenant=self.tenant_a, ncr=NCR.objects.create(tenant=self.tenant_a, description="A"))
+        with tenant_context(self.tenant_b.id):
+            db = QuarantineDisposition.objects.create(
+                tenant=self.tenant_b, ncr=NCR.objects.create(tenant=self.tenant_b, description="B"))
+        u = User.objects.get(pk=u.pk)  # no request, no _current_tenant
+        self.assertIn(("disposition", f"Decide {da.disposition_number}"), self._kinds(u))
+        r = needs_you(self.tenant_b, u)
+        self.assertNotIn(f"Decide {db.disposition_number}",
+                         [i.title for items in r['buckets'].values() for i in items])
+
+    def test_held_lot_reasons_read_as_labels(self):
+        qa = self._user("qa_l", ["approve_disposition"])
+        lot = self._lot("RCV-LBL", "RECEIVED", received_date=self.today)
+        lot_holds.hold(lot, "SUPPLIER_UNQUALIFIED")
+        lot_holds.add_hold(lot, "AWAITING_HEAT_NUMBER")
+        item = next(i for items in needs_you(self.tenant_a, qa)['buckets'].values() for i in items
+                    if i.kind == "held_lot")
+        self.assertIn("Unqualified supplier, Awaiting heat number", item.detail)
+
+    def test_a_split_piece_keeps_the_hold_date_and_follows_its_lot(self):
+        from Tracker.services.mes.material_lot import split_material_lot
+        qa = self._user("qa_s", ["approve_disposition"])
+        lot = self._lot("RCV-SPL", "RECEIVED", received_date=self.today)
+        lot_holds.hold(lot, "SUPPLIER_UNQUALIFIED")
+        lot.refresh_from_db()
+        split_material_lot(lot, Decimal(4))
+        piece = MaterialLot.objects.get(parent_lot=lot)
+        self.assertEqual(piece.held_at, lot.held_at)
+        titles = [i.title for items in needs_you(self.tenant_a, qa)['buckets'].values() for i in items]
+        self.assertNotIn(f"Lot {piece.lot_number} is on hold", titles)
+        self.assertIn("Lot RCV-SPL is on hold", titles)
+
+    def test_bulk_core_lots_arent_offered_for_inspection(self):
+        insp = self._user("insp_c", ["inspect_materiallot"])
+        self._lot("CORES-1", "RECEIVED", received_date=self.today, holds_cores=True)
+        self.assertNotIn(("awaiting_inspection", "Inspect lot CORES-1"), self._kinds(insp))
+
+    def test_a_group_approval_claimed_by_someone_else_isnt_offered(self):
+        from Tracker.models import ApprovalRequest, GroupApproverAssignment, TenantGroup, UserRole
+        from Tracker.services.core.approval import claim_approval, pending_approvals_for
+        ann = User.objects.create_user(username="ann", email="ann@ny.test", password="x", tenant=self.tenant_a)
+        bob = User.objects.create_user(username="bob2", email="bob2@ny.test", password="x", tenant=self.tenant_a)
+        group = TenantGroup.objects.create(tenant=self.tenant_a, name="QA approvers", is_custom=True)
+        UserRole.objects.create(user=ann, group=group)
+        UserRole.objects.create(user=bob, group=group)
+        req = ApprovalRequest.objects.create(
+            tenant=self.tenant_a, approval_type='CAPA_APPROVAL', requested_by=self.user_a,
+            approval_number=ApprovalRequest.generate_approval_number(tenant=self.tenant_a))
+        GroupApproverAssignment.objects.create(approval_request=req, group=group)
+        qs = ApprovalRequest.objects.filter(tenant=self.tenant_a)
+        self.assertIn(req, pending_approvals_for(qs, bob, self.tenant_a))
+        claim_approval(req, ann)
+        self.assertIn(req, pending_approvals_for(qs, ann, self.tenant_a))
+        self.assertNotIn(req, pending_approvals_for(qs, bob, self.tenant_a))
+
+    def test_missing_training_with_no_window_turns_overdue(self):
+        from Tracker.models import TrainingType
+        from Tracker.services.training import create_training_requirement
+        tt = TrainingType.objects.create(tenant=self.tenant_a, name="Forklift")
+        req = create_training_requirement(tenant=self.tenant_a, training_type=tt, all_staff=True)
+        type(req).objects.filter(pk=req.pk).update(created_at=timezone.now() - timedelta(days=3))
+        u = self._user("newbie", [])
+        u.date_joined = timezone.now() - timedelta(days=100)
+        u.save(update_fields=["date_joined"])
+        self.assertEqual(self._kinds(u)[("training_due", "Forklift: missing")], "overdue")
+
+    def test_grace_is_bounded(self):
+        self.authenticate_as(self.superuser, self.tenant_a)
+        self.assertEqual(self.client.patch("/api/tenant/settings/", {"receiving_grace_days": 366},
+                                           format="json").status_code, 400)
+
+
+class TrainingDueFireTenantTests(_Fixture):
+
+    def test_everyones_list_checks_the_recipients_perm_in_the_firing_tenant(self):
+        # Home tenant A records training; the schedule fires in B with no request: the
+        # perm is read in B, so they get their own list there (none), not everyone's.
+        from Tracker.models import TrainingType
+        from Tracker.services.core.notifications.scheduled_content import get_provider
+        from Tracker.services.training import create_training_requirement
+        from Tracker.utils.tenant_context import tenant_context
+        rec = self._user("rec_two", ["change_trainingrecord"])
+        with tenant_context(self.tenant_b.id):
+            tt = TrainingType.objects.create(tenant=self.tenant_b, name="B training")
+            create_training_requirement(tenant=self.tenant_b, training_type=tt, all_staff=True)
+            User.objects.create_user(username="b_staff", email="b@ny.test", password="x",
+                                     tenant=self.tenant_b, first_name="Bea")
+            provider = get_provider("training_due")
+            params = provider.validate_params({"audience": "everyone"}, tenant=self.tenant_b)
+            rec = User.objects.get(pk=rec.pk)
+            self.assertIsNone(provider.build_content(validated_params=params, tenant=self.tenant_b,
+                                                     recipient=rec))
+            self.grant_tenant_permissions(rec, self.tenant_b, ["change_trainingrecord"])
+            rec = User.objects.get(pk=rec.pk)
+            content = provider.build_content(validated_params=params, tenant=self.tenant_b,
+                                             recipient=rec)
+            self.assertIn("Bea", content.text)

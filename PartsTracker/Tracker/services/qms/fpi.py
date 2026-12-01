@@ -409,7 +409,7 @@ def start_fpi(work_order, step, user, *, part=None, equipment=None, shift=None, 
             raise ValueError("The first piece has passed. If the pass was given in error, "
                              "void it; that opens the re-inspection.")
         if latest is not None and latest.status == FPIStatus.WAIVED:
-            if not user.has_tenant_perm('sign_off_fpi'):
+            if not user.has_tenant_perm('sign_off_fpi', work_order.tenant):
                 raise ValueError("Only someone who can sign off a first piece can replace a waiver "
                                  "with a new one.")
         # A record opened to be waived holds no piece: nothing has been made for QA to

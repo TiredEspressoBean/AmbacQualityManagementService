@@ -36,9 +36,11 @@ HOLD_WHOLE_LOT_REJECT_REQUESTED = "WHOLE_LOT_REJECT_REQUESTED"
 REJECT_DISPOSITIONS = ("RETURN_TO_SUPPLIER", "SCRAP")
 
 
-def can_reject_whole_lot(user) -> bool:
+def can_reject_whole_lot(user, tenant=None) -> bool:
+    """``tenant``: the lot's — explicit, so a seed or task checks it there, not in the
+    user's home tenant (tenant-perm convention, 2026-12-01)."""
     return bool(user and getattr(user, "is_authenticated", False)
-                and user.has_tenant_perm(WHOLE_LOT_PERMISSION))
+                and user.has_tenant_perm(WHOLE_LOT_PERMISSION, tenant))
 
 
 def _authority(user):
@@ -151,7 +153,7 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
             apply_disposition_to_lot(disposition)
             return child, disposition, "PARTIAL"
 
-        if not can_reject_whole_lot(user):
+        if not can_reject_whole_lot(user, lot.tenant):
             # A request, not a decision: hold the whole lot for someone who may decide.
             # Added beside any hold the lot already has (an unqualified supplier, say):
             # it used to overwrite it, and releasing the request lost the other.
@@ -178,7 +180,7 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
 def confirm_whole_lot_reject(lot, user):
     """Someone with `reject_whole_lot` confirms an inspector's whole-lot request."""
     from Tracker.models import QuarantineDisposition
-    if not can_reject_whole_lot(user):
+    if not can_reject_whole_lot(user, lot.tenant):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if lot.status != "QUARANTINE" or HOLD_WHOLE_LOT_REJECT_REQUESTED not in lot_holds.holds(lot):
         raise ValueError(f"Lot {lot.lot_number} has no whole-lot reject waiting.")
@@ -240,7 +242,7 @@ def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
                      description: str = ""):
     """Escalate to the whole lot after the fact: reject what's left of a lot already
     accepted (what's been used stays used). Needs `reject_whole_lot`."""
-    if not can_reject_whole_lot(user):
+    if not can_reject_whole_lot(user, lot.tenant):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if disposition_type not in REJECT_DISPOSITIONS:
         raise ValueError("The remainder goes back to the supplier or is scrapped.")

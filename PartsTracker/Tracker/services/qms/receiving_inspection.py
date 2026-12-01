@@ -880,9 +880,9 @@ ACCEPTED = "ACCEPTED"
 ACCEPT_REQUESTED = "REQUESTED"
 
 
-def can_accept_incomplete(user) -> bool:
+def can_accept_incomplete(user, tenant=None) -> bool:
     return bool(user and getattr(user, "is_authenticated", False)
-                and user.has_tenant_perm(ACCEPT_INCOMPLETE_PERMISSION))
+                and user.has_tenant_perm(ACCEPT_INCOMPLETE_PERMISSION, tenant))
 
 
 def pending_accept_incomplete(report):
@@ -969,7 +969,7 @@ def request_accept_incomplete(report, user, reason: str):
                       .filter(tenant=tenant, permissions__codename=ACCEPT_INCOMPLETE_PERMISSION)
                       .distinct()):
             GroupApproverAssignment.objects.create(approval_request=approval, group=group)
-        if can_accept_incomplete(user):
+        if can_accept_incomplete(user, tenant):
             # A holder approves their own in the same step; their reason is the
             # justification. (A superuser holds it without a group.)
             if not approval.is_eligible_somewhere(user):

@@ -195,18 +195,27 @@ def claimable_approvals(queryset, user):
     return qs.exclude(pk__in=own_barred) if own_barred else qs
 
 
-def pending_approvals_for(queryset, user):
+def pending_approvals_for(queryset, user, tenant=None):
     """Filter a (tenant-scoped) ApprovalRequest queryset to what's waiting on `user` to
     decide: PENDING, routed to them or one of their groups, not yet answered by them —
     leaving out their own request where they may not approve it (PM walk 2026-10-21),
-    and a sequential request whose open stage isn't theirs. One definition, read by the
-    approvals inbox endpoint and the "Needs you" list."""
-    from django.db.models import Q
-    user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
-    qs = queryset.filter(status=Approval_Status_Type.PENDING).filter(
-        Q(approver_assignments__user=user)
-        | Q(group_assignments__group_id__in=[g.id for g in user_groups]),
-    ).exclude(responses__approver=user).distinct()
+    a group request someone else has claimed (review 2026-12-01), and a sequential
+    request whose open stage isn't theirs. One definition, read by the approvals inbox
+    endpoint and the "Needs you" list. ``tenant``: whose groups count (default: the
+    request's / the user's home tenant)."""
+    from django.db.models import Exists, OuterRef, Q
+    from Tracker.models import ApproverAssignment
+    user_groups = user.get_tenant_groups(tenant) if hasattr(user, 'get_tenant_groups') else []
+    mine = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
+        approval_request=OuterRef('pk'), user=user)
+    others = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
+        approval_request=OuterRef('pk')).exclude(user=user)
+    qs = (queryset.filter(status=Approval_Status_Type.PENDING)
+          .annotate(_mine=Exists(mine), _others=Exists(others))
+          .filter(Q(_mine=True) | Q(group_assignments__group_id__in=[g.id for g in user_groups]))
+          # Routed to a group I'm in, but claimed by someone else: theirs now.
+          .exclude(Q(_mine=False) & Q(_others=True))
+          .exclude(responses__approver=user).distinct())
     own_undecidable = [a.pk for a in qs.filter(requested_by=user)
                        if not self_approval_permitted(a, user)]
     if own_undecidable:
@@ -619,7 +628,7 @@ def self_approval_permitted(approval_request: ApprovalRequest, approver) -> bool
     # their own request in one step (user decision 2026-11-10, N14).
     if approval_request.approval_type == 'RECEIVING_ACCEPT_INCOMPLETE':
         from Tracker.services.qms.receiving_inspection import can_accept_incomplete
-        return can_accept_incomplete(approver)
+        return can_accept_incomplete(approver, approval_request.tenant)
     return (approval_request.approval_type in SOLE_APPROVER_SELF_APPROVAL_TYPES
             and not other_eligible_approvers(approval_request, approver).exists())
 

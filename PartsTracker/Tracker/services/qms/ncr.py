@@ -169,8 +169,8 @@ class HeaderRefused(PermissionError):
     """A header write the user may not make (change_ncr's) — the API answers 403."""
 
 
-def _may_edit_header(user) -> bool:
-    return bool(user and getattr(user, 'has_tenant_perm', None) and user.has_tenant_perm('change_ncr'))
+def _may_edit_header(user, tenant=None) -> bool:
+    return bool(user and getattr(user, 'has_tenant_perm', None) and user.has_tenant_perm('change_ncr', tenant))
 
 
 def anything_decided(ncr) -> bool:
@@ -207,7 +207,7 @@ def write_header(ncr, header, user) -> None:
         return
     raising = _still_being_raised(ncr)
     needs_perm = any(k.startswith('containment') for k in changes) or not raising
-    if needs_perm and not _may_edit_header(user):
+    if needs_perm and not _may_edit_header(user, ncr.tenant):
         raise HeaderRefused(f"What's wrong on {ncr.ncr_number} — its description, severity and "
                             "containment — is edited by a lead or QA.")
     refusal = recorded_containment_refusal(ncr, changes)
@@ -558,7 +558,7 @@ def _owned_by_raiser(ncr, user) -> None:
     Not the automatic path: a failure's NCR waits to be taken."""
     ncr.refresh_from_db(fields=['assigned_to'])
     if (ncr.assigned_to_id is None and user is not None
-            and getattr(user, 'has_tenant_perm', None) and user.has_tenant_perm('change_ncr')):
+            and getattr(user, 'has_tenant_perm', None) and user.has_tenant_perm('change_ncr', ncr.tenant)):
         assign_ncr(ncr, user)
         ncr.assigned_to = user
 

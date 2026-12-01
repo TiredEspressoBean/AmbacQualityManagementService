@@ -14,7 +14,10 @@ export const ATTENTION_BUCKETS: AttentionBucket[] = ["overdue", "due_today", "th
 export const needsYouOptions = (limit?: number) => queryOptions({
     queryKey: ["needs-you", limit ?? "all"] as const,
     queryFn: () => api.api_NeedsYou_retrieve({ queries: limit != null ? { limit } : {} }),
-    staleTime: 30_000,
+    // Acting on an item happens all over the app; refetch on every mount rather than
+    // wire each of those mutations to invalidate this.
+    staleTime: 0,
+    refetchOnMount: "always",
 });
 
 export function useNeedsYou(limit?: number) {

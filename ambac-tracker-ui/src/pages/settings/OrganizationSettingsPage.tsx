@@ -67,7 +67,7 @@ const formSchema = z.object({
     over_receipt_tolerance_pct: z.string().regex(/^(\d+(\.\d+)?)?$/, "A percentage, or blank for no limit"),
     // How long a received lot may wait (held, or for inspection) before it's overdue on
     // "Needs you". A Tenant column, sent as-is.
-    receiving_grace_days: z.coerce.number().int().min(0, "0 or more days"),
+    receiving_grace_days: z.coerce.number().int().min(0, "0 or more days").max(365, "365 days at most"),
     // System-use notice shown at sign-in; blank shows nothing. Kept in Tenant.settings.
     sign_in_notice: z.string().max(4000),
     sign_in_notice_requires_ack: z.boolean(),

@@ -198,6 +198,9 @@ def reopen_core(core: Core, user, reason: str) -> Core:
             core.returned_by = None
             core.return_reference = ''
             fields += ['returned_at', 'returned_by', 'return_reference']
+            # As for a scrap: the notes say it was reopened, and why (review 2026-12-01).
+            core.condition_notes = f"{core.condition_notes}\nReopened: {reason}".strip()
+            fields.append('condition_notes')
         if reopen_order:
             from Tracker.models import WorkOrder
             RecordEdit.objects.create(

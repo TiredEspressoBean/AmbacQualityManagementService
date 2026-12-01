@@ -91,6 +91,8 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
             # Every hold travels with the pieces, not just the first.
             hold_reasons=(list(locked.hold_reasons or ([locked.hold_reason] if locked.hold_reason else []))
                           if child_hold else []),
+            # Held since the lot was, not since the split (review 2026-12-01).
+            held_at=locked.held_at if child_hold else None,
             manufacture_date=locked.manufacture_date,
             expiration_date=locked.expiration_date,
             location=locked.location,

@@ -54,23 +54,31 @@ def _local_date(dt, tenant):
 # ---- Sources -----------------------------------------------------------------------
 
 def _held_lots(tenant, user) -> Iterable[AttentionItem]:
-    """Lots under a receiving hold — overdue once the shop's grace has passed since the
-    hold was placed. Acting: releasing the hold (approve_disposition)."""
+    """Lots on hold — at receiving, or held by hand from stock; any hold needs clearing.
+    Overdue once the shop's grace has passed since the hold was placed. Acting:
+    releasing the hold (approve_disposition)."""
+    from django.db.models import F
     from Tracker.models import MaterialLot
+    from Tracker.services.qms.lot_holds import hold_label
     grace = timedelta(days=tenant.receiving_grace_days)
     lots = (MaterialLot.objects  # tenant-safe: explicit tenant filter
             .filter(tenant=tenant, archived=False, status='QUARANTINE')
             .exclude(hold_reason='')
+            # A piece split off a held lot follows it (inventory.FOLLOW_FROM): one hold.
+            .exclude(parent_lot__isnull=False, parent_lot__status=F('status'))
             .select_related('material', 'material_type', 'supplier')
-            .order_by('held_at', 'received_date')[:SOURCE_CAP])
+            # Oldest first, those from before held_at was recorded first of all: the cap
+            # mustn't cut the longest-waiting.
+            .order_by(F('held_at').asc(nulls_first=True), 'received_date')[:SOURCE_CAP])
     for lot in lots:
         since = _local_date(lot.held_at, tenant) or lot.received_date
         what = (lot.material.name if lot.material_id else
                 lot.material_type.name if lot.material_type_id else '')
+        reasons = ", ".join(hold_label(c) for c in (lot.hold_reasons or [lot.hold_reason]))
         yield AttentionItem(
             kind='held_lot', object_id=str(lot.id),
             title=f"Lot {lot.lot_number} is on hold",
-            detail=" · ".join(p for p in (what, ", ".join(lot.hold_reasons or [lot.hold_reason]),
+            detail=" · ".join(p for p in (what, reasons,
                                            lot.supplier.name if lot.supplier_id else '') if p),
             due=since + grace if since else None,
             link=f"/production/material-lots/{lot.id}", assignee_id=None)
@@ -80,9 +88,12 @@ def _awaiting_inspection(tenant, user) -> Iterable[AttentionItem]:
     """Lots received and waiting for incoming inspection — due the shop's grace after
     they arrived. Acting: accepting or rejecting (inspect_materiallot)."""
     from Tracker.models import MaterialLot
+    from Tracker.services.qms.incoming_inspection import awaiting_inspection
     grace = timedelta(days=tenant.receiving_grace_days)
-    lots = (MaterialLot.objects  # tenant-safe: explicit tenant filter
-            .filter(tenant=tenant, archived=False, status__in=('RECEIVED', 'AWAITING_INSPECTION'))
+    # The inspection queue's own definition (no bulk core lots, no split pieces following
+    # their parent), narrowed to lots waiting for inspection — held ones are _held_lots.
+    lots = (awaiting_inspection(MaterialLot.objects.filter(tenant=tenant))  # tenant-safe: explicit tenant filter
+            .filter(status__in=('RECEIVED', 'AWAITING_INSPECTION'))
             .select_related('material', 'material_type', 'supplier')
             .order_by('received_date', 'lot_number')[:SOURCE_CAP])
     for lot in lots:
@@ -128,15 +139,14 @@ def _training_due_me(tenant, user) -> Iterable[AttentionItem]:
             kind='training_due', object_id=item.training_type_id,
             title=f"{item.training_name}: {item.status_text.lower()}",
             detail="Required training",
-            # Missing with no new-hire grace is due from day one: now, not "upcoming".
-            due=item.due_date or tenant_today(tenant),
+            due=item.due_date,
             link="/quality/training/due", assignee_id=user.pk)
 
 
 def _capa_tasks(tenant, user) -> Iterable[AttentionItem]:
     """CAPA tasks assigned to the user, not completed — what the Inbox listed."""
     from Tracker.models import CapaTasks
-    tasks = (CapaTasks.objects.for_user(user)  # tenant-safe: SecureManager for_user
+    tasks = (CapaTasks.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
              .filter(assigned_to=user).exclude(status='COMPLETED')
              .select_related('capa').order_by('due_date')[:SOURCE_CAP])
     for t in tasks:
@@ -153,7 +163,7 @@ def _approvals(tenant, user) -> Iterable[AttentionItem]:
     definition as the approvals inbox endpoint)."""
     from Tracker.models import ApprovalRequest
     from Tracker.services.core.approval import pending_approvals_for
-    qs = (pending_approvals_for(ApprovalRequest.objects.for_user(user), user)  # tenant-safe: SecureManager for_user
+    qs = (pending_approvals_for(ApprovalRequest.objects.for_user(user).filter(tenant=tenant), user, tenant)  # tenant-safe: explicit tenant filter
           .select_related('requested_by', 'content_type')
           .prefetch_related('responses', 'approver_assignments', 'group_assignments')
           .order_by('due_date')[:SOURCE_CAP])
@@ -166,30 +176,41 @@ def _approvals(tenant, user) -> Iterable[AttentionItem]:
             link="/inbox", assignee_id=user.pk, record=a)
 
 
-def _dispositions(tenant, user) -> Iterable[AttentionItem]:
-    """Dispositions assigned to the user and still open — what the Inbox listed."""
+def _disposition_rows(tenant, user, *, assigned_to):
     from Tracker.models import QuarantineDisposition
-    qs = (QuarantineDisposition.objects.for_user(user)  # tenant-safe: SecureManager for_user
-          .filter(assigned_to=user).exclude(current_state='CLOSED')
-          .select_related('ncr').order_by('due_date')[:SOURCE_CAP])
-    for d in qs:
+    qs = (QuarantineDisposition.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
+          .exclude(current_state='CLOSED').select_related('ncr'))
+    qs = qs.filter(assigned_to__isnull=True) if assigned_to is None else qs.filter(assigned_to=assigned_to)
+    for d in qs.order_by('due_date')[:SOURCE_CAP]:
         yield AttentionItem(
             kind='disposition', object_id=str(d.id),
             title=f"Decide {d.disposition_number}",
             detail=((d.ncr.description if d.ncr_id else '') or '')[:80],
             due=d.due_date, link=f"/production/dispositions/{d.id}/edit",
-            assignee_id=user.pk, record=d)
+            assignee_id=assigned_to.pk if assigned_to is not None else None, record=d)
+
+
+def _dispositions(tenant, user) -> Iterable[AttentionItem]:
+    """Dispositions assigned to the user and still open — what the Inbox listed."""
+    return _disposition_rows(tenant, user, assigned_to=user)
+
+
+def _unassigned_dispositions(tenant, user) -> Iterable[AttentionItem]:
+    """Open dispositions nobody has taken — for QA and leads (change_ncr, the "NCRs to
+    take" line; ruling 2026-12-01). Gone from everyone's list once someone takes one."""
+    return _disposition_rows(tenant, user, assigned_to=None)
 
 
 SOURCES: tuple[Source, ...] = (
-    Source('held_lot', 'Lots on hold at receiving', 'Tracker.approve_disposition', _held_lots),
-    Source('awaiting_inspection', 'Lots waiting for inspection', 'Tracker.inspect_materiallot',
+    Source('held_lot', 'Lots on hold', 'approve_disposition', _held_lots),
+    Source('awaiting_inspection', 'Lots waiting for inspection', 'inspect_materiallot',
            _awaiting_inspection),
-    Source('late_delivery', 'Late deliveries', 'Tracker.chase_materiallot', _late_deliveries),
+    Source('late_delivery', 'Late deliveries', 'chase_materiallot', _late_deliveries),
     Source('training_due', 'Your training', None, _training_due_me),
     Source('capa_task', 'CAPA tasks', None, _capa_tasks),
     Source('approval', 'Approvals', None, _approvals),
     Source('disposition', 'Dispositions', None, _dispositions),
+    Source('disposition_unassigned', 'Dispositions to take', 'change_ncr', _unassigned_dispositions),
 )
 
 BUCKETS = ('overdue', 'due_today', 'this_week', 'upcoming')
@@ -211,16 +232,25 @@ def needs_you(tenant, user, *, limit: int | None = None) -> dict:
     """What's waiting on ``user``: {bucket: [AttentionItem…]} plus the total, each bucket
     soonest-due first. ``limit`` keeps the first N across the buckets in order — overdue
     first (the home card); None keeps them all (the Inbox)."""
+    from Tracker.utils.tenant_context import tenant_context
     today = tenant_today(tenant)
     mine: list[AttentionItem] = []
-    for source in SOURCES:
-        if source.perm is not None and not user.has_perm(source.perm):
-            continue
-        for item in source.items(tenant, user):
-            # Assigned to someone else: never offered to this user.
-            if item.assignee_id is not None and item.assignee_id != user.pk:
-                continue
-            mine.append(item)
+    # The tenant is explicit, request or not (a digest, a Celery task): permissions are
+    # checked in IT, and the sources' for_user() reads it as the request would set it.
+    previous = getattr(user, '_current_tenant', None)
+    user._current_tenant = tenant
+    try:
+        with tenant_context(tenant.pk):
+            for source in SOURCES:
+                if source.perm is not None and not user.has_tenant_perm(source.perm, tenant):
+                    continue
+                for item in source.items(tenant, user):
+                    # Assigned to someone else: never offered to this user.
+                    if item.assignee_id is not None and item.assignee_id != user.pk:
+                        continue
+                    mine.append(item)
+    finally:
+        user._current_tenant = previous
     grouped: dict[str, list[AttentionItem]] = {b: [] for b in BUCKETS}
     for item in mine:
         grouped[bucket_of(item.due, today)].append(item)

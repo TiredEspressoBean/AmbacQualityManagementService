@@ -88,8 +88,10 @@ class TrainingDueProvider(ScheduledContentProvider):
         own = validated_params.get("audience", AUDIENCE_OWN) == AUDIENCE_OWN
         # Everyone's gaps go only to whoever records training — the same rule as the Due
         # view (walk 2026-12-01): sent to all staff, the rest get their own list.
-        if not own and not (hasattr(recipient, "has_perm")
-                            and recipient.has_perm("Tracker.change_trainingrecord")):
+        # In THIS tenant, explicitly: a schedule fires with no request, and the
+        # recipient's home tenant isn't necessarily this one (review 2026-12-01).
+        if not own and not (hasattr(recipient, "has_tenant_perm")
+                            and recipient.has_tenant_perm("change_trainingrecord", tenant)):
             own = True
         if own and not hasattr(recipient, "job_role_id"):
             return None  # an external contact has no training of ours

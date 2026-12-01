@@ -10,6 +10,23 @@ the only writers of either, so the two never disagree.
 """
 from __future__ import annotations
 
+# How each hold code reads to a person (the UI's components/receiving/lotStatus HOLD_LABELS).
+HOLD_LABELS = {
+    "SUPPLIER_UNQUALIFIED": "Unqualified supplier",
+    "PART_UNAPPROVED": "Unapproved part",
+    "SHELF_LIFE_EXPIRED": "Shelf life expired",
+    "AWAITING_COC": "Awaiting CoC",
+    "AWAITING_HEAT_NUMBER": "Awaiting heat number",
+    "WHOLE_LOT_REJECT_REQUESTED": "Whole-lot reject requested",
+    "GAUGE_UNAVAILABLE": "Gauge unavailable",
+    "QUALITY_GATE": "Held by a quality gate",
+    "MANUAL": "Held by QA",
+}
+
+
+def hold_label(code: str) -> str:
+    return HOLD_LABELS.get(code, code.replace("_", " ").capitalize())
+
 
 def holds(lot) -> list[str]:
     codes = list(lot.hold_reasons or [])

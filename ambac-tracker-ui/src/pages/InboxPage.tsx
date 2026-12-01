@@ -741,7 +741,9 @@ export function InboxPage() {
         overdue: [], due_today: [], due_this_week: [], upcoming: [],
     };
     for (const bucket of Object.keys(BUCKET_TO_URGENCY) as AttentionBucket[]) {
-        grouped[BUCKET_TO_URGENCY[bucket]] = (data?.[bucket] ?? []).map(toInboxItem);
+        // Overdue is the server's call (the plant's today), not the browser's clock.
+        grouped[BUCKET_TO_URGENCY[bucket]] = (data?.[bucket] ?? [])
+            .map((i) => ({ ...toInboxItem(i), isOverdue: bucket === "overdue" }));
     }
     const items = Object.values(grouped).flat();
 
@@ -784,27 +786,27 @@ export function InboxPage() {
                 <TabsList>
                     <TabsTrigger value="all" className="gap-2">
                         All
-                        {totalCount > 0 && <Badge variant="secondary">{totalCount}</Badge>}
+                        <Badge variant="secondary">{totalCount}</Badge>
                     </TabsTrigger>
                     <TabsTrigger value="tasks" className="gap-2">
                         <ClipboardList className="h-4 w-4" />
                         Tasks
-                        {capaTaskCount > 0 && <Badge variant="secondary">{capaTaskCount}</Badge>}
+                        <Badge variant="secondary">{capaTaskCount}</Badge>
                     </TabsTrigger>
                     <TabsTrigger value="approvals" className="gap-2">
                         <FileSignature className="h-4 w-4" />
                         Approvals
-                        {approvalCount > 0 && <Badge variant="secondary">{approvalCount}</Badge>}
+                        <Badge variant="secondary">{approvalCount}</Badge>
                     </TabsTrigger>
                     <TabsTrigger value="dispositions" className="gap-2">
                         <PackageSearch className="h-4 w-4" />
                         Dispositions
-                        {dispositionCount > 0 && <Badge variant="secondary">{dispositionCount}</Badge>}
+                        <Badge variant="secondary">{dispositionCount}</Badge>
                     </TabsTrigger>
                     <TabsTrigger value="other" className="gap-2">
                         <Bell className="h-4 w-4" />
                         Other
-                        {otherCount > 0 && <Badge variant="secondary">{otherCount}</Badge>}
+                        <Badge variant="secondary">{otherCount}</Badge>
                     </TabsTrigger>
                 </TabsList>
 

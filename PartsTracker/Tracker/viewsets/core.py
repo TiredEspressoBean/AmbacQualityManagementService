@@ -2563,7 +2563,8 @@ class ApprovalRequestViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMix
         """Get all approval requests pending for current user"""
         # One definition of "waiting on me" — the "Needs you" list reads the same one.
         from Tracker.services.core.approval import pending_approvals_for
-        pending_approvals = pending_approvals_for(self.get_queryset(), request.user)
+        pending_approvals = pending_approvals_for(self.get_queryset(), request.user,
+                                                  getattr(request, 'tenant', None))
 
         page = self.paginate_queryset(pending_approvals)
         if page is not None:

@@ -16371,6 +16371,7 @@ export type PatchedTenantSettingsUpdateRequestRequest = Partial<{
   change_control_mode: ChangeControlModeEnum;
   /**
    * @minimum 0
+   * @maximum 365
    */
   receiving_grace_days: number;
   allowed_domains: Array</**
@@ -31512,7 +31513,7 @@ const PatchedTenantSettingsUpdateRequestRequest = z
     address: z.string().nullable(),
     default_timezone: z.string().min(1),
     change_control_mode: ChangeControlModeEnum,
-    receiving_grace_days: z.number().int().gte(0),
+    receiving_grace_days: z.number().int().gte(0).lte(365),
     allowed_domains: z.array(z.string().min(1)),
   })
   .partial();

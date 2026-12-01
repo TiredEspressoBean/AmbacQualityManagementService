@@ -813,19 +813,18 @@ def training_due(tenant, *, training_type_ids=None, include_missing=True,
                 continue
             if not include_missing:
                 continue
-            due = None
-            if t.complete_within_days is not None:
-                # From when it fell on them — their joining, or when the requirement was
-                # made if that's later (the earliest of their role's and all staff's) —
-                # on the plant's calendar.
-                made = [since[k] for k in ((u.job_role_id, col), (None, col))
-                        if k in since and col in (staff_reqs if k[0] is None
-                                                  else role_reqs.get(u.job_role_id, {}))]
-                fell = max(u.date_joined, min(made)) if made else u.date_joined
-                due = fell.astimezone(tz).date() + timedelta(days=t.complete_within_days)
-                if today < due:
-                    continue  # still inside the grace period
-            items.append(item(DUE_MISSING, (today - due).days if due else None, due))
+            # Due from when it fell on them — their joining, or when the requirement was
+            # made if that's later (the earliest of their role's and all staff's) — plus
+            # any days to complete, on the plant's calendar. With no completion window it
+            # was due that day, so it reads overdue from the next (review 2026-12-01).
+            made = [since[k] for k in ((u.job_role_id, col), (None, col))
+                    if k in since and col in (staff_reqs if k[0] is None
+                                              else role_reqs.get(u.job_role_id, {}))]
+            fell = max(u.date_joined, min(made)) if made else u.date_joined
+            due = fell.astimezone(tz).date() + timedelta(days=t.complete_within_days or 0)
+            if today < due:
+                continue  # still inside the grace period
+            items.append(item(DUE_MISSING, (today - due).days, due))
     return items
 
 

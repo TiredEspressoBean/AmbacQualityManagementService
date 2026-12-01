@@ -660,6 +660,11 @@ class SecureQuerySet(models.QuerySet):
         """
         return self.for_export_control(user).for_classification(user)
 
+    # Tenant resolution: the perm checks below read the user's tenant as
+    # `user._current_tenant` (set by TenantMiddleware), else their HOME tenant. A caller
+    # outside a request (task, schedule, command) enters tenant_context(tenant) and sets
+    # user._current_tenant = tenant first — as services/core/attention.needs_you does.
+    # (User ruling 2026-12-01: this stays as is; callers set the tenant.)
     def for_user(self, user, include_archived=False):
         """
         Apply user-based filtering for data scoping.
@@ -1920,6 +1925,9 @@ class User(AbstractUser):
     # Tenant-Scoped Group Methods
     # =========================================================================
 
+    # With no tenant this is the HOME tenant, not the request's. Outside a request, pass
+    # the tenant (or enter tenant_context and set _current_tenant, as needs_you does);
+    # the approval-stage lookups that call it bare stay as they are (ruling 2026-12-01).
     def get_tenant_groups(self, tenant=None):
         """
         Get all TenantGroups the user belongs to in the specified tenant.

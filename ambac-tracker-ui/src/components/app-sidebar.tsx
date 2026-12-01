@@ -59,7 +59,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useAuthUser } from "@/hooks/useAuthUser"
 import { LoginLink } from "@/components/login-link-sidebar"
-import { useMyCapaTasks } from "@/hooks/useMyCapaTasks"
+import { useNeedsYou } from "@/hooks/useNeedsYou"
 import { useMyPendingApprovals } from "@/hooks/useMyPendingApprovals"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { DATA_MANAGEMENT_VIEW_PERMS } from "@/lib/data-management/tables"
@@ -157,7 +157,9 @@ export function AppSidebar({
     ...props
 }: React.ComponentProps<typeof Sidebar>) {
     const { data: user } = useAuthUser()
-    const { data: myTasks } = useMyCapaTasks()
+    // The Inbox badge is the "Needs you" total: one count everywhere (same query as the
+    // home card).
+    const { data: needsYou } = useNeedsYou(8)
     const { data: myApprovals } = useMyPendingApprovals()
     const { hasAny, isLoading: permissionsLoading } = usePermissionSet()
 
@@ -208,12 +210,7 @@ export function AppSidebar({
     ], [isUserAdmin, isPlatformStaff, permissionsLoading])
     const showAdmin = adminPages.length > 0
 
-    // Calculate inbox badge count (pending tasks + pending approvals)
-    const inboxCount = useMemo(() => {
-        const taskCount = myTasks?.filter(t => t.status !== "COMPLETED").length ?? 0
-        const approvalCount = myApprovals?.length ?? 0
-        return taskCount + approvalCount
-    }, [myTasks, myApprovals])
+    const inboxCount = needsYou?.total ?? 0
 
     // Build personal pages with dynamic badge
     const personalPagesWithBadge: Page[] = useMemo(() => [

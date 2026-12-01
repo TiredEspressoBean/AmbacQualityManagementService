@@ -11,11 +11,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PendingApproval } from "@/hooks/useMyPendingApprovals";
 import { ATTENTION_BUCKETS, useNeedsYou, type AttentionBucket, type AttentionItem } from "@/hooks/useNeedsYou";
 import { getApprovalReferenceUrl } from "@/lib/inbox/approvalLink";
+import { useAuthUser } from "@/hooks/useAuthUser";
 import { parseDateOnly } from "@/lib/date-only";
 import { cn } from "@/lib/utils";
 
 const BUCKET_LABEL: Record<AttentionBucket, string> = {
-    overdue: "Overdue", due_today: "Today", this_week: "This week", upcoming: "Later",
+    overdue: "Overdue", due_today: "Today", this_week: "This week", upcoming: "Upcoming",
 };
 
 const BUCKET_TONE: Record<AttentionBucket, string> = {
@@ -33,9 +34,12 @@ function linkFor(item: AttentionItem): string {
 }
 
 export function NeedsYouCard({ limit = 8 }: { limit?: number }) {
+    // Staff work: a customer's portal account has none of it.
+    const { data: me } = useAuthUser();
     const { data, isLoading, isError } = useNeedsYou(limit);
     const rows = ATTENTION_BUCKETS.flatMap((b) => (data?.[b] ?? []).map((item) => ({ item, bucket: b })));
     const total = data?.total ?? 0;
+    if (me && me.user_type !== "INTERNAL") return null;
 
     return (
         <Card>

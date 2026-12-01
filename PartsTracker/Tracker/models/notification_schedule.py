@@ -303,7 +303,7 @@ class NotificationSchedule(SecureModel):
         share the same admin role)."""
         if self.is_personal:
             return self.owner_user_id == user.id
-        return user.has_perm("Tracker.edit_notification_rules")
+        return user.has_tenant_perm("edit_notification_rules", self.tenant)
 
     @property
     def is_weekly(self) -> bool:

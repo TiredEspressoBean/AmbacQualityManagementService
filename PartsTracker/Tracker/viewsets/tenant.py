@@ -283,7 +283,7 @@ class TenantSettingsView(APIView):
                 'change_control_mode': serializers.ChoiceField(
                     choices=['SIMPLIFIED', 'REGULATED'], required=False,
                 ),
-                'receiving_grace_days': serializers.IntegerField(required=False, min_value=0),
+                'receiving_grace_days': serializers.IntegerField(required=False, min_value=0, max_value=365),
                 'allowed_domains': serializers.ListField(child=serializers.CharField(), required=False),
             }
         ),
@@ -367,8 +367,8 @@ class TenantSettingsView(APIView):
                 days = int(request.data['receiving_grace_days'])
             except (TypeError, ValueError):
                 days = -1
-            if days < 0:
-                return Response({'detail': "receiving_grace_days must be a whole number of days, 0 or more."},
+            if not 0 <= days <= 365:
+                return Response({'detail': "receiving_grace_days must be a whole number of days, 0 to 365."},
                                 status=400)
             tenant.receiving_grace_days = days
 

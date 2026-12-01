@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { auditLogOptions } from "@/hooks/useRetrieveAuditLogEntries";
 import { locationSummaryOptions } from "@/hooks/useLocations";
 import { useContentTypeMapping } from "@/hooks/useContentTypes";
+import { api } from "@/lib/api/generated";
 import { endpointFn } from "@/lib/api/endpoint-fn";
 import { CorrectionReasons } from "@/components/audit/CorrectionReasons";
 import type { components } from "@/lib/api/generated-types";
@@ -45,8 +46,14 @@ const show = (v: unknown) => {
 };
 /** A field whose stored value is a code reads as its label (a lot's holds); a storage
  *  location's id reads as its name (a move showed a raw UUID — walk 2026-10-22). */
-const showField = (field: string, v: unknown, locationNames?: Map<string, string>) => {
+const showField = (field: string, v: unknown, locationNames?: Map<string, string>,
+                   partNames?: Map<string, string>) => {
     const n = norm(v);
+    // A work order closed by a unit's ending names the unit by its serial (a core's is its
+    // core number), not its id (walk 2026-12-01).
+    if (n !== null && field === "auto_closed_by" && partNames?.has(String(n))) {
+        return partNames.get(String(n))!;
+    }
     if (n !== null && (field === "hold_reason" || field === "hold_reasons")) {
         const codes = String(n).match(/[A-Z][A-Z_]+/g) ?? [];
         if (codes.length) return codes.map((c) => HOLD_LABELS[c] ?? c).join(", ");
@@ -152,6 +159,24 @@ export function RecordHistoryCard({ endpoint, id, model }: {
         return out.reverse();
     }, [versions, entriesByVersion]);
 
+    // The units an order's history names (auto_closed_by), read as their serials.
+    const partIds = useMemo(() => {
+        const ids = events.flatMap((ev) => ev.changes
+            .filter((c) => c.field === "auto_closed_by")
+            .flatMap((c) => [norm(c.from), norm(c.to)])
+            .filter((v): v is string => typeof v === "string" && v !== ""));
+        return [...new Set(ids)];
+    }, [events]);
+    const partQueries = useQueries({
+        queries: partIds.map((pid) => ({
+            queryKey: ["parts", "detail", pid] as const,
+            queryFn: () => api.api_Parts_retrieve({ params: { id: pid } }),
+            staleTime: 5 * 60_000,
+        })),
+    });
+    const partNames = new Map(partQueries.flatMap((q, i) =>
+        q.data ? [[partIds[i], q.data.ERP_id] as const] : []));
+
     const label: Record<Event["kind"], string> = {
         created: "Created", revision: "New revision", changed: "Changed", deleted: "Deleted",
     };
@@ -193,9 +218,9 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                                     {ev.changes.slice(0, 6).map((c) => (
                                         <div key={c.field} className="flex flex-wrap gap-1">
                                             <span className="font-medium">{fieldLabel(c.field)}:</span>
-                                            <span className="text-muted-foreground line-through">{showField(c.field, c.from, locationNames)}</span>
+                                            <span className="text-muted-foreground line-through">{showField(c.field, c.from, locationNames, partNames)}</span>
                                             <span className="text-muted-foreground">→</span>
-                                            <span>{showField(c.field, c.to, locationNames)}</span>
+                                            <span>{showField(c.field, c.to, locationNames, partNames)}</span>
                                         </div>
                                     ))}
                                     {ev.changes.length > 6 && (

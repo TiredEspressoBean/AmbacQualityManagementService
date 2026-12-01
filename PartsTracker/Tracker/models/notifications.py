@@ -98,7 +98,8 @@ class NotificationRuleManager(SecureManager):
         see only their own personal rules.
         """
         own_personal = self.filter(scope_kind=SCOPE_PERSONAL, owner_user=user)
-        if user.has_perm("Tracker.edit_notification_rules"):
+        # The request's tenant (TenantMiddleware sets it on the user); the manager has no row.
+        if user.has_tenant_perm("edit_notification_rules"):
             return self.exclude(scope_kind=SCOPE_PERSONAL).union(own_personal)
         return own_personal
 
@@ -269,7 +270,7 @@ class NotificationRule(SecureModel):
         classes call this instead of branching on scope_kind."""
         if self.is_personal:
             return self.owner_user_id == user.id
-        return user.has_perm("Tracker.edit_notification_rules")
+        return user.has_tenant_perm("edit_notification_rules", self.tenant)
 
     def effective_user_recipients(self, payload_dict=None):
         """Users who should receive a notification from this rule.
