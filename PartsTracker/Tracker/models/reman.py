@@ -281,6 +281,9 @@ class Core(SecureModel):
             # teardown capture without them (user decision 2026-10-28, B5).
             ('request_core_authorisation', 'Can send a unit for customer authorisation'),
             ('release_core', 'Can release a torn-down unit to its exit'),
+            # Undoing a scrap or return made by mistake, with a reason: QA Manager
+            # (user ruling 2026-12-01).
+            ('reopen_core', 'Can reopen a scrapped or returned core'),
         ]
 
     def save(self, *args, **kwargs):

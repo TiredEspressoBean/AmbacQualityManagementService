@@ -372,9 +372,11 @@ def decide_disposition(
                 raise ValueError(f"Changing a {label} decision {verb} the part: say why.")
             from Tracker.services.reman.core_steps import core_of
             if core_of(part) is not None:
+                # A core's end is undone on the core itself (services/reman/core.reopen_core),
+                # which puts it back at its earlier stage — not by re-deciding.
                 raise ValueError(
-                    f"This unit is a core; a {core_state} core is reinstated from its core "
-                    "page, not by changing the disposition.")
+                    "This unit is a core: changing the disposition won't bring it back. "
+                    "Use Reopen core… on its core page (QA Manager).")
             unscrap = part
             who = (authorized_by.get_full_name() or authorized_by.get_username()) if authorized_by else 'someone'
             notes = (f"Decision changed from {label} to {valid[disposition_type]} by {who}; "

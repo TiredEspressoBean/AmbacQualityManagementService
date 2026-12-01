@@ -15,7 +15,7 @@ import { CorrectCoreReceiptButton } from "@/components/reman/CorrectCoreReceiptB
 import { useCoreLifecycleAction } from "@/hooks/useReleaseCore";
 import { CustomerAnswerDialog } from "@/components/WorkOrderCoresCard";
 import { WorkThisUnit } from "@/components/reman/WorkThisUnit";
-import { IssueCreditButton, ScrapCoreButton } from "@/components/reman/CoreLifecycleActions";
+import { IssueCreditButton, ReopenCoreButton, ScrapCoreButton } from "@/components/reman/CoreLifecycleActions";
 import { useRetrieveHarvestedComponents } from "@/hooks/useRetrieveHarvestedComponents";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -168,6 +168,7 @@ export function CoreDetailPage() {
                     )}
                     <WorkThisUnit core={core} />
                     <ScrapCoreButton core={core} />
+                    <ReopenCoreButton core={core} />
                     <IssueCreditButton core={core} />
                 </div>
             </div>

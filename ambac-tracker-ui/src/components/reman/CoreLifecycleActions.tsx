@@ -73,6 +73,59 @@ export function ScrapCoreButton({ core }: {
     );
 }
 
+/** Reopen a core scrapped or returned by mistake: back to the stage it was at before,
+ *  with a reason (QA Manager — reopen_core; user ruling 2026-12-01). */
+export function ReopenCoreButton({ core }: {
+    core: { id: string | number; core_number?: string; status?: string };
+}) {
+    const [open, setOpen] = useState(false);
+    const [reason, setReason] = useState("");
+    const qc = useQueryClient();
+    const canReopen = usePermissionSet().has("reopen_core");
+    const reopen = useMutation({
+        mutationFn: () =>
+            api.api_Cores_reopen_create({ reason: reason.trim() }, {
+                params: { id: String(core.id) },
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            }),
+        onSuccess: () => {
+            toast.success(`${core.core_number ?? "Core"} reopened`);
+            setOpen(false);
+            setReason("");
+            qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "cores" || q.queryKey[0] === "core" });
+        },
+        onError: (e) => toast.error(detailOf(e, "Could not reopen the core.")),
+    });
+    if (!canReopen || (core.status !== "SCRAPPED" && core.status !== "RETURNED")) return null;
+
+    return (
+        <>
+            <Button variant="outline" onClick={() => setOpen(true)}>Reopen core…</Button>
+            <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Reopen {core.core_number}</DialogTitle>
+                        <DialogDescription>
+                            For a {core.status === "SCRAPPED" ? "scrap" : "return"} made by mistake. The core
+                            goes back to the stage it was at before, and its part with it. A core that left on
+                            a shipment is reopened by voiding the shipment instead.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
+                              aria-label="Why it's being reopened"
+                              placeholder="e.g. The mark was a casting flash, not a crack" />
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                        <Button disabled={!reason.trim() || reopen.isPending} onClick={() => reopen.mutate()}>
+                            {reopen.isPending ? "Reopening…" : "Reopen core"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
 /** Records that the core credit was issued. Informational: the credit itself is
  *  settled in the accounting system — UQMES only keeps that it happened. */
 export function IssueCreditButton({ core }: {

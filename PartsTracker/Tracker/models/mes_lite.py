@@ -3082,6 +3082,11 @@ class WorkOrder(SecureModel):
     """Planned time span estimated for completing this work order."""
 
     true_completion = models.DateField(null=True, blank=True)
+    # Set when the order closed BY ITSELF, every unit having ended: the unit whose ending
+    # did it. Undoing that unit's ending (reopening a scrapped core) reopens the order.
+    auto_closed_by = models.ForeignKey(
+        'Tracker.Parts', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        help_text="The unit whose ending closed this order automatically.")
     """Actual calendar date when the work was completed."""
 
     true_duration = models.DurationField(null=True, blank=True)

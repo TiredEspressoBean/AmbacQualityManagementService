@@ -726,6 +726,10 @@ PART_FORCE_ADVANCE = ['force_advance_part']
 # in STAFF_OPERATIONAL_WRITE, so every staff role, Receiving included, could void one.
 SHIPMENT_VOID = ['void_customershipment']
 
+# Reopening a core scrapped or returned by mistake, with a reason: QA Manager (user
+# ruling 2026-12-01), and Tenant Admin as for the other QA-Manager decisions.
+CORE_REOPEN = ['reopen_core']
+
 # Receiving a customer's return (RMA) and sending one back unrepaired: QA Manager, QA
 # Inspector, Shift Lead, Production Manager, Tenant Admin and Receiving — returns land at
 # the dock (user ruling 2026-11-30). Receipt raises the holding NCR, so each holds add_ncr.
@@ -772,6 +776,7 @@ GROUP_PRESETS = {
         'name': 'Tenant Admin',
         'description': 'Tenant administrator - full access within their organization',
         'permissions': [
+            *CORE_REOPEN,
             *WORK_ORDER_RELEASE,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
@@ -840,6 +845,7 @@ GROUP_PRESETS = {
         'name': 'QA Manager',
         'description': 'Quality management, approvals, CAPA control',
         'permissions': [
+            *CORE_REOPEN,
             *WORK_ORDER_HOLD_CLEAR,
             *PART_STATUS_CORRECT,
             *PART_FORCE_ADVANCE,

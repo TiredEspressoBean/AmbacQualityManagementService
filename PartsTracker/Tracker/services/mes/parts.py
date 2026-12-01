@@ -180,7 +180,7 @@ def _cascade_work_order_completion(part: Parts) -> None:
     too (services/qms/customer_return.follow; no-op for other parts)."""
     from Tracker.services.qms.customer_return import follow
     follow(part)
-    _cascade_work_order_completion_for_subject(part.work_order)
+    _cascade_work_order_completion_for_subject(part.work_order, by_part=part)
 
 
 # What "ended" means for an ORDINARY part — unchanged by the core-as-part work. A reman
@@ -217,7 +217,7 @@ def _part_has_ended(part) -> bool:
     return part.part_status in _ENDED_PART_STATUSES
 
 
-def _cascade_work_order_completion_for_subject(wo) -> None:
+def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     """
     WorkOrder completion cascade.
 
@@ -252,7 +252,10 @@ def _cascade_work_order_completion_for_subject(wo) -> None:
         wo.workorder_status = WorkOrderStatus.COMPLETED
 
     wo.true_completion = tenant_today(wo.tenant)
-    wo.save(update_fields=['workorder_status', 'true_completion'])
+    # Which unit's ending closed it: in the order's history (the save is audited), and
+    # how reopening that unit knows to reopen the order (services/reman/core.reopen_core).
+    wo.auto_closed_by = by_part
+    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:

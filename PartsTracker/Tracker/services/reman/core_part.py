@@ -87,7 +87,7 @@ def sync_part_status(core) -> None:
     # been harvested would never close. Offered on every ending; the cascade itself
     # decides, and leaves an already-closed order alone.
     if core.status in ENDED_STAGES and part.work_order_id:
-        _cascade_work_order_completion_for_subject(part.work_order)
+        _cascade_work_order_completion_for_subject(part.work_order, by_part=part)
 
 
 def create_core(*, tenant, work_order=None, step=None, core_number=None,
@@ -214,7 +214,8 @@ def assert_status_settable(part, new_status) -> None:
     if core.status in ENDED_STAGES:
         raise ValueError(
             f"{core.core_number} is a core that has ended ({core.get_status_display()}); "
-            "its status follows its reman stage and cannot be reopened here"
+            "its status follows its reman stage. A scrapped or returned core is reopened "
+            "with Reopen core… on its core page (QA Manager)"
         )
     if part.part_status == PartsStatus.CORE_BANKED:
         raise ValueError(

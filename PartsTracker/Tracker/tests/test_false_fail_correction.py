@@ -165,6 +165,18 @@ class ScrapRedecisionTests(FalseFailCorrectionTests):
             decide_disposition(self.ncr, disposition_type="USE_AS_IS", authorized_by=self.manager,
                                customer_approval={"reference": "CONC-9"})
 
+    def test_a_scrapped_core_isnt_brought_back_by_re_deciding(self):
+        # A core's scrap is undone by Reopen core… on the core, not by the disposition.
+        from unittest.mock import patch
+        from Tracker.services.qms.disposition import decide_disposition
+        self._scrap()
+        with patch("Tracker.services.reman.core_steps.core_of", return_value=object()):
+            with self.assertRaisesMessage(ValueError, "Use Reopen core"):
+                decide_disposition(self.ncr, disposition_type="REWORK", authorized_by=self.manager,
+                                   notes="Scrapped the wrong core.")
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.part_status, PartsStatus.SCRAPPED)
+
     def test_changing_scrap_unscraps_and_keeps_both_decisions(self):
         from Tracker.services.qms.disposition import decide_disposition
         self._scrap()

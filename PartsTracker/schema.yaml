@@ -6221,6 +6221,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/CoreReleaseRebuildError'
           description: ''
+  /api/Cores/{id}/reopen/:
+    post:
+      operationId: api_Cores_reopen_create
+      description: 'Reopen a core scrapped or returned by mistake: back to the stage
+        it was at before, its part following. QA Manager.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Core.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoreReopenInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CoreReopenInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CoreReopenInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Core'
+          description: ''
   /api/Cores/{id}/request_authorisation/:
     post:
       operationId: api_Cores_request_authorisation_create
@@ -57360,6 +57397,15 @@ components:
           type: string
       required:
       - detail
+    CoreReopenInputRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Why the scrap or return was a mistake.
+      required:
+      - reason
     CoreRequest:
       type: object
       description: Remanufacturing core serializer

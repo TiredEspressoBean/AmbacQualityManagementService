@@ -21540,6 +21540,7 @@ const CoreReleaseRebuild = z.object({
   expected_repair_count: z.number().int(),
 });
 const CoreReleaseRebuildError = z.object({ detail: z.string() });
+const CoreReopenInputRequest = z.object({ reason: z.string().min(1) });
 const CoreRequestAuthorisation = z.object({
   core: Core,
   over_and_above: z.array(z.string()),
@@ -31916,6 +31917,7 @@ export const schemas = {
   CoreReleaseInventoryError,
   CoreReleaseRebuild,
   CoreReleaseRebuildError,
+  CoreReopenInputRequest,
   CoreRequestAuthorisation,
   CoreRequestAuthorisationError,
   CoreReturnInputRequest,
@@ -37332,6 +37334,26 @@ committed to rebuilding — which is also what lets the same call answer
   },
   {
     method: "post",
+    path: "/api/Cores/:id/reopen/",
+    alias: "api_Cores_reopen_create",
+    description: `Reopen a core scrapped or returned by mistake: back to the stage it was at before, its part following. QA Manager.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: z.object({ reason: z.string().min(1) }),
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: Core,
+  },
+  {
+    method: "post",
     path: "/api/Cores/:id/request_authorisation/",
     alias: "api_Cores_request_authorisation_create",
     description: `Pause a customer&#x27;s unit for their authorisation of repairs its process doesn&#x27;t pre-approve and that weren&#x27;t sold with its rebuild level.`,
@@ -37985,7 +38007,10 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: z.void(),
-  },
+  }
+]);
+
+const endpoints1 = makeApi([
   {
     method: "get",
     path: "/api/Customers/export/:export_format/",
@@ -38015,10 +38040,7 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints1 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Customers/metadata/",
@@ -43325,7 +43347,10 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: PaginatedHubSpotPipelineStageList,
-  },
+  }
+]);
+
+const endpoints2 = makeApi([
   {
     method: "get",
     path: "/api/hubspot-pipeline-stages/:id/",
@@ -43340,10 +43365,7 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: HubSpotPipelineStage,
-  }
-]);
-
-const endpoints2 = makeApi([
+  },
   {
     method: "get",
     path: "/api/IncomingInspection/",
@@ -47689,7 +47711,10 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: CustomerRule,
-  },
+  }
+]);
+
+const endpoints3 = makeApi([
   {
     method: "get",
     path: "/api/notifications/rules/customer/:id/",
@@ -47707,10 +47732,7 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: CustomerRule,
-  }
-]);
-
-const endpoints3 = makeApi([
+  },
   {
     method: "put",
     path: "/api/notifications/rules/customer/:id/",
@@ -52623,7 +52645,10 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "post",
     path: "/api/process-change-orders/:id/implement/",
@@ -52660,10 +52685,7 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-orders/:id/mark-approved/",
@@ -57979,7 +58001,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
         schema: z.unknown(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/Shifts/metadata/",
@@ -57987,10 +58012,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/spc-baselines/",
@@ -63793,7 +63815,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: PaginatedTimeEntryList,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "post",
     path: "/api/TimeEntries/",
@@ -63808,10 +63833,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: TimeEntry,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/TimeEntries/:id/",

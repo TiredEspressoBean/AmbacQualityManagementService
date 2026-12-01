@@ -106,6 +106,112 @@ def scrap_core(core: Core, reason: str = '') -> Core:
     return core
 
 
+REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
+
+
+def _field_history(core: Core, field: str):
+    """(old, new) for each logged change of ``field`` on this core, newest first."""
+    import json
+    from auditlog.models import LogEntry
+    from django.contrib.contenttypes.models import ContentType
+
+    for entry in (LogEntry.objects  # tenant-safe: by this core's own content type and pk
+                  .filter(content_type=ContentType.objects.get_for_model(Core),
+                          object_pk=str(core.pk), changes__has_key=field)
+                  .order_by('-timestamp', '-id')):
+        changes = json.loads(entry.changes) if isinstance(entry.changes, str) else entry.changes
+        old, new = changes[field]
+        yield (None if old in (None, 'None', '') else old), new
+
+
+def stage_before(core: Core) -> str | None:
+    """The stage the core was at before it reached its current one — from the audit log
+    of its status changes (every stage write is a save, and every save is logged). None
+    when that isn't on record."""
+    for old, new in _field_history(core, 'status'):
+        if new == core.status:
+            return old
+    return None
+
+
+def reopen_core(core: Core, user, reason: str) -> Core:
+    """Undo a scrap or a return made by mistake (user ruling 2026-12-01: a QA Manager may).
+
+    The core goes back to the stage it was at before, read from its history — refused
+    when that isn't on record — and its part follows the stage. A core that left on a
+    shipment is refused: voiding the shipment brings it back. A reason is required and
+    kept as an edit of the core's status with the person.
+
+    Raises:
+        ValueError: no reason; not scrapped or returned; shipped; earlier stage unknown.
+    """
+    from django.contrib.contenttypes.models import ContentType
+    from django.db import transaction
+    from Tracker.models import RecordEdit
+
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValueError("Say why the core is being reopened.")
+    if core.status not in REOPENABLE_STAGES:
+        raise ValueError(
+            f"{core.core_number} is {core.get_status_display().lower()}; only a scrapped or "
+            "returned core is reopened.")
+    shipment = core.part.customer_shipment if core.part_id else None
+    if core.status == 'RETURNED' and shipment is not None and not shipment.is_voided:
+        raise ValueError(
+            f"{core.core_number} left on {shipment.shipment_number}. Void the shipment first.")
+    earlier = stage_before(core)
+    if earlier is None or earlier in REOPENABLE_STAGES:
+        raise ValueError("This core's earlier stage isn't on record; it can't be reopened.")
+    wo = core.part.work_order if core.part_id else None
+    reopen_order = False
+    if wo is not None and wo.workorder_status in ('COMPLETED', 'CANCELLED'):
+        # Closed by THIS core's ending (its last unit, scrapped by mistake): the same
+        # mistake, so the order reopens with it. Closed for any other reason: a core
+        # reopened onto it would be work nothing can pick up.
+        if wo.auto_closed_by_id != core.part_id:
+            raise ValueError(
+                f"{core.core_number}'s work order {wo.ERP_id} is "
+                f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "
+                "a closed order.")
+        reopen_order = True
+
+    with transaction.atomic():
+        RecordEdit.objects.create(
+            tenant=core.tenant, content_type=ContentType.objects.get_for_model(Core),
+            object_id=core.id, field_name='status', old_value=core.status,
+            new_value=earlier, reason=reason, edited_by=user)
+        fields = ['status', 'updated_at']
+        if core.status == 'SCRAPPED' and core.condition_grade == 'SCRAP':
+            # Scrapping set the grade; the grade it had before comes back with the stage.
+            before = next((old for old, new in _field_history(core, 'condition_grade')
+                           if new == 'SCRAP'), None)
+            if before:
+                core.condition_grade = before
+                fields.append('condition_grade')
+        if core.status == 'RETURNED':
+            core.returned_at = None
+            core.returned_by = None
+            core.return_reference = ''
+            fields += ['returned_at', 'returned_by', 'return_reference']
+        if reopen_order:
+            from Tracker.models import WorkOrder
+            RecordEdit.objects.create(
+                tenant=core.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
+                object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
+                new_value='IN_PROGRESS', edited_by=user,
+                reason=f"Reopened with {core.core_number}, whose ending had closed it: {reason}")
+            wo.workorder_status = 'IN_PROGRESS'
+            wo.true_completion = None
+            wo.auto_closed_by = None
+            wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
+            core.part.work_order = wo  # the part's cached order is the reopened one
+        core.status = earlier
+        core.save(update_fields=fields)
+        sync_part_status(core)
+    return core
+
+
 def issue_core_credit(core: Core) -> Core:
     """Mark core credit as issued.
 

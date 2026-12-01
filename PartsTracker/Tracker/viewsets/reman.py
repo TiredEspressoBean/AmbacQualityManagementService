@@ -135,6 +135,8 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         # Approving a repair the process doesn't pre-approve decides what work goes into
         # the unit — the same lead/QA tier as deciding a finding (accept_component).
         'approve_repair': ['accept_component'],
+        # Undoing a scrap or return made by mistake: QA Manager (ruling 2026-12-01).
+        'reopen': ['reopen_core'],
     }
     crud_exempt_actions = {
         'complete_disassembly',
@@ -142,7 +144,7 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         'request_authorisation_action', 'record_authorisation_action',
         'bulk_request_authorisation', 'bulk_record_authorisation',
         'correct_authorisation_action', 'correct_receipt_action',
-        'return_to_customer', 'approve_repair', 'scrap',
+        'return_to_customer', 'approve_repair', 'scrap', 'reopen',
     }
 
     def get_serializer_class(self):
@@ -198,6 +200,25 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
             core.scrap(reason=serializer.validated_data.get('reason', ''))
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(CoreSerializer(core, context={'request': request}).data)
+
+    @extend_schema(
+        request=inline_serializer(name="CoreReopenInput", fields={
+            "reason": serializers.CharField(help_text="Why the scrap or return was a mistake."),
+        }),
+        responses={200: CoreSerializer},
+        description="Reopen a core scrapped or returned by mistake: back to the stage it "
+                    "was at before, its part following. QA Manager.",
+    )
+    @action(detail=True, methods=['post'])
+    def reopen(self, request, pk=None):
+        from Tracker.services.reman.core import reopen_core
+        core = self.get_object()
+        try:
+            reopen_core(core, request.user, request.data.get('reason', ''))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        core.refresh_from_db()
         return Response(CoreSerializer(core, context={'request': request}).data)
 
     @extend_schema(

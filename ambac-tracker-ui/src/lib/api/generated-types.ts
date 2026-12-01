@@ -2025,6 +2025,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Cores/{id}/reopen/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reopen a core scrapped or returned by mistake: back to the stage it was at before, its part following. QA Manager. */
+        post: operations["api_Cores_reopen_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Cores/{id}/request_authorisation/": {
         parameters: {
             query?: never;
@@ -24373,6 +24390,10 @@ export interface components {
         };
         CoreReleaseRebuildError: {
             detail: string;
+        };
+        CoreReopenInputRequest: {
+            /** @description Why the scrap or return was a mistake. */
+            reason: string;
         };
         /** @description Remanufacturing core serializer */
         CoreRequest: {
@@ -47818,6 +47839,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreReleaseRebuildError"];
+                };
+            };
+        };
+    };
+    api_Cores_reopen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Core. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoreReopenInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CoreReopenInputRequest"];
+                "multipart/form-data": components["schemas"]["CoreReopenInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Core"];
                 };
             };
         };
