@@ -59,6 +59,26 @@ the two cannot disagree — with one deliberate exception, below.
 
     So a clerk who picked the wrong mode has a window — and only that window.
 
+### Reopening a core scrapped or returned by mistake
+
+A core's scrap or return is undone on the core's page with **Reopen core…**,
+by a QA Manager (`reopen_core`), with a required reason. The core goes back to
+the stage it was at before, and its part follows. The reason is kept on its
+history.
+
+It's refused when:
+
+- the core's earlier stage isn't on record;
+- the core has left on a shipment that still stands (void the shipment first);
+- the core's work order was closed for some other reason than this core ending.
+
+If scrapping this core was what closed its work order (it was the order's last
+unit), reopening it reopens the order too. The order's history records both:
+which unit's ending closed it, and the reopen.
+
+Re-deciding a core's disposition doesn't bring it back. That route is refused
+for cores and points to **Reopen core…**.
+
 !!! note "A quality hold outranks the derived status"
     The one case where stage and status legitimately differ: if the part is in a
     QA hold, a stage change does **not** overwrite its status unless the new one
@@ -213,6 +233,7 @@ Cores can also arrive counted but unidentified, as a lot. See
 | `release_core` | **Release a torn-down unit** — to rebuild, to stock, or to harvest |
 | `complete_disassembly` | **Complete a teardown by hand**, outside its route, with a reason |
 | `scrap_core` | **Scrap a core** |
+| `reopen_core` | **Reopen a core** scrapped or returned by mistake (QA Manager, Tenant Admin) |
 | `grade_component` | Record or edit a harvested component |
 | `accept_component` | Accept components into stock, and apply or dismiss findings |
 | `reject_component` | Scrap a harvested component |

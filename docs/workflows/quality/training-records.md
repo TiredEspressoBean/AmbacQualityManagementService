@@ -96,7 +96,9 @@ reminder has:
     nothing due gets nothing, so a reminder sent to all staff nags only the
     people who need it, every week, until their record exists.
   - **Everyone's**: the recipient gets the whole list. Send it to HR or a
-    supervisor to follow up on whoever is still overdue.
+    supervisor to follow up on whoever is still overdue. Only people who
+    record training (the same people who see everyone on **Training Due**) get
+    everyone's list. Anyone else it's sent to gets their own instead.
 
 Before you rely on a reminder, use its **Preview**: pick a person and see
 exactly what they'd get today, or *Nothing due: no message*. Nothing is sent.
