@@ -137,7 +137,8 @@ a weekly or monthly summary sent on a timetable. A schedule delivers **in-app**
 Training reminders are schedules too, and are easier to set up from **Quality**
 > **Training** > **Reminders** (see [Training
 Records](../../workflows/quality/training-records.md#reminders)). Schedules have two scope tabs,
-**Tenant-wide** and **Customer-scoped** — there are no personal schedules.
+**Tenant-wide** and **Customer-scoped**. A person's own digest is set up from
+**My Notifications** instead (see [below](#your-own-notifications)).
 
 !!! note "Schedules don't deliver reports"
     Notification schedules send notification digests. They do not generate or
