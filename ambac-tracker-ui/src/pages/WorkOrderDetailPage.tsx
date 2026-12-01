@@ -1,6 +1,7 @@
 import { useParams, useSearch, Link } from "@tanstack/react-router";
 import { WorkOrderHoldBanner, WorkOrderHoldHistory, type WorkOrderHold } from "@/components/workorders/WorkOrderHoldBanner";
 import { MakeupPanel } from "@/components/workorders/MakeupPanel";
+import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { useState } from "react";
 import { useRetrieveWorkOrder } from "@/hooks/useRetrieveWorkOrder";
 import { useRetrieveParts } from "@/hooks/parts";
@@ -218,11 +219,12 @@ export function WorkOrderDetailPage() {
                 {/* Left Panel - Work Order Info & Forms */}
                 <ResizablePanel defaultSize={40} minSize={30} className="p-6">
                     <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
-                        <TabsList className="grid w-full grid-cols-4">
+                        <TabsList className="grid w-full grid-cols-5">
                             <TabsTrigger value="overview">Overview</TabsTrigger>
                             <TabsTrigger value="parts">Parts</TabsTrigger>
                             <TabsTrigger value="materials">Materials</TabsTrigger>
                             <TabsTrigger value="labor">Labor</TabsTrigger>
+                            <TabsTrigger value="history">History</TabsTrigger>
                         </TabsList>
 
                         <TabsContent value="overview" className="mt-6 h-full overflow-auto">
@@ -250,6 +252,12 @@ export function WorkOrderDetailPage() {
 
                         <TabsContent value="labor" className="mt-6 h-full overflow-auto">
                             <WorkOrderLaborPanel workOrderId={workOrderId} />
+                        </TabsContent>
+
+                        {/* Every change, with the reasons on record — an automatic close and
+                            what reopened it among them (walk 2026-12-01). */}
+                        <TabsContent value="history" className="mt-6 h-full overflow-auto">
+                            <RecordHistoryCard endpoint="WorkOrders" id={workOrderId} model="workorder" />
                         </TabsContent>
                     </Tabs>
                 </ResizablePanel>

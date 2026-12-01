@@ -20,8 +20,9 @@ export const useScrapCore = () => {
                 },
             ),
         onSuccess: () => {
+            // The core, and its History (audit trail + corrections), shown without a reload.
             queryClient.invalidateQueries({
-                predicate: (q) => q.queryKey[0] === "cores" || q.queryKey[0] === "core",
+                predicate: (q) => ["cores", "core", "record-edits", "logs"].includes(String(q.queryKey[0])),
             });
         },
     });

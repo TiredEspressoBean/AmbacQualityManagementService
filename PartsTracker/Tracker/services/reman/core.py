@@ -189,6 +189,10 @@ def reopen_core(core: Core, user, reason: str) -> Core:
             if before:
                 core.condition_grade = before
                 fields.append('condition_grade')
+            # The scrap note stays (history); the reopen is added after it, so the notes
+            # don't read as still scrapped (walk 2026-12-01).
+            core.condition_notes = f"{core.condition_notes}\nReopened: {reason}".strip()
+            fields.append('condition_notes')
         if core.status == 'RETURNED':
             core.returned_at = None
             core.returned_by = None

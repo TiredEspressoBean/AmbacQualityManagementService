@@ -92,7 +92,10 @@ export function ReopenCoreButton({ core }: {
             toast.success(`${core.core_number ?? "Core"} reopened`);
             setOpen(false);
             setReason("");
-            qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "cores" || q.queryKey[0] === "core" });
+            // The core, and its History — the reopen's reason shows at once, no reload.
+            qc.invalidateQueries({
+                predicate: (q) => ["cores", "core", "record-edits", "logs"].includes(String(q.queryKey[0])),
+            });
         },
         onError: (e) => toast.error(detailOf(e, "Could not reopen the core.")),
     });

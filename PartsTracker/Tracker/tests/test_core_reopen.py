@@ -41,6 +41,8 @@ class CoreReopenTests(TenantTestCase):
         core.refresh_from_db()
         core.part.refresh_from_db()
         self.assertEqual((core.status, core.condition_grade), ("IN_DISASSEMBLY", "B"))
+        # The scrap note stays; the reopen follows it (walk 2026-12-01).
+        self.assertTrue(core.condition_notes.endswith("Reopened: It was a casting mark, not a crack"))
         self.assertNotEqual(core.part.part_status, PartsStatus.SCRAPPED)
         edit = RecordEdit.objects.get(object_id=core.id, field_name="status")
         self.assertEqual((edit.old_value, edit.new_value), ("SCRAPPED", "IN_DISASSEMBLY"))
