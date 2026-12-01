@@ -24,7 +24,9 @@ function timeAgo(iso: string | null | undefined): string {
 export function NotificationBell() {
     const navigate = useNavigate();
     const { data: countData } = useUnreadNotificationCount();
-    const { data: recent = [] } = useNotificationFeed({ limit: 7 });
+    // Mounted with the header for the whole session, so it never refetches on mount:
+    // opening the bell fetches the list fresh, matching what the badge counted.
+    const { data: recent = [], refetch: refetchRecent } = useNotificationFeed({ limit: 7 });
     const markRead = useMarkNotificationRead();
     const markAll = useMarkAllNotificationsRead();
 
@@ -38,7 +40,7 @@ export function NotificationBell() {
     };
 
     return (
-        <Popover>
+        <Popover onOpenChange={(o) => { if (o) void refetchRecent(); }}>
             <PopoverTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative h-8 w-8" aria-label="Notifications">
                     <Bell className="h-4 w-4" />
