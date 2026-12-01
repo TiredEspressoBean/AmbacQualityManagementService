@@ -114,6 +114,8 @@ export function MaterialsPage() {
     const [shipLot, setShipLot] = useState<Lot | null>(null);
     const [remainderLot, setRemainderLot] = useState<Lot | null>(null);
     const canRejectWholeLot = usePermissionSet().has("reject_whole_lot");
+    // Chasing a supplier is its own perm (chase_materiallot; ruling 2026-12-01).
+    const canChase = usePermissionSet().has("chase_materiallot");
     const { downloadReport } = useReportEmail();
     const onOrderLens = tab === "onorder" || tab === "late";
     const [receiveLot, setReceiveLot] = useState<Lot | null>(null);
@@ -315,7 +317,7 @@ export function MaterialsPage() {
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onSelect={() => setChaseLot(l)}>Chase…</DropdownMenuItem>
+                                        {canChase && <DropdownMenuItem onSelect={() => setChaseLot(l)}>Chase…</DropdownMenuItem>}
                                         <DropdownMenuItem onSelect={() => setCancelLot(l)}>
                                             Cancel expected receipt…
                                         </DropdownMenuItem>

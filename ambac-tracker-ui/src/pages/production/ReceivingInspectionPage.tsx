@@ -139,6 +139,8 @@ export function ReceivingInspectionPage() {
     const sampleUnfinished = samplePlan?.report_status === "PENDING";
     const acceptWaiting = samplePlan?.accept_incomplete_pending ?? null;
     const canAcceptIncomplete = usePermissionSet().has("accept_incomplete_sample");
+    // Accepting or rejecting a lot is its own perm (inspect_materiallot; ruling 2026-12-01).
+    const canInspect = usePermissionSet().has("inspect_materiallot");
     const rejectMut = useRejectLot();
     const scarMut = useRaiseScar();
     // A SCAR is a supplier-tagged CAPA; raise_scar is gated by initiate_capa
@@ -314,7 +316,7 @@ export function ReceivingInspectionPage() {
                     )}
                     {/* The run decides the lot when its sample is done; accepting it before
                         then takes a reason and an approval, from here. */}
-                    {lot.status === "AWAITING_INSPECTION" && samplePlan?.has_substeps && sampleUnfinished && (
+                    {canInspect && lot.status === "AWAITING_INSPECTION" && samplePlan?.has_substeps && sampleUnfinished && (
                         <div className="border-t pt-3 space-y-2">
                             {acceptWaiting ? (
                                 <p className="text-sm text-muted-foreground">
@@ -489,6 +491,7 @@ export function ReceivingInspectionPage() {
                                     Finishing the sample decides the lot instead.
                                 </p>
                             )}
+                            {canInspect ? (
                             <div className="flex gap-2 border-t pt-3">
                                 <Button disabled={acceptMut.isPending || !!acceptWaiting}
                                     onClick={() => sampleUnfinished
@@ -504,6 +507,11 @@ export function ReceivingInspectionPage() {
                                     Reject
                                 </Button>
                             </div>
+                            ) : (
+                                <p className="border-t pt-3 text-sm text-muted-foreground">
+                                    Accepting or rejecting the lot is for incoming inspectors.
+                                </p>
+                            )}
                         </div>
                     )}
 

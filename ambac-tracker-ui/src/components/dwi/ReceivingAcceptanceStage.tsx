@@ -115,6 +115,8 @@ export function ReceivingAcceptanceStage({
     // Rejecting a whole lot back to the vendor is its own permission; without it the
     // dialog sends a request to QA instead.
     const canRejectWholeLot = usePermissionSet().has("reject_whole_lot");
+    // Accepting or rejecting a lot is its own perm (inspect_materiallot; ruling 2026-12-01).
+    const canInspect = usePermissionSet().has("inspect_materiallot");
 
     // Persist the DWI captures exactly once — _handle_measurement isn't
     // idempotent (each submit creates a new MeasurementResult), so a second
@@ -394,6 +396,7 @@ export function ReceivingAcceptanceStage({
                 </p>
             )}
 
+            {canInspect ? (
             <div className="flex gap-2 border-t pt-4">
                 <Button
                     className="h-11 min-w-32"
@@ -410,6 +413,11 @@ export function ReceivingAcceptanceStage({
                     Reject lot
                 </Button>
             </div>
+            ) : (
+                <p className="border-t pt-4 text-sm text-muted-foreground">
+                    Accepting or rejecting the lot is for incoming inspectors.
+                </p>
+            )}
 
             <RejectDispositionDialog
                 open={rejectOpen}

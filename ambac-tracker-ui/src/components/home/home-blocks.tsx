@@ -20,6 +20,7 @@
  *    via their real, existing `assigned_to` workflow (the auto-create signal
  *    assigns a QA user) — NOT the unbuilt scheduling system.
  */
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { useCalibrationsOverdue } from "@/hooks/useCalibrationsOverdue";
 import { WorkInProgressCard } from "@/components/operator/InFlightPicker";
 import { getApprovalDetailLink } from "@/lib/approvals/approval-detail-link";
@@ -1258,6 +1259,8 @@ const SUPPLIER_EXPIRY_HORIZON_DAYS = 60;
 function LateDeliveriesBlock() {
     const { data: rows = [] } = useLateDeliveries();
     const [chasing, setChasing] = useState<ChaseTarget | null>(null);
+    // Chasing a supplier is its own perm (chase_materiallot; ruling 2026-12-01).
+    const canChase = usePermissionSet().has("chase_materiallot");
     if (rows.length === 0) return null;
     const overdue = rows.filter((r) => r.state === "OVERDUE").length;
     return (
@@ -1302,7 +1305,9 @@ function LateDeliveriesBlock() {
                                 </div>
                             )}
                         </div>
-                        <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setChasing(r)}>Chase…</Button>
+                        {canChase && (
+                            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setChasing(r)}>Chase…</Button>
+                        )}
                         <Badge
                             variant={r.state === "OVERDUE" ? "destructive" : "outline"}
                             className="shrink-0 tabular-nums"
