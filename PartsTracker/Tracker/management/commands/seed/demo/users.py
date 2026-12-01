@@ -152,6 +152,8 @@ DEMO_USERS = [
         'first_name': 'Priya',
         'last_name': 'Nair',
         'role': 'Purchasing',
+        # The shop's new hire: inside a training's "days to complete after joining".
+        'joined_days_ago': 21,
         'user_type': 'INTERNAL',
         'is_staff': False,
         'is_active': True,
@@ -465,6 +467,15 @@ class DemoUserSeeder(BaseSeeder):
         if created:
             user.set_password(user_data['password'])
             user.save(update_fields=['password'])
+
+        # When they joined: years back for the established staff (1–8, stable per
+        # person), so a training's new-hire grace period has a real new hire to show
+        # against — every persona joining on reseed day made it undemonstrable.
+        from datetime import timedelta
+        from zlib import crc32
+        days = user_data.get('joined_days_ago', 365 + crc32(user_data['email'].encode()) % (7 * 365))
+        user.date_joined = timezone.now() - timedelta(days=days)
+        user.save(update_fields=['date_joined'])
 
         # Assign to TenantGroup(s) — support `role` (single) or `roles` (list)
         # for multi-role users (e.g., the persona-picker demo user).
