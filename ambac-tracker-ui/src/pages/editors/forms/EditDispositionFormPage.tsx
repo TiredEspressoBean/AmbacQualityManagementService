@@ -28,7 +28,6 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { ArrowLeft, Loader2, AlertTriangle, ExternalLink, CheckCircle, FileText, Boxes } from "lucide-react"
@@ -578,7 +577,9 @@ export default function EditDispositionFormPage() {
                                                           className="font-mono text-primary underline-offset-2 hover:underline">
                                                         {disposition.ncr_number}
                                                     </Link>
-                                                    <Badge variant="outline">{disposition.severity_display}</Badge>
+                                                    {disposition.severity && (
+                                                        <StatusBadge status={disposition.severity} label={disposition.severity_display ?? enumLabel(disposition.severity)} />
+                                                    )}
                                                 </div>
                                                 {disposition.description && (
                                                     <p className="whitespace-pre-wrap text-muted-foreground">{disposition.description}</p>
@@ -781,13 +782,14 @@ export default function EditDispositionFormPage() {
                                 <CardContent className="space-y-1 text-sm">
                                     {alsoOnNcr.map((p) => (
                                         <div key={p.id} className="flex justify-between items-center gap-2 rounded bg-muted/40 px-2 py-1">
-                                            <span className="font-mono text-xs">{p.erp_id}</span>
+                                            {/* IDs stay whole ("INJ-ESC-" / "002" broke mid-ID). */}
+                                            <span className="whitespace-nowrap font-mono text-xs">{p.erp_id}</span>
                                             <div className="flex items-center gap-1.5">
                                                 {p.disposition_id && (
                                                     <Link
                                                         to="/production/dispositions/$id/edit"
                                                         params={{ id: String(p.disposition_id) }}
-                                                        className="text-xs underline-offset-2 hover:underline"
+                                                        className="whitespace-nowrap text-xs underline-offset-2 hover:underline"
                                                     >
                                                         {p.disposition_number}
                                                         {p.disposition_type ? ` · ${dispositionTypeLabels[p.disposition_type] ?? p.disposition_type}` : ""}

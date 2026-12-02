@@ -321,8 +321,14 @@ function singular(title: string): string {
 
 /** A filter's heading from its field label: "Is disassembly" → "Disassembly",
  *  "Part Type" → "Part type". */
+// Acronyms keep their capitals when a field name is lower-cased ("Needs qa" → "Needs QA").
+const FILTER_ACRONYMS = ["qa", "ncr", "capa", "fpi", "erp", "id", "rma", "wo"];
+
 function filterHeading(display: string): string {
-    const t = display.replace(/^(Is|Has)\s+/i, "").toLowerCase();
+    const t = display.replace(/^(Is|Has)\s+/i, "").toLowerCase()
+        .split(" ")
+        .map((w) => (FILTER_ACRONYMS.includes(w) ? w.toUpperCase() : w))
+        .join(" ");
     return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -714,7 +720,8 @@ export function ModelEditorPage<T extends { id: string | number }>({
                         onValueChange={(val) => handleFilterChange(filter.name, val)}
                         value={activeFilters[filter.name] || '__all__'}
                     >
-                        <SelectTrigger className="w-[160px] xl:hidden">
+                        {/* Sized to its label: a fixed 160px cut "Requires sampling: all". */}
+                        <SelectTrigger className="w-auto min-w-[160px] xl:hidden">
                             <SelectValue placeholder={filterHeading(filter.display)} />
                         </SelectTrigger>
                         <SelectContent>

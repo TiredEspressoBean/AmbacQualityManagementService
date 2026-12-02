@@ -40,10 +40,11 @@ function useNcrList(view: View, me: number | undefined) {
 
 const covers = (n: Schema<"NCR">) => {
     const parts = n.members.filter((m) => m.part_id && m.held);
-    if (parts.length === 1) return parts[0]!.erp_id;
+    // An ID stays whole (the table keeps monospace on one line): "INJ- / SHOWCASE- / 001".
+    if (parts.length === 1) return <span className="font-mono text-xs">{parts[0]!.erp_id}</span>;
     if (parts.length > 1) return `${parts.length} parts`;
     const lot = n.members.find((m) => m.lot_number);
-    return lot ? `Lot ${lot.lot_number}` : "—";
+    return lot ? <>Lot <span className="font-mono text-xs">{lot.lot_number}</span></> : "—";
 };
 
 export function NcrListPage() {

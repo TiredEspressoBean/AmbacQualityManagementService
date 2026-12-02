@@ -3,7 +3,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { QaQuarantineActionsCell } from "@/components/qa-quarantine-actions-cell.tsx";
 import { usePartOpenDisposition } from "@/hooks/usePartOpenDisposition";
 import type { Schema } from "@/lib/api/types";
-import { formatDateTime } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Parts">>();
 
@@ -71,9 +71,26 @@ export function QaQuarantinePage() {
                 // every row of a quarantine list (walk 2026-12-02).
                 col({ header: "Why", renderCell: (p) => <QuarantineReason partId={String(p.id)} /> }),
                 col({ header: "Step", renderCell: (p) => p.step_name ?? "—" }),
-                col({ header: "Part Type", renderCell: (p) => p.part_type_name ?? p.part_type }),
-                col({ header: "Process", renderCell: (p) => p.process_name ?? "—" }),
-                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at) }),
+                // Type with its process beneath: one column, so Process isn't clipped
+                // under the sticky Actions and the type doesn't wrap to three lines.
+                col({
+                    header: "Part type",
+                    renderCell: (p) => (
+                        <div className="min-w-0">
+                            <div>{p.part_type_name ?? p.part_type}</div>
+                            {p.process_name && <div className="text-xs text-muted-foreground">{p.process_name}</div>}
+                        </div>
+                    ),
+                }),
+                // The date, whole; the time on hover ("Dec / 202 / 10:2 / AM" was cut).
+                col({
+                    header: "Created",
+                    renderCell: (p) => (
+                        <span className="whitespace-nowrap" title={formatDateTime(p.created_at)}>
+                            {formatDate(p.created_at)}
+                        </span>
+                    ),
+                }),
             ]}
             renderActions={(part) => <QaQuarantineActionsCell part={part} />}
         />

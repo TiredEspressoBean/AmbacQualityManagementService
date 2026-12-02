@@ -82,9 +82,13 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
       data-slot="table-cell"
       className={cn(
         // Text wraps, so a table fits its container instead of scrolling sideways
-        // and hiding columns; identifiers (monospace) and badges stay on one line
-        // (visual sweep 2026-12-02). A cell that must not wrap says whitespace-nowrap.
+        // and hiding columns; identifiers (monospace) stay on one line. A long badge
+        // ("Scope declined — to be returned unrepaired", "Held | Unqualified
+        // supplier") may wrap within 12rem rather than widen its column and squeeze
+        // the names beside it to three lines. A cell that must not wrap says
+        // whitespace-nowrap.
         "p-2 align-middle [&_.font-mono]:whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "[&_[data-slot=badge]]:max-w-48 [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left",
         className
       )}
       {...props}
