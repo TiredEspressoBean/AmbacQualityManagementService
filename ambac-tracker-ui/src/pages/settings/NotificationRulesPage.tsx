@@ -60,11 +60,11 @@ const SCOPE_LABELS: Record<Scope, string> = {
 };
 
 const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
-    tenant: "Fire for any matching event tenant-wide. Admin-authored.",
+    tenant: "Sent for any matching event in the organization. Set up by an admin.",
     customer:
-        "Fire only when the event references a specific customer. Used for outbound notifications to ExternalContacts at that customer.",
+        "Sent only for events about one customer, including to that customer's outside contacts.",
     personal:
-        "Each user authors their own rules. Owner is the implicit recipient — no recipient picker needed.",
+        "Each person sets up their own. Sent to you.",
 };
 
 type Section = "rules" | "schedules";
@@ -666,7 +666,7 @@ function CustomerSchedulesCard({ onEdit }: { onEdit: (id: string) => void }) {
     return (
         <ScheduleScopeCard
             title="Customer-scoped schedules"
-            description="Recurring deliveries for one customer organization. Used for outbound digests to ExternalContacts."
+            description="Recurring deliveries for one customer, such as digests to its outside contacts."
         >
             {renderScheduleTable({
                 isLoading,

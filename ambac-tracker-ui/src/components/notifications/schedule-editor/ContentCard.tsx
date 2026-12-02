@@ -99,7 +99,7 @@ function TrainingDueParams({
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="own">Each recipient their own training (nothing due, no message)</SelectItem>
+                        <SelectItem value="own">Each person gets their own list (people with nothing due get nothing)</SelectItem>
                         <SelectItem value="everyone">Everyone's, listed by person</SelectItem>
                     </SelectContent>
                 </Select>

@@ -55,18 +55,18 @@ export function ScopeCard({
                     <ScopeOption
                         value="tenant"
                         label="Tenant-wide"
-                        hint="Admin-authored. Recipients are internal users/groups."
+                        hint="Set up by an admin. Sent to the people and groups you pick."
                     />
                     <ScopeOption
                         value="customer"
                         label="Customer-scoped"
-                        hint="Routes to one customer's recipients (users, groups, or external contacts)."
+                        hint="For one customer: its people, groups or outside contacts."
                     />
                     {!hidePersonal && (
                         <ScopeOption
                             value="personal"
                             label="Personal"
-                            hint="Owner is the implicit recipient."
+                            hint="Sent to you."
                         />
                     )}
                 </RadioGroup>

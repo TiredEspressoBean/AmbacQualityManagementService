@@ -22,7 +22,7 @@ export function BasicsCard({
                     <Input
                         value={draft.name}
                         onChange={(e) => patch({ name: e.target.value })}
-                        placeholder="e.g. Acme weekly order digest"
+                        placeholder="e.g. Monday morning reminders"
                     />
                 </div>
                 <div className="space-y-2">

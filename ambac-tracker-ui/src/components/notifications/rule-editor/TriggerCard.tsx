@@ -129,7 +129,7 @@ function ModeToggle({
                 onClick={onAdvanced}
             >
                 <Code className="h-3.5 w-3.5 mr-1.5"/>
-                Advanced (CEL)
+                Advanced condition
             </Button>
         </div>);
 }

@@ -51,17 +51,17 @@ export function ScopeCard({
                     <ScopeOption
                         value="tenant"
                         label="Tenant-wide"
-                        hint="Admin-authored. Recipients are users/groups."
+                        hint="Set up by an admin. Sent to the people and groups you pick."
                     />
                     <ScopeOption
                         value="customer"
                         label="Customer-scoped"
-                        hint="Fires only for events referencing one customer. Can route to ExternalContacts."
+                        hint="Only for events about one customer. Can also reach that customer's outside contacts."
                     />
                     <ScopeOption
                         value="personal"
                         label="Personal"
-                        hint="Owner is the recipient. Use with `owner_user.id` in the condition."
+                        hint="Sent to you."
                     />
                 </RadioGroup>
 
@@ -94,7 +94,7 @@ export function ScopeCard({
 
                 {draft.scope === "personal" && (
                     <p className="text-xs text-muted-foreground">
-                        You're the implicit recipient — no recipient picker needed.
+                        Sent to you.
                     </p>
                 )}
             </CardContent>

@@ -142,7 +142,7 @@ export function ScheduleCard({
                             </SelectContent>
                         </Select>
                         <p className="text-[11px] text-muted-foreground">
-                            Wall-clock local time. UTC fire shifts ±1h on DST transitions.
+                            Sent at this time in this time zone, summer time included.
                         </p>
                     </div>
                 </div>
