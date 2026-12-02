@@ -164,10 +164,12 @@ def route_after_decision(disposition, user) -> None:
 def _move(part, step, user) -> None:
     from Tracker.models import PartsStatus, StepExecution, StepTransitionLog
 
+    from Tracker.services.mes.optional_usage import note_skipped_draw
     with transaction.atomic():
         StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
             part=part, step=part.step, exited_at__isnull=True).update(
                 status='COMPLETED', exited_at=timezone.now())
+        note_skipped_draw(part, part.step, "MRB routing")
         part.step = step
         if part.part_status == PartsStatus.QUARANTINED:
             part.part_status = PartsStatus.IN_PROGRESS

@@ -286,12 +286,15 @@ def consume_for_step(part, step, operator, bom_cache: dict | None = None
                 questions = optional_usage.questions_for_step(step)
             share = Decimal(str(line.quantity))
             needed = Decimal('0')
+            at_rate = False
             if not is_reman:
                 if str(line.id) in questions:
-                    answer = optional_usage.answer_for(part, step, questions[str(line.id)][1])
+                    substep, node_id = questions[str(line.id)]
+                    answer = optional_usage.answer_for(part, step, node_id, substep)
                     if answer is None:
-                        # Only a path that skips the gate gets here (a decision routing a
-                        # FAIL on, an MRB move): not drawn rather than stranding the unit.
+                        # Only a move that skips the release gate gets here (a decision
+                        # routing a FAIL on, a force advance): not drawn rather than
+                        # stranding the unit.
                         logger.warning("Optional part %s not answered for part=%s step=%s; "
                                        "nothing drawn.", item.name, part.id, step.id)
                         answer = {}
@@ -299,9 +302,12 @@ def consume_for_step(part, step, operator, bom_cache: dict | None = None
                         needed = Decimal(str(answer.get('quantity') or 0))
                         answered_lots = [l.get('lot_id') for l in answer.get('lots') or []]
                 elif line.usage_percent is not None:
-                    needed = optional_usage.rate_quantity(part, step, line, item.key)
+                    needed = optional_usage.rate_quantity(part, step, line)
+                    at_rate = True
             drawn = (_draw(part, step, item, needed, operator, result, customer_id,
                            preferred=answered_lots) if needed > 0 else Decimal('0'))
+            if at_rate:
+                optional_usage.record_rate_draw(part, step, line, drawn)
             # Whatever wasn't drawn of the unit's share comes off any kit picked for
             # the job, as a drawn line's does: left there, an optional pick held its
             # stock off on-hand forever.
@@ -332,8 +338,14 @@ def _draw(part, step, item, needed, operator, result, customer_id, preferred=())
     by_lot: dict = {}
     expired: list[str] = []
     picked = _picked_lots_for(part, step, item.key, tenant)
-    named = list(MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in=[p for p in preferred if p], **item_filter(item.key))) if preferred else []
+    # Named lots are checked when the answer is given (optional_usage._named_lots); the
+    # same rule again here, since a lot can be quarantined or emptied in between. One
+    # that no longer qualifies is passed over for the job's pick, then FEFO.
+    ids = [p for p in preferred if p]
+    by_id = {str(l.id): l for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, id__in=ids, archived=False, status__in=('ACCEPTED', 'IN_USE'),
+        quantity_remaining__gt=0, **item_filter(item.key))} if ids else {}
+    named = [by_id[str(p)] for p in dict.fromkeys(ids) if str(p) in by_id]
     # Prefer the lots the picker actually put in the tote over re-deriving FEFO.
     # This is the whole point of recording them: the sheet named what the plan
     # WOULD draw, the picker took what was really on the shelf, and the record has

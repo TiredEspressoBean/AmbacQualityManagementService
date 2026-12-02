@@ -91,8 +91,8 @@ export function WorkOrderMaterialsPanel({ workOrderId }: { workOrderId: string }
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {/* An optional line is never drawn from stock, so nothing comes off
-                        it as units are built: it's the most the job could use. */}
+                    {/* An optional line is drawn only as units use it (a "used?" answer,
+                        else its usage %): this is the most the job could use. */}
                     {r.is_optional && "up to "}{num(r.quantity)} {r.unit_of_measure}
                     {/* An optional line with a usage %: what the job is expected to use. */}
                     {r.is_optional && r.expected != null && (

@@ -8,7 +8,9 @@
  * usage %.
  *
  * Operator response (OperatorResponseContext, keyed by node_id):
- *   { used: boolean, quantity: string, lots: [{ lot_id, qty }] }
+ *   { used: boolean, quantity: string, lots: [{ lot_id }] }
+ * Named lots are drawn in order, each up to what it holds, then the job's pick, then
+ * the oldest.
  * `build-captures` sends it as kind `optional_part_used`.
  */
 import { useMemo } from "react";
@@ -32,7 +34,7 @@ import { useOperatorResponse } from "../shared/OperatorResponseContext";
 import { useSubstepAuthoringContext } from "../shared/SubstepAuthoringContext";
 
 type Attrs = { node_id: string; label: string; required: boolean; bom_line_id: string };
-type LotRow = { lot_id: string; qty: string };
+type LotRow = { lot_id: string };
 export type OptionalPartAnswer = { used?: boolean; quantity?: string; lots?: LotRow[] };
 
 const lineName = (l: { material_name?: string | null; component_type_name?: string | null } | undefined) =>
@@ -156,7 +158,7 @@ function OperatorRuntime({ lineId, answer, setAnswer }: {
                             </Button>
                         </div>
                     ))}
-                    <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { lot_id: "", qty: "" }])}>
+                    <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { lot_id: "" }])}>
                         <Plus className="mr-1 h-4 w-4" /> {rows.length ? "Took another lot" : "Name the lot"}
                     </Button>
                     <p className="text-[11px] text-muted-foreground">

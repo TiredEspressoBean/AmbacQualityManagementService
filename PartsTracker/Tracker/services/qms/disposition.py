@@ -642,6 +642,8 @@ def _move_split_part_to_rework(part, target, user, disposition) -> None:
             part=part, exited_at__isnull=True,
             status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
                 status='ROLLED_BACK', exited_at=timezone.now())
+        from Tracker.services.mes.optional_usage import note_skipped_draw
+        note_skipped_draw(part, part.step, f"rework from disposition {disposition.disposition_number}")
         part.step = dest
         part.save(update_fields=['step'])
         visit = StepExecution.get_visit_count_for_update(part, dest) + 1

@@ -192,6 +192,17 @@ class SubstepSerializer(SecureModelMixin):
         refusal = substep_refusal(step, body, optional=bool(optional))
         if refusal:
             raise serializers.ValidationError({'body_blocks': refusal})
+        # A "used?" question goes only where every unit answers it.
+        from Tracker.services.mes.optional_usage import substep_refusal as optional_part_refusal
+        sampling_rule = attrs.get('sampling_rule') if 'sampling_rule' in attrs else (
+            self.instance.sampling_rule_id if self.instance else None)
+        once = attrs.get('once_per_lot') if 'once_per_lot' in attrs else (
+            self.instance.once_per_lot if self.instance else False)
+        refusal = optional_part_refusal(body, optional=bool(optional), scope=scope,
+                                        sampled=sampling_rule is not None,
+                                        once_per_lot=bool(once))
+        if refusal:
+            raise serializers.ValidationError({'body_blocks': refusal})
         # The seal point is a batch substep's: it closes the load.
         seals = attrs.get('seals_load') if 'seals_load' in attrs else (
             self.instance.seals_load if self.instance else False)

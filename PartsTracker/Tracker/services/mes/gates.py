@@ -77,6 +77,7 @@ class GateCode(StrEnum):
     MEASUREMENT_OUT_OF_SPEC = 'measurement_out_of_spec'
     SUBSTEPS_INCOMPLETE = 'substeps_incomplete'
     QUALIFIED_OPERATOR = 'qualified_operator'
+    OPTIONAL_PART_UNANSWERED = 'optional_part_unanswered'
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,10 @@ _SPECS = [
              "Operator", "the work instruction's required substeps"),
     GateSpec(GateCode.QUALIFIED_OPERATOR, Stage.RELEASE, Escape.NONE,
              "Supervisor", "a qualified operator on record"),
+    # Not composable: wherever a step asks "used?" about an optional part, the draw is
+    # made from the answer as the unit leaves (services/mes/optional_usage).
+    GateSpec(GateCode.OPTIONAL_PART_UNANSWERED, Stage.RELEASE, Escape.NONE,
+             "Operator", "whether the optional part was used"),
 ]
 SPECS: dict[GateCode, GateSpec] = {s.code: s for s in _SPECS}
 
@@ -634,6 +639,15 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
         from Tracker.services.dwi.advancement_gate import substep_completion_blockers
         out += [Blocker(GateCode.SUBSTEPS_INCOMPLETE, m)
                 for m in substep_completion_blockers(step, step_execution, work_order, part=part)]
+
+    # A "used?" question on an optional part, whatever gates the step carries: the unit's
+    # draw is made from the answer as it leaves, so it doesn't leave unanswered (user
+    # ruling 2026-11-24; services/mes/optional_usage).
+    if part is not None:
+        from Tracker.services.mes.optional_usage import unanswered
+        out += [Blocker(GateCode.OPTIONAL_PART_UNANSWERED,
+                        f"Say whether {name} was used on {part.ERP_id}")
+                for name in unanswered(part, step)]
 
     # Competence backstop: a visit that never passed a start gate has no training
     # snapshot; it doesn't leave a step that needs training unless the recorded
