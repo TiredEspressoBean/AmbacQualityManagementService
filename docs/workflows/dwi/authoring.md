@@ -84,13 +84,21 @@ lot it came from (**Took another lot** if it wasn't the one offered). The
 properties panel lists only the optional lines consumed at this step.
 
 - It is **always required**: the unit can't leave the step until it's answered
-  (*"'&lt;part&gt;' used? not answered for this unit"*).
-- **Used** draws exactly that, from that lot, as the unit leaves the step. **Not
-  used** draws nothing.
+  (*"Say whether &lt;part&gt; was used on &lt;unit&gt;"*), however the step is
+  completed and whatever gates it carries. A remanufactured unit isn't asked:
+  reman replaces parts through its findings and rebuild plan.
+- **Used** draws exactly that as the unit leaves the step: from the lot(s) named,
+  each up to what it holds, then the job's kit, then the oldest. **Not used** draws
+  nothing.
+- A named lot must be this part, accepted or in use, and not empty. Anything else
+  is refused, naming the lot.
 - It **replaces the usage % draw** for that line, so the part is never drawn twice.
   The usage % still drives planning.
-- It's offered on steps that run one unit at a time, not batch steps, since the
-  answer is per unit.
+- A wrong answer is corrected, while the unit is still at the step, by voiding the
+  substep and answering again. The new answer decides the draw. Once the unit has
+  left, the draw stands. A miscount is put right by a cycle count.
+- It can't go on a substep that is optional, sampled, batch-scope or once per
+  lot, because the answer is per unit and must always be asked.
 
 See [Optional lines](../../admin/setup/part-types.md#optional-lines).
 
