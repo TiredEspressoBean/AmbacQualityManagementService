@@ -149,3 +149,39 @@ class PartsListQueryCountTests(_CountMixin, TenantTestCase):
         small = self._count(f'/api/Parts/?work_order={self.wo.pk}&limit=500')
         self._parts(6)
         self.assertEqual(self._count(f'/api/Parts/?work_order={self.wo.pk}&limit=500'), small)
+
+
+class QualityReportListQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        from Tracker.models import MeasurementDefinition, Parts, WorkOrder, WorkOrderStatus
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_qualityreports', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self.pt = PartTypes.objects.create(name='Valve', ID_prefix='VV-')
+        process = Processes.objects.create(name='Valve build', part_type=self.pt,
+                                           status=ProcessStatus.APPROVED, approved_by=self.user_a)
+        self.step = Steps.objects.create(name='Leak test', part_type=self.pt)
+        ProcessStep.objects.create(process=process, step=self.step, order=1, is_entry_point=True)
+        self.wo = WorkOrder.objects.create(ERP_id='WO-V', quantity=10, process=process,
+                                           workorder_status=WorkOrderStatus.IN_PROGRESS)
+        self.md = MeasurementDefinition.objects.create(step=self.step, label='Leak rate', type='NUMERIC')
+        self._Parts = Parts
+        self._n = 0
+
+    def _reports(self, n):
+        from Tracker.models import MeasurementResult, QualityReports
+        for _ in range(n):
+            self._n += 1
+            part = self._Parts.objects.create(ERP_id=f'VV-{self._n}', part_type=self.pt,
+                                              work_order=self.wo, step=self.step)
+            qr = QualityReports.objects.create(part=part, step=self.step, status='PASS',
+                                               detected_by=self.user_a)
+            for _ in range(3):
+                MeasurementResult.objects.create(report=qr, definition=self.md, value_numeric=1.0,
+                                                 is_within_spec=True, created_by=self.user_a)
+
+    def test_the_quality_report_list_does_not_grow_with_reports(self):
+        self._reports(2)
+        small = self._count('/api/QualityReports/?limit=100')
+        self._reports(6)
+        self.assertEqual(self._count('/api/QualityReports/?limit=100'), small)

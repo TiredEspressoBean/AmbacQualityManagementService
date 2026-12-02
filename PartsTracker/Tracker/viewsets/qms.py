@@ -80,8 +80,13 @@ class QualityReportViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin
         return qs.select_related(
             'part', 'part__part_type', 'part__work_order', 'part__work_order__process',
             'step', 'step__part_type',
-            'file', 'detected_by', 'verified_by', 'ncr',
-        ).prefetch_related('operators', 'errors', 'equipment_links__equipment', 'personnel_links__user')
+            'file', 'detected_by', 'verified_by', 'ncr', 'ncr__capa_decided_by', 'material_lot',
+        ).prefetch_related(
+            'operators', 'errors', 'equipment_links__equipment__equipment_type', 'personnel_links__user',
+            # Each measurement names its definition and who took it: two queries a
+            # measurement without these (slow-page review 2026-12-02).
+            'measurements__definition', 'measurements__created_by',
+        )
 
 
 class ErrorTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExportMixin,

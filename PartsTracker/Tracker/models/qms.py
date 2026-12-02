@@ -621,7 +621,10 @@ class QualityReports(SecureModel):
 
         The production-role equipment from the `equipment_links` through table.
         """
-        prod_link = self.equipment_links.filter(role=EquipmentRole.PRODUCTION).first()
+        # Iterates `.all()` so the list's prefetch of equipment_links serves it; lowest pk,
+        # as `.filter(...).first()` on this unordered table was.
+        prod_link = min((l for l in self.equipment_links.all() if l.role == EquipmentRole.PRODUCTION),
+                        key=lambda l: l.pk, default=None)
         return prod_link.equipment if prod_link else None
 
     def _role_users(self, role):
