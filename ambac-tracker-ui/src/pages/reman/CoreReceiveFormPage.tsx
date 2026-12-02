@@ -28,10 +28,11 @@ import {
 import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { CoreOrderSelect, ORDER_NONE } from "@/components/reman/CoreOrderSelect";
+import { DatePicker } from "@/components/ui/date-picker";
 import { ArrowLeft, Loader2, Package } from "lucide-react";
 import { toast } from "sonner";
 import { matchKey } from "@/lib/query-filters";
-import { format } from "date-fns";
+import { todayLocal } from "@/lib/date-only";
 
 const formSchema = z.object({
     // Blank: one is assigned (CORE-<year>-####), as the API does for every receipt.
@@ -63,11 +64,6 @@ export function CoreReceiveFormPage() {
     const { data: partTypesData } = useRetrievePartTypes({ limit: 100 });
     const partTypes = partTypesData?.results ?? [];
 
-    // COMPANIES, not users. `Core.customer` is an FK to Companies, but this dropdown
-    // was populated from /api/Customers/ — which returns Users, with integer ids — so
-    // picking anyone produced `400 Invalid pk "72" - object does not exist` and the form
-    // only worked with "No customer" selected. A core could not record who sent it.
-
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -75,9 +71,8 @@ export function CoreReceiveFormPage() {
             core_number: "",
             serial_number: "",
             core_type: "",
-            // Local date, not `toISOString().split("T")[0]` — that is the UTC
-            // date, so after ~8pm ET the form opened pre-filled with tomorrow.
-            received_date: format(new Date(), "yyyy-MM-dd"),
+            // The local date; the UTC one is tomorrow by evening.
+            received_date: todayLocal(),
             customer: "__none__",
             source_type: "CUSTOMER_RETURN",
             source_reference: "",
@@ -163,8 +158,10 @@ export function CoreReceiveFormPage() {
     return (
         <div className="container mx-auto max-w-3xl space-y-6 p-6">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" asChild>
-                    <Link to="/reman/cores">
+                {/* Pulled left by the icon button's own padding, so the arrow lines up
+                    with the card's edge. */}
+                <Button variant="ghost" size="icon" className="-ml-2.5" asChild>
+                    <Link to="/reman/cores" aria-label="Back to cores">
                         <ArrowLeft className="h-4 w-4" />
                     </Link>
                 </Button>
@@ -189,7 +186,7 @@ export function CoreReceiveFormPage() {
                 <CardContent>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-2 items-start gap-4">
                                 <FormField
                                     control={form.control}
                                     name="core_number"
@@ -197,7 +194,7 @@ export function CoreReceiveFormPage() {
                                         <FormItem>
                                             <FormLabel>Core Number</FormLabel>
                                             <FormControl>
-                                                <Input placeholder="Assigned" {...field} />
+                                                <Input placeholder="Assigned on save" {...field} />
                                             </FormControl>
                                             <FormDescription>
                                                 Leave blank to have one assigned, or enter your own tag
@@ -222,32 +219,48 @@ export function CoreReceiveFormPage() {
                                 />
                             </div>
 
-                            <FormField
-                                control={form.control}
-                                name="core_type"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Core Type *</FormLabel>
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select core type" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {partTypes.map((pt: any) => (
-                                                    <SelectItem key={pt.id} value={pt.id}>
-                                                        {pt.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
+                            <div className="grid grid-cols-2 items-start gap-4">
+                                <FormField
+                                    control={form.control}
+                                    name="core_type"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Core Type *</FormLabel>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <FormControl>
+                                                    <SelectTrigger className="w-full">
+                                                        <SelectValue placeholder="Select core type" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {partTypes.map((pt: any) => (
+                                                        <SelectItem key={pt.id} value={pt.id}>
+                                                            {pt.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
 
-                            <div className="grid grid-cols-2 gap-4">
+                                <FormField
+                                    control={form.control}
+                                    name="received_date"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Received Date *</FormLabel>
+                                            <FormControl>
+                                                <DatePicker value={field.value} onChange={field.onChange} />
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 items-start gap-4">
                                 <FormField
                                     control={form.control}
                                     name="source_type"
@@ -256,7 +269,7 @@ export function CoreReceiveFormPage() {
                                             <FormLabel>Source Type *</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                 </FormControl>
@@ -287,7 +300,7 @@ export function CoreReceiveFormPage() {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-2 items-start gap-4">
                                 <FormField
                                     control={form.control}
                                     name="customer"
@@ -296,7 +309,7 @@ export function CoreReceiveFormPage() {
                                             <FormLabel>{purchased ? "Bought from" : "Customer"}</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue placeholder={purchased ? "Select supplier (optional)" : "Select customer (optional)"} />
                                                     </SelectTrigger>
                                                 </FormControl>
@@ -330,7 +343,7 @@ export function CoreReceiveFormPage() {
                                                 value={field.value}
                                             >
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                 </FormControl>
@@ -367,9 +380,10 @@ export function CoreReceiveFormPage() {
                                     control={form.control}
                                     name="order"
                                     render={({ field }) => (
-                                        <FormItem>
+                                        <FormItem className="col-span-2">
                                             <FormLabel>For order{mode === "REPAIR_RETURN" ? " *" : ""}</FormLabel>
                                             <CoreOrderSelect
+                                                className="w-full"
                                                 companyId={selectedCustomerId && selectedCustomerId !== "__none__" ? selectedCustomerId : null}
                                                 value={field.value ?? ORDER_NONE}
                                                 onChange={field.onChange}
@@ -384,23 +398,9 @@ export function CoreReceiveFormPage() {
                                         </FormItem>
                                     )}
                                 />
-
-                                <FormField
-                                    control={form.control}
-                                    name="received_date"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Received Date *</FormLabel>
-                                            <FormControl>
-                                                <Input type="date" {...field} />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-2 items-start gap-4">
                                 <FormField
                                     control={form.control}
                                     name="condition_grade"
@@ -409,7 +409,7 @@ export function CoreReceiveFormPage() {
                                             <FormLabel>Condition Grade *</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                 </FormControl>
