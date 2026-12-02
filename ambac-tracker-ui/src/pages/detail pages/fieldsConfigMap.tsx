@@ -561,8 +561,8 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                 customRenderers: {
                     created_at: commonRenderers.datetime,
                     updated_at: commonRenderers.datetime,
-                    expected_completion: commonRenderers.datetime,
-                    true_completion: commonRenderers.datetime,
+                    expected_completion: commonRenderers.date,
+                    true_completion: commonRenderers.date,
                 },
                 sections: [
                     {
@@ -1372,7 +1372,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     updated_at: { label: 'Last Updated' },
                 },
                 customRenderers: {
-                    upload_date: commonRenderers.datetime,
+                    upload_date: commonRenderers.date,
                     created_at: commonRenderers.datetime,
                     updated_at: commonRenderers.datetime,
                     is_image: commonRenderers.boolean,
