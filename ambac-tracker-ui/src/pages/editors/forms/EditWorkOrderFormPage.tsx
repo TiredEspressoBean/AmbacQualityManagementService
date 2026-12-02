@@ -38,10 +38,14 @@ import { apiErrorMessage } from '@/lib/api/describeApiError'
 import type { Schema } from '@/lib/api/types'
 import { DocumentUploader } from "@/pages/editors/forms/DocumentUploader.tsx";
 import { isFieldRequired } from '@/lib/zod-config'
-import { formatDateTime, parseDateOnly } from "@/lib/date-only";
+import { enumLabel, formatDateTime, parseDateOnly } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 const WORKORDER_STATUS = schemas.WorkOrderStatusEnum.options
+
+/** An order as "ORD-2026-0012 · name"; the name alone where it has no number. */
+const orderLabel = (o: { name?: string | null; order_number?: string | null }) =>
+    [o.order_number, o.name].filter(Boolean).join(" · ") || "Order"
 const PRIORITY_OPTIONS = [1, 2, 3, 4] as const
 
 // Use generated schema fields with custom date handling
@@ -215,7 +219,7 @@ export default function WorkOrderFormPage() {
                                     <SelectContent>
                                         {(mode === "edit" ? WORKORDER_STATUS : (["PENDING"] as const)).map((status) => (
                                             <SelectItem key={status} value={status}>
-                                                {status.replace(/_/g, " ")}
+                                                {enumLabel(status)}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -343,9 +347,14 @@ export default function WorkOrderFormPage() {
                                         className="w-[300px]"
                                         value={field.value ?? null}
                                         onChange={(v) => v && form.setValue("related_order", v)}
-                                        options={(orders?.results ?? []).map((o) => ({ value: o.id, label: o.name }))}
+                                        // "ORD-… · name": names alone ("ASSESS-004") don't say which order.
+                                        options={(orders?.results ?? []).map((o) => ({ value: o.id, label: orderLabel(o) }))}
                                         onSearch={setSearch}
-                                        selectedLabel={(workOrder?.related_order_info as { name?: string } | null)?.name}
+                                        selectedLabel={(() => {
+                                            const info = workOrder?.related_order_info as
+                                                { name?: string; order_number?: string } | null;
+                                            return info ? orderLabel(info) : undefined;
+                                        })()}
                                         placeholder="Select an order"
                                         searchPlaceholder="Search orders..."
                                         emptyText="No orders found."

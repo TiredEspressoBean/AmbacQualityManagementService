@@ -303,6 +303,9 @@ export interface ModelEditorProps<T> {
     resetKey?: string;
     /** The search box's hint, when the one built from the search fields reads wrong. */
     searchPlaceholder?: string;
+    /** The link above the title, for a table that is also daily work reached from the
+     *  sidebar (Cores → Remanufacturing). Defaults to Data Management for its tables. */
+    parentLink?: { label: string; to: string };
 }
 
 /** A list title as a noun in a sentence: lowercased, except an acronym ("NCRs", not "ncrs"). */
@@ -352,6 +355,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
                                                               onDataChange,
                                                               resetKey,
                                                               searchPlaceholder: searchHint,
+                                                              parentLink,
                                                           }: ModelEditorProps<T>) {
     // Deep-linkable list filters. Any `?key=value` query string on the URL
     // seeds `activeFilters`, so links like `/editor/quality-reports?part=<uuid>`
@@ -461,6 +465,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
 
     // A table listed in Data Management links back to it.
     const inDataManagement = !!apiEndpoint && ALL_TABLES.some((t) => t.endpoint === apiEndpoint);
+    const backLink = parentLink ?? (inDataManagement ? { label: "Data Management", to: "/Edit" } : null);
     const canRestore = allows(metadata?.permissions?.change);
     const [restoring, setRestoring] = useState<string | number | null>(null);
     const restore = async (item: T) => {
@@ -675,9 +680,9 @@ export function ModelEditorPage<T extends { id: string | number }>({
         // is responsible for its own breathing room from the sidebar/chrome.
         <div className="space-y-4 p-6 pb-24">
             {/* Title */}
-            {inDataManagement && !hideTitle && (
-                <Link to="/Edit" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
-                    Data Management
+            {backLink && !hideTitle && (
+                <Link to={backLink.to} className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+                    {backLink.label}
                 </Link>
             )}
             {!hideTitle && (

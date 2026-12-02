@@ -5,7 +5,9 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { formatDate } from "@/lib/date-only";
 import type { QueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { coreStageLabel, coreStageVariant, isScrappable } from "@/lib/reman/core-stages";
+import {
+    coreStageClassName, coreStageLabel, coreStageShortLabel, coreStageVariant, isScrappable,
+} from "@/lib/reman/core-stages";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Schema } from "@/lib/api/types";
@@ -91,8 +93,7 @@ function CoreActionsCell({ core }: { core: CoreRow }) {
                     </DropdownMenuItem>
                 )}
                 {/* Scrap lives on the core's page, which owns the dialog and the reason
-                    it records. This used to navigate to /reman/cores/$id/scrap, a route
-                    that never existed, and offered itself at RECEIVED alone. */}
+                    it records. */}
                 {isScrappable(core.status) && (
                     <DropdownMenuItem asChild className="text-destructive">
                         <Link to="/reman/cores/$id" params={{ id: String(core.id) }}>
@@ -172,6 +173,8 @@ export function CoresEditorPage() {
         <ModelEditorPage
                 title="Cores"
                 modelName="Cores"
+                // Daily reman work, reached from the sidebar's Remanufacturing group.
+                parentLink={{ label: "Remanufacturing", to: "/reman" }}
                 showDetailsLink={true}
                 useList={useCoresList}
                 generateDetailLink={(core) => `/reman/cores/${core.id}`}
@@ -206,14 +209,19 @@ export function CoresEditorPage() {
                         },
                     }),
                     // The type under the number, and fulfilment beside the customer: two
-                    // fewer columns, so the table fits 1440 beside the filter rail
-                    // (Fulfilment read "Exchan…", walk 2026-12-02).
+                    // fewer columns, so the table fits 1440 beside the filter rail.
                     col({
                         header: "Core",
                         priority: 1,
                         renderCell: (core) => (
                             <div>
-                                <div className="font-mono text-sm font-medium">{core.core_number}</div>
+                                <Link
+                                    to="/reman/cores/$id"
+                                    params={{ id: String(core.id) }}
+                                    className="font-mono text-sm font-medium text-primary hover:underline"
+                                >
+                                    {core.core_number}
+                                </Link>
                                 <div className="text-xs text-muted-foreground">{core.core_type_name || "—"}</div>
                             </div>
                         ),
@@ -221,12 +229,17 @@ export function CoresEditorPage() {
                     col({
                         header: "Status",
                         priority: 1,
+                        // The short form keeps the column narrow; the full one is the title.
                         renderCell: (core) => {
                             const status = core.status;
                             if (!status) return "—";
                             return (
-                                <Badge variant={coreStageVariant(status)}>
-                                    {coreStageLabel(status)}
+                                <Badge
+                                    variant={coreStageVariant(status)}
+                                    className={coreStageClassName(status)}
+                                    title={coreStageLabel(status)}
+                                >
+                                    {coreStageShortLabel(status)}
                                 </Badge>
                             );
                         },

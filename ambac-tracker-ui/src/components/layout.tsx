@@ -52,7 +52,12 @@ export default function Layout() {
                         {/* The scrollbar's room on both edges: the content centred in what
                             the scrollbar left, so every page's right gutter read ~10 px
                             wider than its left (walk 2026-12-02). */}
-                        <main className="flex-1 overflow-auto min-h-0 [scrollbar-gutter:stable_both-edges]">
+                        {/* `relative` makes main the containing block for absolutely
+                            positioned descendants with no positioned ancestor — Radix
+                            Checkbox's hidden form <input> is one — so they scroll and
+                            clip inside main instead of stretching the document and
+                            adding a second, page-level scrollbar. */}
+                        <main className="relative flex-1 overflow-auto min-h-0 [scrollbar-gutter:stable_both-edges]">
                             <div className="container mx-auto justify-center h-full">
                                 <Outlet />
                             </div>

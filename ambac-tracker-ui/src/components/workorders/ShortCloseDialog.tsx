@@ -205,7 +205,7 @@ export function ShortCloseDialog({ workOrderId, open, onOpenChange, onDone }: {
                 )}
 
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Go back</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                     <Button
                         disabled={built === 0 || !reason.trim() || !allChosen || !answered || submit.isPending}
                         onClick={() => submit.mutate()}

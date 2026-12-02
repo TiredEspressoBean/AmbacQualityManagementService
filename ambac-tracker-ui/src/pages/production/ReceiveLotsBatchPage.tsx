@@ -1,7 +1,8 @@
 import { todayLocal } from "@/lib/date-only";
 import { LocationCombobox } from "@/components/locations/LocationCombobox";
 import { useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, PackagePlus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -168,10 +169,25 @@ export function ReceiveLotsBatchPage() {
     }
 
     return (
-        <div className="container mx-auto p-6">
+        <div className="container mx-auto space-y-6 p-6">
+        {/* Titled like Receive Cores: the page heading, then the entry card. */}
+        <div className="flex items-center gap-4">
+            <Button variant="ghost" size="icon" className="-ml-2.5" asChild>
+                <Link to="/production/material-lots" aria-label="Back to materials">
+                    <ArrowLeft className="h-4 w-4" />
+                </Link>
+            </Button>
+            <div>
+                <h1 className="flex items-center gap-2 text-2xl font-bold">
+                    <PackagePlus className="h-6 w-6" />
+                    Receive Lots
+                </h1>
+                <p className="text-muted-foreground">Book in a delivery: one row per lot.</p>
+            </div>
+        </div>
         <Card>
             <CardHeader>
-                <CardTitle>Receive Lots</CardTitle>
+                <CardTitle>Batch Entry</CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Paste rows from a spreadsheet (Lot #, Material or part, Supplier, Qty, Unit, Received, Supplier Lot, Location, Heat #) or add manually.
                     For an item bought by the box or pound, set &ldquo;Count in&rdquo; and enter boxes or the scale reading.
@@ -282,7 +298,7 @@ export function ReceiveLotsBatchPage() {
                 <div className="mt-4 flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setRows((p) => [...p, emptyRow()])}>Add Row</Button>
                     <Button size="sm" onClick={submit} disabled={mutation.isPending || hasErrors}>
-                        {mutation.isPending ? "Receiving..." : `Receive ${rows.length} Lot(s)`}
+                        {mutation.isPending ? "Receiving..." : `Receive ${rows.length} lot${rows.length === 1 ? "" : "s"}`}
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/production/material-lots" })}>Cancel</Button>
                 </div>

@@ -208,6 +208,13 @@
     @apply bg-background text-foreground;
   }
 
+  /* Inline monospace text is an identifier (DISP-2026-000034, INJ-ESC-002): it never
+     breaks at its hyphens. Zero specificity and in the base layer, so an element that
+     should wrap says `whitespace-normal`; one short of room says `truncate` + title. */
+  :where(span, a).font-mono {
+    white-space: nowrap;
+  }
+
   /* Webkit (Chrome, Safari, Edge) scrollbar styling */
   ::-webkit-scrollbar {
     width: 10px;

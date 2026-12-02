@@ -81,7 +81,8 @@ import { FlagOverrideButton } from "@/components/training/FlagOverrideButton";
 import { ReportExceptionDialog } from "./ReportExceptionDialog";
 
 type SplitMode = "QUANTITY" | "OPERATION" | "REWORK";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
+import { RequiredMark } from "@/components/ui/required-mark";
 import {
     type ExceptionItem,
     type MockPart,
@@ -124,7 +125,7 @@ import type {
     StepEdge,
 } from "@/lib/api/generated";
 import type { Schema as ApiSchema } from "@/lib/api/types";
-import { formatDate, formatDateTime, parseDateOnly } from "@/lib/date-only";
+import { enumLabel, formatDate, formatDateTime, parseDateOnly } from "@/lib/date-only";
 import { toast } from "sonner";
 import { ReasonPromptDialog } from "@/components/change-control/ReasonPromptDialog";
 // `useRetrieveProcessWithSteps` returns the with-steps payload; this is the
@@ -896,7 +897,7 @@ function StepHistoryPanel({ part }: { part: MockPart }) {
                             unqualified, who let them, and why). */}
                         {(v.training_overrides ?? []).map((o) => (
                             <TableRow key={`ovr-${o.visit_number}`} className="hover:bg-transparent">
-                                <TableCell colSpan={8} className="py-1 pl-6 text-[11px] text-amber-700 dark:text-amber-400">
+                                <TableCell colSpan={8} className="py-1 pl-6 text-[11px] text-warning">
                                     <ShieldAlert className="mr-1 inline h-3 w-3 align-[-2px]" />
                                     Training override{(v.training_overrides?.length ?? 0) > 1 ? ` (visit #${o.visit_number})` : ""}:{" "}
                                     {o.worker_name || "the operator"} worked this step unqualified
@@ -1282,8 +1283,8 @@ export function WorkOrderControlPage() {
         const reasons = new Set<string>();
         failures.forEach((f) => { if (f.error) reasons.add(f.error); });
         setBulkErrorBanner(reasons.size > 0
-            ? `${failures.length} part(s) ${fallback}: ${[...reasons].join("; ")}`
-            : `${failures.length} part(s) ${fallback}.`);
+            ? `${plural(failures.length, "part")} ${fallback}: ${[...reasons].join("; ")}`
+            : `${plural(failures.length, "part")} ${fallback}.`);
     }
 
     function applyToIds(ids: string[], action: Action) {
@@ -1340,8 +1341,8 @@ export function WorkOrderControlPage() {
                     const rows = (data.results ?? []) as { ok?: boolean; error?: string }[];
                     const done = rows.filter((r) => r.ok).length;
                     const pendingApproval = rows.filter((r) => !r.ok && /approval/i.test(r.error ?? "") && !/expired/i.test(r.error ?? "")).length;
-                    if (done > 0) toast.success(`${done} part(s) rolled back.`);
-                    if (pendingApproval > 0) toast.info(`${pendingApproval} rollback(s) sent for approval.`, {
+                    if (done > 0) toast.success(`${plural(done, "part")} rolled back.`);
+                    if (pendingApproval > 0) toast.info(`${plural(pendingApproval, "rollback")} sent for approval.`, {
                         description: "QA approves it under Bypass requests, and the part steps back then.",
                     });
                     const refused = rows.filter((r) => !r.ok && !(/approval/i.test(r.error ?? "") && !/expired/i.test(r.error ?? "")));
@@ -1350,7 +1351,7 @@ export function WorkOrderControlPage() {
                         // Said where the user is looking — the banner alone sat above the
                         // fold while the dialog closed as if it had worked (walk 2026-10-26).
                         const why = [...new Set(refused.map((r) => r.error).filter(Boolean))].join("; ");
-                        toast.error(`${refused.length} part(s) not rolled back${why ? `: ${why}` : ""}`, {
+                        toast.error(`${plural(refused.length, "part")} not rolled back${why ? `: ${why}` : ""}`, {
                             description: /undo window/i.test(why)
                                 ? "Past the step's undo window it can't be stepped back here. Ask a lead how to put it right."
                                 : undefined,
@@ -1538,7 +1539,7 @@ export function WorkOrderControlPage() {
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
                                             <Badge variant="outline" className="text-[10px]">
-                                                {e.kind}
+                                                {e.kind === "CAPA" ? "CAPA" : enumLabel(e.kind)}
                                             </Badge>
                                             <PartStatusBadge status={e.severity} showIcon={false} size="sm" />
                                             <span className="truncate font-medium">{e.title}</span>
@@ -1654,7 +1655,7 @@ export function WorkOrderControlPage() {
                     ) : (
                         <Button aria-haspopup="dialog" variant="outline" onClick={() => setHoldDialogOpen(true)}>
                             <PauseCircle className="mr-1 h-4 w-4" />
-                            Place on hold
+                            Place on hold…
                         </Button>
                     )}
                 </div>
@@ -1696,7 +1697,7 @@ export function WorkOrderControlPage() {
             <ReasonPromptDialog
                 open={rewindIds !== null}
                 onOpenChange={(o) => { if (!o) setRewindIds(null); }}
-                title={`Roll back ${rewindIds?.length ?? 0} part(s) to the previous step?`}
+                title={`Roll back ${plural(rewindIds?.length ?? 0, "part")} to the previous step?`}
                 description="The completed step is reopened. If the step needs approval for a rollback, this sends the request instead."
                 placeholder="What went wrong — e.g. advanced the wrong unit (at least 10 characters)"
                 confirmLabel="Roll back"
@@ -1733,7 +1734,7 @@ export function WorkOrderControlPage() {
                 <div className="space-y-3">
                     {attentionCount > 0 && (
                         <div className="flex items-center gap-2 pt-1">
-                            <AlertTriangle className="h-4 w-4 text-amber-500" />
+                            <AlertTriangle className="h-4 w-4 text-warning" />
                             <span className="text-sm font-semibold">Needs attention</span>
                             <Badge variant="outline" className={STATUS_COLORS.warningLight}>
                                 {attentionCount}
@@ -2071,7 +2072,7 @@ export function WorkOrderControlPage() {
                                                     {p.split_from_lot && (
                                                         <Badge
                                                             variant="outline"
-                                                            className="px-1 py-0 text-[9px] uppercase text-amber-600 border-amber-300"
+                                                            className="px-1 py-0 text-[9px] uppercase text-warning border-warning/40"
                                                             title="Pulled off the lot cohort — advancing solo until it reconverges"
                                                         >
                                                             {p.lot_split_reason ? `split · ${p.lot_split_reason}` : "split"}
@@ -2216,11 +2217,13 @@ export function WorkOrderControlPage() {
                 </CardContent>
             </Card>
 
+            {/* Sticky to the bottom of the page's own scroll area, centred in the page
+                column: it can't spill over the sidebar, and it stays under dialogs. */}
             {selected.size > 0 && (
-                <div className="fixed bottom-6 left-1/2 z-40 -translate-x-1/2">
-                    <Card className="border-primary shadow-lg">
-                        <CardContent className="flex items-center gap-2 p-3">
-                            <div className="mr-2 border-r pr-2 text-sm font-medium">{selected.size} selected</div>
+                <div className="pointer-events-none sticky bottom-6 z-20 flex justify-center">
+                    <Card className="pointer-events-auto max-w-full border-primary shadow-lg">
+                        <CardContent className="flex flex-wrap items-center justify-center gap-2 p-3">
+                            <div className="mr-2 whitespace-nowrap border-r pr-2 text-sm font-medium">{selected.size} selected</div>
                             <Button size="sm" variant="outline" onClick={() => setRewindIds(Array.from(selected))}>
                                 <ChevronLeft className="mr-1 h-4 w-4" />
                                 Previous step
@@ -2228,7 +2231,9 @@ export function WorkOrderControlPage() {
                             {canForceAdvance && (
                                 <Button
                                     size="sm"
-                                    variant="destructive"
+                                    variant="outline"
+                                    // A warning, not destructive: Scrap is the bar's one red action.
+                                    className="border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
                                     onClick={() => applyToSelected({ kind: "advance" })}
                                     title="Force advance — emergency only. Default flow advances on captured work."
                                 >
@@ -2298,7 +2303,7 @@ export function WorkOrderControlPage() {
                                 <Split className="mr-1 h-4 w-4" />
                                 Split selection…
                             </Button>
-                            <Button size="icon" variant="ghost" onClick={() => setSelected(new Set())}>
+                            <Button size="icon" variant="ghost" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
                                 <X className="h-4 w-4" />
                             </Button>
                         </CardContent>
@@ -2324,7 +2329,7 @@ export function WorkOrderControlPage() {
             <Dialog open={reworkDialogOpen} onOpenChange={setReworkDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Send {reworkDialogIds.length} part(s) to rework</DialogTitle>
+                        <DialogTitle>Send {plural(reworkDialogIds.length, "part")} to rework</DialogTitle>
                         <DialogDescription>
                             Pick the in-process rework step and say why. The part is split from the lot and
                             routed there now; the reason is recorded as a quality report and opens a
@@ -2332,7 +2337,7 @@ export function WorkOrderControlPage() {
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-1">
-                        <Label htmlFor="rework-why">Why is it going to rework? *</Label>
+                        <Label htmlFor="rework-why">Why is it going to rework?<RequiredMark /></Label>
                         <Textarea id="rework-why" rows={2} value={reworkWhy}
                             onChange={(e) => setReworkWhy(e.target.value)}
                             placeholder="What's wrong with it — e.g. burr on the seat face after machining" />
@@ -2356,7 +2361,7 @@ export function WorkOrderControlPage() {
                         </p>
                     )}
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setReworkDialogOpen(false)}>
+                        <Button variant="outline" onClick={() => setReworkDialogOpen(false)}>
                             Cancel
                         </Button>
                         <Button
@@ -2387,9 +2392,9 @@ export function WorkOrderControlPage() {
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>
-                            {partAction === "hold" && `Hold ${selected.size} part(s)`}
-                            {partAction === "release" && `Release ${selected.size} part(s)`}
-                            {partAction === "correct" && `Correct the status of ${selected.size} part(s)`}
+                            {partAction === "hold" && `Hold ${plural(selected.size, "part")}`}
+                            {partAction === "release" && `Release ${plural(selected.size, "part")}`}
+                            {partAction === "correct" && `Correct the status of ${plural(selected.size, "part")}`}
                         </DialogTitle>
                         <DialogDescription>
                             {partAction === "hold" && "Held parts stop where they are until a lead releases them."}
@@ -2414,15 +2419,16 @@ export function WorkOrderControlPage() {
                     )}
                     <div className="space-y-1">
                         <Label htmlFor="part-action-reason">
-                            {partAction === "hold" && "Why is it held? *"}
-                            {partAction === "release" && "Why can it go on? *"}
-                            {partAction === "correct" && "What's wrong with the recorded status? *"}
+                            {partAction === "hold" && "Why is it held?"}
+                            {partAction === "release" && "Why can it go on?"}
+                            {partAction === "correct" && "What's wrong with the recorded status?"}
+                            <RequiredMark />
                         </Label>
                         <Textarea id="part-action-reason" rows={2} value={partActionReason}
                             onChange={(e) => setPartActionReason(e.target.value)} />
                     </div>
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setPartAction(null)}>
+                        <Button variant="outline" onClick={() => setPartAction(null)}>
                             Cancel
                         </Button>
                         <Button
@@ -2448,21 +2454,19 @@ export function WorkOrderControlPage() {
             <Dialog open={scrapDialogOpen} onOpenChange={setScrapDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Scrap {scrapIds.length} part(s)</DialogTitle>
+                        <DialogTitle>Scrap {plural(scrapIds.length, "part")}</DialogTitle>
                         <DialogDescription>
                             This is final. A part with an open disposition is scrapped by that decision instead.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-2">
-                        <label className="text-sm">Why is it scrapped? *</label>
-                        <Input
-                            value={scrapReason}
+                    <div className="space-y-1">
+                        <Label htmlFor="scrap-why">Why is it scrapped?<RequiredMark /></Label>
+                        <Textarea id="scrap-why" rows={2} value={scrapReason}
                             onChange={(e) => setScrapReason(e.target.value)}
-                            placeholder="e.g. dimensional OOS at step 3"
-                        />
+                            placeholder="e.g. dimensional OOS at step 3" />
                     </div>
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setScrapDialogOpen(false)}>
+                        <Button variant="outline" onClick={() => setScrapDialogOpen(false)}>
                             Cancel
                         </Button>
                         <Button

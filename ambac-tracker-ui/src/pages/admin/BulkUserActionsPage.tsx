@@ -561,7 +561,7 @@ export function BulkUserActionsPage() {
                                     onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
                                 />
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Columns: <span className="font-mono">email, first_name, last_name, group, status, message</span>
+                                    Columns: <span className="font-mono whitespace-normal">email, first_name, last_name, group, status, message</span>
                                 </p>
                                 <p className="mt-0.5 text-xs text-muted-foreground">
                                     Status: <span className="font-mono">Active</span> / <span className="font-mono">Inactive</span>. New emails are created &amp; invited; existing emails are reconciled to match the row.

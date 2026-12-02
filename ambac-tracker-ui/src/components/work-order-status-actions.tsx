@@ -2,16 +2,6 @@ import { useState } from "react";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Button } from "@/components/ui/button";
 import {
-    AlertDialog,
-    AlertDialogContent,
-    AlertDialogHeader,
-    AlertDialogFooter,
-    AlertDialogTitle,
-    AlertDialogDescription,
-    AlertDialogCancel,
-    AlertDialogAction,
-} from "@/components/ui/alert-dialog";
-import {
     Dialog,
     DialogContent,
     DialogHeader,
@@ -28,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ChevronDown, PlayCircle, PauseCircle, XCircle, RotateCcw, Undo2 } from "lucide-react";
+import { ChevronDown, CircleSlash, PlayCircle, PauseCircle, XCircle, RotateCcw, Undo2 } from "lucide-react";
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -185,7 +175,7 @@ export function WorkOrderStatusActions({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {/* The order's next step stays a button (Release, or Resume when held); the
-                rarer ones live under More, so the header fits (walk 2026-12-02). Their
+                rarer ones live under More, so the header fits. Their
                 dialogs are rendered outside the menu, which closes when one opens. */}
             {canRelease && (
                 <Button variant="outline" size="sm" onClick={() => handleRelease()} disabled={release.isPending}>
@@ -214,19 +204,19 @@ export function WorkOrderStatusActions({
                         )}
                         {canHold && (
                             <DropdownMenuItem disabled={busy} onSelect={() => setHoldDialogOpen(true)}>
-                                <PauseCircle className="h-4 w-4" /> Place on hold
+                                <PauseCircle className="h-4 w-4" /> Place on hold…
                             </DropdownMenuItem>
                         )}
                         {canCancel && currentStatus !== "ON_HOLD" && (
                             <DropdownMenuItem disabled={busy} onSelect={() => setShortCloseOpen(true)}>
-                                Short-close…
+                                <CircleSlash className="h-4 w-4" /> Short-close…
                             </DropdownMenuItem>
                         )}
                         {canCancel && (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem disabled={busy} onSelect={() => setCancelDialogOpen(true)}
-                                                  className="text-destructive focus:text-destructive">
+                                                  variant="destructive">
                                     <XCircle className="h-4 w-4" /> Cancel work order…
                                 </DropdownMenuItem>
                             </>
@@ -283,7 +273,7 @@ export function WorkOrderStatusActions({
             <Dialog open={holdDialogOpen} onOpenChange={setHoldDialogOpen}>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Put Work Order on Hold</DialogTitle>
+                            <DialogTitle>Place work order on hold</DialogTitle>
                             <DialogDescription>
                                 Select a reason for placing this work order on hold.
                             </DialogDescription>
@@ -330,7 +320,7 @@ export function WorkOrderStatusActions({
                                 onClick={handleHold}
                                 disabled={!holdReason || busy}
                             >
-                                Confirm Hold
+                                Place on hold
                             </Button>
                         </DialogFooter>
                     </DialogContent>
@@ -348,27 +338,28 @@ export function WorkOrderStatusActions({
                     onDone={() => onStatusChange?.()}
                 />
             )}
-            <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>Cancel Work Order?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                This action will cancel the work order. This cannot be undone.
-                                It drops out of scheduling; its parts stay on it. To carry unfinished
-                                parts to other work, short-close it instead.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Go Back</AlertDialogCancel>
-                            <AlertDialogAction
-                                onClick={handleCancel}
-                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            >
-                                Confirm Cancel
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-            </AlertDialog>
+            {/* A Dialog (with its X), like the hold and short-close dialogs. The dismiss
+                says "Keep", not "Cancel", beside a button that cancels the order. */}
+            <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Cancel work order?</DialogTitle>
+                            <DialogDescription>
+                                This cancels the work order and cannot be undone. It drops out of
+                                scheduling; its parts stay on it. To carry unfinished parts to other
+                                work, short-close it instead.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setCancelDialogOpen(false)}>
+                                Keep work order
+                            </Button>
+                            <Button variant="destructive" onClick={handleCancel}>
+                                Cancel work order
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+            </Dialog>
         </div>
     );
 }

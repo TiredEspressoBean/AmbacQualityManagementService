@@ -39,6 +39,8 @@ import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { useBulkCreateCores, type BulkCoreRow } from "@/hooks/useBulkCreateCores";
 import { CoreOrderSelect, ORDER_NONE } from "@/components/reman/CoreOrderSelect";
+import { DatePicker } from "@/components/ui/date-picker";
+import { todayLocal } from "@/lib/date-only";
 
 type Row = {
     core_number: string;
@@ -86,7 +88,7 @@ function emptyRow(): Row {
         condition_grade: "B",
         condition_notes: "",
         core_credit_value: "",
-        received_date: new Date().toISOString().slice(0, 10),
+        received_date: todayLocal(),
         fulfilment_mode: "",
         order: ORDER_NONE,
     };
@@ -94,9 +96,8 @@ function emptyRow(): Row {
 
 function validateRow(row: Row): RowErrors {
     const errs: RowErrors = {};
-    // Not required: a blank is auto-numbered CORE-YYYY-#### server-side. Demanding it
-    // meant typing forty unique numbers by hand, which is where duplicates come from.
-    
+    // Core number isn't required: a blank is auto-numbered CORE-YYYY-#### server-side.
+
     if (!row.core_type) errs.core_type = "Required";
     if (!row.received_date) errs.received_date = "Required";
     if (!row.condition_grade) errs.condition_grade = "Required";
@@ -202,6 +203,13 @@ function rowHasContent(r: Row): boolean {
     return !!(r.core_number.trim() || r.core_type);
 }
 
+/** A row nobody has typed in yet: its missing fields aren't marked until it's edited
+ *  or a submit is tried. */
+const PRISTINE = JSON.stringify(emptyRow());
+function isPristine(r: Row): boolean {
+    return JSON.stringify(r) === PRISTINE;
+}
+
 export function CoreReceiveBatchPage() {
     const navigate = useNavigate();
     const [rows, setRows] = useState<Row[]>([emptyRow()]);
@@ -212,10 +220,7 @@ export function CoreReceiveBatchPage() {
         () => (partTypesData?.results ?? []) as Array<{ id: string; name: string }>,
         [partTypesData],
     );
-    // COMPANIES, not users. `Core.customer` is an FK to Companies, and this mapped
-    // Users into it — so every pasted row naming a customer answered
-    // `400 Invalid pk "72" - object does not exist`. The single-core form had the same
-    // defect; on a batch it would reject forty rows at once.
+    // Companies (Core.customer is an FK to Companies), narrowed per row by source below.
     const { data: companiesData } = useRetrieveCompanies({ limit: 200 });
     const customers = useMemo(
         () => (companiesData?.results ?? []).map((c) => ({
@@ -243,6 +248,7 @@ export function CoreReceiveBatchPage() {
         return errs;
     }), [rows, effectiveMode]);
     const hasClientErrors = rowErrors.some((e) => Object.keys(e).length > 0);
+    const [attempted, setAttempted] = useState(false);
 
     // ID sets used to detect cells where a pasted name didn't resolve to a
     // real PartType / Customer — surfaced in the UI as a red trigger with a
@@ -391,6 +397,7 @@ export function CoreReceiveBatchPage() {
     }
 
     function submit() {
+        setAttempted(true);
         if (hasClientErrors) {
             toast.error("Fix invalid rows before submitting");
             return;
@@ -406,7 +413,7 @@ export function CoreReceiveBatchPage() {
                 onSuccess: (data) => {
                     const count = (data as { count?: number })?.count ?? payload.length;
                     toast.success(`Received ${count} core${count === 1 ? "" : "s"}`);
-                    const today = new Date().toISOString().slice(0, 10);
+                    const today = todayLocal();
                     navigate({
                         to: "/reman/cores",
                         search: { received_date: today },
@@ -436,7 +443,7 @@ export function CoreReceiveBatchPage() {
         {/* A table intake: full width, as receiving material lots. */}
         <div className="space-y-6 p-6">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" asChild>
+                <Button variant="ghost" size="icon" className="-ml-2.5" asChild>
                     <Link to="/reman/cores">
                         <ArrowLeft className="h-4 w-4" />
                     </Link>
@@ -456,12 +463,10 @@ export function CoreReceiveBatchPage() {
                 <CardHeader>
                     <CardTitle>Batch Entry</CardTitle>
                     <CardDescription>
-                        Required: Core Type, Received Date, Condition Grade — and For order when
-                        the unit goes back to its customer.
-                        Paste cells from a spreadsheet to fill rows. Columns:
-                        core_number, core_type, serial_number, customer, source_type,
-                        source_reference, condition_grade, condition_notes,
-                        core_credit_value, received_date.
+                        Required: Core Type, Grade and Received — and For order when the unit
+                        goes back to its customer. To paste from a spreadsheet, put its columns
+                        in this order, or head them with these names: Core Number, Core Type,
+                        Serial, Customer, Source, Source Ref, Grade, Notes, Credit, Received.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -500,42 +505,37 @@ export function CoreReceiveBatchPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
+                                    {/* Required columns first, so they're in view without
+                                        scrolling the table sideways. */}
                                     <TableHead className="w-10">#</TableHead>
-                                    <TableHead>Core Number</TableHead>
                                     <TableHead>Core Type *</TableHead>
+                                    <TableHead>Grade *</TableHead>
+                                    <TableHead>Received *</TableHead>
+                                    <TableHead>Core Number</TableHead>
                                     <TableHead>Serial</TableHead>
                                     <TableHead>Customer / bought from</TableHead>
                                     <TableHead>Source</TableHead>
                                     <TableHead>Source Ref</TableHead>
                                     <TableHead>Fulfilment</TableHead>
                                     <TableHead>For order</TableHead>
-                                    <TableHead>Grade *</TableHead>
                                     <TableHead>Credit ($)</TableHead>
-                                    <TableHead>Received *</TableHead>
                                     <TableHead className="w-10" />
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {rows.map((row, idx) => {
-                                    const errs = rowErrors[idx];
+                                    const errs = attempted || !isPristine(row) ? rowErrors[idx] : {};
                                     const srvErr = serverErrors[idx];
                                     return (
                                         <TableRow key={idx} className={srvErr ? "bg-destructive/5" : undefined}>
                                             <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                                            <TableCell>
-                                                <Input
-                                                    value={row.core_number}
-                                                    onChange={(e) => updateCell(idx, "core_number", e.target.value)}
-                                                    className={cn("h-8", errs.core_number && "border-destructive")}
-                                                />
-                                            </TableCell>
                                             <TableCell>
                                                 {(() => {
                                                     const unresolved = coreTypeUnresolved(row);
                                                     const trigger = (
                                                         <SelectTrigger
                                                             className={cn(
-                                                                "h-8 w-40",
+                                                                "h-8 w-44",
                                                                 (errs.core_type || unresolved) && "border-destructive",
                                                             )}
                                                         >
@@ -576,10 +576,46 @@ export function CoreReceiveBatchPage() {
                                                 })()}
                                             </TableCell>
                                             <TableCell>
+                                                <Select
+                                                    value={row.condition_grade}
+                                                    onValueChange={(v) => updateCell(idx, "condition_grade", v)}
+                                                >
+                                                    <SelectTrigger className={cn("h-8 w-28", errs.condition_grade && "border-destructive")}>
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {GRADE_OPTIONS.map((o) => (
+                                                            <SelectItem key={o.value} value={o.value}>
+                                                                {o.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </TableCell>
+                                            <TableCell>
+                                                <DatePicker
+                                                    value={row.received_date}
+                                                    onChange={(v) => updateCell(idx, "received_date", v)}
+                                                    aria-label="Received"
+                                                    aria-invalid={!!errs.received_date}
+                                                    className={cn("h-8 w-40", errs.received_date && "border-destructive")}
+                                                />
+                                            </TableCell>
+                                            <TableCell>
+                                                <Input
+                                                    value={row.core_number}
+                                                    onChange={(e) => updateCell(idx, "core_number", e.target.value)}
+                                                    placeholder="Assigned on save"
+                                                    aria-label="Core number"
+                                                    className={cn("h-8 w-40", errs.core_number && "border-destructive")}
+                                                />
+                                            </TableCell>
+                                            <TableCell>
                                                 <Input
                                                     value={row.serial_number}
                                                     onChange={(e) => updateCell(idx, "serial_number", e.target.value)}
-                                                    className="h-8"
+                                                    aria-label="Serial"
+                                                    className="h-8 w-36"
                                                 />
                                             </TableCell>
                                             <TableCell>
@@ -592,7 +628,7 @@ export function CoreReceiveBatchPage() {
                                                     const trigger = (
                                                         <SelectTrigger
                                                             className={cn(
-                                                                "h-8 w-36",
+                                                                "h-8 w-44",
                                                                 unresolved && "border-destructive",
                                                             )}
                                                         >
@@ -641,7 +677,7 @@ export function CoreReceiveBatchPage() {
                                                     value={row.source_type}
                                                     onValueChange={(v) => updateCell(idx, "source_type", v)}
                                                 >
-                                                    <SelectTrigger className="h-8 w-36">
+                                                    <SelectTrigger className="h-8 w-44">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -678,7 +714,7 @@ export function CoreReceiveBatchPage() {
                                                             onValueChange={(v) => updateCell(idx, "fulfilment_mode", v)}
                                                         >
                                                             <SelectTrigger
-                                                                className={cn("h-8 w-40",
+                                                                className={cn("h-8 w-44",
                                                                     inherited && "text-muted-foreground")}
                                                                 title={inherited
                                                                     ? (arrangement
@@ -707,25 +743,8 @@ export function CoreReceiveBatchPage() {
                                                     value={row.order}
                                                     onChange={(v) => updateCell(idx, "order", v)}
                                                     required={effectiveMode(row) === "REPAIR_RETURN"}
-                                                    className="h-8 w-44"
+                                                    className="h-8 w-56"
                                                 />
-                                            </TableCell>
-                                            <TableCell>
-                                                <Select
-                                                    value={row.condition_grade}
-                                                    onValueChange={(v) => updateCell(idx, "condition_grade", v)}
-                                                >
-                                                    <SelectTrigger className={cn("h-8 w-24", errs.condition_grade && "border-destructive")}>
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {GRADE_OPTIONS.map((o) => (
-                                                            <SelectItem key={o.value} value={o.value}>
-                                                                {o.label}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
                                             </TableCell>
                                             <TableCell>
                                                 <Input
@@ -735,14 +754,6 @@ export function CoreReceiveBatchPage() {
                                                     onChange={(e) => updateCell(idx, "core_credit_value", e.target.value)}
                                                     className={cn("h-8 w-24", errs.core_credit_value && "border-destructive")}
                                                     placeholder="0.00"
-                                                />
-                                            </TableCell>
-                                            <TableCell>
-                                                <Input
-                                                    type="date"
-                                                    value={row.received_date}
-                                                    onChange={(e) => updateCell(idx, "received_date", e.target.value)}
-                                                    className={cn("h-8 w-36", errs.received_date && "border-destructive")}
                                                 />
                                             </TableCell>
                                             <TableCell>
@@ -780,7 +791,9 @@ export function CoreReceiveBatchPage() {
                         <Button variant="outline" asChild>
                             <Link to="/reman/cores">Cancel</Link>
                         </Button>
-                        <Button onClick={submit} disabled={mutation.isPending || hasClientErrors || hasUnresolvedCustomer}>
+                        {/* Enabled with missing fields, so a submit marks them; submit()
+                            refuses until they're filled. */}
+                        <Button onClick={submit} disabled={mutation.isPending || hasUnresolvedCustomer}>
                             {mutation.isPending ? "Submitting…" : `Submit ${rows.length} core${rows.length === 1 ? "" : "s"}`}
                         </Button>
                     </div>

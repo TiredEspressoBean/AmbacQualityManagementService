@@ -109,8 +109,8 @@ export function FileLikeCaptureView(
                                     className="block max-h-48 w-full rounded border bg-muted object-contain"
                                 />
                             )}
-                            <div className="flex items-center gap-2">
-                                <span className="font-mono">{fileName}</span>
+                            <div className="flex min-w-0 items-center gap-2">
+                                <span className="truncate font-mono" title={fileName}>{fileName}</span>
                                 {upload.isPending && (
                                     <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
                                 )}
