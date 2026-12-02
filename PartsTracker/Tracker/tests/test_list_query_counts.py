@@ -116,3 +116,36 @@ class CapaListQueryCountTests(_CountMixin, TenantTestCase):
         self.assertEqual(sorted(d['file_name'] for d in tasks[str(first.pk)]['documents_info']['items']),
                          ['WI-9.pdf', 'photo.jpg'])
         self.assertEqual(tasks[str(second.pk)]['documents_info'], {'count': 0, 'items': []})
+
+
+class PartsListQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        from Tracker.models import WorkOrder, WorkOrderStatus
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_parts', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self.pt = PartTypes.objects.create(name='Nozzle', ID_prefix='NZ-')
+        self.process = Processes.objects.create(name='Nozzle build', part_type=self.pt,
+                                                status=ProcessStatus.APPROVED, approved_by=self.user_a)
+        self.steps = []
+        for i in range(3):
+            step = Steps.objects.create(name=f'Op {i}', part_type=self.pt)
+            ProcessStep.objects.create(process=self.process, step=step, order=i + 1, is_entry_point=i == 0)
+            self.steps.append(step)
+        self.wo = WorkOrder.objects.create(ERP_id='WO-Q', quantity=10, process=self.process,
+                                           workorder_status=WorkOrderStatus.IN_PROGRESS)
+        self._n = 0
+
+    def _parts(self, n):
+        from Tracker.models import Parts, QualityReports
+        for _ in range(n):
+            self._n += 1
+            p = Parts.objects.create(ERP_id=f'NZ-{self._n}', part_type=self.pt, work_order=self.wo,
+                                     step=self.steps[self._n % 3])
+            QualityReports.objects.create(part=p, step=p.step, status='FAIL' if self._n % 2 else 'PASS')
+
+    def test_the_parts_list_does_not_grow_with_parts(self):
+        self._parts(2)
+        small = self._count(f'/api/Parts/?work_order={self.wo.pk}&limit=500')
+        self._parts(6)
+        self.assertEqual(self._count(f'/api/Parts/?work_order={self.wo.pk}&limit=500'), small)

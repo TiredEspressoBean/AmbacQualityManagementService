@@ -770,9 +770,18 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
 
     @extend_schema_field(serializers.DictField(allow_null=True))
     def get_quality_info(self, obj):
-        """Use model methods for quality status"""
-        return {'has_errors': obj.has_quality_errors(), 'latest_status': obj.get_latest_quality_status(),
-                'error_count': obj.error_reports.count()}
+        """The part's quality status, off its reports read once (PartsViewSet prefetches
+        them). Same answers as has_quality_errors / get_latest_quality_status."""
+        reports = list(obj.error_reports.all())
+        latest = max(reports, key=lambda r: r.created_at, default=None)
+        return {'has_errors': self._has_standing_fail(reports),
+                'latest_status': latest.status if latest else None,
+                'error_count': len(reports)}
+
+    @staticmethod
+    def _has_standing_fail(reports):
+        # A superseded FAIL was withdrawn (its capture voided); it isn't a standing error.
+        return any(r.status == 'FAIL' and r.superseded_at is None for r in reports)
 
     @extend_schema_field(_PART_TYPE_INFO_SCHEMA)
     def get_part_type_info(self, obj):
@@ -817,13 +826,14 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
             step_order = None
             is_last_step = False
             if process:
-                from Tracker.models import ProcessStep
-                ps = ProcessStep.objects.filter(process=process, step=obj.step).first()
+                # Off process.process_steps.all(), which PartsViewSet prefetches.
+                process_steps = list(process.process_steps.all())
+                ps = min((p for p in process_steps if p.step_id == obj.step_id),
+                         key=lambda p: p.order, default=None)
                 if ps:
                     step_order = ps.order
                     # Check if this is the last step by comparing with max order
-                    max_order = process.process_steps.aggregate(m=models.Max('order'))['m']
-                    is_last_step = ps.order == max_order
+                    is_last_step = ps.order == max(p.order for p in process_steps)
 
             return {
                 'id': obj.step.id,
@@ -838,8 +848,7 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
     # Legacy compatibility methods
     @extend_schema_field(serializers.BooleanField())
     def get_has_error(self, obj):
-        """Use model method"""
-        return obj.has_quality_errors()
+        return self._has_standing_fail(obj.error_reports.all())
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_work_order_erp_id(self, obj):

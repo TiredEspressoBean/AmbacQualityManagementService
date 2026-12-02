@@ -383,6 +383,10 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             # The serializer reports the core role a part plays; read it on the same pass.
             'core_role',
             'customer_shipment',
+        ).prefetch_related(
+            # Quality info and step position read these per part; a 500-part WO Control
+            # page ran ~6 queries a part without them (slow-page review 2026-12-02).
+            'error_reports', 'work_order__process__process_steps',
         )
 
     @extend_schema(
