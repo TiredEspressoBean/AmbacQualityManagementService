@@ -123,6 +123,17 @@ function Section({
   title: string; subtitle: string; children: React.ReactNode; empty: boolean; count: number;
   action?: React.ReactNode;
 }) {
+  // An empty section is one line: three "Nothing outstanding" boxes pushed the one
+  // with work below the fold (walk 2026-12-02).
+  if (empty) {
+    return (
+      <section className="flex items-baseline gap-2">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <span className="text-sm text-muted-foreground">— nothing outstanding</span>
+        {action && <div className="ml-auto">{action}</div>}
+      </section>
+    );
+  }
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
@@ -134,11 +145,7 @@ function Section({
       </div>
       <p className="text-sm text-muted-foreground">{subtitle}</p>
       <div className="overflow-x-auto rounded-lg border">
-        {empty ? (
-          <p className="p-4 text-sm text-muted-foreground">Nothing outstanding.</p>
-        ) : (
-          <table className="w-full text-sm">{children}</table>
-        )}
+        <table className="w-full text-sm">{children}</table>
       </div>
     </section>
   );
@@ -210,7 +217,7 @@ export function RequirementsPage() {
             <ClipboardList className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Sourcing &amp; production requirements</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Requirements</h1>
             <p className="text-sm text-muted-foreground">
               What open demand needs — material to buy, components to build, tooling to procure —
               with order-by dates from the live schedule, and what customers are owed, by when.

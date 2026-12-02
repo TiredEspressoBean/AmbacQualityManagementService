@@ -84,14 +84,15 @@ const productionPages = [
 
 // Scheduling - APS planning surfaces (staff only, collapsible). The Gantt is the
 // board; calendar drives working windows; capacity is the coarse long-range layer
-// above it; labor hours + requirements are its reports.
+// above it; labor hours are its report. Names match the home tiles, and Requirements
+// sits by the schedule it's read against (walk 2026-12-02).
 const schedulingPages = [
-    { name: "Schedule (Gantt)", url: "/production/schedule", icon: ChartGantt },
-    { name: "Calendar", url: "/production/calendar", icon: CalendarDays },
-    { name: "Capacity Planning", url: "/production/capacity", icon: Grid3x3 },
-    { name: "Staging List", url: "/production/staging", icon: PackageCheck },
-    { name: "Operator Hours", url: "/production/labor-hours", icon: Clock },
+    { name: "Schedule board", url: "/production/schedule", icon: ChartGantt },
     { name: "Requirements", url: "/production/requirements", icon: ClipboardList },
+    { name: "Calendar", url: "/production/calendar", icon: CalendarDays },
+    { name: "Capacity", url: "/production/capacity", icon: Grid3x3 },
+    { name: "Staging", url: "/production/staging", icon: PackageCheck },
+    { name: "Operator hours", url: "/production/labor-hours", icon: Clock },
 ]
 
 // Supply - inbound material + suppliers (staff only, collapsible). "Materials"
