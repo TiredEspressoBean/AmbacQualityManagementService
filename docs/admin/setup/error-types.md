@@ -127,7 +127,7 @@ See [Import & Export](../data/import-export.md).
 | `view_qualityerrorslist` | View error types | Every staff role |
 | `add_qualityerrorslist` | Create error types | Tenant Admin, QA Manager, Production Manager, Document Controller |
 | `change_qualityerrorslist` | Edit error types | Tenant Admin, QA Manager, Production Manager, Document Controller |
-| `delete_qualityerrorslist` | Archive error types | Tenant Admin, QA Manager |
+| `delete_qualityerrorslist` | Archive error types | Tenant Admin, QA Manager, Production Manager, Document Controller |
 
 *Held by* is the groups that hold it when an organisation is created. Group permissions can be changed, so check your own in [Roles & Groups](../users/roles.md).
 
