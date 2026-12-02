@@ -19,7 +19,7 @@ import {
     useDisqualifyQualification,
 } from "@/hooks/useSupplierQualifications";
 import type { QualificationListParams } from "@/hooks/useSupplierQualifications";
-import { formatDate, parseDateOnly } from "@/lib/date-only";
+import { enumLabel, formatDate, parseDateOnly } from "@/lib/date-only";
 import { BASIS_LABELS } from "@/pages/production/SupplierQualificationFormPage";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
@@ -32,6 +32,10 @@ const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "out
 type StatusFilter = NonNullable<QualificationListParams["status"]> | "";
 
 const STATUS_FILTERS: StatusFilter[] = ["", "PENDING", "APPROVED", "CONDITIONAL", "SUSPENDED", "EXPIRED", "DISQUALIFIED"];
+
+/** One word for a supplier cleared to supply: "Qualified", as the scorecard says it. The
+ *  stored status is APPROVED; the two words for one state read as two states. */
+const statusLabel = (s: string | null | undefined) => (s === "APPROVED" ? "Qualified" : enumLabel(s));
 
 function expiryTone(expiry: string | null): string {
     if (!expiry) return "";
@@ -114,7 +118,7 @@ export function SupplierQualificationsPage() {
                         <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             {STATUS_FILTERS.map((s) => (
-                                <SelectItem key={s || "ALL"} value={s || "ALL"}>{s || "All statuses"}</SelectItem>
+                                <SelectItem key={s || "ALL"} value={s || "ALL"}>{s ? statusLabel(s) : "All statuses"}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
@@ -155,7 +159,7 @@ export function SupplierQualificationsPage() {
                                 </TableCell>
                                 <TableCell>{q.supplier_name}</TableCell>
                                 <TableCell>{q.scope_display}</TableCell>
-                                <TableCell><Badge variant={STATUS_TONE[q.status] ?? "outline"}>{q.status_display ?? q.status}</Badge></TableCell>
+                                <TableCell><Badge variant={STATUS_TONE[q.status] ?? "outline"}>{statusLabel(q.status)}</Badge></TableCell>
                                 <TableCell className="text-muted-foreground">{q.basis ? (BASIS_LABELS[q.basis] ?? q.basis) : "—"}</TableCell>
                                 <TableCell className={expiryTone(q.expiry_date)}>{formatDate(q.expiry_date)}</TableCell>
                                 <TableCell>
