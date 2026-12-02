@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 import {
     AlertTriangle, ArrowRight, Building2, CalendarClock, CheckSquare, ClipboardCheck,
     Clock, FileCheck, FileText, FileWarning, Gauge, GitBranch, GraduationCap, Hourglass,
-    Inbox, PackageSearch, PauseCircle, ScanLine, Siren, TimerReset, Truck, Wrench,
+    PackageSearch, PauseCircle, ScanLine, Siren, TimerReset, Truck, Wrench,
     Boxes, CalendarRange, History, LayoutGrid, ListChecks, MapPin, PackageCheck,
     PackagePlus, ShieldCheck, ShoppingCart, LineChart,
 } from "lucide-react";
@@ -51,8 +51,6 @@ import { useMyPendingApprovals } from "@/hooks/useMyPendingApprovals";
 import { useIncomingInspection } from "@/hooks/useIncomingInspection";
 import { useNeedsAttention } from "@/hooks/useNeedsAttention";
 import { useDashboardKpis } from "@/hooks/useDashboardKpis";
-import { useClaimableApprovals } from "@/hooks/useClaimableApprovals";
-import { useClaimApproval } from "@/hooks/useClaimApproval";
 import { useDocumentStats } from "@/hooks/useDocumentStats";
 import { useTrainingMatrix } from "@/hooks/useTrainingMatrix";
 import { useNcrAging } from "@/hooks/useNcrAging";
@@ -646,54 +644,6 @@ function CompetencyCoverageBlock() {
                 variant={expiring > 0 ? "warning" : "default"}
             />
         </StatSection>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Available to claim (approver queue) — group-eligible approvals nobody has
-// picked up yet. Hidden when empty so it never clutters the stack.
-// ---------------------------------------------------------------------------
-
-function AvailableToClaimBlock() {
-    const { data: claimable = [] } = useClaimableApprovals();
-    const claim = useClaimApproval();
-    if (claimable.length === 0) return null;
-    return (
-        <Card>
-            <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                    <Inbox className="h-4 w-4 text-muted-foreground" />
-                    Available to claim
-                    <Badge variant="secondary" className="ml-1">{claimable.length}</Badge>
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-                {claimable.slice(0, 5).map((c) => (
-                    <div key={c.id} className="flex items-center gap-3 rounded-md border p-2.5">
-                        <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm">
-                                {c.approval_number} · {c.reason || c.approval_type}
-                            </div>
-                            {c.due_date && (
-                                <div className="text-xs text-muted-foreground">due {c.due_date.slice(0, 10)}</div>
-                            )}
-                        </div>
-                        <Button
-                            size="sm" variant="outline" className="shrink-0"
-                            disabled={claim.isPending}
-                            onClick={() =>
-                                claim.mutate(c.id, {
-                                    onSuccess: () => toast.success("Claimed — moved to your approvals."),
-                                    onError: () => toast.error("Could not claim (someone may have beaten you to it)."),
-                                })
-                            }
-                        >
-                            Accept
-                        </Button>
-                    </div>
-                ))}
-            </CardContent>
-        </Card>
     );
 }
 
@@ -1591,10 +1541,10 @@ const BLOCKS: BlockDef[] = [
     { id: "documents", size: "half", groups: ["Document Controller", "Engineering", "Tenant Admin"], Component: () => <DocumentsBlock /> },
     // PCR/PCO/PCN pipeline is visually wide — three columns of change artifacts.
     { id: "change-control", size: "full", groups: ["Engineering", "Tenant Admin"], Component: () => <ChangeControlBlock /> },
-    { id: "available-to-claim", size: "half", groups: ["QA Manager", "Production Manager", "Shift Lead", "Tenant Admin"], Component: () => <AvailableToClaimBlock /> },
     // Everyone's open steps and loads — take over or hand off (reassign_stepexecution).
     { id: "work-in-progress", size: "half", groups: ["QA Manager", "Production Manager", "Shift Lead", "Tenant Admin"], Component: () => <WorkInProgressCard /> },
-    { id: "quality-actions", size: "half", groups: EVERYONE, Component: ({ user }) => <MyQualityActionsBlock user={user} /> },
+    // The floor homes' fallback only: managers have Needs you and My NCRs instead.
+    { id: "quality-actions", size: "half", groups: ["Operator", "QA Inspector"], Component: ({ user }) => <MyQualityActionsBlock user={user} /> },
 ];
 
 /** Per-persona block ordering — the first matched persona wins, so the top
@@ -1605,9 +1555,9 @@ const PERSONA_ORDER: Array<{ group: string; order: string[] }> = [
     // their order here is a fallback only.
     { group: "Operator", order: ["scan", "wo-queue", "quality-actions"] },
     { group: "QA Inspector", order: ["scan", "inspection", "quality-actions"] },
-    { group: "QA Manager", order: ["needs-attention", "work-in-progress", "bypass-requests", "my-ncrs", "unassigned-dispositions", "quality-kpis", "capa-status", "ncr-aging", "overdue-calibrations", "supplier-quals-expiring", "competency-coverage", "training-strip", "approvals-in-flight", "available-to-claim", "doc-review-due", "quality-actions", "scan"] },
-    { group: "Production Manager", order: ["needs-attention", "my-ncrs", "work-in-progress", "quality-kpis", "wos-going-late", "wos-on-hold", "wo-queue", "production-osp", "supplier-quals-expiring", "competency-coverage", "available-to-claim", "quality-actions", "scan"] },
-    { group: "Shift Lead", order: ["shift-lead-hero", "work-in-progress", "scan", "wo-queue", "wos-going-late", "wos-on-hold", "needs-attention", "my-ncrs", "production-osp", "training-strip", "available-to-claim", "quality-actions"] },
+    { group: "QA Manager", order: ["needs-attention", "work-in-progress", "bypass-requests", "my-ncrs", "unassigned-dispositions", "quality-kpis", "capa-status", "ncr-aging", "overdue-calibrations", "supplier-quals-expiring", "competency-coverage", "training-strip", "approvals-in-flight", "doc-review-due", "scan"] },
+    { group: "Production Manager", order: ["needs-attention", "my-ncrs", "work-in-progress", "quality-kpis", "wos-going-late", "wos-on-hold", "wo-queue", "production-osp", "supplier-quals-expiring", "competency-coverage", "scan"] },
+    { group: "Shift Lead", order: ["shift-lead-hero", "work-in-progress", "scan", "wo-queue", "wos-going-late", "wos-on-hold", "needs-attention", "my-ncrs", "production-osp", "training-strip"] },
     { group: "Engineering", order: ["change-control", "approvals-in-flight", "documents", "scan"] },
     { group: "Document Controller", order: ["doc-review-due", "approvals-in-flight", "documents", "training-strip", "scan"] },
     { group: "Planner", order: ["launchpad-planner", "wos-going-late", "wos-on-hold", "late-deliveries"] },
@@ -1615,7 +1565,7 @@ const PERSONA_ORDER: Array<{ group: string; order: string[] }> = [
     { group: "Receiving", order: ["launchpad-receiving", "scan", "late-deliveries"] },
     { group: "Shipping", order: ["launchpad-shipping", "scan", "production-osp"] },
     { group: "Auditor", order: ["launchpad-auditor", "capa-status", "ncr-aging"] },
-    { group: "Tenant Admin", order: ["needs-attention", "work-in-progress", "bypass-requests", "my-ncrs", "unassigned-dispositions", "quality-kpis", "capa-status", "ncr-aging", "wos-going-late", "wos-on-hold", "wo-queue", "inspection", "doc-review-due", "approvals-in-flight", "documents", "change-control", "supplier-quals-expiring", "training-strip", "competency-coverage", "available-to-claim", "production-osp", "quality-actions", "scan"] },
+    { group: "Tenant Admin", order: ["needs-attention", "work-in-progress", "bypass-requests", "my-ncrs", "unassigned-dispositions", "quality-kpis", "capa-status", "ncr-aging", "wos-going-late", "wos-on-hold", "wo-queue", "inspection", "doc-review-due", "approvals-in-flight", "documents", "change-control", "supplier-quals-expiring", "training-strip", "competency-coverage", "production-osp", "scan"] },
 ];
 
 /** The user's primary persona (first PERSONA_ORDER match), or null. Home uses
