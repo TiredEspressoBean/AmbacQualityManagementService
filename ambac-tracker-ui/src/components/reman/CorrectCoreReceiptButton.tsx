@@ -17,14 +17,16 @@ type Mode = "EXCHANGE" | "REPAIR_RETURN";
 /**
  * A core's order or its exchange / repair-and-return mode was recorded wrong at receipt:
  * correct it, with a reason, while it is still Received — before teardown, when harvest,
- * reservations and authorisation start to follow from it (Corrections #21).
+ * reservations and authorisation start to follow from it (Corrections #21). The core
+ * page opens it from its More menu and owns `open`.
  */
-export function CorrectCoreReceiptButton({ core }: {
+export function CorrectCoreReceiptDialog({ core, open, onOpenChange: setOpen }: {
     core: { id: string; core_number?: string; customer?: string | number | null;
             fulfilment_mode?: string | null; order?: string | null };
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
 }) {
     const queryClient = useQueryClient();
-    const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<Mode>((core.fulfilment_mode as Mode) ?? "EXCHANGE");
     const [order, setOrder] = useState<string>(core.order ?? ORDER_NONE);
     const [reason, setReason] = useState("");
@@ -44,7 +46,6 @@ export function CorrectCoreReceiptButton({ core }: {
     const changed = mode !== core.fulfilment_mode || (order === ORDER_NONE ? null : order) !== (core.order ?? null);
     return (
         <>
-            <Button aria-haspopup="dialog" variant="ghost" onClick={() => setOpen(true)}>Correct receipt…</Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>

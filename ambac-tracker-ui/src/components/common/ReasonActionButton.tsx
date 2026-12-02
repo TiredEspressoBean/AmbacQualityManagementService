@@ -23,6 +23,10 @@ type Props = {
     variant?: "outline" | "ghost" | "default" | "destructive";
     size?: "sm" | "default";
     destructive?: boolean;
+    /** Controlled from outside (e.g. a More menu item): no button is drawn, and the
+     *  dialog shows while `open` is true. */
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
 };
 
 /**
@@ -34,9 +38,13 @@ type Props = {
 export function ReasonActionButton({
     label, title, description, placeholder, confirmLabel, done, run,
     variant = "outline", size = "sm", destructive = false,
+    open: openProp, onOpenChange,
 }: Props) {
     const queryClient = useQueryClient();
-    const [open, setOpen] = useState(false);
+    const [ownOpen, setOwnOpen] = useState(false);
+    const controlled = openProp !== undefined;
+    const open = controlled ? openProp : ownOpen;
+    const setOpen = (o: boolean) => (controlled ? onOpenChange?.(o) : setOwnOpen(o));
     const [reason, setReason] = useState("");
     const mut = useMutation({
         meta: { suppressGlobalError: true },
@@ -51,10 +59,12 @@ export function ReasonActionButton({
     });
     return (
         <>
-            <Button size={size} variant={variant} aria-haspopup="dialog"
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
-                {label}
-            </Button>
+            {!controlled && (
+                <Button size={size} variant={variant} aria-haspopup="dialog"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
+                    {label}
+                </Button>
+            )}
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent onClick={(e) => e.stopPropagation()}>
                     <DialogHeader>

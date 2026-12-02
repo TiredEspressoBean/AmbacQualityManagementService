@@ -3,7 +3,7 @@ import { RequestAuthorisationButton } from "@/components/reman/RequestAuthorisat
 import { ReportButton } from "@/components/reports/ReportButton";
 import { useParams, Link, useNavigate } from "@tanstack/react-router";
 import { useRetrieveCore } from "@/hooks/useRetrieveCore";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -11,17 +11,23 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AsBuiltCard } from "@/components/reman/AsBuiltCard";
-import { CorrectCoreReceiptButton } from "@/components/reman/CorrectCoreReceiptButton";
+import { CorrectCoreReceiptDialog } from "@/components/reman/CorrectCoreReceiptButton";
 import { useCoreLifecycleAction } from "@/hooks/useReleaseCore";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { CustomerAnswerDialog } from "@/components/WorkOrderCoresCard";
 import { WorkThisUnit } from "@/components/reman/WorkThisUnit";
-import { IssueCreditButton, ReopenCoreButton, ScrapCoreButton } from "@/components/reman/CoreLifecycleActions";
+import {
+    IssueCreditDialog, ReopenCoreDialog, ScrapCoreDialog, canIssueCredit, canReopenCore, canScrapCore,
+} from "@/components/reman/CoreLifecycleActions";
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { api } from "@/lib/api/generated";
 import { useRetrieveHarvestedComponents } from "@/hooks/useRetrieveHarvestedComponents";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { coreStageLabel } from "@/lib/reman/core-stages";
+import {
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { coreStageClassName, coreStageLabel, coreStageVariant } from "@/lib/reman/core-stages";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -33,18 +39,11 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { enumLabel, formatDate, formatDateTime } from "@/lib/date-only";
-import { ArrowLeft, Package, Wrench } from "lucide-react";
+import {
+    ArrowLeft, ChevronDown, DollarSign, Package, PencilLine, RotateCcw, Trash2, Undo2, Wrench,
+} from "lucide-react";
 
-// Status badge variants
-function getStatusVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
-    switch (status) {
-        case 'RECEIVED': return 'secondary';
-        case 'IN_DISASSEMBLY': return 'default';
-        case 'DISASSEMBLED': return 'outline';
-        case 'SCRAPPED': return 'destructive';
-        default: return 'outline';
-    }
-}
+type MoreKey = "receipt" | "answer" | "credit" | "undoCredit" | "reopen" | "scrap";
 
 function getConditionVariant(grade: string): "default" | "secondary" | "destructive" | "outline" {
     switch (grade) {
@@ -57,15 +56,14 @@ function getConditionVariant(grade: string): "default" | "secondary" | "destruct
 }
 
 
+// Keys match the API's casing (upper-case enums).
 const conditionLabels: Record<string, string> = {
-    'A': 'Grade A - Excellent',
-    'B': 'Grade B - Good',
-    'C': 'Grade C - Fair',
-    'scrap': 'Scrap - Not Usable',
+    'A': 'Grade A — Excellent',
+    'B': 'Grade B — Good',
+    'C': 'Grade C — Fair',
+    'SCRAP': 'Scrap — Not usable',
 };
 
-// Keys match the API's casing. They were lower-case, so every lookup missed and
-// the page printed the raw enum ("CUSTOMER_RETURN") in place of every label.
 const sourceLabels: Record<string, string> = {
     'CUSTOMER_RETURN': 'Customer Return',
     'PURCHASED': 'Purchased Core',
@@ -78,6 +76,10 @@ export function CoreDetailPage() {
     const navigate = useNavigate();
     const { data: core, isLoading, error } = useRetrieveCore(id);
     const { data: componentsData } = useRetrieveHarvestedComponents({ core: id });
+    const { has } = usePermissionSet();
+    const [dialog, setDialog] = useState<MoreKey | null>(null);
+    // A dialog's onOpenChange: closing it clears the page's open dialog.
+    const closeUnless = (key: MoreKey) => (open: boolean) => setDialog(open ? key : null);
 
     if (isLoading) {
         return (
@@ -101,20 +103,39 @@ export function CoreDetailPage() {
 
     const components = componentsData?.results ?? [];
 
+    // The rarer actions, each offered only where its dialog would be accepted.
+    const offerScrap = canScrapCore(core.status, has);
+    const moreItems: { key: MoreKey; label: string; icon?: ReactNode }[] = [
+        ...(core.status === "RECEIVED"
+            ? [{ key: "receipt" as const, label: "Correct receipt…", icon: <PencilLine /> }] : []),
+        ...(core.returns_to_customer && core.authorisation_answered_at
+            && (core.status === "IN_REBUILD" || core.status === "DECLINED")
+            ? [{ key: "answer" as const, label: "Correct customer’s answer…", icon: <PencilLine /> }] : []),
+        ...(canIssueCredit(core)
+            ? [{ key: "credit" as const, label: "Issue credit…", icon: <DollarSign /> }] : []),
+        ...(core.core_credit_issued
+            ? [{ key: "undoCredit" as const, label: "Undo credit issued…", icon: <Undo2 /> }] : []),
+        ...(canReopenCore(core.status, has)
+            ? [{ key: "reopen" as const, label: "Reopen core…", icon: <RotateCcw /> }] : []),
+        ...(offerScrap ? [{ key: "scrap" as const, label: "Scrap…" }] : []),
+    ];
+
     return (
         <div className="container mx-auto space-y-6 p-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
+            {/* Header: the title on one line with the stage under it; the stage's own
+                actions beside it, one primary, and the rarer ones under More. */}
+            <div className="flex items-start justify-between gap-4">
+                <div className="flex shrink-0 items-start gap-3">
                     <Button variant="ghost" size="icon" asChild>
-                        <Link to="/reman/cores">
+                        <Link to="/reman/cores" aria-label="Back to cores">
                             <ArrowLeft className="h-4 w-4" />
                         </Link>
                     </Button>
                     <div>
-                        <h1 className="text-2xl font-bold flex items-center gap-2">
-                            Core {core.core_number}
-                            <Badge variant={getStatusVariant(core.status || '')}>
+                        <h1 className="whitespace-nowrap text-2xl font-bold">Core {core.core_number}</h1>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <span className="text-muted-foreground">{core.core_type_name}</span>
+                            <Badge variant={coreStageVariant(core.status)} className={coreStageClassName(core.status)}>
                                 {coreStageLabel(core.status)}
                             </Badge>
                             {/* Only repair-and-return is flagged here. Exchange is the
@@ -123,16 +144,16 @@ export function CoreDetailPage() {
                             {core.returns_to_customer && (
                                 <Badge variant="outline">Returns to customer</Badge>
                             )}
-                        </h1>
-                        <p className="text-muted-foreground">{core.core_type_name}</p>
+                        </div>
                     </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-1 flex-wrap justify-end gap-2">
                     {/* The rebuild plan is the next thing that happens to a torn-down
-                        core, so it is the primary action once teardown is finished. */}
+                        core. Primary unless the release buttons beside it are shown,
+                        which then carry the decision. */}
                     {core.status === 'DISASSEMBLED' && (
                         <Button
-                            variant="default"
+                            variant={has("release_core") ? "outline" : "default"}
                             onClick={() => navigate({ to: `/reman/cores/${id}/rebuild` })}
                         >
                             <Wrench className="mr-2 h-4 w-4" />
@@ -163,30 +184,53 @@ export function CoreDetailPage() {
                             <CustomerAnswerActions core={core} />
                         </>
                     )}
-                    {core.status === 'RECEIVED' && <CorrectCoreReceiptButton core={core} />}
-                    {core.returns_to_customer && core.authorisation_answered_at
-                        && (core.status === 'IN_REBUILD' || core.status === 'DECLINED') && (
-                        <CorrectAnswerButton core={core} />
-                    )}
                     <WorkThisUnit core={core} />
-                    <ScrapCoreButton core={core} />
-                    <ReopenCoreButton core={core} />
-                    <IssueCreditButton core={core} />
-                    {/* A credit recorded by mistake is taken back, with why (ruling 2026-12-02). */}
-                    {core.core_credit_issued && (
-                        <ReasonActionButton
-                            label="Undo credit issued…"
-                            variant="ghost"
-                            title={`Take back the credit recorded for ${core.core_number}?`}
-                            description="It goes back to not issued. Say why; the reason and your name are kept on the core."
-                            placeholder="Why — e.g. recorded by mistake, the credit wasn't given"
-                            confirmLabel="Undo credit issued"
-                            done="Credit no longer recorded as issued"
-                            run={(reason) => api.api_Cores_undo_credit_create({ reason }, { params: { id: String(core.id) } })}
-                        />
+                    {moreItems.length > 0 && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline">
+                                    More <ChevronDown className="ml-1 h-3.5 w-3.5 opacity-60" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            {/* The dialogs render outside the menu, which closes when one opens. */}
+                            <DropdownMenuContent align="end" className="w-56">
+                                {moreItems.filter((m) => m.key !== "scrap").map((m) => (
+                                    <DropdownMenuItem key={m.key} onSelect={() => setDialog(m.key)}>
+                                        {m.icon}
+                                        {m.label}
+                                    </DropdownMenuItem>
+                                ))}
+                                {offerScrap && (
+                                    <>
+                                        {moreItems.length > 1 && <DropdownMenuSeparator />}
+                                        <DropdownMenuItem variant="destructive" onSelect={() => setDialog("scrap")}>
+                                            <Trash2 />
+                                            Scrap…
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
                 </div>
             </div>
+            <CorrectCoreReceiptDialog core={core} open={dialog === "receipt"} onOpenChange={closeUnless("receipt")} />
+            <CorrectAnswerDialog core={core} open={dialog === "answer"} onOpenChange={closeUnless("answer")} />
+            <IssueCreditDialog core={core} open={dialog === "credit"} onOpenChange={closeUnless("credit")} />
+            {/* A credit recorded by mistake is taken back, with why. */}
+            <ReasonActionButton
+                open={dialog === "undoCredit"}
+                onOpenChange={closeUnless("undoCredit")}
+                label="Undo credit issued…"
+                title={`Take back the credit recorded for ${core.core_number}?`}
+                description="It goes back to not issued. Say why; the reason and your name are kept on the core."
+                placeholder="Why — e.g. recorded by mistake, the credit wasn't given"
+                confirmLabel="Undo credit issued"
+                done="Credit no longer recorded as issued"
+                run={(reason) => api.api_Cores_undo_credit_create({ reason }, { params: { id: String(core.id) } })}
+            />
+            <ReopenCoreDialog core={core} open={dialog === "reopen"} onOpenChange={closeUnless("reopen")} />
+            <ScrapCoreDialog core={core} open={dialog === "scrap"} onOpenChange={closeUnless("scrap")} />
 
             <div className="grid gap-6 md:grid-cols-2">
                 {/* Core Information */}
@@ -283,11 +327,13 @@ export function CoreDetailPage() {
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <p className="text-sm text-muted-foreground">Credit Value</p>
-                                <p className="text-xl font-bold">
-                                    {core.core_credit_value
-                                        ? `$${parseFloat(core.core_credit_value).toFixed(2)}`
-                                        : "Not set"}
-                                </p>
+                                {core.core_credit_value ? (
+                                    <p className="text-xl font-bold">
+                                        ${parseFloat(core.core_credit_value).toFixed(2)}
+                                    </p>
+                                ) : (
+                                    <p className="text-muted-foreground">Not set</p>
+                                )}
                             </div>
                             <div>
                                 <p className="text-sm text-muted-foreground">Credit Status</p>
@@ -305,7 +351,7 @@ export function CoreDetailPage() {
                     </CardContent>
                 </Card>
 
-                {/* Disassembly Status */}
+                {/* Work order */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Work Order</CardTitle>
@@ -352,18 +398,14 @@ export function CoreDetailPage() {
                     </CardContent>
                 </Card>
 
-                <Card>
+                {/* The fifth card spans both columns, so the grid has no empty half.
+                    The stage is in the header; this card is the teardown's facts. */}
+                <Card className="md:col-span-2">
                     <CardHeader>
-                        <CardTitle>Disassembly Status</CardTitle>
+                        <CardTitle>Disassembly</CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <p className="text-sm text-muted-foreground">Status</p>
-                                <Badge variant={getStatusVariant(core.status || '')}>
-                                    {coreStageLabel(core.status)}
-                                </Badge>
-                            </div>
+                    <CardContent>
+                        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                             <div>
                                 <p className="text-sm text-muted-foreground">Components Harvested</p>
                                 <p className="text-xl font-bold">{components.length}</p>
@@ -443,7 +485,7 @@ export function CoreDetailPage() {
                                         <TableCell>{component.position || "—"}</TableCell>
                                         <TableCell>
                                             <Badge variant={getConditionVariant(component.condition_grade)}>
-                                                {component.condition_grade}
+                                                {enumLabel(component.condition_grade)}
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
@@ -479,11 +521,7 @@ export function CoreDetailPage() {
                 </CardContent>
             </Card>
             {core.part && <AsBuiltCard partId={String(core.part)} coreStatus={core.status} />}
-            {id && (
-                <div className="max-w-3xl mx-auto py-6">
-                    <RecordHistoryCard endpoint="Cores" id={id} model="core" />
-                </div>
-            )}
+            {id && <RecordHistoryCard endpoint="Cores" id={id} model="core" />}
         </div>
     );
 }
@@ -494,13 +532,14 @@ export default CoreDetailPage;
 /** The customer's answer was recorded wrong: put the right one on record, with a reason.
  *  The server refuses once the repair it authorised has started, or a declined unit has
  *  gone back. Both answers stay in the core's notes. */
-function CorrectAnswerButton({ core }: {
+function CorrectAnswerDialog({ core, open, onOpenChange: setOpen }: {
     core: {
         id: string; core_number?: string; status?: string;
         authorisation_codes?: string[]; declined_repair_codes?: string[];
     };
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
 }) {
-    const [open, setOpen] = useState(false);
     const [reason, setReason] = useState("");
     const lifecycle = useCoreLifecycleAction();
     const wasApproved = core.status === "IN_REBUILD";
@@ -523,7 +562,6 @@ function CorrectAnswerButton({ core }: {
     }
     return (
         <>
-            <Button aria-haspopup="dialog" variant="ghost" onClick={() => setOpen(true)}>Correct customer&rsquo;s answer…</Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -575,7 +613,7 @@ function CorrectAnswerButton({ core }: {
 }
 
 /** Record the customer's answer from the core itself — it waits here, so the action
- *  belongs here too (it was only on the teardown work order's card). */
+ *  belongs here as well as on the teardown work order's card. */
 function CustomerAnswerActions({ core }: { core: { id: string; core_number?: string } }) {
     const [answering, setAnswering] = useState<boolean | null>(null);
     const lifecycle = useCoreLifecycleAction();

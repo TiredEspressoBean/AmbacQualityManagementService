@@ -1,10 +1,8 @@
 /** A core's reman stages — the one place the UI names them.
  *
  * Labels mirror `Core.CORE_STATUS_CHOICES` (PartsTracker/Tracker/models/reman.py), the
- * source of truth. They used to live in four separate hand-copied maps, and the cores
- * list's copy stopped at the first four stages, so every stage added later — rebuild,
- * exchange-to-stock, harvest, authorisation — rendered as its raw enum. Add a stage
- * there and here, nowhere else.
+ * source of truth. Every page that names a stage reads it from here, so a stage missing
+ * here renders as its raw enum everywhere. Add a stage there and here, nowhere else.
  */
 
 export const CORE_STAGE_LABEL: Record<string, string> = {
@@ -29,13 +27,29 @@ export function coreStageLabel(stage: string | null | undefined): string {
     return CORE_STAGE_LABEL[stage] ?? stage;
 }
 
+/** Shorter forms for a list's badge, where the full label would set the column's
+ *  width. The list shows the full label as the badge's title. */
+const CORE_STAGE_SHORT_LABEL: Record<string, string> = {
+    REBUILT: "Rebuilt",
+    RETURNED: "Returned",
+    SHIPPED: "Shipped",
+    AWAITING_AUTHORISATION: "Awaiting authorisation",
+    DECLINED: "Scope declined",
+    HARVESTED: "Harvested",
+};
+
+/** The stage's short label for lists; the full label where there is no short one. */
+export function coreStageShortLabel(stage: string | null | undefined): string {
+    if (!stage) return "—";
+    return CORE_STAGE_SHORT_LABEL[stage] ?? coreStageLabel(stage);
+}
+
 /** Stages at which the unit is still here to scrap.
  *
  * `scrap_core` accepts any stage but SCRAPPED — a core is as often found beyond use
  * DURING teardown or rebuild as at receipt — but a unit that has already left or been
  * consumed has nothing to scrap. Kept here rather than in a component because both the
- * core's page and the cores list offer the action, and they disagreed: the list gated
- * on RECEIVED alone and so hid Scrap for four of the five stages that allow it.
+ * core's page and the cores list offer the action and must agree.
  */
 export const SCRAPPABLE_STAGES = new Set([
     "RECEIVED", "IN_DISASSEMBLY", "DISASSEMBLED", "IN_REBUILD", "AWAITING_AUTHORISATION",
@@ -49,12 +63,13 @@ export function isScrappable(stage: string | null | undefined): boolean {
 type Variant = "default" | "secondary" | "outline" | "destructive";
 
 /** Badge tone. Loud for what needs someone (a decision outstanding, declined, scrapped),
- *  solid for work under way, quiet for endings. */
+ *  solid for work under way, quiet for endings. Declined is outline in the warning tone
+ *  (coreStageClassName), so it doesn't read as scrapped. */
 export function coreStageVariant(stage: string | null | undefined): Variant {
     switch (stage) {
         case "SCRAPPED":
-        case "DECLINED":
             return "destructive";
+        case "DECLINED":
         case "DISASSEMBLED":
         case "AWAITING_AUTHORISATION":
             return "outline";
@@ -65,4 +80,9 @@ export function coreStageVariant(stage: string | null | undefined): Variant {
         default:
             return "secondary";
     }
+}
+
+/** Extra badge classes for a stage whose tone the variants don't carry. */
+export function coreStageClassName(stage: string | null | undefined): string | undefined {
+    return stage === "DECLINED" ? "border-warning/40 bg-warning/10 text-warning" : undefined;
 }

@@ -9,7 +9,9 @@ import { Hammer, PackageCheck, Play, Truck, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReportButton } from "@/components/reports/ReportButton";
-import { coreStageLabel, coreStageVariant } from "@/lib/reman/core-stages";
+import {
+    coreStageClassName, coreStageLabel, coreStageShortLabel, coreStageVariant,
+} from "@/lib/reman/core-stages";
 import { Button } from "@/components/ui/button";
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -265,8 +267,12 @@ export function WorkOrderCoresCard(
                                             </TableCell>
                                             <TableCell>{core.customer_name || "—"}</TableCell>
                                             <TableCell>
-                                                <Badge variant={coreStageVariant(core.status)}>
-                                                    {coreStageLabel(core.status)}
+                                                <Badge
+                                                    variant={coreStageVariant(core.status)}
+                                                    className={coreStageClassName(core.status)}
+                                                    title={coreStageLabel(core.status)}
+                                                >
+                                                    {coreStageShortLabel(core.status)}
                                                 </Badge>
                                             </TableCell>
                                             <TableCell className="text-sm text-muted-foreground">
