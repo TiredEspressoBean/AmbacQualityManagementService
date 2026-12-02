@@ -67,8 +67,8 @@ Home also keeps you posted without asking anyone:
 
 ### 2. Find Your Work Order
 
-**Fastest: use the scan box on Home.** It reads *"Scan or type a work order,
-serial, lot or location…"* — scan the thing in your hand and it opens.
+**Fastest: use the scan box on Home.** It reads *"Scan or type an ID…"*: scan
+a work order, serial, lot or location in your hand and it opens.
 
 It takes more than work orders:
 
@@ -209,10 +209,8 @@ procedure and when to use each.
 
 ### If you can't run the job at all
 
-**Can't run this?** and **Call my lead** on Home are shown dimmed as previews,
-and aren't in use yet. Missing
-material, a broken fixture or anything else that stops the job: go to your lead
-and tell them.
+Missing material, a broken fixture or anything else that stops the job: go to
+your lead and tell them. There's no button for it on Home.
 
 ### When to Flag
 

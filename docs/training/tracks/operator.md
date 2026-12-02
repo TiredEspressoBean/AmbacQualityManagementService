@@ -207,9 +207,6 @@ Missing material, a broken fixture, a part you think is bad, or anything else th
 stops the job: **go to your lead** and tell them. Don't work around it, and don't
 leave a part half-done without saying so.
 
-**Can't run this?** and **Call my lead** on your home page are dimmed previews,
-not in use yet.
-
 A machine that stops is different: report it yourself, so the schedule knows.
 **Report a problem** → **Machine problem**, then what's wrong — *Machine down /
 fault*, *Needs maintenance*, *Setup / changeover issue* or *Other*. The form opens
