@@ -8,7 +8,8 @@
  */
 import { useState } from "react";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/generated";
@@ -79,7 +80,7 @@ export function PartHistory({ objectId }: Props) {
                                     title={formatDistanceToNow(new Date(e.timestamp), { addSuffix: true })}
                                     className="text-xs text-muted-foreground tabular-nums whitespace-nowrap"
                                 >
-                                    {format(new Date(e.timestamp), "PP p")}
+                                    {formatDateTime(e.timestamp)}
                                 </time>
                             </div>
                             <p className="truncate text-xs text-muted-foreground" title={e.record}>{e.record}</p>

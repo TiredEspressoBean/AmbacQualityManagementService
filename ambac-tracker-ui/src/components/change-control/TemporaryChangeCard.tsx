@@ -6,7 +6,7 @@ import { CalendarClock } from "lucide-react";
 import { api } from "@/lib/api/generated";
 import { getCookie } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ export function TemporaryChangeCard({ pcrId, artifactNumber, info }: {
         onError: (e) => toast.error(apiErrorMessage(e) ?? "Couldn't move the work order back"),
     });
 
-    const untilLabel = info.until ? parseDateOnly(info.until).toLocaleDateString() : "—";
+    const untilLabel = formatDate(info.until);
     const open = info.work_orders.filter((w) => w.status !== "COMPLETED" && w.status !== "CANCELLED");
 
     return (

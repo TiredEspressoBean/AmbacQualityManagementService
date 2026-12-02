@@ -2,16 +2,15 @@
  *  progress bar. */
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import type { OrderBlocker, OrderBookRow } from "@/hooks/useOrderBook";
 
 type Projection = OrderBookRow["projection"];
 type Progress = OrderBookRow["progress"];
 
-const fmt = (d: string | null | undefined) =>
-    d ? parseDateOnly(d).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
+const fmt = (d: string | null | undefined) => formatDate(d, "");
 
-/** "Due Nov 11 · projected Nov 14 · 3 d late" / "· on track" / "· not scheduled". */
+/** "Due Nov 11, 2026 · projected Nov 14, 2026 · 3 d late" / "· on track" / "· not scheduled". */
 export function ProjectionText({ p }: { p: Projection }) {
     const due = fmt(p.due);
     const projected = fmt(p.projected);

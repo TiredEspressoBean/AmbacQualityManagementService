@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/generated";
 import { getCookie } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDateTime } from "@/lib/date-only";
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { Button } from "@/components/ui/button";
 import { CorrectTimeEntryButton } from "@/components/scheduling/CorrectTimeEntryButton";
@@ -96,7 +97,7 @@ export function TimeApprovalCard({ start, end }: { start: string; end: string })
                                     <td className="p-2">{e.user_name ?? "—"}</td>
                                     <td className="p-2 text-xs">{(e.entry_type ?? "").replace(/_/g, " ").toLowerCase()}</td>
                                     <td className="p-2 font-mono text-xs">{e.work_order_erp_id ?? "—"}</td>
-                                    <td className="p-2 text-xs">{new Date(e.start_time).toLocaleString()}</td>
+                                    <td className="p-2 text-xs">{formatDateTime(e.start_time)}</td>
                                     <td className="p-2 text-right tabular-nums">{e.duration_hours != null ? e.duration_hours.toFixed(2) : "—"}</td>
                                     <td className="p-2 text-right">
                                         {own ? (

@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDate } from "@/lib/date-only";
 
 const errorOf = (err: unknown, fallback: string) =>
     apiErrorMessage(err) ?? fallback;
@@ -34,7 +35,7 @@ export function chaseMailto(t: ChaseTarget): string | null {
     const subject = `Delivery status — ${po} (${t.item_name})`;
     const body = `Hello${t.supplier_contact ? ` ${t.supplier_contact}` : ""},\n\n` +
         `Could you confirm when ${po} for ${t.item_name}` +
-        `${t.promised_date ? `, promised for ${t.promised_date},` : ""} will ship?\n\nThank you.`;
+        `${t.promised_date ? `, promised for ${formatDate(t.promised_date)},` : ""} will ship?\n\nThank you.`;
     return `mailto:${t.supplier_contact_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -69,7 +70,7 @@ export function ChaseDeliveryDialog({ target, open, onOpenChange }: {
                     <DialogDescription>
                         {target.supplier_name ?? "No supplier"}
                         {target.erp_po_number ? ` · PO ${target.erp_po_number}${target.erp_po_line ? `/${target.erp_po_line}` : ""}` : ""}
-                        {target.promised_date ? ` · promised ${target.promised_date}` : ""}
+                        {target.promised_date ? ` · promised ${formatDate(target.promised_date)}` : ""}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3 py-1">

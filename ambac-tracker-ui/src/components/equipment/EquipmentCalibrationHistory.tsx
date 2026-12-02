@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useCalibrationRecords } from "@/hooks/useCalibrationRecords";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { foundUnfit } from "@/lib/calibration-exposure";
+import { formatDate } from "@/lib/date-only";
 
 export function EquipmentCalibrationHistory({ equipmentId }: { equipmentId: string }) {
     const { data, isLoading } = useCalibrationRecords({ equipment: equipmentId, ordering: "-calibration_date", limit: 5 });
@@ -39,11 +40,11 @@ export function EquipmentCalibrationHistory({ equipmentId }: { equipmentId: stri
                             <TableRow key={r.id}>
                                 <TableCell className="tabular-nums">
                                     <Link to="/quality/calibrations/records/$id/edit" params={{ id: r.id }} className="hover:underline">
-                                        {r.calibration_date}
+                                        {formatDate(r.calibration_date)}
                                     </Link>
                                 </TableCell>
                                 <TableCell className="tabular-nums">
-                                    {r.due_date}
+                                    {formatDate(r.due_date)}
                                     {r.is_current && r.days_overdue != null && r.days_overdue > 0 && (
                                         <Badge variant="destructive" className="ml-2">Overdue</Badge>
                                     )}

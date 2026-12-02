@@ -5,7 +5,7 @@
  */
 import { getStatusLabel } from "@/components/ui/status-badge";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 
 import { api } from "@/lib/api/generated";
 import { HOLD_LABELS } from "@/components/receiving/lotStatus";
@@ -85,7 +85,7 @@ export function CorrectionReasons({ contentType, objectId }: { contentType: numb
                         )}
                         <div className="italic">“{e.reason}”</div>
                         <div className="text-xs text-muted-foreground">
-                            {e.edited_by_name || "Unknown"} · {format(new Date(e.edited_at), "PP p")}
+                            {e.edited_by_name || "Unknown"} · {formatDateTime(e.edited_at)}
                         </div>
                     </li>
                 ))}

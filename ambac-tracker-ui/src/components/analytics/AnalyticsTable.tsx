@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/date-only";
 
 export type SortDirection = "asc" | "desc" | null;
 
@@ -241,7 +242,7 @@ export function DateCell({ date, showOverdue = false }: { date: string | Date; s
   else if (diffDays === 1) text = "Tomorrow";
   else if (diffDays < 0) text = `${Math.abs(diffDays)}d overdue`;
   else if (diffDays <= 7) text = `in ${diffDays}d`;
-  else text = dateObj.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  else text = formatDate(date);
 
   return (
     <span className={cn(isOverdue && "text-destructive font-medium")}>

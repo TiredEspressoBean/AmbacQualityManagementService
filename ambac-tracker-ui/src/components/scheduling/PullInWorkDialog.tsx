@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import {
   useReleaseQueue, useBulkRelease, type ReleaseQueueRow,
 } from "@/hooks/useScheduling";
+import { formatDate } from "@/lib/date-only";
 
 /** Utilisation → tone. Banded, not a gradient: the planner's decision changes at
  *  "room / tight / over", and a smooth ramp makes 88% and 104% look alike. */
@@ -28,13 +29,7 @@ const loadTone = (u: number) =>
     : u > 0.85 ? "text-amber-700 dark:text-amber-400"
       : "text-muted-foreground";
 
-const shortDate = (iso: string | null) => {
-  if (!iso) return "—";
-  const d = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-};
+const shortDate = (iso: string | null) => (iso ? formatDate(iso, iso) : "—");
 
 const PRIORITY: Record<number, string> = {
   1: "Urgent", 2: "High", 3: "Normal", 4: "Low",

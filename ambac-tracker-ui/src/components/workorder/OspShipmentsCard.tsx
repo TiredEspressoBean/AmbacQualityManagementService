@@ -17,11 +17,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { useListOSPShipments } from "@/hooks/useOutsideProcess";
 import { api } from "@/lib/api/generated";
+import { formatDate as formatDateOr } from "@/lib/date-only";
 
+/** The app's date format, or null when there's none (callers hide the line). */
 function formatDate(value: string | null | undefined): string | null {
-    if (!value) return null;
-    const d = new Date(value);
-    return isNaN(d.getTime()) ? null : d.toLocaleDateString();
+    return formatDateOr(value, "") || null;
 }
 
 async function openInspectionRuntime(

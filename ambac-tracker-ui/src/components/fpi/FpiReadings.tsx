@@ -4,7 +4,7 @@
  * seeing the numbers. Out-of-spec readings are marked; no readings says so plainly.
  */
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 
 import { api } from "@/lib/api/generated";
 
@@ -75,7 +75,7 @@ export function FpiReadings({ fpiId }: { fpiId: string }) {
                                         </td>
                                         <td className="p-1.5 text-right tabular-nums text-muted-foreground">{limits(r.lower_limit, r.upper_limit)}</td>
                                         <td className="p-1.5 text-muted-foreground">
-                                            {r.recorded_by_name || "—"} · {format(new Date(r.recorded_at), "PP p")}
+                                            {r.recorded_by_name || "—"} · {formatDateTime(r.recorded_at)}
                                         </td>
                                     </tr>
                                 ))}

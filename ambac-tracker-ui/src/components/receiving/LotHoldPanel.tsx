@@ -13,6 +13,7 @@ import { useConfirmWholeLotReject, useReleaseHold, useUpdateLotHeatNumber } from
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import type { Schema } from "@/lib/api/types";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDateTime } from "@/lib/date-only";
 
 type Lot = Schema<"MaterialLot">;
 
@@ -36,7 +37,7 @@ function WholeLotRequestDetail({ lotId }: { lotId: string }) {
             <div>
                 <span className="text-muted-foreground">Requested by </span>
                 <b>{req.raised_by_name || "the inspector"}</b>
-                {req.created_at ? <span className="text-muted-foreground"> · {new Date(req.created_at).toLocaleString()}</span> : null}
+                {req.created_at ? <span className="text-muted-foreground"> · {formatDateTime(req.created_at)}</span> : null}
             </div>
             {req.description && <div className="italic">“{req.description}”</div>}
             <div className="flex gap-3 text-xs">
