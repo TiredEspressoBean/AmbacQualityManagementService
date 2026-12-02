@@ -132,9 +132,12 @@ export function ReopenCoreButton({ core }: {
 /** Records that the core credit was issued. Informational: the credit itself is
  *  settled in the accounting system — UQMES only keeps that it happened. */
 export function IssueCreditButton({ core }: {
-    core: { id: string | number; core_credit_issued?: boolean; core_credit_value?: string | null };
+    core: { id: string | number; core_number?: string; core_credit_issued?: boolean; core_credit_value?: string | null };
 }) {
     const qc = useQueryClient();
+    // Asked first: one click recorded it, beside buttons that open dialogs (walk
+    // 2026-12-02 — a credit was recorded by a click meant to look).
+    const [open, setOpen] = useState(false);
     const issue = useMutation({
         mutationFn: () =>
             api.api_Cores_issue_credit_create(undefined, {
@@ -142,6 +145,7 @@ export function IssueCreditButton({ core }: {
                 headers: { "X-CSRFToken": getCookie("csrftoken") },
             }),
         onSuccess: () => {
+            setOpen(false);
             toast.success("Core credit recorded as issued");
             qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "cores" || q.queryKey[0] === "core" });
         },
@@ -149,8 +153,27 @@ export function IssueCreditButton({ core }: {
     });
     if (core.core_credit_issued || !core.core_credit_value) return null;
     return (
-        <Button variant="outline" disabled={issue.isPending} onClick={() => issue.mutate()}>
-            <DollarSign className="mr-2 h-4 w-4" /> Issue Credit
-        </Button>
+        <>
+            <Button variant="outline" onClick={() => setOpen(true)}>
+                <DollarSign className="mr-2 h-4 w-4" /> Issue credit…
+            </Button>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Record core credit as issued{core.core_number ? ` for ${core.core_number}` : ""}?</DialogTitle>
+                        <DialogDescription>
+                            Credit of {core.core_credit_value}. This records that the credit was given to the
+                            customer; the credit itself is settled in your accounting system.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                        <Button disabled={issue.isPending} onClick={() => issue.mutate()}>
+                            {issue.isPending ? "Recording…" : "Record as issued"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
