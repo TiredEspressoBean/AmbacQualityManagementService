@@ -54,7 +54,7 @@ import { useAuthUser } from "@/hooks/useAuthUser";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
 import { DataIOButtons } from "@/components/data-io-buttons";
-import { formatDate, formatDateRange } from "@/lib/date-only";
+import { enumLabel, formatDate, formatDateRange } from "@/lib/date-only";
 
 // Work centers + memberships back the WC filter (station membership → people).
 const calendarWorkCentersOptions = () =>
@@ -113,7 +113,7 @@ function spanFeatures(id: string, name: string, kind: string, startISO: string, 
     name,
     startAt: d,
     endAt: d,
-    status: { id: kind, name: kind, color },
+    status: { id: kind, name: enumLabel(kind), color },
   }));
 }
 
@@ -273,7 +273,8 @@ export function SchedulingCalendarPage() {
       if (!b.is_active || b.recurrence !== "ONCE" || !b.start_time || !b.end_time) continue;
       if (b.user == null || narrowed) {
         if (!inScope(b.user)) continue;
-        const label = b.user == null ? `Everyone: ${b.kind}` : `${userName(b.user)}: ${b.kind}`;
+        // Kinds as words ("Shutdown", not SHUTDOWN; walk 2026-12-02).
+        const label = b.user == null ? `Everyone: ${enumLabel(b.kind)}` : `${userName(b.user)}: ${enumLabel(b.kind)}`;
         out.push(...spanFeatures(String(b.id), label, b.kind || "OTHER",
           b.start_time as string, b.end_time as string));
       }
@@ -446,7 +447,7 @@ export function SchedulingCalendarPage() {
             startDay: span[0], endDay: span[1],
             color: KIND_COLOR[b.kind || "OTHER"],
             label: b.kind || "OUT",
-            title: `${b.kind} · ${fmtRange(b.start_time, b.end_time)}${b.reason ? ` · ${b.reason}` : ""}`,
+            title: `${enumLabel(b.kind)} · ${fmtRange(b.start_time, b.end_time)}${b.reason ? ` · ${b.reason}` : ""}`,
           }];
         }),
     }));
@@ -478,7 +479,7 @@ export function SchedulingCalendarPage() {
     for (const b of blocks) {
       if (!b.is_active || b.user != null || b.recurrence !== "ONCE" || !b.start_time || !b.end_time) continue;
       pushBand(new Date(b.start_time as string), new Date(b.end_time as string),
-        "closure", `Everyone: ${b.kind}`);
+        "closure", `Everyone: ${enumLabel(b.kind)}`);
     }
     for (const o of overtimes) {
       if (!o.is_active || o.recurrence !== "ONCE" || !o.start_date || !o.end_date) continue;
@@ -759,7 +760,7 @@ export function SchedulingCalendarPage() {
                     const s = new Date(b.start_time as string);
                     if (s < now || s > horizon) continue;
                     items.push({
-                      key: `b-${b.id}`, when: s, label: `${b.kind}`, color: KIND_COLOR[b.kind || "OTHER"],
+                      key: `b-${b.id}`, when: s, label: enumLabel(b.kind), color: KIND_COLOR[b.kind || "OTHER"],
                       sub: `${fmtRange(b.start_time, b.end_time)}${b.reason ? ` · ${b.reason}` : ""}`,
                     });
                   }
@@ -829,7 +830,7 @@ export function SchedulingCalendarPage() {
             {closures.filter((c) => c.is_active).map((c: PlantClosure) => (
               <Row key={c.id}
                 label={c.name || "Closure"}
-                sub={`${c.kind} · ${fmtRange(c.start_time, c.end_time)}${c.recurrence === "YEARLY" ? " · yearly" : ""}`}
+                sub={`${enumLabel(c.kind)} · ${fmtRange(c.start_time, c.end_time)}${c.recurrence === "YEARLY" ? " · yearly" : ""}`}
                 color={KIND_COLOR[c.kind || "HOLIDAY"]}
                 onDelete={() => delClosure.mutate(String(c.id))} canDelete={canPlan} />
             ))}
@@ -849,7 +850,7 @@ export function SchedulingCalendarPage() {
                   }))
                 .map((b: LaborBlock) => (
                   <Row key={`sel-${b.id}`}
-                    label={`${userName(b.user)}: ${b.kind}`}
+                    label={`${userName(b.user)}: ${enumLabel(b.kind)}`}
                     sub={`${fmtRange(b.start_time, b.end_time)}`}
                     color={KIND_COLOR[b.kind || "OTHER"]}
                     onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
@@ -864,7 +865,7 @@ export function SchedulingCalendarPage() {
               invalidateKeys={[["labor-blocks"]]} allowImport={canPlan} />}>
             {recurring.filter((b) => inScope(b.user)).map((b: LaborBlock) => (
               <Row key={b.id}
-                label={`${userName(b.user)}: ${b.kind}`}
+                label={`${userName(b.user)}: ${enumLabel(b.kind)}`}
                 sub={`Weekly ${weeklyDays(b.days_of_week)} · ${b.window_start ?? ""}–${b.window_end ?? ""}`}
                 color={KIND_COLOR[b.kind || "OTHER"]}
                 onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
@@ -881,7 +882,7 @@ export function SchedulingCalendarPage() {
               : blocks.filter((b) => b.recurrence === "ONCE" && b.is_active && b.user == null)
             ).map((b: LaborBlock) => (
               <Row key={b.id}
-                label={`${userName(b.user)}: ${b.kind}`}
+                label={`${userName(b.user)}: ${enumLabel(b.kind)}`}
                 sub={`${fmtRange(b.start_time, b.end_time)}`}
                 color={KIND_COLOR[b.kind || "OTHER"]}
                 onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
