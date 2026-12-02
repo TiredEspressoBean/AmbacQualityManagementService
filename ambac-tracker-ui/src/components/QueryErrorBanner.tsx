@@ -36,7 +36,17 @@ export function QueryErrorBanner() {
             });
         };
         measure();
-        return cache.subscribe(measure);
+        // The cache notifies while other components render (an observer created in
+        // render); setting state there is "Cannot update a component while rendering a
+        // different component". Measure after the render, once per burst.
+        let pending: ReturnType<typeof setTimeout> | null = null;
+        const unsubscribe = cache.subscribe(() => {
+            if (pending === null) pending = setTimeout(() => { pending = null; measure(); }, 0);
+        });
+        return () => {
+            unsubscribe();
+            if (pending !== null) clearTimeout(pending);
+        };
     }, [client]);
 
     if (failure.count === 0) return null;
