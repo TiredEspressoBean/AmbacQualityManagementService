@@ -33,6 +33,17 @@ import {
 } from "@/hooks/useSpcBaseline";
 import { formatDate } from "@/lib/date-only";
 
+/** An x-axis tick per day, not per subgroup: several subgroups on one day repeated
+ *  "Dec 1" three times (walk 2026-12-02). Labels the first subgroup of each day, and
+ *  thins to about a dozen labels over a long run. Render with interval={0}, so the
+ *  formatter's index is the row's. */
+function dayTicks(rows: { label: string }[]) {
+    const firsts = rows.flatMap((r, i) => (i === 0 || rows[i - 1].label !== r.label ? [i] : []));
+    const step = Math.max(1, Math.ceil(firsts.length / 12));
+    const shown = new Set(firsts.filter((_, k) => k % step === 0));
+    return (value: string, index: number) => (shown.has(index) ? value : "");
+}
+
 // ---------- Types ----------
 type ChartMode = "xbar-r" | "xbar-s" | "i-mr";
 type SubgroupChartType = "xbar-r" | "xbar-s"; // For subgroup charts only
@@ -1631,7 +1642,8 @@ Specification Limits:
                                         tickLine={false}
                                         axisLine={false}
                                         tick={{ fontSize: 10 }}
-                                        interval="preserveStartEnd"
+                                        interval={0}
+                                        tickFormatter={dayTicks(spcData)}
                                     />
                                     <YAxis
                                         width={60}
@@ -1722,7 +1734,8 @@ Specification Limits:
                                         tickLine={false}
                                         axisLine={false}
                                         tick={{ fontSize: 10 }}
-                                        interval="preserveStartEnd"
+                                        interval={0}
+                                        tickFormatter={dayTicks(spcData)}
                                     />
                                     <YAxis
                                         width={60}
@@ -1797,7 +1810,8 @@ Specification Limits:
                                         tickLine={false}
                                         axisLine={false}
                                         tick={{ fontSize: 10 }}
-                                        interval="preserveStartEnd"
+                                        interval={0}
+                                        tickFormatter={dayTicks(imrData)}
                                     />
                                     <YAxis
                                         width={60}
@@ -1882,7 +1896,8 @@ Specification Limits:
                                         tickLine={false}
                                         axisLine={false}
                                         tick={{ fontSize: 10 }}
-                                        interval="preserveStartEnd"
+                                        interval={0}
+                                        tickFormatter={dayTicks(imrData.slice(1))}
                                     />
                                     <YAxis
                                         width={60}
@@ -1991,7 +2006,7 @@ Specification Limits:
                                             return (
                                                 <tr key={point.subgroup} className={ooc.length > 0 ? "bg-destructive/5" : ""}>
                                                     <td className="p-2">{point.subgroup}</td>
-                                                    <td className="p-2 text-muted-foreground">{point.label}</td>
+                                                    <td className="p-2 text-muted-foreground">{formatDate(point.timestamp)}</td>
                                                     <td className="p-2 text-right font-mono">{point.xBar.toFixed(4)}</td>
                                                     <td className="p-2 text-right font-mono">{point.range.toFixed(4)}</td>
                                                     <td className="p-2 font-mono text-xs">

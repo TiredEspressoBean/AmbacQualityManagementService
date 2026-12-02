@@ -43,7 +43,17 @@ export default defineConfig(({ mode }) => {
             },
         },
         optimizeDeps: {
+            // Scan every source file at startup, not only what index.html reaches: a
+            // dependency first met through a lazy route (the import/export menu's
+            // react-dropzone, the progress bar) made Vite re-bundle mid-session and
+            // reload, and module requests sat pending 40 s+ — pages stuck on the route
+            // skeleton (walk 2026-12-02). Dev only; a build bundles everything anyway.
+            entries: ['index.html', 'src/**/*.{ts,tsx}'],
             include: [
+                'react-dropzone',
+                '@radix-ui/react-progress',
+                '@tanstack/react-query-devtools',
+                '@tanstack/react-router-devtools',
                 'react',
                 'react-dom',
                 '@tanstack/react-query',
