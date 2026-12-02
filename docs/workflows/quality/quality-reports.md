@@ -61,7 +61,7 @@ An operator's Home offers the same form: beside the step they last finished,
 | **Archived** | No | Archive the record — only while it is still Pending |
 
 !!! important "A result is final"
-    An inspection record can be edited, archived or deleted only while it is
+    An inspection record can be edited or archived only while it is
     **Pending Review**. Once it is saved as Pass, Fail or Needs repair it is the
     recorded result, and every edit or delete is refused:
 
@@ -198,6 +198,7 @@ opened** goes to the QA Manager group, once per NCR, not once per part. See
 | `view_qualityreports` | View inspection records |
 | `add_qualityreports` | Record inspections |
 | `change_qualityreports` | Edit records that are still Pending Review |
+| `delete_qualityreports` | **Archive** a record that is still Pending Review — QA Manager and Tenant Admin only. Without it the row has no Archive action |
 
 !!! note "An inspection record is not approved"
     There is no approval step on an inspection record, so there are no approve

@@ -349,6 +349,7 @@ no availability or OEE figure.
 | `add_equipmenttype` / `change_equipmenttype` | Create and edit equipment types — held by Tenant Admin, QA Manager, Production Manager and Document Controller when an organisation is created |
 | `delete_equipmenttype` | Remove equipment types — the same four groups |
 | `add_calibrationrecord` | Record a calibration |
+| `delete_calibrationrecord` | **Archive** a calibration record — QA Manager and Tenant Admin only. A wrong calibration is otherwise put right by recording a newer one, which supersedes it |
 
 An equipment type carries calibration policy for every item of that type, so it
 is manager-tier; other staff roles can add and edit the equipment itself.
