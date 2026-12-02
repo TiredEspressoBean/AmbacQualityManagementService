@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useProcessChangeNotice } from "@/hooks/useProcessChangeRequest";
 import { PcnActions } from "@/components/change-control/PcnActions";
 import { FileText } from "lucide-react";
+import { formatDateTime } from "@/lib/date-only";
 
 type PcnRow = {
     id: string;
@@ -94,7 +95,7 @@ export function PcnDetailPage() {
                             <div>
                                 <div className="text-xs text-muted-foreground">Released</div>
                                 <div>
-                                    {new Date(pcn.released_at).toLocaleString()}
+                                    {formatDateTime(pcn.released_at)}
                                     {pcn.released_by_username && <span className="text-muted-foreground"> by {pcn.released_by_username}</span>}
                                 </div>
                             </div>
@@ -103,7 +104,7 @@ export function PcnDetailPage() {
                             <div>
                                 <div className="text-xs text-muted-foreground">Closed</div>
                                 <div>
-                                    {new Date(pcn.closed_at).toLocaleString()}
+                                    {formatDateTime(pcn.closed_at)}
                                     {pcn.closed_by_username && <span className="text-muted-foreground"> by {pcn.closed_by_username}</span>}
                                 </div>
                             </div>

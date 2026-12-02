@@ -1,4 +1,5 @@
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import { useState } from "react"
 import { schemas, type EffectivenessResultEnum } from "@/lib/api/generated"
 import { asUserInfo } from "@/lib/extended-types"
@@ -423,7 +424,7 @@ export function CapaVerificationTab({ capa }: CapaVerificationTabProps) {
                                                 {verification.verification_date && (
                                                     <div className="flex items-center gap-1">
                                                         <Calendar className="h-3 w-3" />
-                                                        {parseISO(verification.verification_date).toLocaleDateString()}
+                                                        {formatDate(verification.verification_date)}
                                                     </div>
                                                 )}
                                                 {verification.self_verified && (

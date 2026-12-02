@@ -8,7 +8,7 @@ import { PcrDiffViewer, type ProcessDiff } from "@/components/change-control/Pcr
 import { PcoActions } from "@/components/change-control/PcoActions";
 import { ApprovalSignaturePanel } from "@/components/approval/ApprovalSignaturePanel";
 import { FileEdit, FileText } from "lucide-react";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 type PcoRow = {
     request_is_temporary?: boolean;
@@ -122,14 +122,14 @@ export function PcoDetailPage() {
                         {pco.effective_date && (
                             <div>
                                 <div className="text-xs text-muted-foreground">Effective date</div>
-                                <div>{parseDateOnly(pco.effective_date).toLocaleDateString()}</div>
+                                <div>{formatDate(pco.effective_date)}</div>
                             </div>
                         )}
                         {pco.approved_at && (
                             <div>
                                 <div className="text-xs text-muted-foreground">Approved</div>
                                 <div>
-                                    {new Date(pco.approved_at).toLocaleString()}
+                                    {formatDateTime(pco.approved_at)}
                                     {pco.approved_by_username && <span className="text-muted-foreground"> by {pco.approved_by_username}</span>}
                                 </div>
                             </div>
@@ -138,7 +138,7 @@ export function PcoDetailPage() {
                             <div>
                                 <div className="text-xs text-muted-foreground">Implemented</div>
                                 <div>
-                                    {new Date(pco.implemented_at).toLocaleString()}
+                                    {formatDateTime(pco.implemented_at)}
                                     {pco.implemented_by_username && <span className="text-muted-foreground"> by {pco.implemented_by_username}</span>}
                                 </div>
                             </div>

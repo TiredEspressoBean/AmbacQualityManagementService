@@ -16,6 +16,7 @@ import { OUTCOME_TONE, useCustomerReturn, useReturnUnrepaired } from "@/hooks/cu
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { useReportEmail } from "@/hooks/useReportEmail";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDateTime } from "@/lib/date-only";
 
 /** One customer return: the unit as it shipped and as it came back, its work order and
  *  NCR, and how it ended. "Return unrepaired…" ships it back on QA's decision. */
@@ -82,7 +83,7 @@ export function CustomerReturnDetailPage() {
                             {r.ncr_number}
                         </Link>
                     ))}
-                    {row("Received", `${new Date(r.received_at).toLocaleString()}${r.received_by_name ? ` by ${r.received_by_name}` : ""}`)}
+                    {row("Received", `${formatDateTime(r.received_at)}${r.received_by_name ? ` by ${r.received_by_name}` : ""}`)}
                     {!r.outcome && (r.can_return_unrepaired ? row("QA decided", (
                         <span>Return to customer unrepaired, on {r.ncr_number}. Send it back with "Return unrepaired…".</span>
                     )) : row("What happens next", (

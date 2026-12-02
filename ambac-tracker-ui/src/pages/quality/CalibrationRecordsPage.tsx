@@ -1,4 +1,4 @@
-import { parseISO } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCalibrationRecords } from "@/hooks/useCalibrationRecords";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage";
@@ -94,10 +94,7 @@ export function CalibrationRecordsPage() {
                 }),
                 col({
                     header: "Calibration Date",
-                    renderCell: (record) =>
-                        record.calibration_date
-                            ? parseISO(record.calibration_date).toLocaleDateString()
-                            : "—",
+                    renderCell: (record) => formatDate(record.calibration_date),
                 }),
                 col({
                     header: "Due Date",
@@ -106,7 +103,7 @@ export function CalibrationRecordsPage() {
                         const isOverdue = record.status === 'OVERDUE';
                         return (
                             <span className={isOverdue ? "text-destructive font-medium" : ""}>
-                                {parseISO(record.due_date).toLocaleDateString()}
+                                {formatDate(record.due_date)}
                                 {isOverdue && " (Overdue)"}
                             </span>
                         );

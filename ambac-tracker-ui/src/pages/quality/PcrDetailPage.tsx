@@ -12,7 +12,7 @@ import { useState } from "react";
 import { SubmitPcrDialog } from "@/components/change-control/SubmitPcrDialog";
 import { TemporaryChangeCard, type TemporaryInfo } from "@/components/change-control/TemporaryChangeCard";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 type PcrRow = {
     id: string;
@@ -129,7 +129,7 @@ export function PcrDetailPage() {
                         <div>
                             <div className="text-xs text-muted-foreground">Created</div>
                             <div>
-                                {pcr.created_at ? new Date(pcr.created_at).toLocaleString() : "—"}
+                                {formatDateTime(pcr.created_at)}
                                 {pcr.created_by_username && <span className="text-muted-foreground"> by {pcr.created_by_username}</span>}
                             </div>
                         </div>
@@ -137,7 +137,7 @@ export function PcrDetailPage() {
                             <div>
                                 <div className="text-xs text-muted-foreground">Submitted</div>
                                 <div>
-                                    {new Date(pcr.submitted_at).toLocaleString()}
+                                    {formatDateTime(pcr.submitted_at)}
                                     {pcr.submitted_by_username && <span className="text-muted-foreground"> by {pcr.submitted_by_username}</span>}
                                 </div>
                             </div>
@@ -147,7 +147,7 @@ export function PcrDetailPage() {
                                 <div className="text-xs text-muted-foreground">
                                     {pcr.extends_request_number ? "Extends to" : "Temporary until"}
                                 </div>
-                                <div>{parseDateOnly(pcr.temporary_until).toLocaleDateString()}</div>
+                                <div>{formatDate(pcr.temporary_until)}</div>
                             </div>
                         )}
                         {pcr.extends_request && pcr.extends_request_number && (
@@ -252,7 +252,7 @@ export function PcrDetailPage() {
                             <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
                                 {pcr.diff_refreshes!.map((r, i) => (
                                     <li key={i}>
-                                        <span className="tabular-nums">{new Date(r.at).toLocaleString()}</span>
+                                        <span className="tabular-nums">{formatDateTime(r.at)}</span>
                                         {" — "}Proposed changes refreshed — {r.reason}
                                     </li>
                                 ))}

@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
     useProcessChangeRequests,
@@ -61,7 +61,7 @@ function TemporaryBadge({ row }: { row: Row }) {
     }
     if (!row.is_temporary) return null;
     const until = (info?.until ?? row.temporary_until) as string | null | undefined;
-    const label = until ? parseDateOnly(until).toLocaleDateString() : null;
+    const label = until ? formatDate(until) : null;
     const count = info?.work_orders?.length;
     return (
         <Badge
@@ -128,7 +128,7 @@ function ArtifactTable({
                             </Badge>
                         </td>
                         <td className="px-3 py-2 text-xs text-muted-foreground">
-                            {r.created_at ? new Date(r.created_at).toLocaleDateString() : "—"}
+                            {formatDate(r.created_at)}
                         </td>
                     </tr>
                 ))}

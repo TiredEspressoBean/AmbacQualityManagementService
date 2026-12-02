@@ -8,7 +8,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import type { QueryClient } from "@tanstack/react-query"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 // Prefetch function for route loader - uses same query keys as hooks
 export const prefetchQualityDashboard = (queryClient: QueryClient) => {
@@ -156,7 +156,7 @@ export function QualityDashboardPage() {
                                             {approval.approval_type_display || approval.approval_type}
                                             {approval.due_date && (
                                                 <span className={approval.is_overdue ? "text-destructive ml-2" : "ml-2"}>
-                                                    Due: {new Date(approval.due_date).toLocaleDateString()}
+                                                    Due: {formatDate(approval.due_date)}
                                                     {approval.is_overdue && " (Overdue)"}
                                                 </span>
                                             )}
@@ -202,7 +202,7 @@ export function QualityDashboardPage() {
                                         </div>
                                         {task.due_date && (
                                             <div className="text-xs text-muted-foreground mt-1">
-                                                Due: {parseDateOnly(task.due_date).toLocaleDateString()}
+                                                Due: {formatDate(task.due_date)}
                                             </div>
                                         )}
                                     </Link>

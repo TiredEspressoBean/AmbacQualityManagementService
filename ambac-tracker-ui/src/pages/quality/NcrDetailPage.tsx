@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ExternalLink, FileText, Loader2, Plus } from "lucide-react";
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 import { invalidateAfterNcrChange, ownerChangedMessage, partPickerDescription, useNcr, useOpenNcrByPart } from "@/hooks/ncrs";
 import { useRetrieveParts } from "@/hooks/parts";
 import { useEmployeeSearch } from "@/hooks/employee-search";
@@ -665,7 +666,7 @@ function ContainmentCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boole
                         {done && (
                             <p className="text-xs text-muted-foreground">
                                 Recorded by {ncr.containment_completed_by_name ?? "—"} on{" "}
-                                {new Date(ncr.containment_completed_at!).toLocaleString()}
+                                {formatDateTime(ncr.containment_completed_at)}
                             </p>
                         )}
                         {/* A correction keeps the first wording in sight, not only in the audit log. */}
@@ -673,7 +674,7 @@ function ContainmentCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boole
                             <div className="space-y-1 rounded-md border bg-muted/30 p-2 text-xs">
                                 <p>
                                     Corrected by {ncr.containment_corrected_by_name ?? "—"} on{" "}
-                                    {new Date(ncr.containment_corrected_at).toLocaleString()}: {ncr.containment_correction_reason}
+                                    {formatDateTime(ncr.containment_corrected_at)}: {ncr.containment_correction_reason}
                                 </p>
                                 {ncr.containment_original_action && (
                                     <p className="whitespace-pre-wrap text-muted-foreground">
@@ -839,8 +840,8 @@ function FoundCard({ ncr }: { ncr: Ncr }) {
                 {row("Step", ncr.step_name)}
                 {ncr.batch_execution && row("Failed batch load", `${ncr.members.length} parts`)}
                 {row("Raised by", ncr.raised_by_name)}
-                {row("Opened", new Date(ncr.created_at).toLocaleString())}
-                {ncr.closed_at && row("Closed", new Date(ncr.closed_at).toLocaleString())}
+                {row("Opened", formatDateTime(ncr.created_at))}
+                {ncr.closed_at && row("Closed", formatDateTime(ncr.closed_at))}
                 {/* Combined NCRs, both ways (services/qms/ncr.combine_ncrs). */}
                 {ncr.combined_into && row("Combined into",
                     <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.combined_into) }}
@@ -894,7 +895,7 @@ function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                         {ncr.capa_decided_by_name && (
                             <p className="text-xs text-muted-foreground">
                                 {ncr.capa_decided_by_name}
-                                {ncr.capa_decided_at && `, ${new Date(ncr.capa_decided_at).toLocaleDateString()}`}
+                                {ncr.capa_decided_at && `, ${formatDate(ncr.capa_decided_at)}`}
                             </p>
                         )}
                     </div>

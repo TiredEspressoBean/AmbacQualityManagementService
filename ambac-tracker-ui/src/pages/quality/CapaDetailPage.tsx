@@ -28,7 +28,7 @@ import { CapaApprovalTab } from "@/pages/quality/tabs/CapaApprovalTab"
 import { CapaDocumentsTab } from "@/pages/quality/tabs/CapaDocumentsTab"
 import { CapaHistoryTab } from "@/pages/quality/tabs/CapaHistoryTab"
 import { ReportButton } from "@/components/reports/ReportButton"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 // Demo data for ID 0
 const DEMO_CAPA = {
@@ -379,9 +379,7 @@ export function CapaDetailPage() {
                                 Due Date
                             </div>
                             <p className={`font-medium ${capa?.is_overdue ? "text-destructive" : ""}`}>
-                                {capa?.due_date
-                                    ? parseDateOnly(capa.due_date).toLocaleDateString()
-                                    : "Not set"}
+                                {formatDate(capa?.due_date, "Not set")}
                             </p>
                         </div>
                         <div className="space-y-1">

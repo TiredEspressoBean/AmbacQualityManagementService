@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTrainingDue, type TrainingDueItem } from "@/hooks/useTrainingDue";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 const STATUS_BADGE: Record<string, "destructive" | "secondary" | "outline"> = {
@@ -118,7 +118,7 @@ export function TrainingDuePage() {
 }
 
 function DueRow({ item, firstOfPerson }: { item: TrainingDueItem; firstOfPerson: boolean }) {
-    const date = item.due_date ? parseDateOnly(item.due_date)?.toLocaleDateString() : null;
+    const date = item.due_date ? formatDate(item.due_date) : null;
     const verb = item.status === "OVERDUE" ? "Expired" : item.status === "EXPIRING" ? "Expires" : "Due";
     return (
         <TableRow className={firstOfPerson ? "" : "border-t-0"}>

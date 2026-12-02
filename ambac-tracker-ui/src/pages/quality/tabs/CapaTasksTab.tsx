@@ -25,7 +25,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { matchKey } from "@/lib/query-filters";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 type CapaTasksTabProps = {
@@ -270,7 +270,7 @@ export function CapaTasksTab({ capa }: CapaTasksTabProps) {
                         {task.due_date && (
                             <div className={`flex items-center gap-1 ${task.is_overdue ? "text-destructive" : ""}`}>
                                 <Calendar className="h-3 w-3" />
-                                {parseDateOnly(task.due_date).toLocaleDateString()}
+                                {formatDate(task.due_date)}
                             </div>
                         )}
                         <Badge variant="secondary" className="text-xs">

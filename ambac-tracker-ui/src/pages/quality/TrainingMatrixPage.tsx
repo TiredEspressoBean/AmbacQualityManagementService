@@ -10,6 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import type { Schema } from "@/lib/api/types";
+import { formatDate } from "@/lib/date-only";
 import { useTrainingMatrix } from "@/hooks/useTrainingMatrix";
 import { useTrainingRecords } from "@/hooks/useTrainingRecords";
 import { Input } from "@/components/ui/input";
@@ -86,7 +87,7 @@ function CellProgression({ userId, trainingType }: { userId: number; trainingTyp
                             <span className={`h-2 w-2 shrink-0 rounded-full ${LEVEL_META[lvl].textClass}`} style={{ backgroundColor: "currentColor" }} />
                             <span>L{lvl} {LEVEL_META[lvl].label}</span>
                             {trainer && <span>· {trainer.full_name || trainer.username}</span>}
-                            <span className="ml-auto tabular-nums">{r.completed_date}</span>
+                            <span className="ml-auto tabular-nums">{formatDate(r.completed_date)}</span>
                         </li>
                     );
                 })}
