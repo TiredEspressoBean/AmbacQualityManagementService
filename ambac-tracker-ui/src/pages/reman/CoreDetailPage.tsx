@@ -32,7 +32,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { formatDate, formatDateTime } from "@/lib/date-only";
+import { enumLabel, formatDate, formatDateTime } from "@/lib/date-only";
 import { ArrowLeft, Package, Wrench } from "lucide-react";
 
 // Status badge variants
@@ -310,9 +310,7 @@ export function CoreDetailPage() {
                     <CardHeader>
                         <CardTitle>Work Order</CardTitle>
                         <CardDescription>
-                            The job this unit is on. A core's story used to end at
-                            "disassembled" — the round trip from unit to work order and
-                            back is the traceability claim an audit tests.
+                            The job this unit is on, from teardown through rebuild and back.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -335,7 +333,7 @@ export function CoreDetailPage() {
                                     {core.work_order_erp_id ?? "View work order"}
                                 </Link>
                                 {core.work_order_status && (
-                                    <Badge variant="secondary">{core.work_order_status}</Badge>
+                                    <Badge variant="secondary">{enumLabel(core.work_order_status)}</Badge>
                                 )}
                                 {core.status === 'IN_REBUILD' && (
                                     <Button size="sm" variant="outline" asChild>

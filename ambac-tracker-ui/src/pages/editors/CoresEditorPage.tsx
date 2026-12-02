@@ -205,17 +205,18 @@ export function CoresEditorPage() {
                             );
                         },
                     }),
+                    // The type under the number, and fulfilment beside the customer: two
+                    // fewer columns, so the table fits 1440 beside the filter rail
+                    // (Fulfilment read "Exchan…", walk 2026-12-02).
                     col({
-                        header: "Core Number",
+                        header: "Core",
                         priority: 1,
                         renderCell: (core) => (
-                            <span className="font-mono text-sm font-medium">{core.core_number}</span>
+                            <div>
+                                <div className="font-mono text-sm font-medium">{core.core_number}</div>
+                                <div className="text-xs text-muted-foreground">{core.core_type_name || "—"}</div>
+                            </div>
                         ),
-                    }),
-                    col({
-                        header: "Type",
-                        priority: 1,
-                        renderCell: (core) => core.core_type_name || "—",
                     }),
                     col({
                         header: "Status",
@@ -265,24 +266,18 @@ export function CoresEditorPage() {
                     }),
                     col({
                         header: "Customer",
+                        // Whose unit is this, and does it go back to them. Exchange is
+                        // the unremarkable case and isn't marked, so a shelf of cores
+                        // shows only the ones that constrain what the bench may do.
                         priority: 4,
-                        renderCell: (core) => core.customer_name || "—",
-                    }),
-                    col({
-                        header: "Fulfilment",
-                        // Same priority as Customer: the pair is the question this
-                        // column exists to answer — whose unit is this, and does it
-                        // go back to them.
-                        priority: 4,
-                        renderCell: (core) =>
-                            core.fulfilment_mode === "REPAIR_RETURN" ? (
-                                <Badge variant="outline">Returns</Badge>
-                            ) : (
-                                // Exchange is the unremarkable case and reads as
-                                // ordinary text, so a shelf of cores shows only the
-                                // ones that constrain what the bench may do.
-                                <span className="text-muted-foreground">Exchange</span>
-                            ),
+                        renderCell: (core) => (
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                                {core.customer_name || "—"}
+                                {core.fulfilment_mode === "REPAIR_RETURN" && (
+                                    <Badge variant="outline">Returns</Badge>
+                                )}
+                            </span>
+                        ),
                     }),
                     col({
                         header: "Received",
@@ -309,7 +304,7 @@ export function CoresEditorPage() {
                         renderCell: (core) => {
                             if (!core.core_credit_value) return "—";
                             return (
-                                <span className={core.core_credit_issued ? "text-green-600" : ""}>
+                                <span className={core.core_credit_issued ? "text-success" : ""}>
                                     ${parseFloat(core.core_credit_value).toFixed(2)}
                                     {core.core_credit_issued && " (Issued)"}
                                 </span>

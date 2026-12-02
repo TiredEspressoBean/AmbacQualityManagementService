@@ -159,8 +159,9 @@ export function CoreReceiveFormPage() {
         createMutation.mutate(data);
     };
 
+    // A single-record form: the centred max-w-3xl card, as New work order.
     return (
-        <div className="container mx-auto max-w-2xl space-y-6 p-6">
+        <div className="container mx-auto max-w-3xl space-y-6 p-6">
             <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" asChild>
                     <Link to="/reman/cores">

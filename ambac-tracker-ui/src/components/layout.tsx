@@ -49,7 +49,10 @@ export default function Layout() {
                             their container divs. Keeping main padding-free is
                             what allows `sticky top-0` on a page's header to
                             pin flush to the chrome bar. */}
-                        <main className="flex-1 overflow-auto min-h-0">
+                        {/* The scrollbar's room on both edges: the content centred in what
+                            the scrollbar left, so every page's right gutter read ~10 px
+                            wider than its left (walk 2026-12-02). */}
+                        <main className="flex-1 overflow-auto min-h-0 [scrollbar-gutter:stable_both-edges]">
                             <div className="container mx-auto justify-center h-full">
                                 <Outlet />
                             </div>

@@ -433,7 +433,8 @@ export function CoreReceiveBatchPage() {
 
     return (
         <TooltipProvider>
-        <div className="max-w-6xl mx-auto space-y-6 p-6">
+        {/* A table intake: full width, as receiving material lots. */}
+        <div className="space-y-6 p-6">
             <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" asChild>
                     <Link to="/reman/cores">
