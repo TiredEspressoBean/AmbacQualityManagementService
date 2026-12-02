@@ -127,20 +127,21 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
           {unplanned.tentative_lines > 0 && (
             <>, {unplanned.tentative_lines} of them RFI (tentative<span className="ml-1 inline-block h-1 w-3 align-middle bg-sky-500/80" aria-hidden />)</>
           )}
-          {unplanned.labor_hours > 0 ? ` (~${Math.round(unplanned.labor_hours)} h crew time)` : ""}
+          {unplanned.labor_hours > 0 ? ` (~${Math.round(unplanned.labor_hours).toLocaleString()} h crew time)` : ""}
         </Link>
       )}
       {forecast && forecast.units > 0 && (
         <Link to="/production/forecast" className="text-muted-foreground underline underline-offset-2"
               title="Forecast volume that firm and RFI orders don't already cover, planned as due at each month's end. Its hours are in the load above.">
-          Includes {forecast.units} unit{forecast.units === 1 ? "" : "s"} of unclaimed forecast<span className="ml-1 inline-block h-1 w-3 align-middle bg-violet-500/80" aria-hidden />
-          {forecast.labor_hours > 0 ? ` (~${Math.round(forecast.labor_hours)} h)` : ""}
+          {/* Thousands separators: "6130 units, ~11180 h" read as one long number. */}
+          Includes {forecast.units.toLocaleString()} unit{forecast.units === 1 ? "" : "s"} of unclaimed forecast<span className="ml-1 inline-block h-1 w-3 align-middle bg-violet-500/80" aria-hidden />
+          {forecast.labor_hours > 0 ? ` (~${Math.round(forecast.labor_hours).toLocaleString()} h)` : ""}
         </Link>
       )}
       {forecast && forecast.unplaceable.length > 0 && (
-        <span className="text-amber-700 dark:text-amber-400"
+        <span className="text-warning"
               title={forecast.unplaceable.map((u) => `${u.part_type} ${formatMonth(u.month)} × ${u.quantity}: ${u.reason}`).join("\n")}>
-          Forecast for {forecast.unplaceable.length} part type-month{forecast.unplaceable.length === 1 ? "" : "s"} ({forecast.unplaceable_units} unit{forecast.unplaceable_units === 1 ? "" : "s"}) can't be placed (no approved routing) — not in the load
+          Forecast for {forecast.unplaceable.length} part type-month{forecast.unplaceable.length === 1 ? "" : "s"} ({forecast.unplaceable_units.toLocaleString()} unit{forecast.unplaceable_units === 1 ? "" : "s"}) can't be placed (no approved routing) — not in the load
         </span>
       )}
       {unplanned && unplanned.unplaceable.length > 0 && (
