@@ -92,7 +92,10 @@ export function QualityReportsEditorPage() {
                 }),
                 col({
                     header: "Part",
-                    renderCell: (qr) => (qr.part_info as PartInfo)?.erp_id || (qr.part ? `#${qr.part}` : "—"),
+                    // A receiving report is about a lot, not a part: part_display names it
+                    // ("Lot RCV-…"); the column read "—" for most rows (walk 2026-12-02).
+                    renderCell: (qr) => (qr.part_info as PartInfo)?.erp_id
+                        || (typeof qr.part_display === "string" && qr.part_display ? qr.part_display : "—"),
                 }),
                 col({
                     header: "Step",
