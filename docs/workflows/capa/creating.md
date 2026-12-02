@@ -196,7 +196,9 @@ half-finished one.
 A **Critical** or **Major** CAPA additionally raises an approval request on
 creation (its severity's template, else CAPA_APPROVAL). Until it is approved
 only containment can be worked; corrective and preventive tasks and the
-root-cause analysis wait. It is not the closure gate — see
+root-cause analysis wait. The CAPA stays **Open** while the approval is pending or
+rejected, and moving it to In Progress is refused: *"This Major CAPA needs QA
+Manager approval before work begins; containment can go ahead."* It is not the closure gate — see
 [Verification & Closure](verification.md).
 
 ## Notifications

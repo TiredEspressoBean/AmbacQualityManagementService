@@ -49,8 +49,10 @@ training is the highest level among their in-date records for it.
   a supervisor authorised for someone who wasn't qualified, with the reason. A
   person who keeps appearing here needs a record, not more overrides.
 - **Training Due** (`/quality/training/due`): whose required training is
-  **missing**, **overdue** (and for how long), or **expiring** within a window
-  you choose, by person and training. Filter by status. People who record
+  **missing**, **below the required level**, **overdue** (and for how long), or
+  **expiring** within a window you choose, by person and training. Someone with an
+  in-date record at a lower level than the work needs reads *Below required
+  level (L1 of L3)*, not missing. Missing means no in-date record at all. Filter by status. People who record
   training (`change_trainingrecord`: QA Manager, Production Manager, Shift
   Lead, Document Controller, Engineering, Tenant Admin) see everyone. Anyone
   else sees **Your Training Due**: only their own. Suspended people aren't

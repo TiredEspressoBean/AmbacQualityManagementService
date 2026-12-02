@@ -183,6 +183,7 @@ A calibration record's status is derived, not chosen:
 | **Overdue** | Past its due date |
 | **Due soon** | Due within 30 days |
 | **Current** | Everything else |
+| **Superseded** | A newer calibration record exists for the gauge. Only the latest record is in force, so an older one reads Superseded whatever its result or dates |
 
 !!! note "Failed is checked before the dates"
     A gauge whose last calibration failed reads **Failed** even if that
