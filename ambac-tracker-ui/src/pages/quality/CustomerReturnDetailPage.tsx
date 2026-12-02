@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { FileText, Undo2 } from "lucide-react";
+import { ArrowLeft, FileText, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,13 +34,19 @@ export function CustomerReturnDetailPage() {
             <span className="col-span-2">{value}</span>
         </div>
     );
+    // Underlined at rest: hover-only underlines didn't read as links (walk 2026-12-02).
+    const linkClass = "text-primary underline underline-offset-4 decoration-primary/40 hover:decoration-primary";
     const partLink = (id: string | number, label: string) => (
         <Link to="/details/$model/$id" params={{ model: "Parts", id: String(id) }}
-              className="text-primary underline-offset-2 hover:underline">{label}</Link>
+              className={linkClass}>{label}</Link>
     );
 
     return (
         <div className="container mx-auto max-w-4xl space-y-4 p-6">
+            <Link to="/quality/returns"
+                  className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="h-4 w-4" /> Customer returns
+            </Link>
             <Card>
                 <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
                     <div className="space-y-1.5">
@@ -73,13 +79,13 @@ export function CustomerReturnDetailPage() {
                     </>)}
                     {row("Work order", (
                         <Link to="/workorder/$workOrderId/control" params={{ workOrderId: String(r.work_order) }}
-                              className="font-mono text-primary underline-offset-2 hover:underline">
+                              className={`font-mono ${linkClass}`}>
                             {r.work_order_erp_id}
                         </Link>
                     ))}
                     {row("NCR", (
                         <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(r.ncr) }}
-                              className="font-mono text-primary underline-offset-2 hover:underline">
+                              className={`font-mono ${linkClass}`}>
                             {r.ncr_number}
                         </Link>
                     ))}
