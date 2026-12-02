@@ -2085,6 +2085,20 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
 
         qs = self.queryset.filter(actor__tenant=tenant)
         if self.action == 'list':
+            # One record's history includes the changes nobody made in a request — a
+            # Celery task, a beat job, an import, a command (actor None). Hidden by the
+            # actor scope above, a received and held lot read "No recorded changes"
+            # while its trail held four entries (walk 2026-12-02). Safe on ONE record
+            # the reader can open: that check is what proves the record is this tenant's.
+            # The browse list keeps the actor scope (nothing on an actor-less entry says
+            # whose it is without joining every audited table).
+            from django.db.models import Q
+            from Tracker.services.core.audit_visibility import system_entries_visible
+            params = self.request.query_params
+            ct_id, object_pk = params.get('content_type'), params.get('object_pk')
+            if ct_id and object_pk and system_entries_visible(ct_id, object_pk, self.request.user):
+                qs = self.queryset.filter(Q(actor__tenant=tenant) | Q(actor__isnull=True),
+                                          content_type_id=ct_id, object_pk=object_pk)
             # Row visibility follows the record: an entry about something the reader
             # can't open is not theirs to read (services/core/audit_visibility.py).
             from Tracker.services.core.audit_visibility import visible_entries

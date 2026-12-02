@@ -106,3 +106,22 @@ def can_open_record(content_type_id, object_id, user) -> bool:
     if _sees_whole_table(model, user):
         return manager.filter(pk=object_id).exists() if hasattr(manager, 'filter') else True
     return manager.for_user(user, include_archived=True).filter(pk=object_id).exists()
+
+
+def system_entries_visible(content_type_id, object_id, user) -> bool:
+    """True when a record's entries with NO actor (a Celery task, a beat job, a
+    management command, an import — any change made outside a request) may be shown to
+    `user` on that record's history.
+
+    The browse list scopes entries by the actor's tenant, so actor-less entries are
+    invisible there: nothing on the entry says whose record it is. On ONE record they
+    are: the record is a tenant-scoped (SecureModel) row the user can open, which
+    `can_open_record` checks through the tenant-scoped manager. A model with no row
+    security proves nothing about the tenant, so its system entries stay hidden."""
+    if not content_type_id or not object_id:
+        return False
+    ct = ContentType.objects.filter(pk=content_type_id).first()
+    model = ct.model_class() if ct else None
+    if model is None or not hasattr(getattr(model, 'objects', None), 'for_user'):
+        return False
+    return can_open_record(content_type_id, object_id, user)

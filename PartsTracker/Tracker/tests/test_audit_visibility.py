@@ -37,7 +37,8 @@ class AuditVisibilityTests(TenantTestCase):
     def test_a_line_role_reads_the_history_of_a_record_it_can_open(self):
         resp = self._get(LINE, self._one_record())
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual([e["id"] for e in resp.json()["results"]], [self.entry.id])
+        # In, among the part's own creation (made with no actor, so shown too).
+        self.assertIn(self.entry.id, [e["id"] for e in resp.json()["results"]])
 
     def test_a_line_role_cannot_browse_the_trail(self):
         resp = self._get(LINE, "/api/auditlog/")
@@ -60,7 +61,45 @@ class AuditVisibilityTests(TenantTestCase):
         self.part.order = order
         self.part.save(update_fields=["order"])
         resp = self._get(['view_logentry', 'view_parts'], self._one_record())
-        self.assertEqual([e["id"] for e in resp.json()["results"]], [self.entry.id])
+        self.assertIn(self.entry.id, [e["id"] for e in resp.json()["results"]])
+
+    def _system_entry(self, part, repr_="system"):
+        """A change nobody made in a request (a task, a command, an import): no actor."""
+        return LogEntry.objects.create(
+            content_type=self.part_ct, object_pk=str(part.pk), object_repr=repr_,
+            action=LogEntry.Action.UPDATE, changes={"part_status": ["IN_PROGRESS", "COMPLETED"]},
+            actor=None)
+
+    def test_a_records_history_includes_changes_made_by_no_one(self):
+        """Walk 2026-12-02: a received and held lot read "No recorded changes" while its
+        trail held four entries, every one actor-less (made outside a request)."""
+        system = self._system_entry(self.part)
+        resp = self._get(LINE, self._one_record())
+        self.assertEqual(resp.status_code, 200, resp.content)
+        ids = {e["id"] for e in resp.json()["results"]}
+        self.assertTrue({self.entry.id, system.id} <= ids, ids)
+
+    def test_another_tenants_system_changes_stay_hidden(self):
+        """The record must be one the reader can open in their tenant: another tenant's
+        part, asked for by its pk, shows nothing — actor-less or not."""
+        self.switch_tenant_context(self.tenant_b)
+        theirs = Parts.objects.create(tenant=self.tenant_b, ERP_id="AUD-B",
+                                      part_type=PartTypes.objects.create(tenant=self.tenant_b, name="B"))
+        self.switch_tenant_context(self.tenant_a)
+        self._system_entry(theirs)
+        resp = self._get(LINE, self._one_record(theirs.pk))
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["results"], [])
+
+    def test_system_changes_stay_out_of_the_browse_list(self):
+        """Browsing across records keeps the actor's tenant as its scope: nothing on an
+        actor-less entry says whose record it is."""
+        system = self._system_entry(self.part)
+        resp = self._get(LINE + ['view_auditlog'], "/api/auditlog/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        ids = [e["id"] for e in resp.json()["results"]]
+        self.assertIn(self.entry.id, ids)
+        self.assertNotIn(system.id, ids)
 
     def test_a_single_entry_for_a_hidden_record_is_not_found(self):
         resp = self._get(['view_logentry', 'view_parts'], f"/api/auditlog/{self.entry.id}/")
