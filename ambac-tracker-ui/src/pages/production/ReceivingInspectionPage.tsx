@@ -7,6 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { enumLabel } from "@/lib/date-only";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,8 +40,8 @@ function QualificationBanner({ supplierId, partTypeId, held }: {
     const { data: q } = useSupplierQualificationStatus(supplierId ?? undefined, partTypeId ?? undefined);
     if (!supplierId || !q || q.qualified) return null;
     return (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
-            ⚠ This lot's supplier is <b>not qualified</b> for this item.{" "}
+        <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+            This lot's supplier is <b>not qualified</b> for this item.{" "}
             {held
                 ? "The lot is held for it until a quality manager releases the hold or the supplier is qualified under Approved Suppliers."
                 : "The lot isn't held for it."}
@@ -72,7 +74,7 @@ function CocCapture({ lotId, cocUrl, required }: { lotId: string; cocUrl?: strin
                 </>
             ) : (
                 // A warning only where the item requires a CoC; elsewhere it's just absent.
-                <span className={required ? "text-amber-700" : "text-muted-foreground"}>
+                <span className={required ? "text-warning" : "text-muted-foreground"}>
                     {required ? "No Certificate of Conformance captured — this item requires one." : "No Certificate of Conformance on file."}
                 </span>
             )}
@@ -254,7 +256,7 @@ export function ReceivingInspectionPage() {
                         <Link to="/production/material-lots/$lotId" params={{ lotId: lot.id }} className="font-mono hover:underline" title="Open the lot record">
                             {lot.lot_number}
                         </Link>
-                        <Badge variant="outline">{lot.status.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}</Badge>
+                        <StatusBadge status={lot.status} label={lot.status === "QUARANTINE" ? "Held" : enumLabel(lot.status)} />
                         <LotHoldBadges lot={lot} />
                         <div className="ml-auto flex items-center gap-2">
                             {canExtend(lot) && (
@@ -290,7 +292,7 @@ export function ReceivingInspectionPage() {
                             <div className="font-medium">
                                 {/* Blank labels: the inspection's frozen plan is no longer the rule's. */}
                                 Sample plan{samplePlan.strategy
-                                    ? ` (${samplePlan.strategy}, level ${samplePlan.inspection_level}${samplePlan.severity ? `, ${samplePlan.severity}` : ""})`
+                                    ? ` (${enumLabel(samplePlan.strategy)}, level ${samplePlan.inspection_level}${samplePlan.severity ? `, ${enumLabel(samplePlan.severity).toLowerCase()}` : ""})`
                                     : " (as set when the inspection opened)"}
                             </div>
                             <div className="text-muted-foreground">
@@ -399,8 +401,8 @@ export function ReceivingInspectionPage() {
                                                                 );
                                                             })}
                                                             <TableCell>
-                                                                {def ? <Badge variant="destructive">defect</Badge>
-                                                                    : unitComplete(u) ? <Badge variant="outline" className="text-green-600 border-green-600">ok</Badge>
+                                                                {def ? <Badge variant="destructive">Defect</Badge>
+                                                                    : unitComplete(u) ? <Badge variant="outline" className="border-success text-success">OK</Badge>
                                                                         : <span className="text-xs text-muted-foreground">—</span>}
                                                             </TableCell>
                                                         </TableRow>
@@ -416,9 +418,9 @@ export function ReceivingInspectionPage() {
                                                     <div className="inline-flex items-center gap-2 text-sm font-medium cursor-default">
                                                         Variables verdict:
                                                         {variablesVerdict?.state === "accept" ? (
-                                                            <Badge className="bg-green-600 hover:bg-green-600">ACCEPT</Badge>
+                                                            <Badge className="bg-success text-success-foreground hover:bg-success">Accept</Badge>
                                                         ) : variablesVerdict?.state === "reject" ? (
-                                                            <Badge variant="destructive">REJECT</Badge>
+                                                            <Badge variant="destructive">Reject</Badge>
                                                         ) : (
                                                             <span className="text-muted-foreground">{variablesVerdict?.recorded ?? 0}/{n} readings</span>
                                                         )}
@@ -439,7 +441,7 @@ export function ReceivingInspectionPage() {
                                             </Tooltip>
                                         </TooltipProvider>
                                     ) : (
-                                        <div className={`text-sm font-medium ${verdict === "reject" ? "text-destructive" : verdict === "accept" ? "text-green-600" : "text-muted-foreground"}`}>
+                                        <div className={`text-sm font-medium ${verdict === "reject" ? "text-destructive" : verdict === "accept" ? "text-success" : "text-muted-foreground"}`}>
                                             Defectives: {defectives}{recordedDefectReason(readingDefectives, recordedDefects)} / Accept ≤ {ac} / Reject ≥ {re}
                                             {verdict === "reject" && " — will REJECT"}
                                             {verdict === "accept" && " — will ACCEPT"}
@@ -471,7 +473,7 @@ export function ReceivingInspectionPage() {
                                                 onChange={(e) => setBulkDefectives(e.target.value)} />
                                             <span className="text-sm text-muted-foreground">of {n} inspected</span>
                                         </div>
-                                        <div className={`text-sm font-medium ${v === "reject" ? "text-destructive" : v === "accept" ? "text-green-600" : "text-muted-foreground"}`}>
+                                        <div className={`text-sm font-medium ${v === "reject" ? "text-destructive" : v === "accept" ? "text-success" : "text-muted-foreground"}`}>
                                             Defectives: {bd}{recordedDefectReason(typed, recordedDefects)} / Accept ≤ {ac} / Reject ≥ {re}
                                             {v === "reject" && " — will REJECT"}
                                             {v === "accept" && " — will ACCEPT"}
@@ -519,7 +521,7 @@ export function ReceivingInspectionPage() {
 
                     {(lot.status === "ACCEPTED" || lot.status === "REJECTED") && (
                         <div className="space-y-3">
-                            <p className="text-sm">This lot has been <b>{lot.status.toLowerCase()}</b>.</p>
+                            <p className="text-sm">This lot has been <b>{enumLabel(lot.status).toLowerCase()}</b>.</p>
                             {lot.status === "REJECTED" && lot.supplier && canInitiateCapa && (
                                 <ConfirmButton disabled={scarMut.isPending}
                                     title={`Raise a SCAR with ${lot.supplier_name ?? "the supplier"}?`}

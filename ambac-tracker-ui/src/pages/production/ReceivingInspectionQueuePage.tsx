@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { enumLabel } from "@/lib/date-only";
 import { Button } from "@/components/ui/button";
 import type { Schema } from "@/lib/api/types";
 import { useListMaterialLots } from "@/hooks/useListMaterialLots";
@@ -39,7 +40,9 @@ export function ReceivingInspectionQueuePage() {
                     header: "Status",
                     renderCell: (l) => (
                         <div className="flex items-center gap-1.5">
-                            <Badge variant={l.status === "QUARANTINE" ? "destructive" : "secondary"}>{l.status}</Badge>
+                            {/* Words, as Incoming Inspection shows them: "Held", not QUARANTINE. */}
+                            <StatusBadge status={l.status ?? ""}
+                                label={l.status === "QUARANTINE" ? "Held" : enumLabel(l.status)} />
                             <LotHoldBadges lot={l} />
                         </div>
                     ),
@@ -56,7 +59,8 @@ export function ReceivingInspectionQueuePage() {
                         size="sm"
                         onClick={() => navigate({ to: "/production/receiving-inspection/$lotId", params: { lotId: String(l.id) } })}
                     >
-                        Inspect
+                        {/* One action per state, as on Materials: a held lot is reviewed. */}
+                        {l.status === "QUARANTINE" ? "Review hold" : "Inspect"}
                     </Button>
                 </div>
             )}
