@@ -425,6 +425,20 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
         return Response(NCRSerializer(ncr, context=self.get_serializer_context()).data)
 
 
+# What QuarantineDispositionSerializer reads per disposition. The list joins and
+# prefetches these; Needs you prefetches them onto the records it lists.
+DISPOSITION_SELECT = (
+    'assigned_to', 'resolution_completed_by', 'part__part_type', 'part__work_order',
+    'ncr__containment_completed_by', 'ncr__raised_by', 'ncr__work_order', 'step',
+)
+DISPOSITION_PREFETCH = (
+    # Defects and annotations: the 3D-annotation check walks them per report.
+    'quality_reports__errors', 'quality_reports__annotations',
+    'documents', 'ncr__dispositions__part', 'ncr__dispositions__material_lot',
+    'ncr__batch_execution__parts',
+)
+
+
 class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin,
                                    SecondPersonMixin, viewsets.ModelViewSet):
     queryset = QuarantineDisposition.unscoped.all()
@@ -478,14 +492,7 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         # can otherwise yield a disposition once per matching quality report.
         # The NCR's parts (affected_parts), its containment name and the work order are
         # read per row: fetched once for the page.
-        return qs.select_related('assigned_to', 'resolution_completed_by', 'part__part_type',
-                                 'part__work_order', 'ncr__containment_completed_by', 'ncr__raised_by', 'ncr__work_order',
-                                 'step',
-                                 ).prefetch_related(
-            # Defects and annotations: the 3D-annotation check walks them per report.
-            'quality_reports__errors', 'quality_reports__annotations',
-            'documents', 'ncr__dispositions__part', 'ncr__dispositions__material_lot',
-            'ncr__batch_execution__parts').distinct()
+        return qs.select_related(*DISPOSITION_SELECT).prefetch_related(*DISPOSITION_PREFETCH).distinct()
 
     @extend_schema(
         request=None,

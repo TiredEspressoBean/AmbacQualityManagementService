@@ -224,6 +224,13 @@ class DispositionListQueryCountTests(_CountMixin, TenantTestCase):
         self._dispositions(6)
         self.assertEqual(self._count('/api/QuarantineDispositions/?limit=200'), small)
 
+    def test_needs_you_does_not_grow_with_the_records_it_lists(self):
+        """Every page's shell asks for it; each item carries its full record."""
+        self._dispositions(2)
+        small = self._count('/api/NeedsYou/?limit=8')
+        self._dispositions(4)
+        self.assertEqual(self._count('/api/NeedsYou/?limit=8'), small)
+
     def test_part_in_answers_several_parts_open_dispositions_at_once(self):
         """The quarantine list's one request for its rows (usePartOpenDisposition)."""
         from Tracker.models import QuarantineDisposition

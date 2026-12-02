@@ -22,6 +22,29 @@ def _record_serializer(kind):
     }.get(kind)
 
 
+def _prefetch_records(buckets) -> dict:
+    """Load what each record's serializer reads, for all the listed records at once.
+    Each item carried its full record at ~10 queries apiece, and every page's shell asks
+    for this list (slow-page timing 2026-12-02). Returns extra serializer context."""
+    from django.db.models import prefetch_related_objects
+    from Tracker.models import CapaTasks
+    from Tracker.services.core.documents import documents_attached_to_many
+    from Tracker.viewsets.qms import DISPOSITION_PREFETCH, DISPOSITION_SELECT
+    by_kind: dict[str, list] = {}
+    for items in buckets.values():
+        for item in items:
+            if item.record is not None:
+                by_kind.setdefault(item.kind, []).append(item.record)
+    if by_kind.get('disposition'):
+        prefetch_related_objects(by_kind['disposition'], *DISPOSITION_SELECT, *DISPOSITION_PREFETCH)
+    tasks = by_kind.get('capa_task')
+    if not tasks:
+        return {}
+    prefetch_related_objects(tasks, 'assigned_to', 'completed_by', 'assignees__user')
+    # CapaTasksSerializer reads a task's documents from this when it's there.
+    return {'capa_task_documents': documents_attached_to_many(CapaTasks, [t.pk for t in tasks])}
+
+
 class AttentionItemSerializer(serializers.Serializer):
     kind = serializers.CharField()
     object_id = serializers.CharField()
@@ -66,7 +89,7 @@ class NeedsYouView(APIView):
             return Response({'detail': 'limit must be a whole number.'},
                             status=status.HTTP_400_BAD_REQUEST)
         result = needs_you(request.tenant, request.user, limit=limit)
-        ctx = {'request': request}
+        ctx = {'request': request, **_prefetch_records(result['buckets'])}
         data = {b: AttentionItemSerializer(items, many=True, context=ctx).data
                 for b, items in result['buckets'].items()}
         data['total'] = result['total']
