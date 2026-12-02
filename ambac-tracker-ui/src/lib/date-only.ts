@@ -27,3 +27,62 @@ export function todayLocal(): string {
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+// ---------------------------------------------------------------------------
+// Display: one format for the app (visual sweep 2026-12-02 — pages mixed
+// 12/7/2026, 2026-12-10, "Dec 7, 2026" and "Due Dec 7"). A date reads
+// "Dec 7, 2026", a month "May 2027", a date and time "Dec 7, 2026, 2:30 PM".
+// ---------------------------------------------------------------------------
+
+type DateInput = string | Date | null | undefined;
+
+/** A date-only string ("2026-12-07") as local midnight; a datetime string or a Date
+ *  as given. */
+function toDate(value: DateInput): Date | null {
+    if (value == null || value === "") return null;
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseDateOnly(value)
+        : /^\d{4}-\d{2}$/.test(value) ? parseDateOnly(`${value}-01`)
+            : new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** "Dec 7, 2026" — every date shown to a person. `fallback` when there's none. */
+export function formatDate(value: DateInput, fallback = "—"): string {
+    const d = toDate(value);
+    return d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : fallback;
+}
+
+/** "May 2027" — a month bucket ("2027-05", "2027-05-01"). */
+export function formatMonth(value: DateInput, fallback = "—"): string {
+    const d = toDate(value);
+    return d ? d.toLocaleDateString(undefined, { month: "short", year: "numeric" }) : fallback;
+}
+
+/** "Dec 7, 2026, 2:30 PM" — a moment. */
+export function formatDateTime(value: DateInput, fallback = "—"): string {
+    const d = toDate(value);
+    return d ? d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric",
+                                            hour: "numeric", minute: "2-digit" }) : fallback;
+}
+
+/** A duration in minutes as people say it: "45 min", "3 h 20 min", "2 d", "2 d 4 h". */
+export function formatMinutes(minutes: number | null | undefined, fallback = "—"): string {
+    if (minutes == null || Number.isNaN(minutes)) return fallback;
+    const m = Math.round(minutes);
+    if (m < 60) return `${m} min`;
+    if (m < 24 * 60) {
+        const h = Math.floor(m / 60), r = m % 60;
+        return r ? `${h} h ${r} min` : `${h} h`;
+    }
+    const d = Math.floor(m / (24 * 60)), h = Math.round((m % (24 * 60)) / 60);
+    return h ? `${d} d ${h} h` : `${d} d`;
+}
+
+/** An enum value as a label when the API gave no `_display`: "IN_PROGRESS" →
+ *  "In progress", "is_disassembly" → "Is disassembly". Sentence case, the app's. */
+export function enumLabel(value: string | null | undefined, fallback = "—"): string {
+    if (!value) return fallback;
+    const words = value.replace(/[_-]+/g, " ").trim().toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}

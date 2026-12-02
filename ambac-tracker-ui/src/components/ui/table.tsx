@@ -81,7 +81,10 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        // Text wraps, so a table fits its container instead of scrolling sideways
+        // and hiding columns; identifiers (monospace) and badges stay on one line
+        // (visual sweep 2026-12-02). A cell that must not wrap says whitespace-nowrap.
+        "p-2 align-middle [&_.font-mono]:whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className
       )}
       {...props}

@@ -3,11 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
 import { EditWorkOrderActionsCell } from "@/components/edit-work-order-action-cell.tsx";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { format } from "date-fns";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
 import type { operations } from "@/lib/api/generated-types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"WorkOrderList">>();
 
@@ -85,10 +84,7 @@ export function WorkOrdersEditorPage() {
                 col({
                     header: "Expected",
                     priority: 4,
-                    renderCell: (workOrder) =>
-                        workOrder.expected_completion
-                            ? format(parseDateOnly(workOrder.expected_completion), "MMM d, yyyy")
-                            : "—",
+                    renderCell: (workOrder) => formatDate(workOrder.expected_completion),
                 }),
                 col({
                     header: "Priority",

@@ -3,6 +3,7 @@ import { useRetrieveProcesses, processesOptions, processesMetadataOptions } from
 import {ModelEditorPage, createColumnHelper} from "@/pages/editors/ModelEditorPage.tsx";
 import {EditProcessActionsCell} from "@/components/edit-process-action-cell.tsx";
 import { Badge } from "@/components/ui/badge";
+import { formatDateTime } from "@/lib/date-only";
 import { NewProcessWizard } from "@/components/process/NewProcessWizard";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
@@ -80,9 +81,9 @@ export function ProcessEditorPage() {
                 columns={[
                     col({ header: "Name", renderCell: (p) => p.name, priority: 1 }),
                     col({ header: "Status", renderCell: (p) => <ProcessStatusBadge status={p.status || 'DRAFT'} />, priority: 1 }),
-                    col({ header: "Updated At", renderCell: (p) => new Date(p.updated_at).toLocaleString(), priority: 4 }),
-                    col({ header: "Number of Steps", renderCell: (p) => p.num_steps, priority: 2 }),
-                    col({ header: "Reman Process", renderCell: (p) => p.is_remanufactured ? "Yes" : "No", priority: 3 }),
+                    col({ header: "Updated", renderCell: (p) => formatDateTime(p.updated_at), priority: 4 }),
+                    col({ header: "Steps", renderCell: (p) => p.num_steps, priority: 2 }),
+                    col({ header: "Reman", renderCell: (p) => p.is_remanufactured ? "Yes" : "No", priority: 3 }),
                 ]}
                 renderActions={(process) => <EditProcessActionsCell processId={process.id} />}
                 onCreate={() => setWizardOpen(true)}

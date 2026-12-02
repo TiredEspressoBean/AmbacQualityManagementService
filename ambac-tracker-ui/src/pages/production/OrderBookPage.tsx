@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 import { useOrderBook } from "@/hooks/useOrderBook";
 import { BlockerChips, ProgressBar, ProjectionText } from "@/components/orders/OrderBookBits";
 
@@ -120,18 +120,19 @@ export function OrderBookPage() {
                                 <tr key={r.order_id}
                                     className="cursor-pointer border-t hover:bg-accent/40"
                                     onClick={() => navigate({ to: "/production/orders/$orderId", params: { orderId: r.order_id } })}>
-                                    <td className="px-3 py-2">
-                                        <div className="font-mono text-xs">{r.order_number}</div>
+                                    {/* The number never breaks; the name wraps beneath it. */}
+                                    <td className="min-w-44 px-3 py-2">
+                                        <div className="whitespace-nowrap font-mono text-xs">{r.order_number}</div>
                                         <div className="text-muted-foreground">{r.name}</div>
                                     </td>
                                     <td className="px-3 py-2">{r.customer_name ?? "—"}</td>
-                                    <td className="px-3 py-2 tabular-nums">
-                                        {r.earliest_due ? parseDateOnly(r.earliest_due).toLocaleDateString() : "—"}
+                                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                                        {formatDate(r.earliest_due)}
                                     </td>
                                     <td className="px-3 py-2">
                                         {r.unplanned > 0
                                             ? <Badge variant="outline" className="border-amber-500/60 text-amber-700 dark:text-amber-400">{r.unplanned} unplanned</Badge>
-                                            : <span className="text-xs text-muted-foreground">planned</span>}
+                                            : <span className="text-xs text-muted-foreground">Planned</span>}
                                     </td>
                                     <td className="px-3 py-2"><ProjectionText p={r.projection} /></td>
                                     <td className="px-3 py-2"><BlockerChips blockers={r.blockers} more={r.more_blockers} /></td>

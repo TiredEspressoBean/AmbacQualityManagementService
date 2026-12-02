@@ -308,6 +308,13 @@ export interface ModelEditorProps<T> {
 /** A list title as a noun in a sentence: lowercased, except an acronym ("NCRs", not "ncrs"). */
 const listNoun = (title: string) => /^[A-Z]{2}/.test(title) ? title : title.toLowerCase();
 
+/** A filter's heading from its field label: "Is disassembly" → "Disassembly",
+ *  "Part Type" → "Part type". */
+function filterHeading(display: string): string {
+    const t = display.replace(/^(Is|Has)\s+/i, "").toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export function ModelEditorPage<T extends { id: string | number }>({
                                                               title,
                                                               hideTitle,
@@ -930,7 +937,8 @@ export function ModelEditorPage<T extends { id: string | number }>({
                             const options = [{ value: "__all__", label: "All" }, ...(filter.choices ?? [])];
                             return (
                                 <div key={filter.name} className="space-y-1">
-                                    <h3 className="text-xs font-semibold text-muted-foreground">By {filter.display.replace(/\b([A-Z])([a-z])/g, (_m, a: string, b: string) => a.toLowerCase() + b)}</h3>
+                                    {/* The field's name as the heading: "By is disassembly" read as a typo. */}
+                                    <h3 className="text-xs font-semibold text-muted-foreground">{filterHeading(filter.display)}</h3>
                                     <ul className="space-y-0.5">
                                         {options.map((o) => {
                                             const on = (current ?? "__all__") === o.value;

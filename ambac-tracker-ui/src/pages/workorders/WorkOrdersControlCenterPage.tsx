@@ -74,12 +74,12 @@ import { useExceptions } from "./useExceptions";
 import { useBulkPlaceOnHoldWorkOrders } from "@/hooks/useBulkPlaceOnHoldWorkOrders";
 import { useBulkClearHoldWorkOrders } from "@/hooks/useBulkClearHoldWorkOrders";
 import { BulkAddPartsDialog } from "./BulkAddPartsDialog";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly, todayLocal } from "@/lib/date-only";
 
 // Nested serializer shapes that the codegen exposes as `{}`. The backend
 // produces these fields on WorkOrderList; we cast through for FK crawl.
 type ProcessInfo = { id?: string; name?: string; part_type_name?: string };
-type RelatedOrderInfo = { id?: string; name?: string; company_name?: string };
+type RelatedOrderInfo = { id?: string; name?: string; company?: { id?: string; name?: string } | null };
 type QaProgress = { required?: number; completed?: number };
 type CurrentHold = {
     reason?: string;
@@ -112,7 +112,9 @@ function adaptWorkOrder(w: WorkOrderList): MockWorkOrder & {
         quantity: w.quantity ?? 0,
         expected_completion: w.expected_completion ?? "",
         process_name: proc.name ?? "—",
-        customer: order.company_name ?? order.name ?? "—",
+        // The order's customer (company). It read a `company_name` the API never sends and
+        // fell back to the order's NAME, under a "Customer" heading (walk 2026-12-02).
+        customer: order.company?.name ?? "—",
         part_type: proc.part_type_name ?? "—",
         is_batch: false,
         parent_workorder_id: w.parent_workorder_id ?? null,
@@ -287,7 +289,8 @@ export function WorkOrdersControlCenterPage() {
                 !!w.expected_completion &&
                 parseDateOnly(w.expected_completion) < today &&
                 w.status !== "COMPLETED";
-            const dueToday = w.expected_completion === today.toISOString().slice(0, 10);
+            // The plant's date, not UTC's (which is tomorrow by evening).
+            const dueToday = w.expected_completion === todayLocal();
             const expedited = w.priority === 1;
             const openExceptions = openExcByWo.get(w.id) ?? [];
             const parentWo = w.parent_workorder_id
@@ -530,7 +533,9 @@ export function WorkOrdersControlCenterPage() {
                             <Tile
                                 active={tile === "with_exceptions"}
                                 onClick={() => setTile("with_exceptions")}
-                                label="With exceptions"
+                                // Work orders, counted once however many exceptions each has;
+                                // the Exceptions tab counts the exceptions themselves.
+                                label="Orders with exceptions"
                                 count={tileCounts.with_exceptions}
                                 Icon={CircleAlert}
                                 emphasis="destructive"
@@ -694,7 +699,9 @@ export function WorkOrdersControlCenterPage() {
                                                             {/* Authorization, not progress. A planner releasing in bulk
                                                                 could not previously see which orders were already
                                                                 released — the one thing this view is for. */}
-                                                            {r.released_at ? (
+                                                            {/* Release is about whether work may start: nothing to say
+                                                                once the order is finished or cancelled. */}
+                                                            {r.status === "COMPLETED" || r.status === "CANCELLED" ? null : r.released_at ? (
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
                                                                         <Badge variant="outline" className="text-[10px]">
@@ -702,7 +709,7 @@ export function WorkOrdersControlCenterPage() {
                                                                         </Badge>
                                                                     </TooltipTrigger>
                                                                     <TooltipContent>
-                                                                        Authorized {new Date(r.released_at).toLocaleDateString()} —
+                                                                        Authorized {formatDate(r.released_at)} —
                                                                         status says whether work has started
                                                                     </TooltipContent>
                                                                 </Tooltip>
@@ -771,7 +778,7 @@ export function WorkOrdersControlCenterPage() {
                                                     </TableCell>
                                                     <TableCell>
                                                         <div className="flex items-center gap-2 text-sm">
-                                                            {r.expected_completion}
+                                                            {formatDate(r.expected_completion)}
                                                             {r.overdue && (
                                                                 <Badge
                                                                     variant="destructive"

@@ -16,7 +16,7 @@ export function ProjectionText({ p }: { p: Projection }) {
     const due = fmt(p.due);
     const projected = fmt(p.projected);
     return (
-        <span className="whitespace-nowrap text-sm">
+        <span className="text-sm">
             {due ? `Due ${due}` : "No due date"}
             {p.state === "late" && (
                 <span className="font-medium text-destructive">
@@ -64,7 +64,7 @@ export function ProgressBar({ p }: { p: Progress }) {
         n > 0 ? <div className={cls} style={{ width: `${(n / total) * 100}%` }} /> : null;
     const title = `Ordered ${p.ordered} · planned ${p.planned} · in work ${p.in_work} · done ${p.done} · shipped ${p.shipped}`;
     return (
-        <div className="w-36" title={title} aria-label={title}>
+        <div className="w-28" title={title} aria-label={title}>
             <div className="flex h-2 overflow-hidden rounded bg-muted">
                 {seg(p.shipped, "bg-green-600")}
                 {seg(p.done, "bg-green-400")}

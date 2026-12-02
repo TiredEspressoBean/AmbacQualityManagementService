@@ -10,14 +10,13 @@ import { memo, useState } from "react";
 import { useQaSignoffs } from "@/hooks/useInspectionInbox";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { QaSignOffDialog, type SignOffTarget } from "@/components/qa/QaSignOffDialog";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate as appDate } from "@/lib/date-only";
 
 // Guard against null / invalid dates so a missing timestamp renders nothing
 // rather than "Invalid Date".
 function formatDate(value: string | null | undefined): string | null {
-    if (!value) return null;
-    const d = new Date(value);
-    return isNaN(d.getTime()) ? null : d.toLocaleDateString();
+    const shown = appDate(value, "");
+    return shown || null;
 }
 
 type QaProgressSectionProps = {
@@ -92,12 +91,9 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                     <div className="flex items-start gap-3">
                         <Calendar className="h-4 w-4 text-muted-foreground mt-0.5" />
                         <div className="space-y-1">
-                            <p className="text-sm font-medium">Due Date</p>
+                            <p className="text-sm font-medium">Due date</p>
                             <p className="text-sm text-muted-foreground">
-                                {workOrder.expected_completion 
-                                    ? parseDateOnly(workOrder.expected_completion).toLocaleDateString()
-                                    : "Not set"
-                                }
+                                {appDate(workOrder.expected_completion, "Not set")}
                             </p>
                         </div>
                     </div>
