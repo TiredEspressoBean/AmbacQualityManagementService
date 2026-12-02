@@ -213,6 +213,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
     const AuditComponent = fieldsConfig.subcomponents?.AuditTrailComponent || AuditTrailComponent;
 
     return (
+        <div className="container mx-auto p-6">
         <ResizablePanelGroup direction="horizontal" className="w-full max-w-[1600px] mx-auto rounded-lg border" style={{ height: 'calc(100vh - 8rem)' }}>
             <ResizablePanel defaultSize={34} minSize={20}>
                 <div className="h-full overflow-auto">
@@ -376,6 +377,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                 </ResizablePanel>
             )}
         </ResizablePanelGroup>
+        </div>
     );
 };
 

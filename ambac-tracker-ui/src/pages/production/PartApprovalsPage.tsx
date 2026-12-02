@@ -91,7 +91,7 @@ export function PartApprovalsPage() {
     const rows = (data as { results?: any[] } | undefined)?.results ?? [];
 
     return (
-        <div className="space-y-4 p-2">
+        <div className="container mx-auto space-y-4 p-6">
             <div className="flex items-start justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">Part Approvals</h1>

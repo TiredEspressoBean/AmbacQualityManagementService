@@ -60,9 +60,9 @@ export default function TrackerPage() {
         }
     }, [fetchNextPage, hasNextPage, isFetchingNextPage])
 
-    if (isLoading) return <Skeleton className="h-32 w-full" />
+    if (isLoading) return <div className="container mx-auto p-6"><Skeleton className="h-32 w-full" /></div>
     if (error) {
-        return <p className="text-red-500">Error loading orders</p>
+        return <div className="container mx-auto p-6"><p className="text-red-500">Error loading orders</p></div>
     }
 
     // Flatten all pages of data
@@ -82,7 +82,7 @@ export default function TrackerPage() {
     }
 
     return (
-        <>
+        <div className="container mx-auto p-6">
             {visibleOrders.map((order) => (
                 <ExpandableOrderTracker
                     key={order.id}
@@ -107,6 +107,6 @@ export default function TrackerPage() {
             <div ref={observerTarget} className="h-10 flex items-center justify-center">
                 {isFetchingNextPage && <Skeleton className="h-32 w-full" />}
             </div>
-        </>
+        </div>
     )
 }

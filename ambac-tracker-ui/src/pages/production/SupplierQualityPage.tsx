@@ -149,7 +149,7 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
 export function SupplierQualityPage() {
     const { data: companies, isLoading } = useRetrieveCompanies({ limit: 200, supplying: true });
     return (
-        <div className="space-y-4 p-2">
+        <div className="container mx-auto space-y-4 p-6">
             <div>
                 <h1 className="text-2xl font-semibold tracking-tight">Supplier Quality</h1>
                 <p className="text-sm text-muted-foreground">

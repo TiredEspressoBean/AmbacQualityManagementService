@@ -160,7 +160,7 @@ export function CoreReceiveFormPage() {
     };
 
     return (
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="container mx-auto max-w-2xl space-y-6 p-6">
             <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" asChild>
                     <Link to="/reman/cores">
