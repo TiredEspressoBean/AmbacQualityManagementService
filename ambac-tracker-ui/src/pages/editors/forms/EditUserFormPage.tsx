@@ -307,7 +307,7 @@ export default function UserFormPage() {
                                     />
                                 </FormControl>
                                 <FormDescription>
-                                    150 characters or fewer. Letters, digits and @/./+/-/_ only.
+                                    Used to sign in. Letters, digits and @ . + - _ only.
                                 </FormDescription>
                                 <FormMessage />
                             </FormItem>
@@ -328,9 +328,6 @@ export default function UserFormPage() {
                                             value={field.value ?? ""}
                                         />
                                     </FormControl>
-                                    <FormDescription>
-                                        Up to 150 characters.
-                                    </FormDescription>
                                     <FormMessage />
                                 </FormItem>
                             )}
@@ -349,9 +346,6 @@ export default function UserFormPage() {
                                             value={field.value ?? ""}
                                         />
                                     </FormControl>
-                                    <FormDescription>
-                                        Up to 150 characters.
-                                    </FormDescription>
                                     <FormMessage />
                                 </FormItem>
                             )}
@@ -442,7 +436,9 @@ export default function UserFormPage() {
                         Select because membership is many-to-many. */}
                     <FormItem className="flex flex-col">
                         <FormLabel>Role</FormLabel>
-                        <div className="rounded-md border p-3 space-y-2 max-h-56 overflow-y-auto">
+                        {/* The whole list, two columns: a 14-role list in its own scroll box
+                            inside the scrolling page hid most of it (walk 2026-12-02). */}
+                        <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
                             {groupOptions.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">
                                     No roles defined for this organization yet.
@@ -473,8 +469,7 @@ export default function UserFormPage() {
                             )}
                         </div>
                         <FormDescription>
-                            Controls what this person can do in the app. Applied after the
-                            user is saved, so a failure here is reported separately.
+                            Controls what this person can do in the app.
                         </FormDescription>
                     </FormItem>
 
@@ -525,7 +520,7 @@ export default function UserFormPage() {
                                             Active User
                                         </FormLabel>
                                         <FormDescription>
-                                            Designates whether this user should be treated as active. Uncheck this instead of deleting accounts.
+                                            Unchecked, they can't sign in. Accounts are suspended this way, never deleted.
                                         </FormDescription>
                                     </div>
                                 </FormItem>
