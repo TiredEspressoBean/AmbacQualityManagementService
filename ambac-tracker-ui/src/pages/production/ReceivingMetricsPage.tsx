@@ -98,7 +98,7 @@ export function ReceivingMetricsPage() {
 
             {/* Bars, not a line: these are whole lots on whole days — a smoothed curve
                 between days would suggest half a delivery on the day in between. */}
-            <ChartCard title="Lots received per day" description="Every day in the window; an empty day shows as one." isLoading={isLoading}>
+            <ChartCard title="Lots received per day" description="Every day in the window, including days with nothing received." isLoading={isLoading}>
                 <StackedBarChart
                     data={(m?.receipts ?? []).map((r) => ({
                         category: new Date(r.date + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }),

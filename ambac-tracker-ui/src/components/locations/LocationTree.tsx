@@ -175,7 +175,10 @@ export function LocationTree({ manage = false }: { manage?: boolean }) {
                                             <Link to="/production/locations/$locationId" params={{ locationId: r.id }} className="font-medium hover:underline">
                                                 {filter ? r.path : r.name}
                                             </Link>
-                                            {r.code && <span className="font-mono text-xs text-muted-foreground">{r.code}</span>}
+                                            {/* The code only when it adds something: "F1-1 F1-1" said it twice. */}
+                                            {r.code && r.code !== r.name && (
+                                                <span className="font-mono text-xs text-muted-foreground">{r.code}</span>
+                                            )}
                                             {r.held_only && <Badge variant="outline" className="text-xs">Held only</Badge>}
                                             {r.receiving_dock && <Badge variant="outline" className="text-xs">Receiving dock</Badge>}
                                             {!r.is_active && <Badge variant="secondary" className="text-xs">Inactive</Badge>}
