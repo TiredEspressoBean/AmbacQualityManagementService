@@ -60,7 +60,10 @@ function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer>
+        {/* recharts 3 starts a ResponsiveContainer at -1 × -1 and warns "width(-1)
+            and height(-1)" when it draws before measuring (4× on /spc); a positive
+            first size is what shadcn's chart now passes. It's replaced on measure. */}
+        <RechartsPrimitive.ResponsiveContainer initialDimension={{ width: 320, height: 200 }}>
           {children}
         </RechartsPrimitive.ResponsiveContainer>
       </div>

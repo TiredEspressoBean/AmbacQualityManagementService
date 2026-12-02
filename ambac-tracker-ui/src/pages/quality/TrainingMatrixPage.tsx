@@ -308,7 +308,9 @@ export function TrainingMatrixPage() {
                                     <div className="leading-tight">{col.name}</div>
                                 </th>
                             ))}
-                            <th className="sticky top-0 z-20 min-w-[90px] border-b border-l bg-background p-2 text-center font-medium">
+                            {/* Pinned right, as Operator is pinned left: with many training
+                                types it was clipped at 1440 behind the scroll (walk 2026-12-02). */}
+                            <th className="sticky right-0 top-0 z-30 min-w-[90px] border-b border-l bg-background p-2 text-center font-medium">
                                 Role fit
                             </th>
                         </tr>
@@ -347,7 +349,7 @@ export function TrainingMatrixPage() {
                                             </td>
                                         );
                                     })}
-                                    <td className="border-b border-l bg-background p-2 text-center">
+                                    <td className="sticky right-0 z-10 border-b border-l bg-background p-2 text-center">
                                         <RoleFitCell op={op} colName={colName} />
                                     </td>
                                 </tr>
@@ -356,7 +358,7 @@ export function TrainingMatrixPage() {
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td className="sticky left-0 z-10 border-t-2 border-r bg-muted/50 p-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            <td className="sticky left-0 z-10 border-t-2 border-r bg-muted p-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                                 Qualified (L{qualifiedAt}+) · coverage
                             </td>
                             {columns.map((col) => {
@@ -372,7 +374,7 @@ export function TrainingMatrixPage() {
                                     </td>
                                 );
                             })}
-                            <td className="border-t-2 border-l bg-muted/50" />
+                            <td className="sticky right-0 z-10 border-t-2 border-l bg-muted" />
                         </tr>
                     </tfoot>
                 </table>
