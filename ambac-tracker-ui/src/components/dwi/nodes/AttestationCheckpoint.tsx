@@ -2,6 +2,7 @@
  * AttestationCheckpoint — checkbox confirmation OR inline signature gate.
  * In operator mode the capture is recorded against the substep's response store.
  */
+import { formatDateTime } from "@/lib/date-only";
 import { useEffect, useRef, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
@@ -152,6 +153,13 @@ function View(props: NodeViewProps) {
             verified: true,
         });
 
+    // Captured but not signed through this screen's gate (a load reopened, a capture
+    // restored): the value holds the signature. It read "Sign — draw and enter your
+    // password" beside "Captured ✓" (walk 2026-12-02).
+    const capturedSig = isOperator && !signed && value && typeof value === "object"
+        ? ((value as { signature?: { signed_at?: string } }).signature ?? null)
+        : null;
+
     const signPreview = async () => {
         const got = await request(a.label || "Sign-off");
         if (!got) return;
@@ -207,6 +215,7 @@ function View(props: NodeViewProps) {
                 <label className="flex items-center gap-2 text-sm" contentEditable={false}>
                     <input
                         type="checkbox"
+                        className="h-6 w-6 shrink-0"
                         checked={isOperator ? Boolean(value) : previewConfirmed}
                         onChange={(e) =>
                             isOperator ? setValue(e.target.checked)
@@ -216,13 +225,20 @@ function View(props: NodeViewProps) {
                 </label>
             ) : (
                 <div contentEditable={false}>
-                    {signedView ? (
+                    {!signedView && capturedSig ? (
+                        <div className="rounded border border-green-500/40 bg-green-50/40 p-2 text-sm dark:bg-green-950/20">
+                            <div className="font-medium">Signed</div>
+                            {capturedSig.signed_at && (
+                                <div className="text-xs text-muted-foreground">{formatDateTime(capturedSig.signed_at)}</div>
+                            )}
+                        </div>
+                    ) : signedView ? (
                         <div className="rounded border border-green-500/40 bg-green-50/40 dark:bg-green-950/20 p-2 text-xs">
                             <div className="font-medium">
                                 Signed by {signedView.by}
                             </div>
                             <div className="text-[10px] text-muted-foreground">
-                                {signedView.at ? new Date(signedView.at).toLocaleString() : null}
+                                {signedView.at ? formatDateTime(signedView.at) : null}
                                 {signedView.verified ? " · password verified" : null}
                                 {!isOperator ? " · preview, nothing recorded" : null}
                             </div>

@@ -267,7 +267,8 @@ function InboxList() {
                         <button
                             key={`${row.type}:${row.id}`}
                             onClick={() => open(row)}
-                            className={`flex w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent ${row.blocked_reason ? "opacity-55" : ""}`}
+                            // Held reads as held (amber), not as disabled (greyed out) — walk 2026-12-02.
+                            className={`flex min-h-12 w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent ${row.blocked_reason ? "border-amber-500/50 bg-amber-500/5" : ""}`}
                         >
                             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DUE_DOT[row.due_tone] ?? DUE_DOT.gray}`} />
                             <T.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -301,7 +302,7 @@ function InboxList() {
                                 </span>
                             </span>
                             {row.plan && (
-                                <span className="shrink-0 rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{row.plan}</span>
+                                <span className="shrink-0 rounded border px-1.5 py-0.5 text-xs text-muted-foreground" title={row.plan}>{planWords(row.plan)}</span>
                             )}
                             <span className="w-28 shrink-0 text-right text-xs text-muted-foreground">
                                 {row.due_label || (row.age_hours != null ? `${formatAge(row.age_hours)} old` : "")}
@@ -482,13 +483,20 @@ export function QaHomePage({ user }: { user: AuthUser }) {
                 <GaugeNagTile />
                 {/* Everyone's open work, to take over or hand off (QA holds
                     reassign_stepexecution); renders nothing without it. */}
-                <WorkInProgressCard />
+                <div className="empty:hidden md:col-span-3"><WorkInProgressCard /></div>
             </div>
             {/* The same two NCR cards as every Home: what you own, then the queue. */}
             <MyNcrsCard userPk={user.pk} />
             <UnassignedNcrsCard userPk={user.pk} />
         </div>
     );
+}
+
+/** The sampling plan in words: "n=34 · Ac 0" → "Sample 34 · accept on 0 defects". */
+function planWords(plan: string): string {
+    return plan
+        .replace(/\bn=(\d+)/, "Sample $1")
+        .replace(/\bAc (\d+)/, (_m, a: string) => `accept on ${a} defect${a === "1" ? "" : "s"}`);
 }
 
 export default QaHomePage;

@@ -26,6 +26,7 @@
  * As each backend lands (queue aggregate first), swap the matching PreviewLock
  * for real data.
  */
+import { formatDate } from "@/lib/date-only";
 import { Combobox } from "@/components/ui/combobox";
 import { useEffect, useMemo, useState } from "react";
 import { InFlightPicker, inFlightOptions, useOpenInFlight, waitingLine } from "@/components/operator/InFlightPicker";
@@ -546,7 +547,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                                 <span className="ml-auto">
                                     {heroRow.scheduled_start ? `planned ${new Date(heroRow.scheduled_start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ` : ""}
                                     {heroRow.earliest_entered_at ? `ready ${formatDistanceToNow(new Date(heroRow.earliest_entered_at))}` : ""}
-                                    {heroRow.expected_completion ? ` · due ${heroRow.expected_completion}` : ""}
+                                    {heroRow.expected_completion ? ` · due ${formatDate(heroRow.expected_completion)}` : ""}
                                 </span>
                             </div>
                             <div className="mt-3 flex-1">
@@ -704,7 +705,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 {/* SHIFT NOTES — LIVE: human-authored floor handoff for this
                     operator. "Got it" acknowledges (a receipt), distinct from
                     the feed's mark-read. */}
-                <Tile className="md:col-span-2 border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950">
+                <Tile className="md:col-span-2 self-start border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950">
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
                         <StickyNote className="h-3.5 w-3.5" /> Shift notes
                         {shiftNotes.length > 0 && (
@@ -729,8 +730,10 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 </Tile>
 
                 {/* THEN — LIVE: the next ranked ready rows from the work queue.
-                    Blocked count is a real aggregate (is_held rows). */}
-                <Tile className="md:col-span-2 h-full">
+                    Blocked count is a real aggregate (is_held rows). With nothing up next
+                    it isn't shown: "Nothing ready right now" already says so, with the
+                    blocked and waiting counts (two empties, walk 2026-12-02). */}
+                {heroRow && <Tile className="md:col-span-2 h-full">
                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Then</div>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                         {thenRows.length === 0 && (
@@ -756,7 +759,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
+                                <div className="mt-1 font-mono text-xs text-muted-foreground">
                                     {row.work_order_erp_id}
                                     {row.qty_mine > 0 ? ` · ${row.qty_mine} yours in progress` : ""}
                                     {row.qty_ready > 0 || row.qty_mine === 0 ? ` · ${row.qty_ready} pc${row.qty_ready === 1 ? "" : "s"}` : ""}
@@ -788,7 +791,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                             See everything ready ({readyRows.length})
                         </button>
                     </div>
-                </Tile>
+                </Tile>}
 
                 {/* REPORT A PROBLEM — LIVE for a machine (the downtime dialog, my station's
                     machines); the job branch stays Preview (blocker routing, 10/21).
