@@ -36,6 +36,7 @@ import { useDuplicateProcess } from '@/hooks/useDuplicateProcess';
 import { useProposeProcessChange } from '@/hooks/useProposeProcessChange';
 import { usePcrForDraftProcess } from '@/hooks/usePcrForDraftProcess';
 import { SubmitPcrDialog } from '@/components/change-control/SubmitPcrDialog';
+import { ProposeChangeDialog, type ProposeChangeValues } from '@/components/change-control/ProposeChangeDialog';
 import { formatDate } from '@/lib/date-only';
 import { usePermissionSet } from '@/hooks/useMyPermissions';
 import { useSearch, useNavigate } from '@tanstack/react-router';
@@ -789,15 +790,21 @@ export default function ProcessFlowPage() {
   // attached at the end. Different from Duplicate as Template
   // (which makes an unparented DRAFT with no change-control trail).
   const proposeChange = useProposeProcessChange();
-  const handleProposeChange = useCallback(async () => {
+  // The click opens the prefilled request; only "Start change request" creates it
+  // (ruling A6, 2026-12-02).
+  const [proposeOpen, setProposeOpen] = useState(false);
+  const handleProposeChange = useCallback(async (values: ProposeChangeValues) => {
     if (!processId) return;
     try {
       const resp = await proposeChange.mutateAsync({
         targetProcessId: processId,
-        // PCR text fields are left blank up-front — the engineer fills
-        // them in on the Submit Change Request modal at the end of
-        // editing, when they can see what they actually changed.
+        // The rest (risk, priority, customer notice) is filled in on the Submit
+        // Change Request modal at the end of editing, when they can see what changed.
+        title: values.title,
+        proposedChange: values.proposedChange,
+        justification: values.justification,
       });
+      setProposeOpen(false);
       toast.success(`${resp.artifact_number} created — opening draft`, {
         description: 'Make your changes, then submit the PCR for approval.',
       });
@@ -1197,8 +1204,8 @@ export default function ProcessFlowPage() {
               {/* The way to revise a locked process, where the banner says it is — not
                   only in the ⋮ menu (walk 2026-12-02). */}
               {!isDemo && processId && processStatus === 'APPROVED' && canProposeChange && (
-                <Button variant="outline" className="h-9" onClick={handleProposeChange}
-                        disabled={proposeChange.isPending}>
+                <Button variant="outline" className="h-9" onClick={() => setProposeOpen(true)}
+                        aria-haspopup="dialog" disabled={proposeChange.isPending}>
                   <FileEdit className="mr-2 h-4 w-4" /> Propose change
                 </Button>
               )}
@@ -1260,14 +1267,14 @@ export default function ProcessFlowPage() {
                         engineer is already editing freely. */}
                     {processStatus === 'APPROVED' && canProposeChange && (
                       <DropdownMenuItem
-                        onClick={handleProposeChange}
+                        onClick={() => setProposeOpen(true)}
                         disabled={proposeChange.isPending}
                       >
                         <FileEdit className="h-4 w-4 mr-2 text-primary" />
                         <div className="flex flex-col">
-                          <span>Propose Change</span>
+                          <span>Propose change…</span>
                           <span className="text-xs text-muted-foreground">
-                            File a PCR + fork an editable draft
+                            Start a change request and an editable draft
                           </span>
                         </div>
                       </DropdownMenuItem>
@@ -1361,6 +1368,14 @@ export default function ProcessFlowPage() {
           )}
           {/* Approving locks the routing for production: always confirm, and show any
               warnings the editor still has open. Errors block it outright (menu + server). */}
+          <ProposeChangeDialog
+            open={proposeOpen}
+            onOpenChange={setProposeOpen}
+            processName={processWithSteps?.name ?? 'this process'}
+            processVersion={(processWithSteps as { version?: number } | undefined)?.version ?? null}
+            pending={proposeChange.isPending}
+            onStart={(values) => void handleProposeChange(values)}
+          />
           <AlertDialog open={approveConfirmOpen} onOpenChange={setApproveConfirmOpen}>
             <AlertDialogContent>
               <AlertDialogHeader>
