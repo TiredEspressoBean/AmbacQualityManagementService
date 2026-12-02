@@ -190,13 +190,14 @@ export default function ThreeDModelFormPage() {
     }
 
     return (
+        <div className="container mx-auto max-w-3xl p-6">
         <Form {...form}>
             <h1 className="text-3xl font-bold tracking-tight">
                 {mode === "edit" ? "Edit 3D Model" : "Upload 3D Model"}
             </h1>
             <form
                 onSubmit={form.handleSubmit(onSubmit)}
-                className="space-y-8 max-w-3xl mx-auto py-10"
+                className="space-y-8 py-6"
             >
                     <FormField
                         control={form.control}
@@ -379,5 +380,6 @@ export default function ThreeDModelFormPage() {
                     </div>
                 )}
             </Form>
+        </div>
     );
 }

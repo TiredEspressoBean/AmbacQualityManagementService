@@ -313,7 +313,7 @@ export function CoreLotsPage() {
     const unidentified = lots.reduce((n, l) => n + l.unidentified, 0);
 
     return (
-        <div className="space-y-6">
+        <div className="container mx-auto space-y-6 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <Link to="/reman" className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:underline">

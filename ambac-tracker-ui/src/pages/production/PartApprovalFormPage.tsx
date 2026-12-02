@@ -84,7 +84,7 @@ export function PartApprovalFormPage() {
     };
 
     return (
-        <div className="mx-auto max-w-2xl space-y-4 p-2">
+        <div className="container mx-auto max-w-2xl space-y-4 p-6">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold tracking-tight">
                     {isEdit ? "Edit part approval" : "New part approval"}

@@ -13,8 +13,9 @@ export default function QaPartsPage() {
     const [activeTab, setActiveTab] = useState("workorders");
 
     return (
-        <div className="space-y-4">
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
+        // Tabs carry the page gutter; each tab's list page brings its own p-6.
+        <div className="container mx-auto space-y-4 pt-6">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="px-6">
                 <TabsList>
                     <TabsTrigger value="workorders">Work Orders</TabsTrigger>
                     {/*<TabsTrigger value="parts">Parts</TabsTrigger>*/}

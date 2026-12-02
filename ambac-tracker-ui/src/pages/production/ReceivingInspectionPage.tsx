@@ -247,7 +247,7 @@ export function ReceivingInspectionPage() {
     }
 
     return (
-        <div className="max-w-4xl mx-auto space-y-4">
+        <div className="container mx-auto max-w-4xl space-y-4 p-6">
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-3">

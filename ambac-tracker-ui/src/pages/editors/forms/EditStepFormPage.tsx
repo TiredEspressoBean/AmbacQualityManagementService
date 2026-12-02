@@ -272,7 +272,7 @@ export default function StepFormPage() {
 
 
     return (
-        <div>
+        <div className="container mx-auto max-w-3xl p-6">
             <Form {...form}>
                 <h1 className="text-3xl font-bold tracking-tight">
                     {lockedToProcess ? "Step" : mode === "edit" ? "Edit Step" : "Create Step"}
@@ -297,7 +297,7 @@ export default function StepFormPage() {
                         </div>
                     </div>
                 )}
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 py-6">
                     <fieldset disabled={lockedToProcess} className="contents">
 
                     <FormField

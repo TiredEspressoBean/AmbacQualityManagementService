@@ -168,6 +168,7 @@ export function ReceiveLotsBatchPage() {
     }
 
     return (
+        <div className="container mx-auto p-6">
         <Card>
             <CardHeader>
                 <CardTitle>Receive Lots</CardTitle>
@@ -287,5 +288,6 @@ export function ReceiveLotsBatchPage() {
                 </div>
             </CardContent>
         </Card>
+        </div>
     );
 }

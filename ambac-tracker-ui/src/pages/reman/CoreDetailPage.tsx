@@ -81,7 +81,7 @@ export function CoreDetailPage() {
 
     if (isLoading) {
         return (
-            <div className="space-y-4">
+            <div className="container mx-auto space-y-4 p-6">
                 <Skeleton className="h-8 w-64" />
                 <Skeleton className="h-32 w-full" />
             </div>
@@ -90,7 +90,7 @@ export function CoreDetailPage() {
 
     if (error || !core) {
         return (
-            <div className="text-center py-8">
+            <div className="container mx-auto p-6 text-center">
                 <p className="text-destructive">Failed to load core details</p>
                 <Button variant="outline" className="mt-4" asChild>
                     <Link to="/reman/cores">Back to Cores</Link>
@@ -102,7 +102,7 @@ export function CoreDetailPage() {
     const components = componentsData?.results ?? [];
 
     return (
-        <div className="space-y-6">
+        <div className="container mx-auto space-y-6 p-6">
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
