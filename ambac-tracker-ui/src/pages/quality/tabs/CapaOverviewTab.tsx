@@ -98,12 +98,13 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                 <CardContent className="space-y-4">
                     {/* Warning for pending approval on Critical/Major */}
                     {capa?.approval_status === 'PENDING' && (capa?.severity === 'CRITICAL' || capa?.severity === 'MAJOR') && (
-                        <div className="flex items-start gap-2 p-3 rounded-lg bg-yellow-50 border border-yellow-200">
-                            <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5" />
+                        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950">
+                            <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400" />
                             <div className="text-sm">
-                                <p className="font-medium text-yellow-800">Approval Required</p>
-                                <p className="text-yellow-700">
-                                    This {capa?.severity_display} severity CAPA requires management approval before work can begin.
+                                <p className="font-medium text-amber-900 dark:text-amber-200">Approval required</p>
+                                <p className="text-amber-800 dark:text-amber-300">
+                                    This {capa?.severity_display} CAPA needs QA Manager approval before work begins.
+                                    Containment can go ahead.
                                 </p>
                             </div>
                         </div>

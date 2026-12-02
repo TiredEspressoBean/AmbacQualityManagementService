@@ -106,7 +106,17 @@ export function CapaListPage() {
                 col({
                     header: "Status",
                     renderCell: (capa) => (
-                        <StatusBadge status={capa.status} label={capa.status_display} />
+                        // A plan waiting on (or refused) its approval reads Open like an
+                        // untouched one; say which (walk 2026-12-02).
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                            <StatusBadge status={capa.status} label={capa.status_display} />
+                            {capa.approval_status === "PENDING" && (
+                                <StatusBadge status="PENDING" label="Awaiting approval" />
+                            )}
+                            {capa.approval_status === "REJECTED" && (
+                                <StatusBadge status="REJECTED" label="Plan rejected" />
+                            )}
+                        </span>
                     ),
                 }),
                 col({

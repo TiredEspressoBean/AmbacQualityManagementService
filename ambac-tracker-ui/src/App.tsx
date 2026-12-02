@@ -20,11 +20,14 @@ const router = createAppRouter(queryClient);
  *  link's check. */
 const SIGNED_OUT_QUERIES = new Set(["tenant", "sign-in-notice", "password-reset-check", "invitation-check"]);
 
+/** The React Query devtools button, bottom right: on in dev, never in a build.
+ *  localStorage "rq-devtools" = "0" hides it in dev (walks, screenshots). */
 function showQueryDevtools(): boolean {
+    if (!import.meta.env.DEV) return false;
     try {
-        return window.localStorage.getItem("rq-devtools") === "1";
+        return window.localStorage.getItem("rq-devtools") !== "0";
     } catch {
-        return false;
+        return true;
     }
 }
 
@@ -122,9 +125,8 @@ export default function App() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            {/* Its floating button sat over every page's last row (Delete, View, a
-                status cell) in dev and in every walk's screenshots. Opt in with
-                localStorage["rq-devtools"] = "1" (visual sweep 2026-12-02). */}
+            {/* Dev only. Its floating button can sit over a page's last row in a walk's
+                screenshots: hide it with localStorage["rq-devtools"] = "0". */}
             {showQueryDevtools() && <ReactQueryDevtools initialIsOpen={false} />}
             <ThemeProvider>
                 <TenantProvider>
