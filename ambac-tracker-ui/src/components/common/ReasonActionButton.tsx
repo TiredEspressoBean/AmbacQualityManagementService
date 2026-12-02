@@ -62,7 +62,7 @@ export function ReasonActionButton({
                         <DialogDescription asChild><div>{description}</div></DialogDescription>
                     </DialogHeader>
                     <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
-                        placeholder={placeholder ?? "Why"} aria-label="Reason" />
+                        placeholder={placeholder ?? "What happened?"} aria-label="Reason" />
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setOpen(false)} disabled={mut.isPending}>Cancel</Button>
                         <Button variant={destructive ? "destructive" : "default"}

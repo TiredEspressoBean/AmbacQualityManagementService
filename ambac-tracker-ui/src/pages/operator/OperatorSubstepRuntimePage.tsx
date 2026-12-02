@@ -260,6 +260,15 @@ export function OperatorSubstepRuntimePage() {
     const { data: captureState } = useQuery(
         captureStateOptions(search.execution, Boolean(search.execution) && !isUnitMode));
     const { data: stepExecution } = useQuery(stepExecutionOptions(search.execution));
+    // The step's name for the header, from the visit; a load or a receiving pass has no
+    // visit here, so it comes from the step itself.
+    const { data: stepRow } = useQuery({
+        queryKey: ["steps", "detail", stepId],
+        queryFn: () => api.api_Steps_retrieve({ params: { id: stepId as string } }),
+        enabled: Boolean(stepId) && !search.execution,
+        staleTime: 5 * 60_000,
+    });
+    const stepTitle = (stepExecution?.step_info as { name?: string } | undefined)?.name ?? stepRow?.name;
 
     // Autosave the substep on screen (services: save-draft). Batch substeps are the
     // load's, and receiving's unit-by-unit passes start fresh, so neither is drafted.
@@ -567,6 +576,7 @@ export function OperatorSubstepRuntimePage() {
         <PartContext.Provider value={partContext}>
             <div className="flex h-full min-h-0 flex-col bg-background operator-runtime">
                 <ProgressRail
+                    heading={[stepTitle, stepExecution?.part_info?.ERP_id].filter(Boolean).join(" · ") || undefined}
                     substeps={sortedSubsteps}
                     currentIdx={at}
                     confirmedIds={confirmedIds}
@@ -686,12 +696,19 @@ export function OperatorSubstepRuntimePage() {
 // ============================================================================
 
 function ProgressRail({
+    heading,
+    subheading,
     substeps,
     currentIdx,
     confirmedIds,
     outcomeBySubstepId,
     onJump,
 }: {
+    /** What is being worked: "<step> · <serial>" (walk 2026-12-02: the runtime never
+     *  named the step or the unit, on the screen where a wrong unit is a physical
+     *  mistake). */
+    heading?: string;
+    subheading?: string;
     substeps: Substep[];
     currentIdx: number;
     confirmedIds: Set<string>;
@@ -703,17 +720,20 @@ function ProgressRail({
         (s) => outcomeBySubstepId[s.id] === "deselected",
     ).length;
     return (
-        <div className="shrink-0 border-b bg-background px-6 py-3">
-            <div className="mb-2 flex items-baseline justify-between">
-                <div className="text-sm font-medium">
-                    Step ·{" "}
-                    <span className="text-muted-foreground">
-                        {currentIdx >= reviewIdx
-                            ? "Review"
-                            : `${currentIdx + 1} of ${substeps.length}`}
-                    </span>
+        <div className="sticky top-0 z-10 shrink-0 border-b bg-background px-6 py-3">
+            {heading && (
+                <div className="mb-1 flex flex-wrap items-baseline gap-x-3">
+                    <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
+                    {subheading && <span className="text-base text-muted-foreground">{subheading}</span>}
                 </div>
-                <div className="text-xs text-muted-foreground">
+            )}
+            <div className="mb-2 flex items-baseline justify-between">
+                <div className="text-base font-medium">
+                    {currentIdx >= reviewIdx
+                        ? "Review"
+                        : `Substep ${currentIdx + 1} of ${substeps.length}`}
+                </div>
+                <div className="text-sm text-muted-foreground">
                     {confirmedIds.size} of {substeps.length} confirmed
                     {sampledOutCount > 0 && (
                         <span className="ml-2">· {sampledOutCount} not in sample</span>
@@ -734,7 +754,7 @@ function ProgressRail({
                             title={`${i + 1}. ${s.title}${isDeselected ? " — not in sample" : ""}`}
                             className={`h-2 flex-1 rounded-full transition ${
                                 isCurrent
-                                    ? "bg-primary"
+                                    ? "bg-primary/30 ring-2 ring-primary ring-offset-1 ring-offset-background"
                                     : isConfirmed
                                         ? "bg-green-500"
                                         : isDeselected

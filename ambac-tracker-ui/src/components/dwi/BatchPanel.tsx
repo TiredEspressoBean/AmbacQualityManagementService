@@ -16,6 +16,7 @@
  * backend binds to the batch via a SubstepCompletion.
  */
 
+import { formatDateTime } from "@/lib/date-only";
 import { useEffect, useRef, useState } from "react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -61,6 +62,12 @@ import { batchCompletionsOptions } from "@/components/dwi/StepCompletionsList";
 import { draftsSettled, useDraftAutosave } from "@/lib/dwi/capture-draft-saver";
 
 export type CohortPart = { id: string; label: string; /** why it can't be loaded */ held?: string };
+
+/** "Load of 4 parts". */
+function loadName(b: { parts?: unknown[] | null }): string {
+    const n = (b.parts ?? []).length;
+    return `Load of ${n} part${n === 1 ? "" : "s"}`;
+}
 
 export function BatchPanel({
     workOrderId,
@@ -294,10 +301,10 @@ export function BatchPanel({
                                 <div className="flex items-center gap-3 px-3 py-2 text-sm">
                                     <Badge variant="secondary" className="text-[10px]">Loading</Badge>
                                     <div className="flex-1 text-xs">
-                                        <div className="font-mono">{b.id.slice(0, 8)}…</div>
-                                        <div className="text-muted-foreground">
-                                            {(b.parts ?? []).length} part{(b.parts ?? []).length === 1 ? "" : "s"} · started {new Date(b.started_at).toLocaleString()}
-                                        </div>
+                                        {/* A load reads as its parts and its time, not an id
+                                            (walk 2026-12-02: "01a23758…"). */}
+                                        <div className="text-sm font-medium">{loadName(b)}</div>
+                                        <div className="text-muted-foreground">started {formatDateTime(b.started_at)}</div>
                                     </div>
                                     <DiscardLoadButton batchId={b.id} onDone={onChange} />
                                     {sealPoint ? (
@@ -306,7 +313,7 @@ export function BatchPanel({
                                         </span>
                                     ) : (
                                         <Button
-                                            size="sm"
+                                            className="h-12 px-5 text-base"
                                             variant="default"
                                             disabled={sealingId === b.id}
                                             onClick={() => handleSeal(b.id)}
@@ -337,14 +344,11 @@ export function BatchPanel({
                                         <Lock className="mr-1 h-3 w-3" /> Running
                                     </Badge>
                                     <div className="flex-1 text-xs">
-                                        <div className="font-mono">{b.id.slice(0, 8)}…</div>
-                                        <div className="text-muted-foreground">
-                                            {(b.parts ?? []).length} part{(b.parts ?? []).length === 1 ? "" : "s"} · sealed{" "}
-                                            {b.sealed_at ? new Date(b.sealed_at).toLocaleString() : ""}
-                                        </div>
+                                        <div className="text-sm font-medium">{loadName(b)}</div>
+                                        <div className="text-muted-foreground">sealed {formatDateTime(b.sealed_at)}</div>
                                     </div>
                                     <Button
-                                        size="sm"
+                                        className="h-12 px-5 text-base"
                                         variant="default"
                                         disabled={completingId === b.id}
                                         onClick={() => handleComplete(b.id)}
@@ -385,11 +389,8 @@ export function BatchPanel({
                                     <CheckCircle2 className="mr-1 h-3 w-3" /> Completed
                                 </Badge>
                                 <div className="flex-1 text-xs">
-                                    <div className="font-mono">{b.id.slice(0, 8)}…</div>
-                                    <div className="text-muted-foreground">
-                                        {(b.parts ?? []).length} part{(b.parts ?? []).length === 1 ? "" : "s"} · completed{" "}
-                                        {b.completed_at ? new Date(b.completed_at).toLocaleString() : ""}
-                                    </div>
+                                    <div className="text-sm font-medium">{loadName(b)}</div>
+                                    <div className="text-muted-foreground">completed {formatDateTime(b.completed_at)}</div>
                                 </div>
                             </div>
                         ))}

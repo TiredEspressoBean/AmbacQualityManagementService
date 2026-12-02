@@ -294,3 +294,27 @@
     border-radius: 0.5rem;
     animation: dwi-pulse-missing-kf 0.8s ease-out 2;
 }
+
+/* Floor screens: one tap size (≥ 44–48px) for gloved, standing use — the operator
+   runtime, its batch panel and the operator / inspector homes carry `.floor`
+   (`.operator-runtime` too). Targets shadcn controls by their data-slot, so a raw
+   button drawn small on purpose (the progress rail's segments) keeps its size
+   (visual sweep 2026-12-02, L3 / I2). */
+:is(.floor, .operator-runtime) [data-slot="button"] {
+    min-height: 2.75rem;
+    font-size: 0.95rem;
+}
+:is(.floor, .operator-runtime) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+:is(.floor, .operator-runtime) textarea,
+:is(.floor, .operator-runtime) [data-slot="select-trigger"] {
+    min-height: 3rem;
+    font-size: 1.125rem;
+}
+:is(.floor, .operator-runtime) [data-slot="checkbox"] {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+:is(.floor, .operator-runtime) .text-xs {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}

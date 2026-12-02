@@ -398,7 +398,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
     const feed = unread.filter((n) => n.event_code !== "shift_note.published");
 
     return (
-        <div className="mx-auto max-w-5xl space-y-3 p-4">
+        <div className="floor mx-auto max-w-5xl space-y-3 p-4">
             {/* Header — wraps rather than cutting the name off. */}
             <div className="flex flex-wrap items-center gap-3">
                 <h1 className="flex-1 whitespace-nowrap text-2xl font-semibold tracking-tight">
@@ -436,8 +436,8 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     {myHours && (
                         <span className="hidden text-xs text-muted-foreground lg:inline"
                             title="This week, from your clock and your step records — the same numbers your lead sees on Operator Hours. Ask a lead to correct a clock time.">
-                            This week: <b className="text-foreground tabular-nums">{myHours.on_shift_hours.toFixed(1)}</b> on shift
-                            {" · "}<b className="text-foreground tabular-nums">{myHours.direct_hours.toFixed(1)}</b> on jobs
+                            This week: <b className="text-foreground tabular-nums">{myHours.on_shift_hours.toFixed(1)} h</b> on shift
+                            {" · "}<b className="text-foreground tabular-nums">{myHours.direct_hours.toFixed(1)} h</b> on jobs
                             {myHours.rework_hours > 0 && <> ({myHours.rework_hours.toFixed(1)} rework)</>}
                             {myHours.awaiting_approval > 0 && <>{" · "}{myHours.awaiting_approval} awaiting approval</>}
                         </span>

@@ -406,11 +406,22 @@ function GaugeNagTile() {
                     </div>
                 ) : (
                     <>
-                        <div className="mt-2 text-sm">
-                            <b>{gauges.length} gauge{gauges.length === 1 ? "" : "s"} you used in the last 7 days</b>
-                            {" "}need{gauges.length === 1 ? "s" : ""} {gauges.some((g) => g.failed)
-                                ? "attention: a failed calibration, or one due within 7 days."
-                                : "calibration within 7 days."}
+                        {/* Each kind counted as itself: "needs calibration within 7 days"
+                            sat above a gauge overdue 15 days (walk 2026-12-02). */}
+                        <div className="mt-2 space-y-0.5 text-sm">
+                            {(() => {
+                                const failed = gauges.filter((g) => g.failed).length;
+                                const overdue = gauges.filter((g) => !g.failed && g.overdue).length;
+                                const soon = gauges.length - failed - overdue;
+                                const n = (k: number) => `${k} gauge${k === 1 ? "" : "s"} you used`;
+                                return (
+                                    <>
+                                        {failed > 0 && <div className="text-destructive"><b>{n(failed)}</b> failed calibration.</div>}
+                                        {overdue > 0 && <div className="text-destructive"><b>{n(overdue)}</b> {overdue === 1 ? "is" : "are"} overdue for calibration.</div>}
+                                        {soon > 0 && <div><b>{n(soon)}</b> {soon === 1 ? "is" : "are"} due for calibration within 7 days.</div>}
+                                    </>
+                                );
+                            })()}
                         </div>
                         <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
                             {gauges.slice(0, 3).map((g) => (
@@ -446,7 +457,7 @@ export function QaHomeRoute() {
 export function QaHomePage({ user }: { user: AuthUser }) {
     const canDecideBypass = usePermissionSet().has("approve_stepoverride");
     return (
-        <div className="mx-auto max-w-5xl space-y-3 p-4">
+        <div className="floor mx-auto max-w-5xl space-y-3 p-4">
             <div className="flex items-center gap-3">
                 <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">
                     Welcome back{user.first_name ? `, ${user.first_name}` : ""}
