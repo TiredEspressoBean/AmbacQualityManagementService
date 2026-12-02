@@ -1086,9 +1086,9 @@ Specification Limits:
                         </div>
 
                         {/* Pro Tips */}
-                        <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
-                            <h3 className="font-semibold text-base mb-2 text-blue-800 dark:text-blue-200">💡 Pro Tips</h3>
-                            <ul className="space-y-1 text-sm text-blue-700 dark:text-blue-300">
+                        <div className="rounded-lg border bg-muted/40 p-4">
+                            <h3 className="mb-2 text-base font-semibold">Tips</h3>
+                            <ul className="space-y-1 text-sm text-muted-foreground">
                                 <li>• Hover over any control or metric for detailed explanations</li>
                                 <li>• Use "Freeze Limits" once your process is stable to detect future shifts</li>
                                 <li>• Click on flagged points to open a CAPA investigation</li>
@@ -1137,7 +1137,8 @@ Specification Limits:
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">Date Range:</span>
                     <Select value={dateRange.toString()} onValueChange={(v) => setDateRange(parseInt(v))}>
-                        <SelectTrigger className="w-[120px] h-8">
+                        {/* Wide enough for "Last 180 days" uncut. */}
+                        <SelectTrigger className="w-[150px] h-8">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1411,21 +1412,23 @@ Specification Limits:
 
             {/* Process Health Summary - Plain English interpretation */}
             {spcData.length > 0 && (
+                // Compact: one status line and the next step, so the charts start above the
+                // fold (walk 2026-12-02).
                 <Card className={`border-l-4 ${
                     hasOutOfControl
                         ? "border-l-destructive bg-destructive/5"
                         : isProcessCapable
-                            ? "border-l-green-500 bg-green-50 dark:bg-green-950/20"
-                            : "border-l-yellow-500 bg-yellow-50 dark:bg-yellow-950/20"
+                            ? "border-l-success bg-success/5"
+                            : "border-l-warning bg-warning/5"
                 }`}>
-                    <CardContent className="py-4">
-                        <div className="flex items-start gap-4">
-                            <div className={`rounded-full p-2 ${
+                    <CardContent className="py-3">
+                        <div className="flex items-start gap-3">
+                            <div className={`rounded-full p-1.5 ${
                                 hasOutOfControl
                                     ? "bg-destructive/10 text-destructive"
                                     : isProcessCapable
-                                        ? "bg-green-100 dark:bg-green-900/30 text-green-600"
-                                        : "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600"
+                                        ? "bg-success/10 text-success"
+                                        : "bg-warning/10 text-warning"
                             }`}>
                                 {hasOutOfControl ? (
                                     <AlertTriangle className="h-5 w-5" />
@@ -1448,7 +1451,7 @@ Specification Limits:
                                 <p className="text-sm text-muted-foreground mt-1">
                                     {hasOutOfControl ? (
                                         <>
-                                            <strong>{activeOutOfControl.length} point{activeOutOfControl.length !== 1 ? "s" : ""}</strong> show unusual variation.
+                                            <strong>{activeOutOfControl.length} point{activeOutOfControl.length !== 1 ? "s" : ""}</strong> {activeOutOfControl.length === 1 ? "shows" : "show"} unusual variation.
                                             Click on red points in the chart to investigate.
                                         </>
                                     ) : !capabilityJudgeable ? (
@@ -1469,10 +1472,10 @@ Specification Limits:
                                         </>
                                     )}
                                 </p>
-                                {/* Contextual Next Steps */}
-                                <div className="mt-3 pt-3 border-t border-border/50">
-                                    <p className="text-xs font-medium mb-1">Next Step:</p>
+                                {/* Contextual next step, on one line under the status. */}
+                                <div className="mt-1.5">
                                     <p className="text-xs text-muted-foreground">
+                                        <span className="font-medium text-foreground">Next: </span>
                                         {hasOutOfControl ? (
                                             <>Click on any red point in the chart below, then select "Create CAPA" to start an investigation.</>
                                         ) : !capabilityJudgeable ? (
@@ -1489,8 +1492,8 @@ Specification Limits:
                                     </p>
                                 </div>
                                 {hasOutOfControl && (
-                                    <p className="text-xs text-muted-foreground mt-2">
-                                        💡 Common causes: material changes, equipment wear, operator differences, environmental factors.
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Common causes: material changes, equipment wear, operator differences, environmental factors.
                                     </p>
                                 )}
                             </div>
