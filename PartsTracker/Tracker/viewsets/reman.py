@@ -235,6 +235,23 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
+    @extend_schema(
+        request=inline_serializer(name="UndoCreditInput", fields={'reason': serializers.CharField()}),
+        responses={200: CoreSerializer},
+    )
+    @action(detail=True, methods=['post'], url_path='undo_credit')
+    def undo_credit(self, request, pk=None):
+        """Take back a credit recorded as issued by mistake, with a reason (gated as
+        issue_credit is)."""
+        from Tracker.services.reman.core import undo_core_credit
+        core = self.get_object()
+        try:
+            undo_core_credit(core, request.user, request.data.get('reason', ''))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        core.refresh_from_db()
+        return Response(CoreSerializer(core, context={'request': request}).data)
+
     @extend_schema(responses={200: HarvestedComponentSerializer(many=True)})
     @action(detail=True, methods=['get'])
     def components(self, request, pk=None):

@@ -175,12 +175,8 @@ export const draftScheduleOptions = () =>
   queryOptions({
     queryKey: ["schedule", "draft"],
     queryFn: async () => {
-      try {
-        return await api.api_Schedules_draft_retrieve();
-      } catch (e: any) {
-        if (e?.response?.status === 404) return null; // no draft pending
-        throw e;
-      }
+      // null when no draft is pending (the API answers 200 null; it was a 404).
+      return (await api.api_Schedules_draft_retrieve()) ?? null;
     },
   });
 

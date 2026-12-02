@@ -195,7 +195,8 @@ class SchedulingAPITests(TenantTestCase):
         self.assertTrue(c.data['is_active'])
         self.assertFalse(c.data['is_draft'])
         self.assertNotEqual(c.data['id'], live_id)
-        self.assertEqual(self.client.get('/api/Schedules/draft/').status_code, 404)
+        # No draft pending: an empty answer, not a 404 (walk 2026-12-02).
+        self.assertIsNone(self.client.get('/api/Schedules/draft/').data)
 
         # Corrections #38 (user decision 2026-10-26): committed by mistake → one step back.
         url = '/api/Schedules/restore-previous/'
@@ -217,7 +218,8 @@ class SchedulingAPITests(TenantTestCase):
         d = self.client.post('/api/Schedules/discard/')
         self.assertEqual(d.status_code, 200)
         self.assertGreaterEqual(d.data['discarded'], 1)
-        self.assertEqual(self.client.get('/api/Schedules/draft/').status_code, 404)
+        # No draft pending: an empty answer, not a 404 (walk 2026-12-02).
+        self.assertIsNone(self.client.get('/api/Schedules/draft/').data)
         self.assertEqual(self.client.get('/api/Schedules/current/').data['id'], live_id)
 
     def test_dispatch_returns_coverage(self):

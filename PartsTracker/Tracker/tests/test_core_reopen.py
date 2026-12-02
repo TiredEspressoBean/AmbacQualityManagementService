@@ -117,3 +117,50 @@ class CoreReopenTests(TenantTestCase):
             self.assertEqual(r.status_code, code, (role, r.content))
         core.refresh_from_db()
         self.assertEqual(core.status, "IN_DISASSEMBLY")
+
+
+class UndoCoreCreditTests(TenantTestCase):
+    """A credit recorded as issued by mistake is taken back, with a reason, as an edit
+    (user ruling 2026-12-02 — one click recorded one, and nothing could undo it)."""
+
+    def setUp(self):
+        super().setUp()
+        self.core_type = PartTypes.objects.create(tenant=self.tenant_a, name="Injector Core", ID_prefix="INJ")
+
+    _core = CoreReopenTests._core
+
+    def _issued(self, number):
+        from Tracker.services.reman.core import issue_core_credit
+        core = self._core(number=number)
+        core.core_credit_value = "125.00"
+        core.save()
+        return issue_core_credit(core)
+
+    def test_undo_restores_it_and_keeps_why(self):
+        from Tracker.services.reman.core import undo_core_credit
+        core = self._issued("CORE-C1")
+        undo_core_credit(core, self.user_a, "Clicked by mistake; not given yet")
+        core.refresh_from_db()
+        self.assertEqual((core.core_credit_issued, core.core_credit_issued_at), (False, None))
+        edit = RecordEdit.objects.get(object_id=core.id, field_name="core_credit_issued")
+        self.assertEqual((edit.old_value, edit.new_value, edit.reason),
+                         ("True", "False", "Clicked by mistake; not given yet"))
+
+    def test_refusals(self):
+        from Tracker.services.reman.core import undo_core_credit
+        core = self._issued("CORE-C2")
+        with self.assertRaisesMessage(ValueError, "Say why"):
+            undo_core_credit(core, self.user_a, "  ")
+        undo_core_credit(core, self.user_a, "wrong core")
+        with self.assertRaisesMessage(ValueError, "isn't recorded as issued"):
+            undo_core_credit(core, self.user_a, "again")
+
+    def test_through_the_api(self):
+        core = self._issued("CORE-C3")
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_core', 'add_core', 'change_core', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        url = f"/api/Cores/{core.id}/undo_credit/"
+        self.assertEqual(self.client.post(url, {"reason": ""}, format="json").status_code, 400)
+        r = self.client.post(url, {"reason": "not given yet"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["core_credit_issued"])

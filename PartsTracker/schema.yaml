@@ -6391,6 +6391,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/Core'
           description: ''
+  /api/Cores/{id}/undo_credit/:
+    post:
+      operationId: api_Cores_undo_credit_create
+      description: |-
+        Take back a credit recorded as issued by mistake, with a reason (gated as
+        issue_credit is).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Core.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoCreditInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UndoCreditInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UndoCreditInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Core'
+          description: ''
   /api/Cores/assign_identity/:
     post:
       operationId: api_Cores_assign_identity_create
@@ -31556,7 +31594,10 @@ paths:
   /api/Schedules/draft/:
     get:
       operationId: api_Schedules_draft_retrieve
-      description: The current what-if draft, or 404 if none is pending review.
+      description: |-
+        The current what-if draft, or null when none is pending review. No draft is
+        the usual state, not an error: a 404 logged a console error on every load of
+        the schedule board (walk 2026-12-02).
       tags:
       - api
       security:
@@ -92368,6 +92409,14 @@ components:
       description: |-
         * `NUMERIC` - Numeric
         * `PASS_FAIL` - Pass/Fail
+    UndoCreditInputRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+      required:
+      - reason
     UninvitedUsers:
       type: object
       properties:

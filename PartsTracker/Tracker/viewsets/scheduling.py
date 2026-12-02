@@ -203,13 +203,15 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             return Response({'detail': 'No active schedule.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(self.get_serializer(sched).data)
 
-    @extend_schema(request=None, responses={200: ScheduleResultSerializer})
+    @extend_schema(request=None, responses={200: ScheduleResultSerializer(allow_null=True)})
     @action(detail=False, methods=['get'])
     def draft(self, request):
-        """The current what-if draft, or 404 if none is pending review."""
+        """The current what-if draft, or null when none is pending review. No draft is
+        the usual state, not an error: a 404 logged a console error on every load of
+        the schedule board (walk 2026-12-02)."""
         sched = self.get_queryset().filter(is_draft=True).order_by('-created_at').first()
         if sched is None:
-            return Response({'detail': 'No draft.'}, status=status.HTTP_404_NOT_FOUND)
+            return Response(None)
         return Response(self.get_serializer(sched).data)
 
     @extend_schema(

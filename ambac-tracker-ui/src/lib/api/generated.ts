@@ -21577,6 +21577,7 @@ const CoreReturnInputRequest = z
   .partial();
 const CoreReturnError = z.object({ detail: z.string() });
 const CoreScrapRequest = z.object({ reason: z.string().default("") }).partial();
+const UndoCreditInputRequest = z.object({ reason: z.string().min(1) });
 const CoreAssignIdentityRequest = z.object({
   lot: z.string().uuid(),
   condition_grade: ConditionGradeEnum,
@@ -31963,6 +31964,7 @@ export const schemas = {
   CoreReturnInputRequest,
   CoreReturnError,
   CoreScrapRequest,
+  UndoCreditInputRequest,
   CoreAssignIdentityRequest,
   CoreBulkCreateInputRequest,
   CoreBulkCreateResponse,
@@ -37478,6 +37480,27 @@ committed to rebuilding — which is also what lets the same call answer
   },
   {
     method: "post",
+    path: "/api/Cores/:id/undo_credit/",
+    alias: "api_Cores_undo_credit_create",
+    description: `Take back a credit recorded as issued by mistake, with a reason (gated as
+issue_credit is).`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: z.object({ reason: z.string().min(1) }),
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: Core,
+  },
+  {
+    method: "post",
     path: "/api/Cores/assign_identity/",
     alias: "api_Cores_assign_identity_create",
     description: `Take one unit off a bulk core lot and give it an identity: its core number, part and core role. From then on it is an ordinary (exchange) core.`,
@@ -38034,7 +38057,10 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: UserDetail,
-  },
+  }
+]);
+
+const endpoints1 = makeApi([
   {
     method: "delete",
     path: "/api/Customers/:id/",
@@ -38049,10 +38075,7 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: z.void(),
-  }
-]);
-
-const endpoints1 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Customers/export/:export_format/",
@@ -43364,7 +43387,10 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  },
+  }
+]);
+
+const endpoints2 = makeApi([
   {
     method: "get",
     path: "/api/hubspot-pipeline-stages/",
@@ -43389,10 +43415,7 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: PaginatedHubSpotPipelineStageList,
-  }
-]);
-
-const endpoints2 = makeApi([
+  },
   {
     method: "get",
     path: "/api/hubspot-pipeline-stages/:id/",
@@ -47714,7 +47737,10 @@ COMMITMENTS (owned, due-dated work items). Kept separate by design.`,
     description: `Number of unread in-app notifications for the current user.`,
     requestFormat: "json",
     response: z.object({ unread: z.number().int() }),
-  },
+  }
+]);
+
+const endpoints3 = makeApi([
   {
     method: "get",
     path: "/api/notifications/rules/customer/",
@@ -47752,10 +47778,7 @@ rules; without it, all customer-scoped rules in the tenant are returned.`,
       },
     ],
     response: PaginatedCustomerRuleList,
-  }
-]);
-
-const endpoints3 = makeApi([
+  },
   {
     method: "post",
     path: "/api/notifications/rules/customer/",
@@ -52630,7 +52653,10 @@ ApprovalRequest). Once signatures are collected, call
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "post",
     path: "/api/process-change-orders/:id/author/",
@@ -52667,10 +52693,7 @@ Lifecycle endpoints:
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-orders/:id/cancel/",
@@ -56982,7 +57005,9 @@ rostered employee.`,
     method: "get",
     path: "/api/Schedules/draft/",
     alias: "api_Schedules_draft_retrieve",
-    description: `The current what-if draft, or 404 if none is pending review.`,
+    description: `The current what-if draft, or null when none is pending review. No draft is
+the usual state, not an error: a 404 logged a console error on every load of
+the schedule board (walk 2026-12-02).`,
     requestFormat: "json",
     response: ScheduleResult,
   },
@@ -58024,7 +58049,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: ImportStatusResponse,
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/Shifts/import-template/:template_format/",
@@ -58039,10 +58067,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "post",
     path: "/api/Shifts/import/",
@@ -63790,7 +63815,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.instanceof(File),
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "get",
     path: "/api/ThreeDModels/metadata/",
@@ -63798,10 +63826,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/TimeEntries/",

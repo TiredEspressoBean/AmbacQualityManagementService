@@ -233,6 +233,34 @@ def issue_core_credit(core: Core) -> Core:
     return core
 
 
+def undo_core_credit(core: Core, user, reason: str) -> Core:
+    """Take back a credit recorded as issued by mistake (user ruling 2026-12-02). The
+    fields are informational — the credit itself lives in accounting — but a wrong
+    record must be correctable, with the reason and the person kept as an edit.
+
+    Raises:
+        ValueError: no reason, or the credit isn't recorded as issued.
+    """
+    from django.contrib.contenttypes.models import ContentType
+    from django.db import transaction
+    from Tracker.models import RecordEdit
+
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValueError("Say why the credit is being taken back.")
+    if not core.core_credit_issued:
+        raise ValueError(f"{core.core_number}'s credit isn't recorded as issued.")
+    with transaction.atomic():
+        RecordEdit.objects.create(
+            tenant=core.tenant, content_type=ContentType.objects.get_for_model(Core),
+            object_id=core.id, field_name='core_credit_issued', old_value='True',
+            new_value='False', reason=reason, edited_by=user)
+        core.core_credit_issued = False
+        core.core_credit_issued_at = None
+        core.save(update_fields=['core_credit_issued', 'core_credit_issued_at', 'updated_at'])
+    return core
+
+
 def resolve_fulfilment_mode(customer, requested: str | None = None) -> tuple[str, str]:
     """The mode a core being received should take, and where it came from.
 

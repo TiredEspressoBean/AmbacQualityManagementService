@@ -2110,6 +2110,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Cores/{id}/undo_credit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Take back a credit recorded as issued by mistake, with a reason (gated as
+         *     issue_credit is).
+         */
+        post: operations["api_Cores_undo_credit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Cores/assign_identity/": {
         parameters: {
             query?: never;
@@ -12922,7 +12942,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The current what-if draft, or 404 if none is pending review. */
+        /**
+         * @description The current what-if draft, or null when none is pending review. No draft is
+         *     the usual state, not an error: a 404 logged a console error on every load of
+         *     the schedule board (walk 2026-12-02).
+         */
         get: operations["api_Schedules_draft_retrieve"];
         put?: never;
         post?: never;
@@ -42037,6 +42061,9 @@ export interface components {
          * @enum {string}
          */
         TypeEnum: "NUMERIC" | "PASS_FAIL";
+        UndoCreditInputRequest: {
+            reason: string;
+        };
         UninvitedUsers: {
             count: number;
             emails: string[];
@@ -48017,6 +48044,34 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Core"];
+                };
+            };
+        };
+    };
+    api_Cores_undo_credit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Core. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoCreditInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UndoCreditInputRequest"];
+                "multipart/form-data": components["schemas"]["UndoCreditInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

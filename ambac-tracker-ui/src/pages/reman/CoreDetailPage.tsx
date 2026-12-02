@@ -16,6 +16,8 @@ import { useCoreLifecycleAction } from "@/hooks/useReleaseCore";
 import { CustomerAnswerDialog } from "@/components/WorkOrderCoresCard";
 import { WorkThisUnit } from "@/components/reman/WorkThisUnit";
 import { IssueCreditButton, ReopenCoreButton, ScrapCoreButton } from "@/components/reman/CoreLifecycleActions";
+import { ReasonActionButton } from "@/components/common/ReasonActionButton";
+import { api } from "@/lib/api/generated";
 import { useRetrieveHarvestedComponents } from "@/hooks/useRetrieveHarvestedComponents";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -170,6 +172,19 @@ export function CoreDetailPage() {
                     <ScrapCoreButton core={core} />
                     <ReopenCoreButton core={core} />
                     <IssueCreditButton core={core} />
+                    {/* A credit recorded by mistake is taken back, with why (ruling 2026-12-02). */}
+                    {core.core_credit_issued && (
+                        <ReasonActionButton
+                            label="Undo credit issued…"
+                            variant="ghost"
+                            title={`Take back the credit recorded for ${core.core_number}?`}
+                            description="It goes back to not issued. Say why; the reason and your name are kept on the core."
+                            placeholder="Why — e.g. recorded by mistake, the credit wasn't given"
+                            confirmLabel="Undo credit issued"
+                            done="Credit no longer recorded as issued"
+                            run={(reason) => api.api_Cores_undo_credit_create({ reason }, { params: { id: String(core.id) } })}
+                        />
+                    )}
                 </div>
             </div>
 
@@ -512,7 +527,7 @@ function CorrectAnswerButton({ core }: {
     }
     return (
         <>
-            <Button variant="ghost" onClick={() => setOpen(true)}>Correct customer&rsquo;s answer…</Button>
+            <Button aria-haspopup="dialog" variant="ghost" onClick={() => setOpen(true)}>Correct customer&rsquo;s answer…</Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>
