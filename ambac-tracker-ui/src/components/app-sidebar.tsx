@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query"
 import {
     BookOpen,
     Bot,
+    CalendarClock,
     CalendarDays,
-    CalendarRange,
+    ChartGantt,
     CheckSquare,
     ClipboardList,
     FileWarning,
@@ -85,7 +86,7 @@ const productionPages = [
 // board; calendar drives working windows; capacity is the coarse long-range layer
 // above it; labor hours + requirements are its reports.
 const schedulingPages = [
-    { name: "Schedule (Gantt)", url: "/production/schedule", icon: CalendarRange },
+    { name: "Schedule (Gantt)", url: "/production/schedule", icon: ChartGantt },
     { name: "Calendar", url: "/production/calendar", icon: CalendarDays },
     { name: "Capacity Planning", url: "/production/capacity", icon: Grid3x3 },
     { name: "Staging List", url: "/production/staging", icon: PackageCheck },
@@ -264,6 +265,7 @@ export function AppSidebar({
                             {showProduction && (
                                 <NavPagesCollapsible
                                     title="Production"
+                                    icon={Factory}
                                     pages={productionPagesForUser}
                                     defaultOpen={true}
                                 />
@@ -273,6 +275,7 @@ export function AppSidebar({
                             {showProduction && (
                                 <NavPagesCollapsible
                                     title="Scheduling"
+                                    icon={CalendarClock}
                                     pages={schedulingPages}
                                     defaultOpen={false}
                                 />
@@ -282,6 +285,7 @@ export function AppSidebar({
                             {showInventory && (
                                 <NavPagesCollapsible
                                     title="Supply"
+                                    icon={Truck}
                                     pages={inventoryPagesWithBadge}
                                     defaultOpen={false}
                                 />
@@ -291,6 +295,7 @@ export function AppSidebar({
                             {showReman && (
                                 <NavPagesCollapsible
                                     title="Remanufacturing"
+                                    icon={Recycle}
                                     pages={remanPages}
                                     defaultOpen={false}
                                 />
@@ -300,6 +305,7 @@ export function AppSidebar({
                             {showQuality && (
                                 <NavPagesCollapsible
                                     title="Quality"
+                                    icon={ShieldCheck}
                                     pages={qualityPages}
                                     defaultOpen={true}
                                 />
@@ -309,20 +315,29 @@ export function AppSidebar({
                             {showApprovals && (
                                 <NavPagesCollapsible
                                     title="Approvals"
+                                    icon={FileSignature}
                                     pages={approvalsPagesWithBadge}
                                     defaultOpen={false}
                                 />
                             )}
 
                             {/* Tools - users with document/chat access */}
+                            {/* Its own section: ungrouped under Approvals, these read as
+                                Approvals' children (visual sweep 2026-12-02). */}
                             {showTools && (
-                                <NavPages pages={toolsPages} />
+                                <NavPagesCollapsible
+                                    title="Tools"
+                                    icon={Wrench}
+                                    pages={toolsPages}
+                                    defaultOpen={true}
+                                />
                             )}
 
                             {/* Admin - tenant admins only */}
                             {showAdmin && (
                                 <NavPagesCollapsible
                                     title="Admin"
+                                    icon={Settings}
                                     pages={adminPages}
                                     defaultOpen={false}
                                 />

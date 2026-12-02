@@ -16,6 +16,13 @@ import {
     CollapsibleContent,
     CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 
 export type Page = {
@@ -81,21 +88,66 @@ export function NavPages({
     )
 }
 
+/** A section in the icon-only rail: ONE icon, its links in a flyout beside it. Every
+ *  link as an icon made a 50-icon rail; a closed section rendered nothing and left a gap
+ *  (visual sweep 2026-12-02). A dot when anything inside has a count. */
+function RailSection({ title, icon: Icon, pages }: { title: string; icon: LucideIcon; pages: Page[] }) {
+    const total = pages.reduce((n, p) => n + (typeof p.badge === "number" ? p.badge : 0), 0)
+    return (
+        <SidebarGroup>
+            <SidebarMenu>
+                <SidebarMenuItem>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <SidebarMenuButton tooltip={total ? `${title} · ${total}` : title} aria-label={title}>
+                                <span className="relative">
+                                    <Icon className="size-4" />
+                                    {total > 0 && (
+                                        <span aria-hidden className="absolute -right-1 -top-1 size-2 rounded-full bg-primary" />
+                                    )}
+                                </span>
+                                <span>{title}</span>
+                            </SidebarMenuButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent side="right" align="start" className="w-56">
+                            <DropdownMenuLabel>{title}</DropdownMenuLabel>
+                            {pages.map((p) => (
+                                <DropdownMenuItem key={p.name} asChild>
+                                    <Link to={p.url} className="flex items-center gap-2">
+                                        <p.icon className="size-4" />
+                                        <span className="flex-1">{p.name}</span>
+                                        {hasBadge(p) && (
+                                            <span className="text-xs tabular-nums text-muted-foreground" title={p.badgeTitle}>{p.badge}</span>
+                                        )}
+                                    </Link>
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </SidebarMenuItem>
+            </SidebarMenu>
+        </SidebarGroup>
+    )
+}
+
 // Collapsible section with header
 export function NavPagesCollapsible({
     title,
     pages,
+    icon,
     defaultOpen = true,
 }: {
     title: string
     pages: Page[]
+    /** The section's icon in the icon-only rail. */
+    icon?: LucideIcon
     defaultOpen?: boolean
 }) {
     const [isOpen, setIsOpen] = useState(defaultOpen)
-    // Icon-only sidebar: there is no header to open a section with, so every
-    // section's items show as icons. A closed section rendered nothing and left a
-    // blank gap (visual sweep 2026-12-02).
     const iconOnly = useSidebar().state === "collapsed"
+    if (iconOnly) {
+        return <RailSection title={title} icon={icon ?? pages[0]?.icon ?? ChevronDown} pages={pages} />
+    }
 
     // Sum numeric badges from child pages so a collapsed section can still
     // signal "there's work in here" without the user having to expand it.
@@ -110,7 +162,7 @@ export function NavPagesCollapsible({
 
     return (
         <SidebarGroup>
-            <Collapsible open={isOpen || iconOnly} onOpenChange={setIsOpen}>
+            <Collapsible open={isOpen} onOpenChange={setIsOpen}>
                 <CollapsibleTrigger asChild>
                     <SidebarGroupLabel className="cursor-pointer hover:bg-sidebar-accent rounded-md transition-colors flex items-center justify-between pr-2">
                         <span className="flex items-center gap-2">
