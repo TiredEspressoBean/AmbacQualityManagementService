@@ -203,7 +203,7 @@ function MediaPreview({
             >
                 <AlertTriangle className="h-4 w-4" />
                 <span>Couldn’t load {kind} from src.</span>
-                <span className="font-mono opacity-70 break-all px-2 text-center">{src}</span>
+                <span className="font-mono opacity-70 whitespace-normal break-all px-2 text-center">{src}</span>
             </div>
         );
     }
