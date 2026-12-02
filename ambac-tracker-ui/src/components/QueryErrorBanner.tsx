@@ -7,17 +7,21 @@
  * in error, this says so, with Retry. A 401/403 isn't shown here: that's sign-in or
  * permission, which the page itself handles.
  */
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiErrorStatus } from "@/lib/api-error";
 
-type Failure = { count: number; offline: boolean };
-
 export function QueryErrorBanner() {
     const client = useQueryClient();
-    const [failure, setFailure] = useState<Failure>({ count: 0, offline: false });
+    // Two primitives, not one object: React skips a set to the same primitive, and the
+    // cache notifies constantly while a route renders. A fresh {count, offline} object
+    // on every notify re-rendered the shell each time and kept interrupting the route's
+    // render, which restarted, notified again: pages sat on the route skeleton for up to
+    // 76 s with the main thread pegged (walk trace 2026-12-02).
+    const [count, setCount] = useState(0);
+    const [offline, setOffline] = useState(false);
 
     useEffect(() => {
         const cache = client.getQueryCache();
@@ -27,12 +31,14 @@ export function QueryErrorBanner() {
                 const status = apiErrorStatus(q.state.error);
                 return status !== 401 && status !== 403 && status !== 404;
             });
-            setFailure({
-                count: failed.length,
-                offline: failed.some((q) => {
-                    const s = apiErrorStatus(q.state.error);
-                    return s === undefined || s >= 500;
-                }),
+            const nextOffline = failed.some((q) => {
+                const s = apiErrorStatus(q.state.error);
+                return s === undefined || s >= 500;
+            });
+            // Not urgent: a banner change must never interrupt a route's render.
+            startTransition(() => {
+                setCount(failed.length);
+                setOffline(nextOffline);
             });
         };
         measure();
@@ -49,12 +55,12 @@ export function QueryErrorBanner() {
         };
     }, [client]);
 
-    if (failure.count === 0) return null;
+    if (count === 0) return null;
     return (
         <div role="alert" className="flex items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm">
             <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
             <span className="flex-1">
-                {failure.offline
+                {offline
                     ? "Can't reach the server, so part of this page didn't load. What's shown may be incomplete."
                     : "Part of this page didn't load. What's shown may be incomplete."}
             </span>
