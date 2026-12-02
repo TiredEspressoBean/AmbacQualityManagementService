@@ -1502,7 +1502,14 @@ Specification Limits:
                                 <div className={`text-2xl font-bold ${!capabilityJudgeable ? "text-muted-foreground" : isProcessCapable ? "text-green-600" : "text-yellow-600"}`}>
                                     {idx(capability.cpk)}
                                 </div>
-                                <p className="text-xs text-muted-foreground">Target: ≥1.33</p>
+                                {/* Why there's no figure, in the server's words ("need at least
+                                    5 measurements for one subgroup of 5") — a bare "—" beside
+                                    a σ read as a bug (walk 2026-12-02). */}
+                                <p className="text-xs text-muted-foreground">
+                                    {!capabilityJudgeable && capabilityData?.interpretation
+                                        ? capabilityData.interpretation
+                                        : "Target: ≥1.33"}
+                                </p>
                             </CardContent>
                         </Card>
                     </TooltipTrigger>
