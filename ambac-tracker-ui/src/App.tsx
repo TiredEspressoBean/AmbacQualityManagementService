@@ -8,6 +8,7 @@ import {QueryClientProvider} from "@tanstack/react-query";
 import {useEffect, useRef} from "react";
 import { queryClient } from '@/lib/queryClient'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { api } from "@/lib/api/generated";
 import { clearLastAuthUser } from "@/hooks/useAuthUser";
 import { toast } from "sonner";
@@ -20,8 +21,8 @@ const router = createAppRouter(queryClient);
  *  link's check. */
 const SIGNED_OUT_QUERIES = new Set(["tenant", "sign-in-notice", "password-reset-check", "invitation-check"]);
 
-/** The React Query devtools button, bottom right: on in dev, never in a build.
- *  localStorage "rq-devtools" = "0" hides it in dev (walks, screenshots). */
+/** The React Query devtools (bottom right) and the router's (bottom left): on in dev,
+ *  never in a build. localStorage "rq-devtools" = "0" hides both (walks, screenshots). */
 function showQueryDevtools(): boolean {
     if (!import.meta.env.DEV) return false;
     try {
@@ -131,6 +132,9 @@ export default function App() {
             <ThemeProvider>
                 <TenantProvider>
                     <RouterProvider router={router}/>
+                    {/* Route matches, their status and loader state: what a page stuck on
+                        the route skeleton is waiting for. Bottom left, clear of the Query one. */}
+                    {showQueryDevtools() && <TanStackRouterDevtools router={router} position="bottom-left" />}
                     <Toaster/>
                 </TenantProvider>
             </ThemeProvider>
