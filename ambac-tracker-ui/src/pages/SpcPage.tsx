@@ -686,7 +686,8 @@ export default function SpcPage() {
                 stdDev: Math.round(stdDev * 10000) / 10000,
                 values,
                 timestamp,
-                label: formatDate(timestamp),
+                // Axis tick: no year, or 25 subgroups crowd the axis. The point dialog shows it.
+                label: timestamp.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
             });
         }
 
@@ -709,7 +710,8 @@ export default function SpcPage() {
                 value: Math.round(point.value * 1000) / 1000,
                 movingRange: i === 0 ? 0 : Math.round(movingRange * 1000) / 1000,
                 timestamp,
-                label: formatDate(timestamp),
+                // Axis tick: no year, or 25 subgroups crowd the axis. The point dialog shows it.
+                label: timestamp.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
             };
         });
     }, [spcApiData]);

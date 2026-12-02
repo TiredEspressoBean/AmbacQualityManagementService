@@ -60,8 +60,10 @@ export function formatDateRange(start: DateInput, end: DateInput, fallback = "â€
     const b = toDate(end);
     if (!a) return fallback;
     if (!b || b < a) return formatDate(a, fallback);
-    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
-        .formatRange(a, b);
+    // formatRange is ES2021; the tsconfig lib predates it, every supported browser has it.
+    const fmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }) as
+        Intl.DateTimeFormat & { formatRange(a: Date, b: Date): string };
+    return fmt.formatRange(a, b);
 }
 
 /** "May 2027" â€” a month bucket ("2027-05", "2027-05-01"). */
