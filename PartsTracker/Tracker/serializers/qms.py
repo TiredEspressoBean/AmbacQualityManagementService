@@ -1977,9 +1977,15 @@ class CapaTasksSerializer(SecureModelMixin):
     def get_documents_info(self, obj):
         """Get summary of attached documents (primary GFK + secondary links)."""
         from Tracker.services.core.documents import documents_attached_to
-        docs = documents_attached_to(obj)
+        # A CAPA list page reads every task's documents in one pass (_CapaListSerializer);
+        # alone, one read rather than a count and then a slice.
+        page_docs = self.context.get('capa_task_documents')
+        if page_docs is not None and str(obj.pk) in page_docs:
+            docs = page_docs[str(obj.pk)]
+        else:
+            docs = list(documents_attached_to(obj))
         return {
-            'count': docs.count(),
+            'count': len(docs),
             'items': [
                 {
                     'id': doc.id,
@@ -2066,6 +2072,19 @@ class CapaNcrRefSerializer(serializers.Serializer):
     description = serializers.CharField()
 
 
+class _CapaListSerializer(serializers.ListSerializer):
+    """Reads the documents of every task on the page in one pass, not two queries per
+    task (slow-page review 2026-12-02)."""
+
+    def to_representation(self, data):
+        from Tracker.models import CapaTasks
+        from Tracker.services.core.documents import documents_attached_to_many
+        items = list(data.all() if hasattr(data, 'all') else data)
+        task_ids = [t.pk for capa in items for t in capa.tasks.all()]
+        self.child.context['capa_task_documents'] = documents_attached_to_many(CapaTasks, task_ids)
+        return super().to_representation(items)
+
+
 class CAPASerializer(SecureModelMixin):
     """CAPA main serializer"""
     capa_number = serializers.CharField(read_only=True)
@@ -2094,6 +2113,7 @@ class CAPASerializer(SecureModelMixin):
 
     class Meta:
         model = CAPA
+        list_serializer_class = _CapaListSerializer
         fields = (
             'id', 'capa_number', 'capa_type', 'capa_type_display',
             'severity', 'severity_display', 'status', 'status_display',
@@ -2136,6 +2156,15 @@ class CAPASerializer(SecureModelMixin):
         ids |= {qr.part_id for qr in obj.quality_reports.all() if qr.part_id}
         return Parts.objects.filter(pk__in=ids)  # tenant-safe: .objects auto-scopes
 
+    def _affected_part_rows(self, obj):
+        """(part id, work order id) for each affected part, read once per CAPA: the
+        part ids and the work order ids both come from it."""
+        rows = getattr(obj, '_affected_part_rows', None)
+        if rows is None:
+            rows = list(self._affected_parts(obj).values_list('pk', 'work_order_id'))
+            obj._affected_part_rows = rows
+        return rows
+
     @extend_schema_field(CapaNcrRefSerializer(many=True))
     def get_ncr_refs(self, obj):
         """The NCRs it acts on, by number, for the CAPA page."""
@@ -2144,13 +2173,12 @@ class CAPASerializer(SecureModelMixin):
 
     @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
     def get_affected_part_ids(self, obj):
-        return [str(p) for p in self._affected_parts(obj).values_list('pk', flat=True)]
+        return [str(pk) for pk, _wo in self._affected_part_rows(obj)]
 
     @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
     def get_work_order_ids(self, obj):
         """The work orders it touches: its own, and its affected parts'."""
-        wo_ids = set(self._affected_parts(obj).exclude(work_order__isnull=True)
-                     .values_list('work_order_id', flat=True))
+        wo_ids = {wo for _pk, wo in self._affected_part_rows(obj) if wo is not None}
         if obj.work_order_id:
             wo_ids.add(obj.work_order_id)
         return list(wo_ids)

@@ -3401,9 +3401,13 @@ class StepsViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, Da
 
         # Apply tenant scoping first, then user filtering
         qs = super().get_queryset()
+        # requirements: every gate flag the serializer reads (block_on_quarantine,
+        # requires_qa_signoff, …) walks step.requirements.all() — one query per flag
+        # per step without it. timing and required_tooling: one query each per step.
         return qs.select_related(
-            'part_type', 'material'
-        ).prefetch_related('process_memberships__process')
+            'part_type', 'material', 'work_center'
+        ).prefetch_related('process_memberships__process', 'requirements', 'timing',
+                           'required_tooling')
 
     @extend_schema(request=StepSamplingRulesUpdateSerializer, responses={
         200: StepsSerializer},
@@ -4367,6 +4371,22 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         return Response(result)
 
 
+# What ProcessStepSerializer / StepEdgeSerializer read for every step and edge of a
+# process. Without it each step costs ~12 queries (a gate flag is a requirements walk)
+# and each edge two — the Processes list ran thousands (slow-page review, 2026-12-02).
+# String paths, not Prefetch(queryset=Steps.objects…), so the steps load through the
+# same manager the plain prefetch used.
+PROCESS_GRAPH_PREFETCH = (
+    "process_steps__step__requirements",
+    "process_steps__step__part_type",
+    "process_steps__step__timing",
+    "process_steps__step__outside_supplier",
+    "process_steps__step__repair_code",
+    "step_edges__from_step",
+    "step_edges__to_step",
+)
+
+
 class ProcessViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
     queryset = Processes.unscoped.all()
     serializer_class = ProcessesSerializer
@@ -4386,7 +4406,7 @@ class ProcessViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, view
             # Pickers that create work: approved, in force, not a temporary change's
             # version (the same rule as Processes.get_available / new_work_refusal).
             qs = qs.filter(status='APPROVED', archived=False, is_temporary=False)
-        return qs.select_related("part_type").prefetch_related("process_steps__step")
+        return qs.select_related("part_type").prefetch_related(*PROCESS_GRAPH_PREFETCH)
 
     @extend_schema(parameters=[OpenApiParameter(
         'for_new_work', bool, required=False,
@@ -4702,7 +4722,8 @@ class ProcessWithStepsViewSet(TenantScopedMixin, DataExportMixin, viewsets.Model
 
         # Apply tenant scoping first, then user filtering
         qs = super().get_queryset()
-        return qs.prefetch_related("process_steps__step__sampling_ruleset__rules")
+        return qs.prefetch_related(*PROCESS_GRAPH_PREFETCH,
+                                   "process_steps__step__sampling_ruleset__rules")
 
     def _include_archived(self):
         # A retrieve-by-pk must return the exact row even when it's an

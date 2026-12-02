@@ -1,0 +1,118 @@
+"""List endpoints cost a fixed number of queries, not one batch per row (slow-page
+review, 2026-12-02).
+
+Nested serializers read model properties — a step's gate flags, an edge's step names —
+that each ran their own query unless the viewset prefetched what they walk. A list page
+then cost queries in proportion to its rows. Each test here counts one list request,
+grows the data, counts again, and expects the same number.
+"""
+import os
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from Tracker.models import PartTypes, ProcessStatus, ProcessStep, Processes, Steps
+from Tracker.models.mes_lite import StepEdge
+from Tracker.services.mes.step_gates import floor_rows
+from Tracker.tests.base import TenantTestCase
+
+
+class _CountMixin:
+    def _count(self, url):
+        # The first request also fills per-user caches (permissions); count a warm one.
+        self.client.get(url)
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        if os.environ.get('DUMP_SQL'):
+            print('=== ' + url + f' ({len(ctx.captured_queries)})')
+            for q in ctx.captured_queries:
+                print('  ' + q['sql'][:160])
+        return len(ctx.captured_queries)
+
+
+class ProcessGraphQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        self.grant_tenant_permissions(self.user_a, self.tenant_a,
+                                      ['view_processes', 'view_steps', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self.pt = PartTypes.objects.create(name='Injector', ID_prefix='INJ-')
+
+    def _process(self, name, n_steps):
+        from Tracker.services.mes.step_gates import set_step_gates
+        process = Processes.objects.create(name=name, part_type=self.pt, status=ProcessStatus.APPROVED,
+                                           approved_by=self.user_a)
+        prev = None
+        for i in range(n_steps):
+            step = Steps.objects.create(name=f'{name} op {i}', part_type=self.pt)
+            set_step_gates(step, floor_rows())
+            ProcessStep.objects.create(process=process, step=step, order=i + 1, is_entry_point=i == 0)
+            if prev:
+                StepEdge.objects.create(process=process, from_step=prev, to_step=step)
+            prev = step
+        return process
+
+    def test_the_processes_list_does_not_grow_with_steps_or_processes(self):
+        self._process('Small', 2)
+        small = self._count('/api/Processes/')
+        self._process('Large', 6)
+        self._process('Another', 4)
+        self.assertEqual(self._count('/api/Processes/'), small)
+
+    def test_a_process_with_steps_does_not_grow_with_its_steps(self):
+        a = self._process('Two', 2)
+        b = self._process('Seven', 7)
+        self.assertEqual(self._count(f'/api/Processes_with_steps/{b.pk}/'),
+                         self._count(f'/api/Processes_with_steps/{a.pk}/'))
+
+    def test_the_steps_list_does_not_grow_with_steps(self):
+        self._process('Two', 2)
+        small = self._count('/api/Steps/')
+        self._process('Eight', 8)
+        self.assertEqual(self._count('/api/Steps/'), small)
+
+
+class CapaListQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_capa', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self._n = 0
+
+    def _capa(self, tasks):
+        from Tracker.models import CAPA, CapaTasks, CapaTaskType, RcaRecord
+        self._n += 1
+        capa = CAPA.objects.create(
+            tenant=self.tenant_a, capa_number=f'CAPA-Q-{self._n}', capa_type='CORRECTIVE',
+            severity='MINOR', problem_statement='Fixture', assigned_to=self.user_a)
+        for i in range(tasks):
+            CapaTasks.objects.create(tenant=self.tenant_a, capa=capa, task_type=CapaTaskType.CORRECTIVE,
+                                     description=f'task {i}', status='COMPLETED' if i % 2 else 'NOT_STARTED')
+        RcaRecord.objects.create(tenant=self.tenant_a, capa=capa, rca_method='FIVE_WHYS',
+                                 problem_description='desc', root_cause_summary='a cause',
+                                 conducted_by=self.user_a)
+        return capa
+
+    def test_the_capa_list_does_not_grow_with_capas(self):
+        self._capa(2)
+        small = self._count('/api/CAPAs/')
+        for _ in range(4):
+            self._capa(3)
+        self.assertEqual(self._count('/api/CAPAs/'), small)
+
+
+    def test_a_task_lists_its_documents_attached_or_linked(self):
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.models import CapaTasks, DocumentLink, Documents
+        capa = self._capa(2)
+        first, second = CapaTasks.objects.filter(capa=capa).order_by('created_at')
+        ct = ContentType.objects.get_for_model(CapaTasks)
+        Documents.objects.create(file_name='photo.jpg', content_type=ct, object_id=str(first.pk))
+        linked = Documents.objects.create(file_name='WI-9.pdf')
+        DocumentLink.objects.create(document=linked, content_type=ct, object_id=str(first.pk))
+        response = self.client.get('/api/CAPAs/')
+        tasks = {t['id']: t for t in response.json()['results'][0]['tasks']}
+        self.assertEqual(sorted(d['file_name'] for d in tasks[str(first.pk)]['documents_info']['items']),
+                         ['WI-9.pdf', 'photo.jpg'])
+        self.assertEqual(tasks[str(second.pk)]['documents_info'], {'count': 0, 'items': []})

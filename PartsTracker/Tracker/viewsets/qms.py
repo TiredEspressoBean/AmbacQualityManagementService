@@ -1144,8 +1144,14 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             'part', 'step', 'work_order',
         ).prefetch_related(
             # Deleted (archived) tasks aren't the CAPA's: the nested `tasks` listed them.
-            models.Prefetch('tasks', queryset=CapaTasks.objects.filter(archived=False)),  # tenant-safe: FK to scoped CAPAs
-            'rca_records', 'verifications',
+            models.Prefetch('tasks', queryset=CapaTasks.objects.filter(archived=False)  # tenant-safe: FK to scoped CAPAs
+                            .select_related('assigned_to', 'completed_by')
+                            .prefetch_related('assignees__user')),
+            # What the nested RCA and verification serializers read, per record.
+            'rca_records__conducted_by', 'rca_records__root_cause_verified_by',
+            'rca_records__quality_reports', 'rca_records__dispositions',
+            'rca_records__root_causes', 'rca_records__five_whys', 'rca_records__fishbone',
+            'verifications__verified_by',
             # Affected parts, work orders and NCR refs are read off these per row.
             'ncrs__dispositions', 'ncrs__reports', 'dispositions', 'quality_reports',
         )

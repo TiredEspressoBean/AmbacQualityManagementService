@@ -364,6 +364,36 @@ def documents_attached_to(target):
     ).distinct()
 
 
+def documents_attached_to_many(model, ids) -> dict:
+    """`documents_attached_to` for many targets of one model in two queries: a list
+    page asking per row paid two queries a row. Returns {str(id): [Document, …]} in
+    the Documents ordering, every id present."""
+    from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Q
+
+    from Tracker.models import DocumentLink, Documents
+
+    keys = [str(i) for i in ids]
+    out = {k: [] for k in keys}
+    if not keys:
+        return out
+    ct = ContentType.objects.get_for_model(model)
+    linked = {}
+    for object_id, document_id in DocumentLink.objects.filter(  # tenant-safe: .objects auto-scopes
+            content_type=ct, object_id__in=keys, archived=False).values_list('object_id', 'document_id'):
+        linked.setdefault(document_id, set()).add(object_id)
+    docs = Documents.objects.filter(  # tenant-safe: .objects auto-scopes
+        Q(content_type=ct, object_id__in=keys) | Q(id__in=list(linked))
+    ).distinct()
+    for doc in docs:
+        targets = set(linked.get(doc.id, ()))
+        if doc.content_type_id == ct.id and doc.object_id in out:
+            targets.add(doc.object_id)
+        for t in targets:
+            out[t].append(doc)
+    return out
+
+
 def forward_target_links(*, old_target, new_target):
     """Carry inbound DocumentLinks from a superseded target onto its new version.
 

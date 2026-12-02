@@ -1698,17 +1698,27 @@ class CAPA(SecureModel):
         cancelled, and it blocked closing the CAPA forever (round-3 #2)."""
         return self._live_tasks().exclude(status__in=['COMPLETED', 'CANCELLED'])
 
+    # The readers below walk `.all()` rather than `.filter()`, so CAPAViewSet's prefetch
+    # of tasks and verifications serves a whole list page; a `.filter()` is a fresh
+    # query every time, and the CAPA list ran ~30 per row (slow-page review 2026-12-02).
+    def _live_task_list(self):
+        return [t for t in self.tasks.all() if not t.archived]
+
+    def _open_task_list(self):
+        return [t for t in self._live_task_list()
+                if t.status not in (CapaTaskStatus.COMPLETED, CapaTaskStatus.CANCELLED)]
+
     def all_tasks_completed(self):
         """Check if all tasks are completed"""
         if not hasattr(self, 'tasks'):
             return True
-        return not self._open_tasks().exists()
+        return not self._open_task_list()
 
     def has_confirmed_verification(self):
         """Check if there's a verification with CONFIRMED effectiveness"""
         if not hasattr(self, 'verifications'):
             return False
-        return self.verifications.filter(effectiveness_result='CONFIRMED').exists()
+        return any(v.effectiveness_result == 'CONFIRMED' for v in self.verifications.all())
 
     @property
     def computed_status(self):
@@ -1727,7 +1737,7 @@ class CAPA(SecureModel):
         # Check if ready for verification
         if self.all_tasks_completed() and self.rca_verified():
             # Has tasks and they're all done, plus RCA is complete
-            if hasattr(self, 'tasks') and self._live_tasks().exists():
+            if hasattr(self, 'tasks') and self._live_task_list():
                 return CapaStatus.PENDING_VERIFICATION
 
         # A plan awaiting its approval (or rejected) hasn't started, whatever containment
@@ -1737,7 +1747,7 @@ class CAPA(SecureModel):
             return CapaStatus.OPEN
 
         # Check if work has started
-        has_tasks = hasattr(self, 'tasks') and self._live_tasks().exists()
+        has_tasks = hasattr(self, 'tasks') and bool(self._live_task_list())
         has_rca = hasattr(self, 'rca_records') and self.rca_records.exists()
         if has_tasks or has_rca:
             return CapaStatus.IN_PROGRESS
@@ -1806,9 +1816,13 @@ class CAPA(SecureModel):
         dropped the verification quarter of the completion percentage."""
         # An undecided plan has no date: Postgres sorts NULL first descending, which
         # made it "latest" ahead of the decided verification.
-        from django.db.models import F
-        return (self.verifications.filter(archived=False, is_current_version=True)
-                .order_by(F('verification_date').desc(nulls_last=True), '-created_at').first())
+        # Sorted in Python off verifications.all() so a prefetch serves it.
+        current = [v for v in self.verifications.all() if not v.archived and v.is_current_version]
+        dated = sorted((v for v in current if v.verification_date is not None),
+                       key=lambda v: (v.verification_date, v.created_at), reverse=True)
+        undated = sorted((v for v in current if v.verification_date is None),
+                         key=lambda v: v.created_at, reverse=True)
+        return (dated + undated)[0] if current else None
 
     def calculate_completion_percentage(self):
         """Calculate overall CAPA completion progress
@@ -1823,11 +1837,11 @@ class CAPA(SecureModel):
             progress += 25
 
         # Cancelled tasks are neither done nor to do: out of the count.
-        counted = self._live_tasks().exclude(status=CapaTaskStatus.CANCELLED) if hasattr(self, 'tasks') else None
-        if counted is not None and counted.exists():
-            completed = counted.filter(status=CapaTaskStatus.COMPLETED).count()
-            total = counted.count()
-            progress += int((completed / total) * 50)
+        counted = ([t for t in self._live_task_list() if t.status != CapaTaskStatus.CANCELLED]
+                   if hasattr(self, 'tasks') else [])
+        if counted:
+            completed = sum(1 for t in counted if t.status == CapaTaskStatus.COMPLETED)
+            progress += int((completed / len(counted)) * 50)
 
         verification = self.latest_verification
         if verification and verification.effectiveness_result == EffectivenessResult.CONFIRMED:
@@ -1848,13 +1862,13 @@ class CAPA(SecureModel):
             blockers.append("Root cause not verified")
 
         if hasattr(self, 'tasks'):
-            incomplete_tasks = self._open_tasks()
-            if incomplete_tasks.exists():
-                blockers.append(f"{incomplete_tasks.count()} task(s) still pending")
+            incomplete_tasks = self._open_task_list()
+            if incomplete_tasks:
+                blockers.append(f"{len(incomplete_tasks)} task(s) still pending")
 
-        if not hasattr(self, 'verifications') or not self.verifications.exists():
+        if not hasattr(self, 'verifications') or not self.verifications.all():
             blockers.append("Verification not performed")
-        elif not self.verifications.filter(effectiveness_result='CONFIRMED').exists():
+        elif not self.has_confirmed_verification():
             blockers.append("Effectiveness not confirmed")
 
         return blockers
