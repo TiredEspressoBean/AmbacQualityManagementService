@@ -70,8 +70,15 @@ function calculateTrend(data: FpyPoint[]): { direction: "up" | "down" | "flat"; 
 
     if (earlier.length === 0) return { direction: "flat", change: 0 };
 
-    const recentAvg = recent.filter(d => d.fpy !== null).reduce((s, d) => s + (d.fpy || 0), 0) / recent.length;
-    const earlierAvg = earlier.filter(d => d.fpy !== null).reduce((s, d) => s + (d.fpy || 0), 0) / earlier.length;
+    // Over the days that had inspections: dividing by every day counted an empty day as
+    // 0% and turned a quiet week into a falling yield (walk 2026-12-02).
+    const avg = (pts: FpyPoint[]) => {
+        const real = pts.filter((d) => d.fpy !== null);
+        return real.length ? real.reduce((s, d) => s + (d.fpy ?? 0), 0) / real.length : null;
+    };
+    const recentAvg = avg(recent);
+    const earlierAvg = avg(earlier);
+    if (recentAvg === null || earlierAvg === null) return { direction: "flat", change: 0 };
 
     const change = Math.round((recentAvg - earlierAvg) * 10) / 10;
 
@@ -278,7 +285,7 @@ export default function AnalysisPage() {
         <div className="container mx-auto p-5 space-y-6 max-w-6xl">
             {/* Header */}
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight">Quality Dashboard</h1>
+                <h1 className="text-2xl font-semibold tracking-tight">Quality analytics</h1>
                 <p className="text-sm text-muted-foreground">
                     Real-time overview of quality performance
                 </p>
@@ -412,9 +419,14 @@ export default function AnalysisPage() {
                                         strokeDasharray="3 3"
                                         strokeOpacity={0.7}
                                     />
+                                    {/* Straight segments between real days, a dot on each, and a
+                                        gap where a day had no inspections: a smoothed curve drew
+                                        values between sparse points that never happened. */}
                                     <Area
                                         dataKey="fpy"
-                                        type="monotone"
+                                        type="linear"
+                                        connectNulls={false}
+                                        dot={{ r: 2.5 }}
                                         stroke="var(--chart-1)"
                                         fill="url(#fpyGradient)"
                                         strokeWidth={2}

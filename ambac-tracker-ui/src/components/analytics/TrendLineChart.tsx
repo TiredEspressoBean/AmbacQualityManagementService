@@ -125,25 +125,27 @@ export function TrendLineChart({
           ))}
           {series.map((s) =>
             s.type === "area" ? (
+              // Straight segments and a dot per real point: a smoothed curve drew
+              // values between sparse points that never happened (walk 2026-12-02).
               <Area
                 key={s.dataKey}
-                type="monotone"
+                type="linear"
                 dataKey={s.dataKey}
                 stroke={s.color}
                 fill={s.color}
                 fillOpacity={0.2}
                 strokeWidth={2}
-                dot={false}
+                dot={{ r: 2 }}
                 strokeDasharray={s.strokeDasharray}
               />
             ) : (
               <Line
                 key={s.dataKey}
-                type="monotone"
+                type="linear"
                 dataKey={s.dataKey}
                 stroke={s.color}
                 strokeWidth={2}
-                dot={false}
+                dot={{ r: 2 }}
                 strokeDasharray={s.strokeDasharray}
               />
             )
