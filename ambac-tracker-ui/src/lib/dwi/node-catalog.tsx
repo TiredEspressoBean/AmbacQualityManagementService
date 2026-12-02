@@ -98,6 +98,7 @@ export const NODE_CATALOG: CatalogCategory[] = [
             { id: "measureInput", label: "Measurement", description: "Numeric + spec bounds", keywords: "dimension caliper gauge value", icon: <Ruler className="h-4 w-4" />, content: SAMPLE_MEASUREMENT_INPUT },
             { id: "measureSpec", label: "Measurement spec", description: "Nominal / tolerance", keywords: "tolerance nominal limit", icon: <Gauge className="h-4 w-4" />, content: SAMPLE_MEASUREMENT_SPEC },
             { id: "computed", label: "Computed", description: "Formula value", keywords: "calculate formula derived", icon: <Calculator className="h-4 w-4" />, content: SAMPLE_COMPUTED_TRUE_POSITION },
+            { id: "optionalUsed", label: "Optional part used?", description: "Per unit: was an optional BOM part fitted, and how many — drawn from the answer", keywords: "optional bom part used fitted draw consume kit oring seal", icon: <PackageCheck className="h-4 w-4" />, content: SAMPLE_OPTIONAL_PART_USED },
         ],
     },
     {
@@ -127,7 +128,6 @@ export const NODE_CATALOG: CatalogCategory[] = [
             { id: "harvested", label: "Harvested components", description: "Teardown capture", keywords: "reman disassembly core", icon: <PackageOpen className="h-4 w-4" />, content: SAMPLE_HARVESTED_COMPONENT_CAPTURE },
             { id: "finding", label: "Rebuild finding", description: "Reman rebuild — flag a component found worse, for a lead to decide", keywords: "reman rebuild finding regrade worse over and above core", icon: <SearchCheck className="h-4 w-4" />, content: SAMPLE_REBUILD_FINDING_CAPTURE },
             { id: "installed", label: "Components installed", description: "Rebuild capture — what went into each slot", keywords: "reman rebuild install fit core slot", icon: <PackageCheck className="h-4 w-4" />, content: SAMPLE_COMPONENT_INSTALL_CAPTURE },
-            { id: "optionalUsed", label: "Optional part used?", description: "Per unit: was an optional BOM part fitted, and how many — drawn from the answer", keywords: "optional bom part used fitted draw consume kit oring seal", icon: <PackageCheck className="h-4 w-4" />, content: SAMPLE_OPTIONAL_PART_USED },
         ],
     },
     {
@@ -165,7 +165,7 @@ export function rememberRecent(id: string): string[] {
 }
 
 /** Insert a catalog entry, minting fresh node_ids so each insert is unique. */
-export function insertEntry(editor: Editor, entry: CatalogEntry) {
+export function insertEntry(editor: Editor, entry: CatalogEntry, at: "cursor" | "end" = "cursor") {
     const raw = entry.content;
     const nodes: TemplateNode[] = (Array.isArray(raw) ? raw : [raw]) as TemplateNode[];
 
@@ -189,7 +189,11 @@ export function insertEntry(editor: Editor, entry: CatalogEntry) {
     }
 
     const content = nodes.map((n) => withFreshNodeId(n));
-    editor.chain().focus().insertContent(content).run();
+    if (at === "end") {
+        editor.chain().focus("end").insertContentAt(editor.state.doc.content.size, content).run();
+    } else {
+        editor.chain().focus().insertContent(content).run();
+    }
 }
 
 /** Case-insensitive filter across label + keywords + id (for the slash menu). */

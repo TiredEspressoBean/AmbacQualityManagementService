@@ -42,7 +42,11 @@ export function NotificationBell() {
     return (
         <Popover onOpenChange={(o) => { if (o) void refetchRecent(); }}>
             <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative h-8 w-8" aria-label="Notifications">
+                {/* Says what it counts: beside the Inbox's "to do" count the bare number
+                    read as the same thing disagreeing (walk 2026-12-02). */}
+                <Button variant="ghost" size="icon" className="relative h-8 w-8"
+                        aria-label={unread > 0 ? `${unread} unread notifications` : "Notifications"}
+                        title={unread > 0 ? `${unread} unread notifications` : "Notifications"}>
                     <Bell className="h-4 w-4" />
                     {unread > 0 && (
                         <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
@@ -53,7 +57,10 @@ export function NotificationBell() {
             </PopoverTrigger>
             <PopoverContent className="w-96 p-0" align="end">
                 <div className="flex items-center justify-between border-b px-3 py-2">
-                    <span className="text-sm font-medium">Notifications</span>
+                    <span className="text-sm font-medium">
+                        Notifications
+                        {unread > 0 && <span className="ml-1 font-normal text-muted-foreground">· {unread} unread</span>}
+                    </span>
                     {unread > 0 && (
                         <Button
                             variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs"

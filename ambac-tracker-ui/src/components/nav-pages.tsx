@@ -22,6 +22,9 @@ export type Page = {
     url: string
     icon: LucideIcon
     badge?: number | string
+    /** What the badge counts, on hover ("32 to do") — beside the bell's unread
+     *  count, two bare numbers read as one count disagreeing with itself. */
+    badgeTitle?: string
     external?: boolean  // Opens in new tab as regular link
 }
 
@@ -57,7 +60,7 @@ export function NavPages({
                             )}
                         </SidebarMenuButton>
                         {item.badge !== undefined && item.badge !== 0 && (
-                            <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
+                            <SidebarMenuBadge title={item.badgeTitle}>{item.badge}</SidebarMenuBadge>
                         )}
                     </SidebarMenuItem>
                 ))}
@@ -121,7 +124,7 @@ export function NavPagesCollapsible({
                                     </Link>
                                 </SidebarMenuButton>
                                 {item.badge !== undefined && item.badge !== 0 && (
-                                    <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
+                                    <SidebarMenuBadge title={item.badgeTitle}>{item.badge}</SidebarMenuBadge>
                                 )}
                             </SidebarMenuItem>
                         ))}

@@ -105,7 +105,8 @@ function rowsOf<T>(data: unknown): T[] {
 export function ScanBox({
     autoFocus = true,
     dest = "work",
-}: { autoFocus?: boolean; dest?: "work" | "control" } = {}) {
+    compact = false,
+}: { autoFocus?: boolean; dest?: "work" | "control"; compact?: boolean } = {}) {
     const navigate = useNavigate();
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
@@ -160,9 +161,32 @@ export function ScanBox({
         }
     };
 
-    const placeholder = dest === "control"
-        ? "Look up a work order, serial, lot or location…"
-        : "Scan or type a work order, serial, lot or location…";
+    const placeholder = compact
+        ? "Scan or type an ID…"
+        : dest === "control"
+            ? "Look up a work order, serial, lot or location…"
+            : "Scan or type a work order, serial, lot or location…";
+
+    if (compact) {
+        // A narrow tile (the operator home): the field gets the full width, the
+        // button sits under it at kiosk height.
+        return (
+            <div className="flex flex-col gap-2">
+                <Input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void resolve(); }}
+                    placeholder={placeholder}
+                    title="Scan or type a work order, serial, lot or location"
+                    className="h-12 text-base"
+                    autoFocus={autoFocus}
+                />
+                <Button className="h-12 w-full" onClick={() => void resolve()} disabled={busy || !code.trim()}>
+                    {busy ? "Looking up…" : "Go"}
+                </Button>
+            </div>
+        );
+    }
 
     return (
         <div className="flex items-center gap-2 rounded-lg border bg-card p-3">

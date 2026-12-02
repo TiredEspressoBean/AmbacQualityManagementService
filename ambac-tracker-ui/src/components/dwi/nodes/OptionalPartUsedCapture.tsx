@@ -17,7 +17,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { PackageCheck, Plus, X } from "lucide-react";
+import { Check, PackageCheck, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,16 +119,26 @@ function OperatorRuntime({ lineId, answer, setAnswer }: {
     if (lineQ.isLoading) return <p className="text-xs text-muted-foreground">Loading…</p>;
     return (
         <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm">{lineName(line)}</span>
-                <Button size="sm" variant={answer.used === true ? "default" : "outline"}
-                        onClick={() => setAnswer({ used: true, quantity: answer.quantity ?? String(maxQty), lots: rows })}>
-                    Used
-                </Button>
-                <Button size="sm" variant={answer.used === false ? "default" : "outline"}
-                        onClick={() => setAnswer({ used: false, quantity: "0", lots: [] })}>
-                    Not used
-                </Button>
+            <div className="text-sm font-medium">{lineName(line)}</div>
+            {/* The runtime's choice buttons (as Pass / Fail): equal width, full row. */}
+            <div className="flex gap-1.5">
+                {([
+                    [true, "Used", Check, "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"],
+                    [false, "Not used", X, "border-slate-500 bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100"],
+                ] as const).map(([used, label, Icon, activeCls]) => (
+                    <button
+                        key={label}
+                        type="button"
+                        onClick={() => setAnswer(used
+                            ? { used: true, quantity: answer.quantity ?? String(maxQty), lots: rows }
+                            : { used: false, quantity: "0", lots: [] })}
+                        className={`flex flex-1 items-center justify-center gap-1.5 rounded border px-3 py-2.5 text-sm font-medium transition ${
+                            answer.used === used ? activeCls : "bg-background hover:bg-muted"}`}
+                    >
+                        <Icon className="h-4 w-4" />
+                        {label}
+                    </button>
+                ))}
             </div>
             {answer.used === true && (
                 <div className="space-y-2">

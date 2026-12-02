@@ -48,6 +48,9 @@ type MutationMeta = {
     successMessage?: string;
     suppressGlobalError?: boolean;
     suppressGlobalSuccess?: boolean;
+    /** Where the error toast goes, when the default (top right) would cover the
+     *  controls the user needs next (an editor's Save / Discard). */
+    errorPosition?: "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-center" | "bottom-center";
 };
 
 export const queryClient = new QueryClient({
@@ -71,6 +74,7 @@ export const queryClient = new QueryClient({
             const meta = mutation.meta as MutationMeta | undefined;
             if (meta?.suppressGlobalError) return;
             toast.error(meta?.errorMessage ?? "Operation failed", {
+                position: meta?.errorPosition,
                 // The server's sentence when it gave one ("Self-approval is not permitted"),
                 // not axios's "Request failed with status code 400".
                 description: apiErrorMessage(error) ?? (error instanceof Error ? error.message : undefined),

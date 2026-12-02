@@ -390,12 +390,18 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
 
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    // The planned-but-not-live tiles and the build note are for whoever is reviewing the
+    // layout (staff, a tenant admin previewing this home), not for the operator: on the
+    // floor a dimmed tile that does nothing reads as broken (walk 2026-12-02).
+    const showPreview = user.is_staff || (user.groups ?? []).some((g) => g.name === "Tenant Admin");
+    // Shift notes have their own tile (with Must acknowledge); the feed keeps the rest.
+    const feed = unread.filter((n) => n.event_code !== "shift_note.published");
 
     return (
         <div className="mx-auto max-w-5xl space-y-3 p-4">
-            {/* Header — identity is live; scope + clock are preview. */}
-            <div className="flex items-center gap-3">
-                <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">
+            {/* Header — wraps rather than cutting the name off. */}
+            <div className="flex flex-wrap items-center gap-3">
+                <h1 className="flex-1 whitespace-nowrap text-2xl font-semibold tracking-tight">
                     {greeting}{user.first_name ? `, ${user.first_name}` : ""}
                 </h1>
                 <PersonaSwitcher user={user} />
@@ -474,11 +480,11 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 </div>
             </div>
 
-            {/* Orient the viewer: what's real vs. planned. */}
-            <p className="text-xs text-muted-foreground">
+            {/* Orient a reviewer: what's real vs. planned. */}
+            {showPreview && <p className="text-xs text-muted-foreground">
                 Preview build — <b className="text-foreground">Up next</b>, <b className="text-foreground">Then</b>, <b className="text-foreground">Scan</b>, <b className="text-foreground">In progress</b>, <b className="text-foreground">Notifications</b>, <b className="text-foreground">Shift notes</b>, the <b className="text-foreground">station-scope</b> combobox, and the <b className="text-foreground">clock</b> (in/out/break/lunch) the <b className="text-foreground">day recap</b>, the <b className="text-foreground">first-piece strip</b>, <b className="text-foreground">Report a problem</b> (machine) and the <b className="text-foreground">undo strip</b> are live.
                 Dimmed tiles show the planned layout; they light up as the blocker model and other pieces land.
-            </p>
+            </p>}
 
             {/* FIRST-PIECE loop — LIVE: first pieces from my runs, open or decided today
                 (FPIRecords/mine): sent → seen by QA → the verdict. Hidden when none.
@@ -524,7 +530,10 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     work queue. Start navigates to the WO detail page (design
                     doc §8: Start-Work + traveler live there). "Can't run this?"
                     stays Preview — the blocker aggregate isn't built yet. */}
-                <Tile className="md:col-span-2 md:row-span-2 h-full border-2 border-primary/40 flex flex-col">
+                <Tile className={heroRow
+                    ? "md:col-span-2 md:row-span-2 h-full border-2 border-primary/40 flex flex-col"
+                    // Nothing ready: a compact strip, so In progress and Scan lead.
+                    : "md:col-span-2 flex flex-col justify-center"}>
                     {heroRow ? (
                         <>
                             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -576,21 +585,24 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                             </div>
                             {/* Preview by decision (10/21): dimmed and unclickable like
                                 "Call my lead" — it opened a reason picker that only toasted. */}
-                            <PreviewLock className="mt-2 self-start pr-20">
-                                <span className="text-sm text-muted-foreground">Can't run this?</span>
-                            </PreviewLock>
+                            {showPreview && (
+                                <PreviewLock className="mt-2 self-start pr-20">
+                                    <span className="text-sm text-muted-foreground">Can't run this?</span>
+                                </PreviewLock>
+                            )}
                         </>
                     ) : (
-                        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-                            <Wrench className="h-8 w-8" />
-                            <p className="text-sm font-medium text-foreground">Nothing ready right now</p>
+                        <div className="flex flex-col gap-1 text-muted-foreground">
+                            <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                <Wrench className="h-4 w-4 text-muted-foreground" /> Nothing ready right now
+                            </p>
                             {blockedRows.length > 0 && (
-                                <p className="max-w-xs text-xs">
+                                <p className="text-xs">
                                     {blockedRows.length} job{blockedRows.length === 1 ? "" : "s"} blocked: {blockedSummary}
                                 </p>
                             )}
                             {waitingFpiRows.length > 0 && (
-                                <p className="max-w-xs text-xs">
+                                <p className="text-xs">
                                     {waitingFpiRows.length} job{waitingFpiRows.length === 1 ? "" : "s"} waiting on QA to buy off a first piece.
                                 </p>
                             )}
@@ -651,7 +663,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         <ScanLine className="h-3.5 w-3.5" /> Scan
                     </div>
-                    <ScanBox />
+                    <ScanBox compact />
                 </Tile>
 
                 {/* NOTIFICATIONS — LIVE: the in-app notification feed (awareness
@@ -659,15 +671,15 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 <Tile className="md:col-span-2 border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950">
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
                         <Megaphone className="h-3.5 w-3.5" /> Notifications
-                        {unread.length > 0 && (
-                            <Badge className="bg-blue-600 text-white hover:bg-blue-600">{unread.length} new</Badge>
+                        {feed.length > 0 && (
+                            <Badge className="bg-blue-600 text-white hover:bg-blue-600">{feed.length} new</Badge>
                         )}
                     </div>
                     <div className="mt-2 space-y-1.5 text-sm">
-                        {unread.length === 0 && (
+                        {feed.length === 0 && (
                             <p className="text-muted-foreground">All caught up — nothing new.</p>
                         )}
-                        {unread.map((n) => (
+                        {feed.map((n) => (
                             <div key={n.id} className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
                                     <b>{n.rendered_subject}</b>
@@ -789,7 +801,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         <span className="text-sm font-medium">Report a problem</span>
                     </button>
                 </Tile>
-                <PreviewLock>
+                {showPreview && <PreviewLock>
                     <Tile className="h-full flex items-stretch p-0">
                         <button
                             onClick={() => say("Would ping your shift lead")}
@@ -799,11 +811,11 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                             <span className="text-sm font-medium">Call my lead</span>
                         </button>
                     </Tile>
-                </PreviewLock>
+                </PreviewLock>}
             </div>
 
             {/* YOUR FLAGS — needs the blocker lifecycle. Preview. */}
-            {flags.length > 0 && (
+            {showPreview && flags.length > 0 && (
                 <PreviewLock>
                     <div className="space-y-1 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                         {flags.map((f) => (

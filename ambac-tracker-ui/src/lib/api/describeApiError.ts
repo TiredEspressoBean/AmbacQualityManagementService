@@ -201,8 +201,13 @@ export function apiErrorMessage(error: unknown): string | undefined {
         if (field === "blockers") continue;
         const msg = text(value);
         // The reason a correction asks for is a sentence on its own ("Say why…"); its
-        // field name added nothing but "edit reason:" (walk 2026-10-26).
-        if (msg) return field === "detail" || field === "edit_reason" ? msg : `${field.replace(/_/g, " ")}: ${msg}`;
+        // field name added nothing but "edit reason:" (walk 2026-10-26). Nor does it to
+        // any refusal written as a sentence ("body blocks: A "used?" question must…",
+        // walk 2026-12-02); DRF's generic "This field…" ones keep it, it's their subject.
+        const sentence = /^[A-Z"“']/.test(msg ?? "") && /[.!?]$/.test(msg ?? "")
+            && !/^(This|Ensure|Enter|Invalid|Select)\b/.test(msg ?? "");
+        if (msg) return field === "detail" || field === "edit_reason" || sentence
+            ? msg : `${field.replace(/_/g, " ")}: ${msg}`;
     }
     return undefined;
 }

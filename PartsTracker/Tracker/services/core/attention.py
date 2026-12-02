@@ -152,7 +152,8 @@ def _capa_tasks(tenant, user) -> Iterable[AttentionItem]:
     for t in tasks:
         yield AttentionItem(
             kind='capa_task', object_id=str(t.id),
-            title=f"{t.task_number}: {t.description[:80]}" if t.description else t.task_number,
+            # Whole: the list shortens it with an ellipsis (a cut here read as a typo).
+            title=f"{t.task_number}: {t.description}" if t.description else t.task_number,
             detail=t.capa.capa_number if t.capa_id else '',
             due=t.due_date, link=f"/quality/capas/{t.capa_id}" if t.capa_id else "/inbox",
             assignee_id=user.pk, record=t)
@@ -185,7 +186,7 @@ def _disposition_rows(tenant, user, *, assigned_to):
         yield AttentionItem(
             kind='disposition', object_id=str(d.id),
             title=f"Decide {d.disposition_number}",
-            detail=((d.ncr.description if d.ncr_id else '') or '')[:80],
+            detail=(d.ncr.description if d.ncr_id else '') or '',
             due=d.due_date, link=f"/production/dispositions/{d.id}/edit",
             assignee_id=assigned_to.pk if assigned_to is not None else None, record=d)
 

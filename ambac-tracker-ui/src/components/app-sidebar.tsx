@@ -214,7 +214,8 @@ export function AppSidebar({
 
     // Build personal pages with dynamic badge
     const personalPagesWithBadge: Page[] = useMemo(() => [
-        { name: "Inbox", url: "/inbox", icon: CheckSquare, badge: inboxCount || undefined },
+        { name: "Inbox", url: "/inbox", icon: CheckSquare, badge: inboxCount || undefined,
+          badgeTitle: inboxCount ? `${inboxCount} to do` : undefined },
     ], [inboxCount])
 
     // Supply, with what's due for counting on Cycle Counts.

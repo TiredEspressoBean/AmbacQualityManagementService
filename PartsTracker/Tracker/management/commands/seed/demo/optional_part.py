@@ -18,7 +18,7 @@ from ..base import BaseSeeder
 from .dwi import _doc, _nid, _para
 from .routes import BUILD, process_named
 
-SUBSTEP_TITLE = "Seal & O-ring kit"
+SUBSTEP_TITLE = "Seal & O-Ring Kit"   # the part's own name, as the operator sees it on the BOM
 DRAFT_SUFFIX = " - Authoring Draft (SHOWCASE)"
 OPTIONAL_TITLE = "Dress the nozzle seat (if marked)"
 
@@ -46,20 +46,26 @@ class DemoOptionalPartSeeder(BaseSeeder):
             return {}
 
         body = _doc(
-            _para("Fit a new seal & O-ring kit only if the old seals are cracked, flattened "
+            _para("Fit a new Seal & O-Ring Kit only if the old seals are cracked, flattened "
                   "or cut. Say whether you did, for this injector."),
             {"type": "optionalPartUsed", "attrs": {
-                "node_id": _nid("Assembly", "seal-kit-used"), "label": "Seal & O-ring kit used?",
+                "node_id": _nid("Assembly", "seal-kit-used"), "label": "Seal & O-Ring Kit used?",
                 "required": True, "bom_line_id": str(line.id)}},
         )
         refusal = substep_refusal(body)
         assert refusal is None, refusal
-        order = (Substep.objects.filter(tenant=self.tenant, step=assembly)
-                 .exclude(title=SUBSTEP_TITLE).count())
-        substep, _ = Substep.objects.update_or_create(
-            tenant=self.tenant, step=assembly, title=SUBSTEP_TITLE,
-            defaults={"order": order, "body_blocks": body, "is_optional": False,
-                      "scope": "sampled", "sampling_rule": None, "once_per_lot": False})
+        # Matched without case: a re-seed over the earlier "Seal & O-ring kit" renames it
+        # rather than adding a second one.
+        fields = {"title": SUBSTEP_TITLE, "body_blocks": body, "is_optional": False,
+                  "scope": "sampled", "sampling_rule": None, "once_per_lot": False}
+        substep = Substep.objects.filter(tenant=self.tenant, step=assembly,
+                                         title__iexact=SUBSTEP_TITLE).first()
+        if substep is None:
+            substep = Substep.objects.create(
+                tenant=self.tenant, step=assembly,
+                order=Substep.objects.filter(tenant=self.tenant, step=assembly).count(), **fields)
+        else:
+            Substep.objects.filter(pk=substep.pk).update(**fields)
 
         draft = self._draft(process, users)
         self.log(f"  Assembly asks '{SUBSTEP_TITLE}' used?; draft "

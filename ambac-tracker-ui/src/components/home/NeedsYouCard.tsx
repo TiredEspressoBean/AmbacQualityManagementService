@@ -72,11 +72,11 @@ export function NeedsYouCard({ limit = 8 }: { limit?: number }) {
                                                 <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>
                                             )}
                                         </span>
-                                        {item.due && (
-                                            <span className="shrink-0 pt-0.5 text-xs text-muted-foreground">
-                                                {parseDateOnly(item.due)?.toLocaleDateString()}
-                                            </span>
-                                        )}
+                                        {/* Every row has the column, so dates line up and a
+                                            missing one says so rather than leaving a gap. */}
+                                        <span className="w-20 shrink-0 pt-0.5 text-right text-xs text-muted-foreground">
+                                            {item.due ? parseDateOnly(item.due)?.toLocaleDateString() : "No date"}
+                                        </span>
                                     </Link>
                                 </li>
                             ))}

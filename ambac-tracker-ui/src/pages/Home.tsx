@@ -88,7 +88,9 @@ function HomeForUser({ user }: { user: NonNullable<ReturnType<typeof useAuthUser
             {/* What's waiting on you, from every area, at the top; the role's blocks
                 below for now (backlog doc, story 3 retires the overlapping ones). */}
             <NeedsYouCard />
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Dense: a half followed by a full (Work in progress before Bypass requests)
+                left an empty half beside it; the next half fills it (walk 2026-12-02). */}
+            <div className="grid grid-cols-1 gap-4 md:grid-flow-row-dense md:grid-cols-2">
                 {blocks.map((b) => (
                     // `empty:hidden` collapses the wrapper when the block
                     // returns null (self-hiding at zero). Without it, the

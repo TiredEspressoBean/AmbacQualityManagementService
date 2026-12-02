@@ -10,7 +10,7 @@
  * and the `OperatorResponseContext` re-exported below so it stays a single
  * import surface as the per-node refactor finishes.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     useEditor,
     EditorContent,
@@ -150,9 +150,18 @@ function RibbonTab({ active, label, onClick }: { active: boolean; label: string;
 function InsertRibbon({ editor }: { editor: Editor }) {
     const [activeTab, setActiveTab] = useState<string>("frequent");
     const [recent, setRecent] = useState<string[]>(loadRecent);
+    // Where a node goes: at the caret once the author has been in the body; before
+    // that the selection is the doc's start, so a new node lands at the end instead of
+    // above everything (walk 2026-12-02).
+    const placed = useRef(false);
+    useEffect(() => {
+        const mark = () => { placed.current = true; };
+        editor.on("focus", mark);
+        return () => { editor.off("focus", mark); };
+    }, [editor]);
 
     const insert = (entry: CatalogEntry) => {
-        insertEntry(editor, entry);
+        insertEntry(editor, entry, placed.current ? "cursor" : "end");
         setRecent(rememberRecent(entry.id));
     };
 
@@ -168,7 +177,7 @@ function InsertRibbon({ editor }: { editor: Editor }) {
     return (
         <div className="border-t">
             {/* Category tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+            <div className="flex flex-wrap items-center gap-1 px-2 py-1">
                 <RibbonTab active={activeTab === "frequent"} label="★ Frequent" onClick={() => setActiveTab("frequent")} />
                 <div className="mx-0.5 h-4 w-px shrink-0 bg-border" />
                 {NODE_CATALOG.map((c) => (
@@ -182,6 +191,8 @@ function InsertRibbon({ editor }: { editor: Editor }) {
                         key={entry.id}
                         size="sm"
                         variant="ghost"
+                        // Keep the editor's focus and caret: the click mustn't blur it.
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => insert(entry)}
                         title={entry.description}
                         className="h-8 gap-1.5 px-2"

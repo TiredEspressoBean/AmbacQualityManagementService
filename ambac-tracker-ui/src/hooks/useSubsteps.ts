@@ -42,6 +42,8 @@ export function useSubstep(id: string | null | undefined) {
 export function useCreateSubstep() {
     const qc = useQueryClient();
     return useMutation<Substep, unknown, SubstepRequest>({
+        // Below the editor's header, whose Save / Discard the user needs next.
+        meta: { errorMessage: "Can't save this substep", errorPosition: "bottom-center" },
         mutationFn: (data) =>
             api.api_Substeps_create(data, {
                 headers: { "X-CSRFToken": getCookie("csrftoken") },
@@ -60,6 +62,7 @@ export function useUpdateSubstep() {
         unknown,
         { id: string; data: PatchedSubstepRequest }
     >({
+        meta: { errorMessage: "Can't save this substep", errorPosition: "bottom-center" },
         mutationFn: ({ id, data }) =>
             api.api_Substeps_partial_update(data, {
                 params: { id },
