@@ -132,7 +132,7 @@ function OperatorRuntime({ lineId, answer, setAnswer }: {
                         onClick={() => setAnswer(used
                             ? { used: true, quantity: answer.quantity ?? String(maxQty), lots: rows }
                             : { used: false, quantity: "0", lots: [] })}
-                        className={`flex flex-1 items-center justify-center gap-1.5 rounded border px-3 py-2.5 text-sm font-medium transition ${
+                        className={`flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded border px-3 py-2.5 text-base font-medium transition ${
                             answer.used === used ? activeCls : "bg-background hover:bg-muted"}`}
                     >
                         <Icon className="h-4 w-4" />

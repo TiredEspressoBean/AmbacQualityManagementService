@@ -365,7 +365,7 @@ export function SubstepEditor({
                         <PaneHeader
                             icon={<Eye className="h-3.5 w-3.5" />}
                             title="Operator view"
-                            subtitle="editable: false — inputs are live"
+                            subtitle="what the operator sees"
                         />
                         <div className="flex-1 overflow-auto">
                             {operatorEditor ? (

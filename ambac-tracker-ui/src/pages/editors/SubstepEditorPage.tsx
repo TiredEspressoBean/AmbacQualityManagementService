@@ -47,6 +47,11 @@ import {
     type Substep,
 } from "@/hooks/useSubsteps";
 import { Button } from "@/components/ui/button";
+import {
+    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -66,6 +71,7 @@ import {
     Undo2,
     ArrowLeft,
     ClipboardCheck,
+    AlertTriangle,
 } from "lucide-react";
 import { useRetrieveProcess } from "@/hooks/useRetrieveProcess";
 import { QUALITY_REPORT_BUNDLE } from "@/lib/dwi/samples";
@@ -406,9 +412,14 @@ export function SubstepEditorPage() {
      *  ids exist before any reorder that might reference them. Reorder of
      *  *only* pre-existing substeps is unaffected. */
     const [isSaving, setIsSaving] = useState(false);
+    // A refused save, shown under the header next to Save / Discard: a toast went
+    // missing or covered them (walks 2026-12-02). Cleared by the next save or a discard.
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [discardOpen, setDiscardOpen] = useState(false);
     const handleSaveAll = async () => {
         if (!hasUnsavedChanges || !stepId) return;
         setIsSaving(true);
+        setSaveError(null);
         try {
             // 1. DELETE pending deletes first so freed order slots are
             //    available for any subsequent inserts/reorders.
@@ -475,6 +486,8 @@ export function SubstepEditorPage() {
             setPendingCreates([]);
             setPendingDeletes(new Set());
             setPendingOrder(null);
+        } catch (e) {
+            setSaveError(apiErrorMessage(e) ?? "The server refused the change. Nothing after it was saved.");
         } finally {
             setIsSaving(false);
         }
@@ -482,12 +495,11 @@ export function SubstepEditorPage() {
 
     const handleDiscardAll = () => {
         if (!hasUnsavedChanges) return;
-        if (
-            !window.confirm(
-                "Discard all unsaved changes (new substeps, edits, deletions, and reorder)? This cannot be undone.",
-            )
-        )
-            return;
+        setDiscardOpen(true);
+    };
+    const discardAll = () => {
+        setDiscardOpen(false);
+        setSaveError(null);
         setPendingBySubstepId({});
         setPendingCreates([]);
         setPendingDeletes(new Set());
@@ -641,7 +653,7 @@ export function SubstepEditorPage() {
                         </div>
                         <p className="text-sm text-muted-foreground">
                             {isEditable
-                                ? <>Authoring view. Edits stay local until you click <b>Save Draft</b>; the page warns if you close with unsaved changes.</>
+                                ? <>Authoring view. Edits stay local until you click <b>Save draft</b>; the page warns if you close with unsaved changes.</>
                                 : sharedWithApproved
                                     ? "This draft still shares the step with an approved version, so its substeps are that version's record. Open the step from the process flow — the draft takes its own copy on the first edit, and this editor unlocks."
                                     : "This process is approved or deprecated; substeps are locked. Submit a Process Change Request to edit."}
@@ -689,6 +701,31 @@ export function SubstepEditorPage() {
                         )}
                     </div>
                 </div>
+
+                {saveError && (
+                    <div role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                        <div className="min-w-0 flex-1">
+                            <div className="font-medium text-destructive">Can't save this substep</div>
+                            <div className="text-muted-foreground">{saveError}</div>
+                        </div>
+                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setSaveError(null)}>Dismiss</Button>
+                    </div>
+                )}
+                <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                New substeps, edits, deletions and the new order are all dropped. This can't be undone.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+                            <AlertDialogAction onClick={discardAll}>Discard</AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
 
                 {/* Substep list */}
                 <div className="flex-1 overflow-auto bg-muted/20 p-4">
@@ -785,7 +822,7 @@ export function SubstepEditorPage() {
                                         className="flex-1 justify-start text-muted-foreground"
                                         onClick={handleAddInspection}
                                         disabled={create.isPending}
-                                        title="Adds a substep with is_inspection_point=true and the minimum QualityReport capture set pre-seeded."
+                                        title="Adds an inspection substep, already set up with a result, defects, equipment and the inspector's sign-off."
                                     >
                                         <ClipboardCheck className="mr-2 h-4 w-4" />
                                         Add inspection substep
@@ -894,7 +931,8 @@ function SubstepRow({
             >
                 <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
                 <span className="w-6 shrink-0 text-sm font-medium text-muted-foreground tabular-nums">
-                    {substep.order}.
+                    {/* Numbered from 1 for people; order itself starts at 0. */}
+                    {(substep.order ?? 0) + 1}.
                 </span>
                 <span
                     className={
@@ -1319,7 +1357,7 @@ function PendingCreateRow({
             >
                 <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-muted-foreground/40" />
                 <span className="w-6 shrink-0 text-sm font-medium text-muted-foreground tabular-nums">
-                    {draft.order}.
+                    {draft.order + 1}.
                 </span>
                 <span className="flex-1 text-sm font-medium">
                     {draft.title || (

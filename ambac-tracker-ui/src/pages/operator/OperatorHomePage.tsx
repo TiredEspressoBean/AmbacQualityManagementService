@@ -663,12 +663,13 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         <ScanLine className="h-3.5 w-3.5" /> Scan
                     </div>
-                    <ScanBox compact />
+                    <ScanBox compact autoFocus />
                 </Tile>
 
                 {/* NOTIFICATIONS — LIVE: the in-app notification feed (awareness
                     surface). "Got it" marks the item read. */}
-                <Tile className="md:col-span-2 border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950">
+                {/* self-start: an empty feed is one line, not stretched to the Shift notes beside it. */}
+                <Tile className={`md:col-span-2 border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950 ${feed.length === 0 ? "self-start" : ""}`}>
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
                         <Megaphone className="h-3.5 w-3.5" /> Notifications
                         {feed.length > 0 && (

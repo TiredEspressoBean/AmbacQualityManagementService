@@ -24,7 +24,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { useCalibrationsOverdue } from "@/hooks/useCalibrationsOverdue";
 import { WorkInProgressCard } from "@/components/operator/InFlightPicker";
 import { getApprovalDetailLink } from "@/lib/approvals/approval-detail-link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -103,13 +103,20 @@ function rowsOf<T>(data: unknown): T[] {
  *                 Non-doers scan to look up, not to run work.)
  */
 export function ScanBox({
-    autoFocus = true,
+    // Off unless asked: a desk home's lookup box sits low on the page, and focusing it
+    // scrolled the page down past the greeting (walk 2026-12-02). Floor scanners ask.
+    autoFocus = false,
     dest = "work",
     compact = false,
 }: { autoFocus?: boolean; dest?: "work" | "control"; compact?: boolean } = {}) {
     const navigate = useNavigate();
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
+    // Focused for a scanner, without scrolling the page to wherever the box sits.
+    const inputRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (autoFocus) inputRef.current?.focus({ preventScroll: true });
+    }, [autoFocus]);
 
     const goToWo = (workOrderId: string, partId?: string) => {
         if (dest === "control") {
@@ -179,7 +186,7 @@ export function ScanBox({
                     placeholder={placeholder}
                     title="Scan or type a work order, serial, lot or location"
                     className="h-12 text-base"
-                    autoFocus={autoFocus}
+                    ref={inputRef}
                 />
                 <Button className="h-12 w-full" onClick={() => void resolve()} disabled={busy || !code.trim()}>
                     {busy ? "Looking up…" : "Go"}
@@ -197,7 +204,7 @@ export function ScanBox({
                 onKeyDown={(e) => { if (e.key === "Enter") void resolve(); }}
                 placeholder={placeholder}
                 className="border-0 shadow-none focus-visible:ring-0 text-base"
-                autoFocus={autoFocus}
+                ref={inputRef}
             />
             <Button onClick={() => void resolve()} disabled={busy || !code.trim()}>
                 {busy ? "Looking up…" : dest === "control" ? "Look up" : "Go"}
@@ -1521,7 +1528,7 @@ const BLOCKS: BlockDef[] = [
         Component: ({ user }) => {
             const names = new Set((user.groups ?? []).map((g) => g.name));
             const isDoer = names.has("Operator") || names.has("Shift Lead");
-            return <ScanBox dest={isDoer ? "work" : "control"} />;
+            return <ScanBox dest={isDoer ? "work" : "control"} autoFocus={isDoer} />;
         },
     },
     // Shift Lead's "one thing to do right now" hero — the single biggest fire.
