@@ -45,6 +45,14 @@ def _node_attrs(doc) -> list:
     return out
 
 
+def _has_node(node) -> bool:
+    if isinstance(node, dict):
+        return node.get('type') == NODE_TYPE or any(_has_node(v) for v in node.values())
+    if isinstance(node, list):
+        return any(_has_node(v) for v in node)
+    return False
+
+
 def questions_for_step(step) -> dict:
     """`{bom_line_id: (substep, node_id)}`: the optional lines the step's work
     instructions ask "used?" about."""
@@ -60,8 +68,9 @@ def substep_refusal(body, *, optional=False, scope=None, sampled=False,
     """Why a substep body with a "used?" question can't be saved, or None. The question
     is required of every unit, so it goes only on a substep every unit runs: not an
     optional one, not one a sampling rule selects units for, not a batch or
-    once-per-lot one."""
-    if not _node_attrs(body or {}):
+    once-per-lot one. Any "used?" node counts, its line picked or not: where it sits is
+    wrong either way (and a draft's forked step may offer no line to pick)."""
+    if not _has_node(body or {}):
         return None
     every_unit = "A \"used?\" question must be answered by every unit, so it can't go on "
     if optional:

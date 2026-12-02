@@ -41,6 +41,12 @@ ASSEMBLY_PARTS = ['INJ-OPS-021', 'INJ-OPS-022']
 SETUP_WO = 'WO-OPS-04'
 SETUP_PARTS = ['INJ-OPS-031', 'INJ-OPS-032', 'INJ-OPS-033']
 
+# One body back from the plater, waiting at Assembly, unstarted: the "used?" question
+# on the Seal & O-Ring Kit (an optional BOM line) is answered here, and its Complete is
+# refused while it isn't. Its own job, so no other exhibit's unit is touched.
+SEAL_KIT_WO = 'WO-OPS-05'
+SEAL_KIT_PARTS = ['INJ-OPS-041']
+
 # A job one good unit short: its first body scrapped at Machining (the PM's make-up).
 MAKEUP_WO = 'WO-PM-MAKEUP-01'
 MAKEUP_PARTS = ['INJ-PMK-001', 'INJ-PMK-002', 'INJ-PMK-003', 'INJ-PMK-004']
@@ -151,6 +157,20 @@ class DemoOpsWalkSeeder(DemoQaWalkSeeder):
             self._advance(first, 'PASS', self.dave)
             result['work_orders'].append(wo)
         self._space_out(wo, self._last_shift_end(hours=1))
+
+        with transaction.atomic():
+            wo = self._work_order(order, process, SEAL_KIT_WO, len(SEAL_KIT_PARTS))
+            parts = self._parts(wo, part_type, SEAL_KIT_PARTS)
+            self._run_step_for(parts, 'Machining', walk, operator=self.dave)
+            self._run_step_for(parts, 'Precision Grinding', walk, operator=self.dave)
+            self._run_batch_step(wo, parts, 'Wash', walk)
+            self._run_step_for(parts, 'Body Inspection', walk, advance=False,
+                               operator=self.dave)
+            self._buy_off(wo, 'Body Inspection', parts[0])
+            self._advance(parts[0], 'PASS', self.dave)
+            self._nitride(parts)
+            result['work_orders'].append(wo)
+        self._space_out(wo, self._last_shift_end(hours=3))
 
         result['makeup'] = self._makeup_short_job(order, process, part_type, walk)
 

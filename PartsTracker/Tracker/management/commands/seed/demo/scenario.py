@@ -305,6 +305,14 @@ class DemoScenario(BaseSeeder):
         planner._verbose = self._verbose
         result['planning'] = planner.seed(result['users'])
 
+        # After every walk: Assembly's "used?" question on the optional seal kit is
+        # required, so a walk that completes Assembly after it would have to answer it.
+        self.log("\n--- Phase 10b: Optional part used? ---")
+        from .optional_part import DemoOptionalPartSeeder
+        optional = DemoOptionalPartSeeder(self.stdout, self.style, self.tenant, scale=self.scale)
+        optional._verbose = self._verbose
+        result['optional_part'] = optional.seed(result['users'])
+
         # After every order exists: a customer sees only orders naming them (or
         # inviting them), so each company's portal contact is named on its orders.
         named = self._name_portal_customers(result['users'])

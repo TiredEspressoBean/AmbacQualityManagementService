@@ -598,3 +598,20 @@ class DemoSeedFlowsTests(TestCase):
             unit = Parts.objects.get(ERP_id="INJ-0042-011")
             self.assertEqual(unit.location.name, "F1-1")
             self.assertTrue(RecordEdit.objects.filter(object_id=unit.id, field_name="storage_location").exists())
+
+    def test_assembly_asks_whether_the_seal_kit_was_used(self):
+        """Phase 10b: INJ-OPS-041 waits at Assembly, and the seal kit's "used?" holds it
+        there until answered. The authoring draft's Assembly is its own, with an optional
+        substep; the approved route's has none."""
+        from Tracker.services.mes.gates import release_blockers
+        with tenant_context(self.tenant.id):
+            unit = Parts.objects.select_related("step", "work_order").get(ERP_id="INJ-OPS-041")
+            self.assertEqual((unit.step.name, unit.work_order.ERP_id), ("Assembly", "WO-OPS-05"))
+            messages = [b.message for b in release_blockers(unit.step, None, unit.work_order, part=unit)]
+            self.assertIn("Say whether Seal & O-Ring Kit was used on INJ-OPS-041", messages)
+            draft = Processes.objects.get(name="Injector Build - Authoring Draft (SHOWCASE)")
+            self.assertEqual(draft.status, "DRAFT")
+            forked = draft.process_steps.get(step__name="Assembly").step
+            self.assertNotEqual(forked.id, unit.step_id)
+            self.assertTrue(Substep.objects.filter(step=forked, is_optional=True).exists())
+            self.assertFalse(Substep.objects.filter(step=unit.step, is_optional=True).exists())
