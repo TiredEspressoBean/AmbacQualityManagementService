@@ -32,7 +32,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { format, parseISO } from "date-fns";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 import { ArrowLeft, Package, Wrench } from "lucide-react";
 
 // Status badge variants
@@ -264,7 +264,7 @@ export function CoreDetailPage() {
                             </div>
                             <div>
                                 <p className="text-sm text-muted-foreground">Received Date</p>
-                                <p>{format(parseISO(core.received_date), "PPP")}</p>
+                                <p>{formatDate(core.received_date)}</p>
                             </div>
                             <div>
                                 <p className="text-sm text-muted-foreground">Received By</p>
@@ -298,7 +298,7 @@ export function CoreDetailPage() {
                             {core.core_credit_issued_at && (
                                 <div>
                                     <p className="text-sm text-muted-foreground">Issued At</p>
-                                    <p>{format(new Date(core.core_credit_issued_at), "PPP p")}</p>
+                                    <p>{formatDateTime(core.core_credit_issued_at)}</p>
                                 </div>
                             )}
                         </div>
@@ -319,9 +319,7 @@ export function CoreDetailPage() {
                         {(core.status === 'RETURNED' || core.status === 'RETURNED_UNREPAIRED') && (
                             <p className="mb-3 text-sm">
                                 <span className="text-muted-foreground">Returned </span>
-                                {core.returned_at
-                                    ? format(new Date(core.returned_at), "PPP")
-                                    : "—"}
+                                {formatDate(core.returned_at)}
                                 {core.return_reference && (
                                     <span className="font-mono"> · {core.return_reference}</span>
                                 )}
@@ -375,13 +373,13 @@ export function CoreDetailPage() {
                             {core.disassembly_started_at && (
                                 <div>
                                     <p className="text-sm text-muted-foreground">Started</p>
-                                    <p>{format(new Date(core.disassembly_started_at), "PPP p")}</p>
+                                    <p>{formatDateTime(core.disassembly_started_at)}</p>
                                 </div>
                             )}
                             {core.disassembly_completed_at && (
                                 <div>
                                     <p className="text-sm text-muted-foreground">Completed</p>
-                                    <p>{format(new Date(core.disassembly_completed_at), "PPP p")}</p>
+                                    <p>{formatDateTime(core.disassembly_completed_at)}</p>
                                 </div>
                             )}
                             {core.disassembled_by_name && (
@@ -473,7 +471,7 @@ export function CoreDetailPage() {
                                             )}
                                         </TableCell>
                                         <TableCell>
-                                            {format(new Date(component.disassembled_at), "MMM d, yyyy")}
+                                            {formatDate(component.disassembled_at)}
                                         </TableCell>
                                     </TableRow>
                                 ))}

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { formatDateTime } from "@/lib/date-only";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -223,7 +224,7 @@ export function LocationDetailPage() {
                                     <tbody>
                                         {data.moves.map((m, i) => (
                                             <tr key={i} className="border-b last:border-0">
-                                                <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">{new Date(m.at).toLocaleString()}</td>
+                                                <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">{formatDateTime(m.at)}</td>
                                                 <td className="py-2 pr-3">
                                                     {m.direction === "IN"
                                                         ? <span className="inline-flex items-center gap-1 text-emerald-700"><ArrowDownToLine className="h-3.5 w-3.5" /> In</span>

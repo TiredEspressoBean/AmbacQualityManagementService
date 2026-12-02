@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react"
 import { Link, useSearch } from "@tanstack/react-router"
+import { formatDate } from "@/lib/date-only"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -285,7 +286,7 @@ export function ApprovalsHistoryPage() {
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="text-sm">
-                                                        {new Date(approval.requested_at).toLocaleDateString()}
+                                                        {formatDate(approval.requested_at)}
                                                     </div>
                                                     <div className="text-xs text-muted-foreground">
                                                         {new Date(approval.requested_at).toLocaleTimeString([], {
@@ -297,7 +298,7 @@ export function ApprovalsHistoryPage() {
                                                 <TableCell>
                                                     {approval.due_date ? (
                                                         <span className={isOverdue ? "text-destructive font-medium" : ""}>
-                                                            {new Date(approval.due_date).toLocaleDateString()}
+                                                            {formatDate(approval.due_date)}
                                                             {isOverdue && " (Overdue)"}
                                                         </span>
                                                     ) : (

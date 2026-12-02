@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { format } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import { Wrench } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -129,12 +129,7 @@ export function RebuildQueuePage() {
                                                     {harvested === 0 ? "—" : `${usable} / ${harvested}`}
                                                 </TableCell>
                                                 <TableCell>
-                                                    {core.disassembly_completed_at
-                                                        ? format(
-                                                              new Date(core.disassembly_completed_at),
-                                                              "MMM d, yyyy",
-                                                          )
-                                                        : "—"}
+                                                    {formatDate(core.disassembly_completed_at)}
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <Button size="sm" variant="outline" asChild>

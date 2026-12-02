@@ -36,7 +36,7 @@ import { useDuplicateProcess } from '@/hooks/useDuplicateProcess';
 import { useProposeProcessChange } from '@/hooks/useProposeProcessChange';
 import { usePcrForDraftProcess } from '@/hooks/usePcrForDraftProcess';
 import { SubmitPcrDialog } from '@/components/change-control/SubmitPcrDialog';
-import { parseDateOnly } from '@/lib/date-only';
+import { formatDate } from '@/lib/date-only';
 import { usePermissionSet } from '@/hooks/useMyPermissions';
 import { useSearch, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
@@ -1326,7 +1326,7 @@ export default function ProcessFlowPage() {
                   {processWithSteps?.is_temporary && (
                     <span className="text-muted-foreground">
                       {' '}— in force{processWithSteps.temporary_until
-                        ? ` until ${parseDateOnly(processWithSteps.temporary_until).toLocaleDateString()}`
+                        ? ` until ${formatDate(processWithSteps.temporary_until)}`
                         : ''} for the work orders it names only. New work uses the current version.
                     </span>
                   )}

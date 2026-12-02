@@ -72,6 +72,7 @@ import { Button } from "@/components/ui/button";
 import { useGLTF } from "@react-three/drei";
 import { matchKey } from "@/lib/query-filters";
 import { HEATMAP_MAX_POINTS } from "@/components/heatmap-shader";
+import { formatDateTime } from "@/lib/date-only";
 
 // Helper to normalize media URLs to relative paths (for Vite proxy to work)
 function normalizeMediaUrl(url: string | undefined | null): string | undefined {
@@ -1468,7 +1469,7 @@ function HeatMapViewerContent({
                                                 <div className="space-y-1">
                                                     <Label className="text-xs text-muted-foreground">Date Found</Label>
                                                     <p className="text-sm">
-                                                        {new Date(filteredAnnotations[selectedIdx].created_at).toLocaleString()}
+                                                        {formatDateTime(filteredAnnotations[selectedIdx].created_at)}
                                                     </p>
                                                 </div>
                                             )}

@@ -22,6 +22,7 @@ import {
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { blobErrorMessage, downloadBlob } from "@/lib/download";
+import { formatMonth } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import {
@@ -47,10 +48,7 @@ type Cell = {
 
 const FENCE_TIP = "Inside the demand time fence: only orders are planned.";
 
-const monthLabel = (m: string) => {
-  const [y, mo] = m.split("-").map(Number);
-  return new Date(y, mo - 1, 1).toLocaleString(undefined, { month: "short", year: "2-digit" });
-};
+const monthLabel = (m: string) => formatMonth(m);
 
 /** One editable cell. Saves on blur or Enter when the value changed; blank or 0 clears. */
 function ForecastCell({ partTypeId, month, cell, canEdit, fenced }: {

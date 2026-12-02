@@ -1,4 +1,5 @@
 import { LocationCombobox } from "@/components/locations/LocationCombobox";
+import { formatDate } from "@/lib/date-only";
 /** Core lots — cores received in bulk, counted but not yet identified.
  *
  * Some cores arrive one by one with serials; some arrive forty to a pallet. The second
@@ -371,7 +372,7 @@ export function CoreLotsPage() {
                                         </TableCell>
                                         <TableCell>{lot.core_type_name}</TableCell>
                                         <TableCell>{lot.customer_name ?? "—"}</TableCell>
-                                        <TableCell className="tabular-nums">{lot.received_date ?? "—"}</TableCell>
+                                        <TableCell className="tabular-nums">{formatDate(lot.received_date)}</TableCell>
                                         <TableCell className="text-right tabular-nums">
                                             {lot.unidentified}
                                             <span className="text-muted-foreground"> / {lot.quantity}</span>

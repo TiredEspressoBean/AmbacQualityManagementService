@@ -27,7 +27,7 @@ import { OrderDocumentsModal } from "@/components/order-documents-modal";
 import { OrderLinesPanel } from "@/components/orders/OrderLinesPanel";
 import { OrderShippingCard } from "@/components/orders/OrderShippingCard";
 import { QuickComposer } from "@/components/QuickComposer";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 import { deliveryCountdown } from "@/lib/delivery-countdown";
 import { OrderPartsCard } from "@/components/orders/OrderPartsCard";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
@@ -353,7 +353,7 @@ export function OrderDetailsPage() {
                     <div>
                         <h1 className="text-2xl font-bold">{name || `Order #${orderNumber}`}</h1>
                         <p className="text-sm text-muted-foreground">
-                            Order placed {created_at ? format(new Date(created_at), "MMMM d, yyyy") : "—"}
+                            Order placed {formatDate(created_at)}
                         </p>
                     </div>
                     <Badge variant={getStatusBadgeVariant(order_status)} className="ml-2">
@@ -415,7 +415,7 @@ export function OrderDetailsPage() {
                                         )}
                                         {deliveryDateChanged && (
                                             <p className="text-xs text-muted-foreground mt-2 line-through">
-                                                Originally {format(parseDateOnly(original_completion_date), "MMM d, yyyy")}
+                                                Originally {formatDate(original_completion_date)}
                                             </p>
                                         )}
                                     </>
@@ -639,7 +639,7 @@ export function OrderDetailsPage() {
                                     Order Placed
                                 </p>
                                 <p className="text-sm font-medium">
-                                    {created_at ? format(new Date(created_at), "MMM d, yyyy") : "—"}
+                                    {formatDate(created_at)}
                                 </p>
                             </div>
                         </CardContent>
@@ -714,7 +714,7 @@ export function OrderDetailsPage() {
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-xs font-medium truncate">{doc.file_name}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {doc.upload_date ? format(parseDateOnly(doc.upload_date), "MMM d, yyyy") : ""}
+                                                    {formatDate(doc.upload_date, "")}
                                                 </p>
                                             </div>
                                             <Download className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />

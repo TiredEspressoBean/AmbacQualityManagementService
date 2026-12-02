@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDate } from "@/lib/date-only";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage";
 import { Badge } from "@/components/ui/badge";
@@ -266,14 +267,14 @@ export function MaterialsPage() {
                           renderCell: (l) => (
                               <div>
                                   <div className="flex items-center gap-1.5">
-                                      <span>{l.promised_date ?? "—"}</span>
+                                      <span>{formatDate(l.promised_date)}</span>
                                       {l.delivery_state === "OVERDUE" && <Badge variant="destructive">Overdue</Badge>}
                                       {l.delivery_state === "DUE_SOON" && (
                                           <Badge className="bg-amber-500 text-white hover:bg-amber-500">Due soon</Badge>
                                       )}
                                   </div>
                                   {l.original_promised_date && l.original_promised_date !== l.promised_date && (
-                                      <div className="text-xs text-muted-foreground">first promised {l.original_promised_date}</div>
+                                      <div className="text-xs text-muted-foreground">first promised {formatDate(l.original_promised_date)}</div>
                                   )}
                                   {l.chase_note && (
                                       <div className="max-w-56 truncate text-xs italic text-muted-foreground" title={l.chase_note}>
@@ -290,7 +291,7 @@ export function MaterialsPage() {
                           // query since received_by is already select_related.
                           renderCell: (l) => (
                               <div className="leading-tight">
-                                  <div>{l.received_date ?? "—"}</div>
+                                  <div>{formatDate(l.received_date)}</div>
                                   {l.received_by_name && (
                                       <div className="text-xs text-muted-foreground">
                                           {l.received_by_name}

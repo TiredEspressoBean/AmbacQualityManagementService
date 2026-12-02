@@ -54,6 +54,7 @@ import { useAuthUser } from "@/hooks/useAuthUser";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
 import { DataIOButtons } from "@/components/data-io-buttons";
+import { formatDate, formatDateRange } from "@/lib/date-only";
 
 // Work centers + memberships back the WC filter (station membership → people).
 const calendarWorkCentersOptions = () =>
@@ -445,7 +446,7 @@ export function SchedulingCalendarPage() {
             startDay: span[0], endDay: span[1],
             color: KIND_COLOR[b.kind || "OTHER"],
             label: b.kind || "OUT",
-            title: `${b.kind} · ${fmtDate(b.start_time)}${sameDay(b.start_time, b.end_time) ? "" : `–${fmtDate(b.end_time)}`}${b.reason ? ` · ${b.reason}` : ""}`,
+            title: `${b.kind} · ${fmtRange(b.start_time, b.end_time)}${b.reason ? ` · ${b.reason}` : ""}`,
           }];
         }),
     }));
@@ -759,7 +760,7 @@ export function SchedulingCalendarPage() {
                     if (s < now || s > horizon) continue;
                     items.push({
                       key: `b-${b.id}`, when: s, label: `${b.kind}`, color: KIND_COLOR[b.kind || "OTHER"],
-                      sub: `${fmtDate(b.start_time)}${sameDay(b.start_time, b.end_time) ? "" : `–${fmtDate(b.end_time)}`}${b.reason ? ` · ${b.reason}` : ""}`,
+                      sub: `${fmtRange(b.start_time, b.end_time)}${b.reason ? ` · ${b.reason}` : ""}`,
                     });
                   }
                   for (const o of overtimes) {
@@ -828,7 +829,7 @@ export function SchedulingCalendarPage() {
             {closures.filter((c) => c.is_active).map((c: PlantClosure) => (
               <Row key={c.id}
                 label={c.name || "Closure"}
-                sub={`${c.kind} · ${fmtDate(c.start_time)}${sameDay(c.start_time, c.end_time) ? "" : `–${fmtDate(c.end_time)}`}${c.recurrence === "YEARLY" ? " · yearly" : ""}`}
+                sub={`${c.kind} · ${fmtRange(c.start_time, c.end_time)}${c.recurrence === "YEARLY" ? " · yearly" : ""}`}
                 color={KIND_COLOR[c.kind || "HOLIDAY"]}
                 onDelete={() => delClosure.mutate(String(c.id))} canDelete={canPlan} />
             ))}
@@ -849,7 +850,7 @@ export function SchedulingCalendarPage() {
                 .map((b: LaborBlock) => (
                   <Row key={`sel-${b.id}`}
                     label={`${userName(b.user)}: ${b.kind}`}
-                    sub={`${fmtDate(b.start_time)}${sameDay(b.start_time, b.end_time) ? "" : `–${fmtDate(b.end_time)}`}`}
+                    sub={`${fmtRange(b.start_time, b.end_time)}`}
                     color={KIND_COLOR[b.kind || "OTHER"]}
                     onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
                 ))}
@@ -881,7 +882,7 @@ export function SchedulingCalendarPage() {
             ).map((b: LaborBlock) => (
               <Row key={b.id}
                 label={`${userName(b.user)}: ${b.kind}`}
-                sub={`${fmtDate(b.start_time)}${sameDay(b.start_time, b.end_time) ? "" : `–${fmtDate(b.end_time)}`}`}
+                sub={`${fmtRange(b.start_time, b.end_time)}`}
                 color={KIND_COLOR[b.kind || "OTHER"]}
                 onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
             ))}
@@ -895,7 +896,7 @@ export function SchedulingCalendarPage() {
                 label={`Overtime: ${o.shift_name ?? "shift"}`}
                 sub={o.recurrence === "WEEKLY"
                   ? `Weekly ${weeklyDays(o.days_of_week)}`
-                  : `${fmtDate(o.start_date)}${o.start_date === o.end_date ? "" : `–${fmtDate(o.end_date)}`}`}
+                  : `${formatDateRange(o.start_date, o.end_date, "")}`}
                 color={KIND_COLOR.OVERTIME}
                 onDelete={() => delOvertime.mutate(String(o.id))} canDelete={canPlan} />
             ))}
@@ -1148,13 +1149,13 @@ function Row({ label, sub, color, onDelete, canDelete = true }: {
   );
 }
 
+// formatDate reads date-only strings (OvertimeWindow.start_date "2026-09-05") as
+// LOCAL dates, so they don't render a day early west of Greenwich.
 function fmtDate(iso?: string | null) {
-  if (!iso) return "";
-  // Date-only strings (e.g. OvertimeWindow.start_date "2026-09-05") must parse
-  // as LOCAL dates — bare `new Date("YYYY-MM-DD")` treats them as UTC midnight,
-  // which renders a day early for anyone west of Greenwich.
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : format(d, "MMM d");
+  return formatDate(iso, "");
+}
+function fmtRange(start?: string | null, end?: string | null) {
+  return sameDay(start, end) ? fmtDate(start) : formatDateRange(start, end, "");
 }
 function sameDay(a?: string | null, b?: string | null) {
   if (!a || !b) return true;

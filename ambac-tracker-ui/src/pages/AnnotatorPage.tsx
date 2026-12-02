@@ -10,6 +10,7 @@ import { useRetrieveThreeDModels } from "@/hooks/useRetrieveThreeDModels";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/lib/api/generated";
 import { useQuery, queryOptions } from "@tanstack/react-query";
+import { formatDate } from "@/lib/date-only";
 
 const annotatorPartOptions = (partId: string | null) => queryOptions({
     queryKey: ["part", partId] as const,
@@ -245,7 +246,7 @@ export function AnnotatorPage() {
                                                 )}
                                                 {report.created_at && (
                                                     <p className="text-xs text-muted-foreground">
-                                                        {new Date(report.created_at).toLocaleDateString()}
+                                                        {formatDate(report.created_at)}
                                                     </p>
                                                 )}
                                             </div>

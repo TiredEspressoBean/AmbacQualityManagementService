@@ -26,7 +26,7 @@ import {
 import { ArrowLeft, Factory, GraduationCap, Pencil, Plus, Star, User as UserIcon, X } from "lucide-react";
 import { ReportButton } from "@/components/reports/ReportButton";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 const userMembershipsOptions = (userId: number) =>
     queryOptions({
@@ -370,9 +370,7 @@ export function UserDetailPage() {
                                 <div className="flex items-center justify-between py-2 border-b">
                                     <dt className="text-sm font-medium text-muted-foreground">Member since</dt>
                                     <dd className="text-sm font-medium">
-                                        {user.date_joined
-                                            ? new Date(user.date_joined).toLocaleDateString()
-                                            : "—"}
+                                        {formatDate(user.date_joined)}
                                     </dd>
                                 </div>
                                 <div className="flex items-start justify-between py-2">
@@ -441,9 +439,7 @@ export function UserDetailPage() {
                                                         {typeInfo?.name || "—"}
                                                     </TableCell>
                                                     <TableCell>
-                                                        {record.completed_date
-                                                            ? parseDateOnly(record.completed_date).toLocaleDateString()
-                                                            : "—"}
+                                                        {formatDate(record.completed_date)}
                                                     </TableCell>
                                                     <TableCell>
                                                         {record.expires_date ? (
@@ -454,7 +450,7 @@ export function UserDetailPage() {
                                                                         : ""
                                                                 }
                                                             >
-                                                                {parseDateOnly(record.expires_date).toLocaleDateString()}
+                                                                {formatDate(record.expires_date)}
                                                             </span>
                                                         ) : (
                                                             <span className="text-muted-foreground">Never</span>

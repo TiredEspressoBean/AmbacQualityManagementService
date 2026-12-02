@@ -16,6 +16,7 @@ import { useDocumentStats } from "@/hooks/useDocumentStats"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { useRecentDocuments } from "@/hooks/useRecentDocuments"
 import { useDocumentsPendingApproval, type PendingDocumentApproval } from "@/hooks/useDocumentsPendingApproval"
+import { formatDate } from "@/lib/date-only"
 
 export function DocumentsDashboardPage() {
     const { data: stats, isLoading: statsLoading } = useDocumentStats()
@@ -175,7 +176,7 @@ export function DocumentsDashboardPage() {
                                             {approval.approval_type_display || approval.approval_type}
                                             {approval.due_date && (
                                                 <span className={approval.is_overdue ? "text-destructive ml-2" : "ml-2"}>
-                                                    Due: {new Date(approval.due_date).toLocaleDateString()}
+                                                    Due: {formatDate(approval.due_date)}
                                                     {approval.is_overdue && " (Overdue)"}
                                                 </span>
                                             )}
@@ -219,7 +220,7 @@ export function DocumentsDashboardPage() {
                                             <span className="font-medium text-sm truncate">{doc.file_name}</span>
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-1 ml-6">
-                                            {doc.uploaded_by_name} &middot; {new Date(doc.updated_at || doc.upload_date).toLocaleDateString()}
+                                            {doc.uploaded_by_name} &middot; {formatDate(doc.updated_at || doc.upload_date)}
                                         </div>
                                     </Link>
                                 ))}

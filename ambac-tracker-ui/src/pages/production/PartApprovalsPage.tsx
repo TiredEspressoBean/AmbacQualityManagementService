@@ -18,7 +18,7 @@ import {
     useListPartApprovals, useGrantPartApproval, useSuspendPartApproval, useDisqualifyPartApproval,
 } from "@/hooks/usePartApprovals";
 import type { PartApprovalListParams } from "@/hooks/usePartApprovals";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 
 const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
     APPROVED: "default", CONDITIONAL: "secondary", PENDING: "outline",
@@ -160,7 +160,7 @@ export function PartApprovalsPage() {
                                 <TableCell>{a.supplier_name}</TableCell>
                                 <TableCell><Badge variant="outline">{a.approval_type_display ?? a.approval_type}</Badge></TableCell>
                                 <TableCell><Badge variant={STATUS_TONE[a.status] ?? "outline"}>{a.status_display ?? a.status}</Badge></TableCell>
-                                <TableCell className={expiryTone(a.expiry_date)}>{a.expiry_date ?? "—"}</TableCell>
+                                <TableCell className={expiryTone(a.expiry_date)}>{formatDate(a.expiry_date)}</TableCell>
                                 <TableCell>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>

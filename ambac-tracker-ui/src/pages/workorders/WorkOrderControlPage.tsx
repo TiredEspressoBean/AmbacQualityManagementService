@@ -124,7 +124,7 @@ import type {
     StepEdge,
 } from "@/lib/api/generated";
 import type { Schema as ApiSchema } from "@/lib/api/types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime, parseDateOnly } from "@/lib/date-only";
 import { toast } from "sonner";
 import { ReasonPromptDialog } from "@/components/change-control/ReasonPromptDialog";
 // `useRetrieveProcessWithSteps` returns the with-steps payload; this is the
@@ -225,9 +225,7 @@ function adaptTravelerEntry(t: TravelerStepEntry): MockStepVisit {
 /** Traveler timestamps are absent for steps the part hasn't reached. Rendering
  *  those through `new Date("")` printed a literal "Invalid Date" in the table. */
 function formatTravelerTime(value: string | null | undefined): string {
-    if (!value) return "—";
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString();
+    return formatDateTime(value);
 }
 
 function StepHistoryPanelLive({ partId }: { partId: string }) {
@@ -904,7 +902,7 @@ function StepHistoryPanel({ part }: { part: MockPart }) {
                                     {o.worker_name || "the operator"} worked this step unqualified
                                     {o.missing_training.length > 0 && ` (missing ${o.missing_training.join(", ")})`}
                                     , authorized by {o.authorized_by_name || "a supervisor"}
-                                    {o.at ? ` on ${new Date(o.at).toLocaleString()}` : ""}
+                                    {o.at ? ` on ${formatDateTime(o.at)}` : ""}
                                     {o.reason ? ` — “${o.reason}”` : ""}
                                     {o.flagged
                                         ? <span className="ml-2 font-medium">Flagged for QA review{o.flagged_by_name ? ` by ${o.flagged_by_name}` : ""}{o.flag_reason ? ` — “${o.flag_reason}”` : ""}</span>
@@ -1669,7 +1667,7 @@ export function WorkOrderControlPage() {
                     .map((s) => (s ?? "").trim())
                     .filter((s, i, a) => Boolean(s) && s !== "—" && s !== "-" && a.indexOf(s) === i)
                     .join(" · ")}
-                {wo.expected_completion ? ` · Due ${wo.expected_completion}` : ""}
+                {wo.expected_completion ? ` · Due ${formatDate(wo.expected_completion)}` : ""}
             </p>
 
             {partsTruncated && (

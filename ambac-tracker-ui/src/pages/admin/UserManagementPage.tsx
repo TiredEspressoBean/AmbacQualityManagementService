@@ -71,7 +71,8 @@ import { useAddUserToTenantGroup } from "@/hooks/useAddUserToTenantGroup";
 import { InviteLinkDialog } from "@/components/users/InviteLinkDialog";
 import { LinkDaysDialog, linkValidUntil } from "@/components/users/LinkDaysDialog";
 import { InviteUninvitedButton } from "@/components/users/InviteUninvitedButton";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 import { apiErrorBody, apiErrorField, apiErrorMessage } from "@/lib/api/describeApiError";
 
 // ---------------------------------------------------------------------------
@@ -648,7 +649,7 @@ export function UserManagementPage() {
                                                         </span>
                                                     </TooltipTrigger>
                                                     <TooltipContent>
-                                                        {format(new Date(lastLogin), "PPpp")}
+                                                        {formatDateTime(lastLogin)}
                                                     </TooltipContent>
                                                 </Tooltip>
                                             ) : (
@@ -656,9 +657,7 @@ export function UserManagementPage() {
                                             )}
                                         </td>
                                         <td className="px-3 py-2 text-xs text-muted-foreground">
-                                            {u.date_joined
-                                                ? format(new Date(u.date_joined), "MMM d, yyyy")
-                                                : "—"}
+                                            {formatDate(u.date_joined)}
                                         </td>
                                         <td className="px-3 py-2">
                                             <DropdownMenu>

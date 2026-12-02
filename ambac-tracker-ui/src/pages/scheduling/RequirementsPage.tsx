@@ -22,11 +22,11 @@ import { FULFILMENT_LABEL, type Fulfilment } from "@/hooks/useOrderLines";
 import { useState } from "react";
 import { toast } from "sonner";
 import { downloadCsv } from "@/lib/csv";
+import { formatDate, formatMonth } from "@/lib/date-only";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 
-const fmt = (d: string | null) =>
-  d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—";
+const fmt = (d: string | null) => formatDate(d);
 
 const todayISO = new Date().toISOString().slice(0, 10);
 
@@ -510,7 +510,7 @@ const shipGroup = (r: ShipRow) => (r.overdue ? "Overdue" : r.month ?? "No due da
 
 const monthTitle = (g: string) =>
   /^\d{4}-\d{2}$/.test(g)
-    ? new Date(`${g}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" })
+    ? formatMonth(g)
     : g;
 
 function ShipLine({ r, groupHeader }: { r: ShipRow; groupHeader: string | null }) {

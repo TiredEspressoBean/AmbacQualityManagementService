@@ -53,6 +53,17 @@ export function formatDate(value: DateInput, fallback = "—"): string {
     return d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : fallback;
 }
 
+/** "Dec 7 – 9, 2026", "Dec 30, 2026 – Jan 2, 2027", or one date when both ends fall on
+ *  the same day. A missing end reads as the start alone. */
+export function formatDateRange(start: DateInput, end: DateInput, fallback = "—"): string {
+    const a = toDate(start);
+    const b = toDate(end);
+    if (!a) return fallback;
+    if (!b || b < a) return formatDate(a, fallback);
+    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
+        .formatRange(a, b);
+}
+
 /** "May 2027" — a month bucket ("2027-05", "2027-05-01"). */
 export function formatMonth(value: DateInput, fallback = "—"): string {
     const d = toDate(value);

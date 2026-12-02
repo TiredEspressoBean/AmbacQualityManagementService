@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { NotificationPreferencesCard } from "@/components/notification-preferences-card";
 import { ChangePasswordCard } from "@/components/users/ChangePasswordCard";
 import { matchKey } from "@/lib/query-filters";
+import { formatDate } from "@/lib/date-only";
 
 const profileSchema = z.object({
     first_name: z.string().max(150, "First name must be 150 characters or less").optional(),
@@ -141,7 +142,7 @@ export function UserProfilePage() {
                             </div>
                             <div className="flex items-center justify-between py-2">
                                 <dt className="text-sm font-medium text-muted-foreground">Member since</dt>
-                                <dd className="text-sm font-medium">{user.date_joined ? new Date(user.date_joined).toLocaleDateString() : "—"}</dd>
+                                <dd className="text-sm font-medium">{formatDate(user.date_joined)}</dd>
                             </div>
                             {user.groups && user.groups.length > 0 && (
                                 <div className="flex items-center justify-between py-2">

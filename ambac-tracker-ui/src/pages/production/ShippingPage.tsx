@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDate } from "@/lib/date-only";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -124,7 +125,7 @@ export function ShippingPage() {
                                             {s.is_voided && <Badge variant="destructive" className="ml-2">Voided</Badge>}
                                         </td>
                                         <td className="px-3 py-2">{s.customer_name}</td>
-                                        <td className="px-3 py-2 tabular-nums">{new Date(s.shipped_at).toLocaleDateString()}</td>
+                                        <td className="px-3 py-2 tabular-nums">{formatDate(s.shipped_at)}</td>
                                         <td className="px-3 py-2 text-right tabular-nums">
                                             {s.parts.length}{s.lots.length > 0 ? ` · ${s.lots.length} lot${s.lots.length === 1 ? "" : "s"}` : ""}
                                         </td>
@@ -292,7 +293,7 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
                                     <td className="py-2 pr-3">{p.part_type ?? "—"}</td>
                                     <td className="py-2 pr-3">{p.work_order ?? "—"}</td>
                                     <td className="py-2 pr-3 tabular-nums">
-                                        {p.order_line != null ? `L${p.order_line}` : "—"}{p.due_date ? ` · ${p.due_date}` : ""}
+                                        {p.order_line != null ? `L${p.order_line}` : "—"}{p.due_date ? ` · ${formatDate(p.due_date)}` : ""}
                                     </td>
                                     <td className="py-2">{p.source === "REMAN" ? p.status : p.source === "STOCK" ? "Stock" : "Ship step"}</td>
                                 </tr>

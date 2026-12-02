@@ -24,6 +24,7 @@ import {
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { blobErrorMessage, downloadBlob } from "@/lib/download";
+import { formatDate, formatMonth } from "@/lib/date-only";
 
 /**
  * Cycle counts — the working surface for counting stock (user decision 2026-11-04):
@@ -205,7 +206,7 @@ function CountTable({ rows, loading, empty }: { rows: CycleCount[]; loading: boo
                             </td>
                             <td className="px-3 py-2"><Badge variant={c.status === "APPLIED" ? "default" : "outline"}>{c.status_display}</Badge></td>
                             <td className="px-3 py-2 text-right tabular-nums">{c.status === "OPEN" ? "—" : c.variances.length}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{new Date(c.created_at).toLocaleDateString()} · {c.started_by_name ?? "—"}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{formatDate(c.created_at)} ·{c.started_by_name ?? "—"}</td>
                         </tr>
                     ))}
                     {!loading && rows.length === 0 && (
@@ -266,10 +267,7 @@ function AccuracyTrend() {
     if (rows.every((r) => r.A == null && r.B == null && r.C == null)) {
         return <p className="py-3 text-xs text-muted-foreground">No counts applied in the last 12 months.</p>;
     }
-    const monthLabel = (v: string) => {
-        const [y, m] = v.split("-").map(Number);
-        return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
-    };
+    const monthLabel = (v: string) => formatMonth(v);
     return (
         <ChartContainer config={trendConfig} className="h-56 w-full pt-2">
             <LineChart data={rows} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
@@ -388,7 +386,7 @@ function MissingUnits({ rows, canResolve }: { rows: MissingUnit[]; canResolve: b
                                     <td className="px-3 py-2">{m.expected_at || "—"}</td>
                                     <td className="px-3 py-2">
                                         <Link to="/production/cycle-counts/$countId" params={{ countId: String(m.count_id) }} className="font-mono hover:underline">{m.count_number}</Link>
-                                        <div className="text-xs text-muted-foreground">{new Date(m.applied_at).toLocaleDateString()}{m.reason ? ` · ${REASON_LABEL[m.reason] ?? m.reason}` : ""}</div>
+                                        <div className="text-xs text-muted-foreground">{formatDate(m.applied_at)}{m.reason ? ` · ${REASON_LABEL[m.reason] ?? m.reason}` : ""}</div>
                                     </td>
                                     <td className="px-3 py-2">
                                         {canResolve ? (

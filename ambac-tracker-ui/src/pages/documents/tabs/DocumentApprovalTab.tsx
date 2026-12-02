@@ -28,6 +28,7 @@ import {
 import { isUserAnApprover } from "@/lib/approvals/is-user-an-approver";
 import { WithdrawRequestButton, WithdrawResponseButton } from "@/components/approval/WithdrawButtons";
 import { ResponseCorrections } from "@/components/approval/ResponseCorrections";
+import { formatDateTime } from "@/lib/date-only";
 
 type DocumentApprovalTabProps = {
     document: any;
@@ -302,11 +303,7 @@ export function DocumentApprovalTab({ document }: DocumentApprovalTabProps) {
                                         Approved At
                                     </span>
                                     <p className="font-medium">
-                                        {document.approved_at
-                                            ? new Date(document.approved_at).toLocaleString()
-                                            : currentApprovalRequest?.completed_at
-                                                ? new Date(currentApprovalRequest.completed_at).toLocaleString()
-                                                : "—"}
+                                        {formatDateTime(document.approved_at || currentApprovalRequest?.completed_at)}
                                     </p>
                                 </div>
                             </div>
@@ -368,7 +365,7 @@ export function DocumentApprovalTab({ document }: DocumentApprovalTabProps) {
                                                         {response.approver_info?.full_name || response.approver_info?.username}
                                                     </span>
                                                     <span className="text-sm text-muted-foreground">
-                                                        {new Date(response.decision_date).toLocaleString()}
+                                                        {formatDateTime(response.decision_date)}
                                                     </span>
                                                 </div>
                                                 <StatusBadge

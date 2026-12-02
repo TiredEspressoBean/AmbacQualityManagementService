@@ -1,7 +1,7 @@
 import { useRetrieveHarvestedComponents } from "@/hooks/useRetrieveHarvestedComponents";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
 import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import { api } from "@/lib/api/generated";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -284,10 +284,7 @@ export function HarvestedComponentsPage() {
                 col({
                     header: "Harvested",
                     priority: 3,
-                    renderCell: (component) =>
-                        component.disassembled_at
-                            ? format(new Date(component.disassembled_at), "MMM d, yyyy")
-                            : "—",
+                    renderCell: (component) => formatDate(component.disassembled_at),
                 }),
                 col({
                     header: "By",

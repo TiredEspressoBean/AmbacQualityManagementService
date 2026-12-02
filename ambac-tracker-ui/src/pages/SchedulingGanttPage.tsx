@@ -5,6 +5,7 @@ import { api } from "@/lib/api/generated";
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { differenceInMinutes, startOfDay } from "date-fns";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import {
@@ -1542,8 +1543,7 @@ export function SchedulingGanttPage() {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
           <div>
             <p className="font-medium">
-              The solve at {new Date(schedule.last_failed_solve.solved_at).toLocaleString(undefined, {
-                month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} found no plan,
+              The solve at {formatDateTime(schedule.last_failed_solve.solved_at)} found no plan,
               so this earlier plan is still the one in use.
             </p>
             <p className="text-xs text-muted-foreground">{schedule.last_failed_solve.reason}</p>
@@ -1810,7 +1810,7 @@ export function SchedulingGanttPage() {
                 <dd>{detailTask.work_order ?? "—"}</dd>
                 <dt className="text-muted-foreground">Due date</dt>
                 <dd className={detailTask.is_late ? "text-red-600 dark:text-red-400" : undefined}>
-                  {detailTask.due_date ?? "— none —"}
+                  {formatDate(detailTask.due_date, "— none —")}
                 </dd>
                 {detailTask.is_late && detailTask.late_cause && (
                   <>
@@ -1828,16 +1828,16 @@ export function SchedulingGanttPage() {
                     (detailTask.requires_operator ? "⚠ uncovered" : "— unattended —")}
                 </dd>
                 <dt className="text-muted-foreground">Start</dt>
-                <dd>{new Date(detailTask.start_time).toLocaleString()}</dd>
+                <dd>{formatDateTime(detailTask.start_time)}</dd>
                 <dt className="text-muted-foreground">End</dt>
-                <dd>{new Date(detailTask.end_time).toLocaleString()}</dd>
+                <dd>{formatDateTime(detailTask.end_time)}</dd>
                 {(detailTask.actual_start || detailTask.actual_end) && (
                   <>
                     <dt className="text-muted-foreground" title="Real start/finish captured from the shop floor (planned vs actual).">Actual</dt>
                     <dd>
-                      {detailTask.actual_start ? new Date(detailTask.actual_start).toLocaleString() : "—"}
+                      {formatDateTime(detailTask.actual_start)}
                       {" → "}
-                      {detailTask.actual_end ? new Date(detailTask.actual_end).toLocaleString() : "in progress"}
+                      {formatDateTime(detailTask.actual_end, "in progress")}
                       {detailTask.actual_end && (() => {
                         const deltaMin = Math.round(
                           (new Date(detailTask.actual_end).getTime() - new Date(detailTask.end_time).getTime()) / 60000);
@@ -1955,9 +1955,9 @@ export function SchedulingGanttPage() {
                 <dt className="text-muted-foreground">Parts</dt>
                 <dd>{detailBatch.count} (pinned: {detailBatch.allPinned ? "all" : "some/none"})</dd>
                 <dt className="text-muted-foreground">Batch start</dt>
-                <dd>{detailBatch.startAt.toLocaleString()}</dd>
+                <dd>{formatDateTime(detailBatch.startAt)}</dd>
                 <dt className="text-muted-foreground">Batch end</dt>
-                <dd>{detailBatch.endAt.toLocaleString()}</dd>
+                <dd>{formatDateTime(detailBatch.endAt)}</dd>
               </dl>
               <p className="text-xs text-muted-foreground">
                 Drag the batch bar to re-anchor all {detailBatch.count} parts; expand the

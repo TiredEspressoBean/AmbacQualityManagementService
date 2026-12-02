@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDate } from "@/lib/date-only";
 import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -57,7 +58,7 @@ export function ShipmentDetailPage() {
                         {s.is_voided ? <Badge variant="destructive">Voided</Badge> : <Badge variant="outline">Shipped</Badge>}
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        {s.parts.length} unit{s.parts.length === 1 ? "" : "s"}{s.lots.length > 0 ? ` and ${s.lots.length} lot${s.lots.length === 1 ? "" : "s"}` : ""} to {s.customer_name} on {new Date(s.shipped_at).toLocaleDateString()}
+                        {s.parts.length} unit{s.parts.length === 1 ? "" : "s"}{s.lots.length > 0 ? ` and ${s.lots.length} lot${s.lots.length === 1 ? "" : "s"}` : ""} to {s.customer_name} on {formatDate(s.shipped_at)}
                         {s.shipped_by_name ? ` · ${s.shipped_by_name}` : ""}
                     </p>
                 </div>
@@ -94,7 +95,7 @@ export function ShipmentDetailPage() {
 
             {s.is_voided && (
                 <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
-                    Voided{s.voided_at ? ` on ${new Date(s.voided_at).toLocaleDateString()}` : ""}: {(s.void_reason ?? "").trim().replace(/[.!?]+$/, "")}. Its parts went back to where they waited.
+                    Voided{s.voided_at ? ` on ${formatDate(s.voided_at)}` : ""}: {(s.void_reason ?? "").trim().replace(/[.!?]+$/, "")}. Its parts went back to where they waited.
                 </p>
             )}
 

@@ -27,6 +27,7 @@ import {
 import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { downloadCsv } from "@/lib/csv";
+import { formatDate, formatMonth } from "@/lib/date-only";
 
 const HORIZONS = [6, 12, 24, 36];
 
@@ -94,7 +95,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
   unplanned?: UnplannedDemand;
   forecast?: CapacityLoad["forecast_demand"];
 }) {
-  const over = labor.filter((b) => (b.utilization ?? 0) >= 1).map((b) => b.bucket);
+  const over = labor.filter((b) => (b.utilization ?? 0) >= 1).map((b) => formatMonth(b.bucket));
   const worst = peak(labor);
   const tightest = pools
     .map((p) => ({ p, b: peak(p.series) }))
@@ -105,16 +106,16 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
   const headline = over.length > 0
     ? <span className="font-semibold text-red-600 dark:text-red-400">Crew: short in {over.join(", ")} (over 100%)</span>
     : worst && (worst.utilization ?? 0) >= TIGHT
-      ? <span className="font-semibold text-amber-600 dark:text-amber-400">Crew: tight in {worst.bucket} ({pctOf(worst)})</span>
+      ? <span className="font-semibold text-amber-600 dark:text-amber-400">Crew: tight in {formatMonth(worst.bucket)} ({pctOf(worst)})</span>
       : <span className="font-semibold text-green-700 dark:text-green-400">
-          Crew: enough for the planned work{worst && worst.load_hours > 0 ? ` · busiest ${worst.bucket} at ${pctOf(worst)}` : ""}
+          Crew: enough for the planned work{worst && worst.load_hours > 0 ? ` · busiest ${formatMonth(worst.bucket)} at ${pctOf(worst)}` : ""}
         </span>;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-sm" role="status">
       {headline}
       {tightest?.b && (
         <span className="text-muted-foreground">
-          Tightest skill: {tightest.p.name} at {pctOf(tightest.b)} in {tightest.b.bucket}
+          Tightest skill: {tightest.p.name} at {pctOf(tightest.b)} in {formatMonth(tightest.b.bucket)}
         </span>
       )}
       {unplanned && unplanned.placed_lines > 0 && (
@@ -137,7 +138,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
       )}
       {forecast && forecast.unplaceable.length > 0 && (
         <span className="text-amber-700 dark:text-amber-400"
-              title={forecast.unplaceable.map((u) => `${u.part_type} ${u.month} × ${u.quantity}: ${u.reason}`).join("\n")}>
+              title={forecast.unplaceable.map((u) => `${u.part_type} ${formatMonth(u.month)} × ${u.quantity}: ${u.reason}`).join("\n")}>
           Forecast for {forecast.unplaceable.length} part type-month{forecast.unplaceable.length === 1 ? "" : "s"} ({forecast.unplaceable_units} unit{forecast.unplaceable_units === 1 ? "" : "s"}) can't be placed (no approved routing) — not in the load
         </span>
       )}
@@ -198,7 +199,7 @@ function HeatRow({ name, series, critical, badge }: {
         <td key={b.bucket} className="p-0.5">
           <div
             className={`overflow-hidden rounded px-1.5 py-1.5 text-center text-[11px] tabular-nums ${tone(b.utilization)}`}
-            title={`${name} · ${b.bucket}\n${b.load_hours}h load / ${b.capacity_hours}h capacity${bandLines(b)}`}
+            title={`${name} · ${formatMonth(b.bucket)}\n${b.load_hours}h load / ${b.capacity_hours}h capacity${bandLines(b)}`}
           >
             {pct(b.utilization)}
             <BandStrip b={b} />
@@ -259,9 +260,7 @@ function daysFromToday(iso: string): number {
   return Math.round((d.getTime() - today.getTime()) / 86_400_000);
 }
 
-const fmtDate = (iso: string | null) =>
-  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined,
-    { month: "short", day: "numeric", year: "numeric" }) : "—";
+const fmtDate = (iso: string | null) => formatDate(iso);
 
 /** One line of the release list. Late-to-release is the state worth acting on, so it
  *  gets the colour; everything else stays quiet.
@@ -519,7 +518,7 @@ export function CapacityPlanningPage() {
             {firstOverload ? (
               <p className="min-w-0 flex-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
                 First pinch point: <strong>{firstOverload.name}</strong> hits{" "}
-                {pct(firstOverload.u)} in <strong>{firstOverload.bucket}</strong>.
+                {pct(firstOverload.u)} in <strong>{formatMonth(firstOverload.bucket)}</strong>.
               </p>
             ) : (
               <span className="min-w-0 flex-1" />
@@ -560,7 +559,7 @@ export function CapacityPlanningPage() {
                     </th>
                     {buckets.map((b) => (
                       <th key={b} className="px-1 py-2 text-center text-[11px] font-medium text-muted-foreground">
-                        {b}
+                        {formatMonth(b)}
                       </th>
                     ))}
                   </tr>
@@ -642,12 +641,12 @@ export function CapacityPlanningPage() {
                           <th scope="row" className="sticky left-0 z-10 bg-background px-3 py-1.5 text-left text-xs font-medium"
                               title={[
                                 m.order_by
-                                  ? `First short (firm) ${m.first_short_month} · order by ${m.order_by}${m.order_by_late ? " (late)" : ""}`
+                                  ? `First short (firm) ${formatMonth(m.first_short_month)} · order by ${formatDate(m.order_by)}${m.order_by_late ? " (late)" : ""}`
                                     + (m.lead_time_days ? ` · ${m.lead_time_days}-day lead time` : " · no lead time set")
                                   : null,
                                 // Short earlier only once RFI or forecast is added: watch it,
                                 // nothing to order yet.
-                                m.watch_from ? `Watch: short from ${m.watch_from} (on ${m.watch_on})` : null,
+                                m.watch_from ? `Watch: short from ${formatMonth(m.watch_from)} (on ${m.watch_on})` : null,
                               ].filter(Boolean).join("\n") || undefined}>
                             {m.name}
                             {m.order_by_late && (
@@ -664,7 +663,7 @@ export function CapacityPlanningPage() {
                             <td key={b.bucket} className="p-0.5">
                               <div
                                 className={`overflow-hidden rounded px-1.5 py-1.5 text-center text-[11px] tabular-nums ${coverTone(b.remaining_cover, b.available)}`}
-                                title={`${m.name} · ${b.bucket}\n${qty(b.demand)} ${m.unit_of_measure} needed this month${materialBandLines(b.demand_by_band)}\n${qty(b.cumulative_demand)} committed to date · ${qty(b.available)} on hand and inbound\n${b.short ? `SHORT by ${qty(-b.remaining_cover)}` : `${qty(b.remaining_cover)} left`}`}
+                                title={`${m.name} · ${formatMonth(b.bucket)}\n${qty(b.demand)} ${m.unit_of_measure} needed this month${materialBandLines(b.demand_by_band)}\n${qty(b.cumulative_demand)} committed to date · ${qty(b.available)} on hand and inbound\n${b.short ? `SHORT by ${qty(-b.remaining_cover)}` : `${qty(b.remaining_cover)} left`}`}
                               >
                                 {qty(b.remaining_cover)}
                                 <BandStrip b={{
@@ -872,11 +871,11 @@ export function CapacityPlanningPage() {
                 {quote.data.feasible ? (
                   <span className="text-emerald-600 dark:text-emerald-400">
                     Yes — capacity exists by{" "}
-                    {quote.data.target_date ?? quote.data.target_bucket}.
+                    {quote.data.target_date ? formatDate(quote.data.target_date) : formatMonth(quote.data.target_bucket)}.
                   </span>
                 ) : (
                   <span className="text-red-600 dark:text-red-400">
-                    Not by {quote.data.target_date ?? quote.data.target_bucket ?? "then"}.
+                    Not by {quote.data.target_date ? formatDate(quote.data.target_date) : formatMonth(quote.data.target_bucket, "then")}.
                   </span>
                 )}
               </p>
@@ -892,7 +891,7 @@ export function CapacityPlanningPage() {
                   {quote.data.forecast_absorbed === quote.data.quantity
                     ? <>All {quote.data.quantity} were already forecast</>
                     : <>{quote.data.forecast_absorbed} of the {quote.data.quantity} were already forecast</>}
-                  {" "}({(quote.data.forecast_absorbed_from ?? []).map((f) => `${f.quantity} in ${f.month}`).join(", ")})
+                  {" "}({(quote.data.forecast_absorbed_from ?? []).map((f) => `${f.quantity} in ${formatMonth(f.month)}`).join(", ")})
                   {quote.data.needs_capacity_quantity
                     ? <>; {quote.data.needs_capacity_quantity} need free capacity
                         {quote.data.feasible ? ", which exists by then." : ", which isn't there by then."}</>
@@ -901,7 +900,7 @@ export function CapacityPlanningPage() {
                       hours may come after the due date: those units must fit by then. */}
                   {!!quote.data.forecast_rebooked_before_due && (
                     <span className="block text-xs text-muted-foreground">
-                      {quote.data.forecast_rebooked_before_due} of those come from {quote.data.target_bucket}&rsquo;s
+                      {quote.data.forecast_rebooked_before_due} of those come from {formatMonth(quote.data.target_bucket)}&rsquo;s
                       own forecast, planned to month end — so they still have to fit by the due date.
                     </span>
                   )}
@@ -943,7 +942,7 @@ export function CapacityPlanningPage() {
                       ? <>Earliest it fits:{" "}
                           <strong>
                             {quote.data.earliest_is_target_bucket ? "end of " : ""}
-                            {quote.data.earliest_feasible_bucket}
+                            {formatMonth(quote.data.earliest_feasible_bucket)}
                           </strong>.
                         </>
                       : <>It doesn&rsquo;t fit anywhere in this horizon — it needs overtime, an

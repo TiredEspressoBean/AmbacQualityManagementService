@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api/generated";
-import { enumLabel, formatDate } from "@/lib/date-only";
+import { enumLabel, formatDate, formatDateTime } from "@/lib/date-only";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { OrderLinesPanel } from "@/components/orders/OrderLinesPanel";
 import { BlockerChips, ProgressBar, ProjectionText } from "@/components/orders/OrderBookBits";
@@ -216,7 +216,7 @@ export function StaffOrderPage() {
                             {(order?.notes_timeline ?? []).map((n, i) => (
                                 <li key={i} className="rounded border p-2">
                                     <div className="text-xs text-muted-foreground">
-                                        {n.user} · {n.timestamp ? new Date(n.timestamp).toLocaleString() : ""}
+                                        {n.user} · {formatDateTime(n.timestamp, "")}
                                         {n.visibility === "internal" && <Badge variant="outline" className="ml-2 text-[10px]">internal</Badge>}
                                     </div>
                                     <div className="whitespace-pre-wrap">{n.message}</div>

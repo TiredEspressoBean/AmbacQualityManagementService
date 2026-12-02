@@ -19,7 +19,7 @@ import {
     useDisqualifyQualification,
 } from "@/hooks/useSupplierQualifications";
 import type { QualificationListParams } from "@/hooks/useSupplierQualifications";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 import { BASIS_LABELS } from "@/pages/production/SupplierQualificationFormPage";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
@@ -157,7 +157,7 @@ export function SupplierQualificationsPage() {
                                 <TableCell>{q.scope_display}</TableCell>
                                 <TableCell><Badge variant={STATUS_TONE[q.status] ?? "outline"}>{q.status_display ?? q.status}</Badge></TableCell>
                                 <TableCell className="text-muted-foreground">{q.basis ? (BASIS_LABELS[q.basis] ?? q.basis) : "—"}</TableCell>
-                                <TableCell className={expiryTone(q.expiry_date)}>{q.expiry_date ?? "—"}</TableCell>
+                                <TableCell className={expiryTone(q.expiry_date)}>{formatDate(q.expiry_date)}</TableCell>
                                 <TableCell>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCheck, Settings } from "lucide-react";
+import { formatDateTime } from "@/lib/date-only";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,7 +100,7 @@ export function NotificationFeedPage() {
                             )}
                         </span>
                         <span className="shrink-0 text-xs text-muted-foreground">
-                            {n.created_at ? new Date(n.created_at).toLocaleString() : ""}
+                            {formatDateTime(n.created_at, "")}
                         </span>
                     </button>
                 ))}

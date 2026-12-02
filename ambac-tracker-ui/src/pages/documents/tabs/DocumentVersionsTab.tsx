@@ -13,7 +13,7 @@ import {
 import { Download, CheckCircle2, History, Loader2, ExternalLink } from "lucide-react"
 import { Link } from "@tanstack/react-router"
 import { useDocumentVersionHistory } from "@/hooks/useDocumentVersionHistory"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 type DocumentVersionsTabProps = {
     document: any
@@ -95,9 +95,7 @@ export function DocumentVersionsTab({ document }: DocumentVersionsTabProps) {
                                                 {ver.uploaded_by_info?.full_name || ver.uploaded_by_info?.email || "Unknown"}
                                             </TableCell>
                                             <TableCell>
-                                                {ver.upload_date
-                                                    ? parseDateOnly(ver.upload_date).toLocaleDateString()
-                                                    : "—"}
+                                                {formatDate(ver.upload_date)}
                                             </TableCell>
                                             <TableCell>
                                                 <StatusBadge

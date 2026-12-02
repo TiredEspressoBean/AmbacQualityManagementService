@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDate } from "@/lib/date-only";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ArrowRight, FileText, MapPin, Tag } from "lucide-react";
@@ -211,7 +212,7 @@ export function MaterialLotDetailPage() {
                         </Field>
                     )}
                     <Field label="Counted as">{l.received_as_quantity && l.received_as_unit ? `${l.received_as_quantity} ${l.received_as_unit.toLowerCase()}` : null}</Field>
-                    <Field label="Received">{l.received_date ? `${l.received_date}${l.received_by_name ? ` · ${l.received_by_name}` : ""}` : null}</Field>
+                    <Field label="Received">{l.received_date ? `${formatDate(l.received_date)}${l.received_by_name ? ` · ${l.received_by_name}` : ""}` : null}</Field>
                     <Field label="Location">{l.location
                         ? <Link to="/production/locations/$locationId" params={{ locationId: l.location }} className="underline">{l.location_path ?? l.storage_location}</Link>
                         : null}</Field>
@@ -222,7 +223,7 @@ export function MaterialLotDetailPage() {
                     )}
                     {l.erp_posted_at && (
                         <Field label="Posted to ERP">
-                            {new Date(l.erp_posted_at).toLocaleDateString()}
+                            {formatDate(l.erp_posted_at)}
                             {hasPerm("change_materiallot") && (
                                 <div className="pt-1">
                                     <ReasonActionButton
@@ -238,7 +239,7 @@ export function MaterialLotDetailPage() {
                             )}
                         </Field>
                     )}
-                    <Field label="Use by">{l.expiration_date ?? null}</Field>
+                    <Field label="Use by">{l.expiration_date ? formatDate(l.expiration_date) : null}</Field>
                     <Field label="CoC">{l.certificate_of_conformance
                         ? <a className="underline" href={l.certificate_of_conformance as string} target="_blank" rel="noreferrer">On file</a>
                         : null}</Field>
@@ -360,7 +361,7 @@ export function MaterialLotDetailPage() {
                                                             <Link to="/production/shipments/$shipmentId" params={{ shipmentId: top.shipment_id }} className="underline">
                                                                 Shipped {top.shipment}
                                                             </Link>
-                                                            {top.shipped_at ? ` · ${new Date(top.shipped_at).toLocaleDateString()}` : ""}
+                                                            {top.shipped_at ? ` · ${formatDate(top.shipped_at)}` : ""}
                                                         </div>
                                                     ) : top ? <div className="text-xs text-muted-foreground">Not shipped</div> : null}
                                                 </td>

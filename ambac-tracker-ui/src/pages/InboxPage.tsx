@@ -60,7 +60,7 @@ import {
     type SignatureVerificationData,
 } from "@/components/approval/SignatureVerification";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 import { matchKey } from "@/lib/query-filters";
 
 // ============================================================================
@@ -220,7 +220,7 @@ function formatDueDate(dueDate?: Date, isOverdue?: boolean): string {
     if (diffDays === 0) return "Due today";
     if (diffDays === 1) return "Due tomorrow";
     if (diffDays <= 7) return `Due in ${diffDays} days`;
-    return `Due ${dueDate.toLocaleDateString()}`;
+    return `Due ${formatDate(dueDate)}`;
 }
 
 // ============================================================================
@@ -673,7 +673,7 @@ function ClaimableStrip() {
                             </span>
                             <span className="block text-xs text-muted-foreground">
                                 <span className="font-mono">{c.approval_number}</span>
-                                {c.due_date ? ` · due ${c.due_date.slice(0, 10)}` : ""}
+                                {c.due_date ? ` · due ${formatDate(c.due_date)}` : ""}
                             </span>
                         </span>
                         <Button

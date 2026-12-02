@@ -15,7 +15,7 @@ import {
 import { useDetachDocument } from "@/hooks/useDetachDocument"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { AttachDocumentDialog } from "@/components/documents/AttachDocumentDialog"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 type DocumentOverviewTabProps = {
     document: any
@@ -141,9 +141,7 @@ export function DocumentOverviewTab({ document }: DocumentOverviewTabProps) {
                                 Upload Date
                             </span>
                             <p className="font-medium">
-                                {document.upload_date
-                                    ? parseDateOnly(document.upload_date).toLocaleDateString()
-                                    : "Unknown"}
+                                {formatDate(document.upload_date, "Unknown")}
                             </p>
                         </div>
                         <div>
@@ -308,9 +306,7 @@ export function DocumentOverviewTab({ document }: DocumentOverviewTabProps) {
                             <div>
                                 <span className="text-muted-foreground">Approved At</span>
                                 <p className="font-medium">
-                                    {document.approved_at
-                                        ? new Date(document.approved_at).toLocaleString()
-                                        : "—"}
+                                    {formatDateTime(document.approved_at)}
                                 </p>
                             </div>
                         </div>

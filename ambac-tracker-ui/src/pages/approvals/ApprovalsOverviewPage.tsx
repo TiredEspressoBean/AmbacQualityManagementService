@@ -19,6 +19,7 @@ import { useMySubmittedRequests } from "@/hooks/useApprovalRequests"
 import { useAuthUser } from "@/hooks/useAuthUser"
 import { getApprovalDetailLink } from "@/lib/approvals/approval-detail-link"
 import type { QueryClient } from "@tanstack/react-query"
+import { formatDate } from "@/lib/date-only"
 
 // Prefetch function for route loader
 export const prefetchApprovalsOverview = (queryClient: QueryClient) => {
@@ -181,7 +182,7 @@ export function ApprovalsOverviewPage() {
                                                 </span>
                                                 {approval.due_date && (
                                                     <span className={`text-xs ${isOverdue ? "text-destructive font-medium" : "text-muted-foreground"}`}>
-                                                        Due: {new Date(approval.due_date).toLocaleDateString()}
+                                                        Due: {formatDate(approval.due_date)}
                                                         {isOverdue && " (Overdue)"}
                                                     </span>
                                                 )}
@@ -281,7 +282,7 @@ export function ApprovalsOverviewPage() {
                                                 {request.status === "PENDING" && (
                                                     <WithdrawRequestButton approvalId={String(request.id)} />
                                                 )}
-                                                {new Date(request.requested_at).toLocaleDateString()}
+                                                {formatDate(request.requested_at)}
                                             </span>
                                         </div>
                                     </Link>
