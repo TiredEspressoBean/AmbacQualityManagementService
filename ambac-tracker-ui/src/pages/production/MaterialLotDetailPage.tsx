@@ -102,7 +102,10 @@ export function MaterialLotDetailPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {!l.holds_cores && (l.status === "AWAITING_INSPECTION" || l.status === "RECEIVED" || l.status === "QUARANTINE") && (
-                        <Button size="sm" onClick={() => navigate({ to: "/production/receiving-inspection/$lotId", params: { lotId } })}>
+                        // Inspecting is the lot's next step; a hold is reviewed, and only a QA
+                        // manager releases it, so it isn't the page's primary (walk 2026-12-02).
+                        <Button size="sm" variant={l.status === "QUARANTINE" ? "outline" : "default"}
+                                onClick={() => navigate({ to: "/production/receiving-inspection/$lotId", params: { lotId } })}>
                             {l.status === "QUARANTINE" ? "Review hold" : "Inspect"}
                         </Button>
                     )}
