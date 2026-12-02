@@ -9,7 +9,7 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { format } from "date-fns"
+import { formatDate } from "@/lib/date-only"
 import { useParams, useNavigate, Link } from "@tanstack/react-router"
 import { useInfiniteQuery, infiniteQueryOptions, useQueryClient, useQueries, useQuery, queryOptions } from "@tanstack/react-query"
 
@@ -686,7 +686,7 @@ export default function EditDispositionFormPage() {
                                             />
                                             <div className="flex flex-col justify-end text-sm text-muted-foreground">
                                                 {disposition?.resolution_completed_at
-                                                    ? `Resolution recorded on ${format(new Date(disposition.resolution_completed_at), "PPP")}`
+                                                    ? `Resolution recorded on ${formatDate(disposition.resolution_completed_at)}`
                                                     : "Closing the disposition records who resolved it, and when."}
                                             </div>
                                         </div>
@@ -706,7 +706,7 @@ export default function EditDispositionFormPage() {
                                                             label: qr.report_number ?? "Report",
                                                             description: [
                                                                 qr.part_display || null,
-                                                                qr.created_at ? format(new Date(qr.created_at), "MMM dd, yyyy") : null,
+                                                                qr.created_at ? formatDate(qr.created_at) : null,
                                                                 qr.status,
                                                             ].filter(Boolean).join(" · "),
                                                         }))}

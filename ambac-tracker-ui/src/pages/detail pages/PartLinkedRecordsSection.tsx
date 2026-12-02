@@ -8,6 +8,7 @@ import { PartReservationNotice } from "@/components/parts/PartReservationNotice"
 import { LifeTrackingSection } from "@/components/life-limits/LifeTrackingSection";
 import { PartFailedLoadNotice } from "@/components/parts/PartFailedLoadNotice";
 import { PartReturnSection } from "@/components/parts/PartReturnSection";
+import { formatDate } from "@/lib/date-only";
 
 // Compact list of QRs + Dispositions filtered by part id, rendered under the
 // info sections on the part-detail page. Each row deep-links into the
@@ -109,7 +110,7 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
                                     )}
                                     {createdAt && (
                                         <span className="ml-auto text-xs text-muted-foreground">
-                                            {new Date(createdAt).toLocaleDateString()}
+                                            {formatDate(createdAt)}
                                         </span>
                                     )}
                                 </Link>
@@ -151,7 +152,7 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
                                         )}
                                         {updatedAt && (
                                             <span className="ml-auto text-xs text-muted-foreground">
-                                                {new Date(updatedAt).toLocaleDateString()}
+                                                {formatDate(updatedAt)}
                                             </span>
                                         )}
                                     </Link>

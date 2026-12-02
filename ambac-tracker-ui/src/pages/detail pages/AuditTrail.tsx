@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useRetrieveAuditLogEntries } from "@/hooks/useRetrieveAuditLogEntries";
 import { useRetrieveContentTypes } from "@/hooks/useRetrieveContentTypes";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 import { CorrectionReasons } from "@/components/audit/CorrectionReasons";
 
 type Props = {
@@ -96,7 +97,7 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                                 </div>
                                 {/* The absolute time is the record; the relative one is a convenience. */}
                                 <span className="text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
-                                    {format(new Date(entry.timestamp), "PP p")}
+                                    {formatDateTime(entry.timestamp)}
                                     <span className="block">{formatDistanceToNow(new Date(entry.timestamp), { addSuffix: true })}</span>
                                 </span>
                             </div>

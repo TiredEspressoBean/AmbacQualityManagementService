@@ -1,6 +1,7 @@
 import { useRetrieveAuditLogEntries, auditLogOptions } from "@/hooks/useRetrieveAuditLogEntries";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage";
-import { formatDistanceToNow, format } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -166,7 +167,7 @@ export function AuditLogViewerPage() {
                                 {formatDistanceToNow(new Date(entry.timestamp), { addSuffix: true })}
                             </span>
                             <span className="text-xs text-muted-foreground">
-                                {format(new Date(entry.timestamp), "MMM d, h:mm a")}
+                                {formatDateTime(entry.timestamp)}
                             </span>
                         </div>
                     ),

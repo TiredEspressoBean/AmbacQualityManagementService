@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { FileIcon } from "lucide-react";
 import type { Schema } from "@/lib/api/types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 type Document = Schema<"Documents">;
 
@@ -90,9 +90,7 @@ const DocumentsSection: React.FC<Props> = ({ documents, isLoading, error, onDocu
                                 </div>
                                 <div className="text-muted-foreground text-xs">
                                     Uploaded by {doc.uploaded_by_name || "Unknown"} on{" "}
-                                    {doc.upload_date
-                                        ? parseDateOnly(doc.upload_date).toLocaleDateString()
-                                        : "—"}
+                                    {formatDate(doc.upload_date)}
                                     {doc.version && <> • v{doc.version}</>}
                                     {doc.classification && <> • {doc.classification}</>}
                                 </div>

@@ -4,6 +4,7 @@ import {ModelEditorPage, createColumnHelper} from "@/pages/editors/ModelEditorPa
 import {EditPartTypeActionsCell} from "@/components/edit-part-type-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"PartTypes">>();
 
@@ -56,8 +57,8 @@ export function PartTypesEditorPage() {
                 col({ header: "Name", renderCell: (p) => p.name, priority: 1 }),
                 col({ header: "ID prefix", renderCell: (p) => p.ID_prefix, priority: 1 }),
                 col({ header: "Version", renderCell: (p) => p.version || "-", priority: 2 }),
-                col({ header: "Updated At", renderCell: (p) => new Date(p.updated_at).toLocaleString(), priority: 4 }),
-                col({ header: "Created At", renderCell: (p) => new Date(p.created_at).toLocaleString(), priority: 4 }),
+                col({ header: "Updated At", renderCell: (p) => formatDateTime(p.updated_at), priority: 4 }),
+                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at), priority: 4 }),
                 col({ header: "Previous Version", renderCell: (p) => p.previous_version || "-", priority: 5 }),
             ]}
             renderActions={(partType) => <EditPartTypeActionsCell partTypeId={partType.id} />}

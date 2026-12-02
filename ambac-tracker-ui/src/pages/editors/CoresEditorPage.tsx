@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useRetrieveCores, coresOptions } from "@/hooks/useRetrieveCores";
 import { useNavigate } from "@tanstack/react-router";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
-import { format, parseISO } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import type { QueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { coreStageLabel, coreStageVariant, isScrappable } from "@/lib/reman/core-stages";
@@ -287,10 +287,7 @@ export function CoresEditorPage() {
                     col({
                         header: "Received",
                         priority: 3,
-                        renderCell: (core) =>
-                            core.received_date
-                                ? format(parseISO(core.received_date), "MMM d, yyyy")
-                                : "—",
+                        renderCell: (core) => formatDate(core.received_date),
                     }),
                     col({
                         header: "Components",

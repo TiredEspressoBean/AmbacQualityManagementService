@@ -3,11 +3,10 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { useRetrieveOrders, ordersOptions, ordersMetadataOptions } from "@/hooks/useRetrieveOrders";
 import { EditOrderActionsCell } from "@/components/edit-orders-action-cell";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { format } from "date-fns";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
 import type { operations } from "@/lib/api/generated-types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Orders">>();
 
@@ -90,10 +89,7 @@ export default function OrdersEditorPage() {
                 }),
                 col({
                     header: "Est. Completion",
-                    renderCell: (order) =>
-                        order.estimated_completion
-                            ? format(parseDateOnly(order.estimated_completion), "MMM d, yyyy")
-                            : "—",
+                    renderCell: (order) => formatDate(order.estimated_completion),
                     priority: 4,
                 }),
             ]}

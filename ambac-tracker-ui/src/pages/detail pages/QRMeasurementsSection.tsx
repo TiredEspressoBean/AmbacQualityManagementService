@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -60,7 +60,7 @@ export function QRMeasurementsSection({ modelData }: { modelData: Record<string,
                                     {/* Who and when, as the first-piece readings show it. */}
                                     <TableCell className="text-right text-xs text-muted-foreground">
                                         {m.created_by_name || "—"}
-                                        {m.created_at ? ` · ${format(new Date(m.created_at), "PP p")}` : ""}
+                                        {m.created_at ? ` · ${formatDateTime(m.created_at)}` : ""}
                                     </TableCell>
                                 </TableRow>
                             ))}

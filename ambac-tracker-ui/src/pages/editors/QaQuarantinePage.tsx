@@ -3,6 +3,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { QaQuarantineActionsCell } from "@/components/qa-quarantine-actions-cell.tsx";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Schema } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Parts">>();
 
@@ -57,7 +58,7 @@ export function QaQuarantinePage() {
                 col({ header: "Step", renderCell: (p) => p.step_name ?? "—" }),
                 col({ header: "Part Type", renderCell: (p) => p.part_type_name ?? p.part_type }),
                 col({ header: "Process", renderCell: (p) => p.process_name ?? "—" }),
-                col({ header: "Created At", renderCell: (p) => new Date(p.created_at).toLocaleString() }),
+                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at) }),
             ]}
             renderActions={(part) => <QaQuarantineActionsCell part={part} />}
         />
