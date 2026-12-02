@@ -49,14 +49,16 @@ export function EquipmentEditorPage() {
 
     return (
         <ModelEditorPage
-            title="Equipments"
+            title="Equipment"
             modelName="Equipments"
             showDetailsLink={true}
             useList={useEquipmentsList}
             columns={[
                 col({ header: "Name", renderCell: (equipment) => equipment.name, priority: 1 }),
                 col({ header: "Equipment Type", renderCell: (equipment) => equipment.equipment_type_name || "—", priority: 2 }),
-                col({ header: "Serial #", renderCell: (equipment) => equipment.serial_number || "—", priority: 2 }),
+                // Monospace, so a code stays whole ("CMM-|001" broke mid-code).
+                col({ header: "Serial #", renderCell: (equipment) => equipment.serial_number
+                    ? <span className="font-mono text-xs">{equipment.serial_number}</span> : "—", priority: 2 }),
                 col({ header: "Manufacturer", renderCell: (equipment) => equipment.manufacturer || "—", priority: 3 }),
                 col({ header: "Location", renderCell: (equipment) => equipment.location_name || "—", priority: 3 }),
                 col({

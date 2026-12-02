@@ -314,8 +314,12 @@ const listNoun = (title: string) => /^[A-Z]{2}/.test(title) ? title : title.toLo
 /** A list title's last word made singular, for its create button: "Work Orders" →
  *  "Work Order", "Processes" → "Process", "Companies" → "Company". The page titles are
  *  plural, so "New {title}" read "New CAPAs" (visual sweep 2026-12-02). */
+// Nouns with no plural of their own: "Equipment" stays "Equipment" both ways.
+const UNCOUNTABLE = new Set(["equipment"]);
+
 function singular(title: string): string {
     return title.replace(/(\w+)$/, (w) =>
+        UNCOUNTABLE.has(w.toLowerCase()) ? w :
         /ies$/i.test(w) ? w.slice(0, -3) + "y"
             : /(ss|x|ch|sh)es$/i.test(w) ? w.slice(0, -2)
                 : /[^s]s$/i.test(w) ? w.slice(0, -1)
