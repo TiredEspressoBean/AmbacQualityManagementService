@@ -12,6 +12,7 @@
  * The `scope` search param on the edit route tells us which per-scope
  * endpoint to fetch from. The list page stamps it when navigating to edit.
  */
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FlaskConical, Save, Trash2 } from "lucide-react";
@@ -114,7 +115,7 @@ export function NotificationRuleEditPage({
     if (!isNew && !loadedDraft && !activeQ.isPending) {
         return (
             <div className="container mx-auto p-6 max-w-7xl">
-                <p className="text-sm text-muted-foreground">Rule not found.</p>
+                <LoadFailed what="rule" error={activeQ.error} onRetry={() => void activeQ.refetch()} />
             </div>
         );
     }

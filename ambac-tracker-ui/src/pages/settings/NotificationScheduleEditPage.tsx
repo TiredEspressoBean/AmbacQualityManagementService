@@ -8,6 +8,7 @@
  * `$scope` is 'tenant' | 'customer'. Personal schedules are managed from
  * `/profile/notifications`, not this page.
  */
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Save, Trash2 } from "lucide-react";
@@ -85,7 +86,7 @@ export function NotificationScheduleEditPage({
     if (!isNew && !loadedDraft && !activeQ.isPending) {
         return (
             <div className="container mx-auto p-6 max-w-7xl">
-                <p className="text-sm text-muted-foreground">Schedule not found.</p>
+                <LoadFailed what="schedule" error={activeQ.error} onRetry={() => void activeQ.refetch()} />
             </div>
         );
     }

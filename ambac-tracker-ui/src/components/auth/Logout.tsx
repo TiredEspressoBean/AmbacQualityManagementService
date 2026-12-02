@@ -1,4 +1,5 @@
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { clearLastAuthUser } from "@/hooks/useAuthUser"
 import { LogOut } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
@@ -23,6 +24,7 @@ export function LogoutMenuItem() {
             })
         },
         onSuccess: () => {
+            clearLastAuthUser()
             queryClient.clear()
             navigate({ to: "/login" })
         },

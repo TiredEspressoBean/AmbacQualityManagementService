@@ -34,23 +34,47 @@ export type AuthUser = Awaited<ReturnType<typeof api.auth_user_retrieve>> & {
     groups?: AuthUserGroup[];
 };
 
+// The last signed-in user, kept in this browser so a server restart or a lost connection
+// doesn't render the signed-out sidebar while /auth/user can't answer: the app shows who
+// you were and the banner says the server can't be reached. Only a 401 (or logging out)
+// forgets it — clearLastAuthUser(). A placeholder only: nothing is authorised by it.
+const LAST_USER_KEY = 'uqmes:last-auth-user';
+
+function readLastAuthUser(): AuthUser | undefined {
+    try {
+        const raw = window.localStorage.getItem(LAST_USER_KEY);
+        return raw ? (JSON.parse(raw) as AuthUser) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function clearLastAuthUser() {
+    try { window.localStorage.removeItem(LAST_USER_KEY); } catch { /* storage unavailable */ }
+}
+
 export const authUserOptions = () => queryOptions<AuthUser>({
     queryKey: ['authUser'] as const,
-    queryFn: () => api.auth_user_retrieve() as Promise<AuthUser>,
+    queryFn: async () => {
+        const user = await api.auth_user_retrieve() as AuthUser;
+        try { window.localStorage.setItem(LAST_USER_KEY, JSON.stringify(user)); } catch { /* ignore */ }
+        return user;
+    },
 });
 
 export function useAuthUser() {
     return useQuery({
         ...authUserOptions(),
         staleTime: 5 * 60 * 1000, // treat as fresh for 5 minutes
-        // Not signed in (401/403) is an answer, not a failure: no retry. A server error or
-        // no connection is "can't reach the server": retry it, so a backend restart
-        // doesn't render the signed-out sidebar (walk 2026-12-02). The page banner
-        // (QueryErrorBanner) says the server can't be reached meanwhile.
-        retry: (failureCount, error) => {
+        // Not signed in (401/403) is an answer: no retry. A server error or no connection
+        // is "can't reach the server": keep retrying in the background (a runserver reload
+        // takes up to ~35 s), showing the last known user meanwhile — never signed out
+        // for a 5xx (walks 2026-12-02).
+        retry: (_failureCount, error) => {
             const status = apiErrorStatus(error);
-            return (status === undefined || status >= 500) && failureCount < 4;
+            return status === undefined || status >= 500;
         },
         retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+        placeholderData: readLastAuthUser,
     })
 }

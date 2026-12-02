@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { LoadFailed } from "@/components/common/LoadFailed";
 import { recordedDefectReason, withRecordedDefects } from "@/lib/receiving-tally";
 import { Link, useParams, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -186,7 +187,7 @@ export function ReceivingInspectionPage() {
     }, [isVariables, varChar, samplePlan, units, cells, n]);
 
     if (lotQuery.isLoading) return <div className="p-6">Loading…</div>;
-    if (!lot) return <div className="p-6">Lot not found.</div>;
+    if (!lot) return <LoadFailed what="lot" error={lotQuery.error} onRetry={() => void lotQuery.refetch()} />;
 
     function buildUnitsPayload() {
         return units

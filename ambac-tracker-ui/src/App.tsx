@@ -9,6 +9,7 @@ import {useEffect, useRef} from "react";
 import { queryClient } from '@/lib/queryClient'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { api } from "@/lib/api/generated";
+import { clearLastAuthUser } from "@/hooks/useAuthUser";
 import { toast } from "sonner";
 
 // Create router with queryClient for data prefetching
@@ -48,6 +49,7 @@ export default function App() {
 
                     // Handle 401 Unauthorized - session expired or not logged in
                     if (status === 401) {
+                        clearLastAuthUser();
                         // Drop any cached user data — but keep what's readable signed out
                         // (SIGNED_OUT_QUERIES). Removing one drops it from under its
                         // observer: the organization query left TenantProvider on a
