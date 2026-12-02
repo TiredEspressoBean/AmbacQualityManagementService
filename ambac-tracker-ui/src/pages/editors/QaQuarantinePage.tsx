@@ -1,11 +1,23 @@
 import { useRetrieveParts } from "@/hooks/parts";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
 import { QaQuarantineActionsCell } from "@/components/qa-quarantine-actions-cell.tsx";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { usePartOpenDisposition } from "@/hooks/usePartOpenDisposition";
 import type { Schema } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Parts">>();
+
+function QuarantineReason({ partId }: { partId: string }) {
+    const { data: d } = usePartOpenDisposition(partId);
+    if (!d) return <span className="text-muted-foreground">—</span>;
+    const what = (d.description ?? "").trim();
+    return (
+        <span className="block max-w-[320px] truncate" title={what || undefined}>
+            <span className="whitespace-nowrap font-mono text-xs">{d.ncr_number ?? d.disposition_number}</span>
+            {what ? <span className="text-muted-foreground"> · {what}</span> : null}
+        </span>
+    );
+}
 
 // Custom wrapper hook for consistent usage
 function usePartsList({
@@ -53,8 +65,11 @@ export function QaQuarantinePage() {
                 { label: "ERP ID (Z-A)", value: "-ERP_id" },
             ]}
             columns={[
-                col({ header: "ERP ID", renderCell: (p) => p.ERP_id }),
-                col({ header: "Status", renderCell: (p) => <StatusBadge status={p.part_status} size="sm" /> }),
+                col({ header: "ERP ID", renderCell: (p) => <span className="font-mono">{p.ERP_id}</span> }),
+                // Why it's held, from its open disposition (the same batched lookup as the
+                // row's action), in place of a Status column that read "Quarantined" on
+                // every row of a quarantine list (walk 2026-12-02).
+                col({ header: "Why", renderCell: (p) => <QuarantineReason partId={String(p.id)} /> }),
                 col({ header: "Step", renderCell: (p) => p.step_name ?? "—" }),
                 col({ header: "Part Type", renderCell: (p) => p.part_type_name ?? p.part_type }),
                 col({ header: "Process", renderCell: (p) => p.process_name ?? "—" }),

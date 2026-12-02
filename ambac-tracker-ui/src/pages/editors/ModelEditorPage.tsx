@@ -715,10 +715,11 @@ export function ModelEditorPage<T extends { id: string | number }>({
                         value={activeFilters[filter.name] || '__all__'}
                     >
                         <SelectTrigger className="w-[160px] xl:hidden">
-                            <SelectValue placeholder={filter.display} />
+                            <SelectValue placeholder={filterHeading(filter.display)} />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="__all__">All {filter.display}</SelectItem>
+                            {/* The panel's heading, so "All Needs Qa" reads "Needs qa: all". */}
+                            <SelectItem value="__all__">{filterHeading(filter.display)}: all</SelectItem>
                             {filter.choices?.map((choice) => (
                                 <SelectItem key={choice.value} value={choice.value}>
                                     {choice.label}
