@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { enumLabel } from "@/lib/date-only";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -357,7 +358,7 @@ export default function EditCalibrationRecordFormPage() {
                                         <SelectContent>
                                             {RESULT_OPTIONS.map((option: string) => (
                                                 <SelectItem key={option} value={option}>
-                                                    {option.charAt(0).toUpperCase() + option.slice(1)}
+                                                    {enumLabel(option)}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
@@ -383,7 +384,7 @@ export default function EditCalibrationRecordFormPage() {
                                         <SelectContent>
                                             {CALIBRATION_TYPE_OPTIONS.map((option) => (
                                                 <SelectItem key={option} value={option}>
-                                                    {option.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+                                                    {enumLabel(option)}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>

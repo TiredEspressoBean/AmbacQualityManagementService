@@ -499,7 +499,7 @@ export default function EditQualityReportFormPage() {
                                 <div className="space-y-1 leading-none">
                                     <FormLabel>First Piece Inspection</FormLabel>
                                     <FormDescription>
-                                        Mark this as a first article inspection (FAI) for setup verification
+                                        Mark this as the first piece inspection (FPI) that verifies the setup
                                     </FormDescription>
                                     <FormMessage />
                                 </div>

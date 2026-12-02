@@ -4,6 +4,7 @@ import { Gauge, AlertTriangle, CheckCircle2, Clock, Loader2, Percent } from "luc
 import { useCalibrationStats, calibrationStatsOptions } from "@/hooks/useCalibrationStats"
 import { useCalibrationsDueSoon, calibrationsDueSoonOptions } from "@/hooks/useCalibrationsDueSoon"
 import { useCalibrationsOverdue, calibrationsOverdueOptions } from "@/hooks/useCalibrationsOverdue"
+import { useCalibrationRecords } from "@/hooks/useCalibrationRecords"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { ReportButton } from "@/components/reports/ReportButton"
@@ -22,8 +23,12 @@ export function CalibrationDashboardPage() {
     const { data: dueSoonData, isLoading: dueSoonLoading } = useCalibrationsDueSoon()
     const { data: overdueData, isLoading: overdueLoading } = useCalibrationsOverdue()
 
+    // Gauges whose latest calibration failed: FAIL records less the superseded ones.
+    const { data: failedData, isLoading: failedLoading } = useCalibrationRecords({ result: "FAIL", limit: 100 })
+
     const dueSoon = dueSoonData?.results ?? dueSoonData ?? []
     const overdue = overdueData?.results ?? overdueData ?? []
+    const failed = (failedData?.results ?? []).filter((r) => r.status !== "SUPERSEDED")
 
     return (
         <div className="container mx-auto p-6">
@@ -59,24 +64,25 @@ export function CalibrationDashboardPage() {
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Current</CardTitle>
-                        <CheckCircle2 className="h-4 w-4 text-green-600" />
+                        {/* "Current — In calibration" read as being calibrated now. */}
+                        <CardTitle className="text-sm font-medium">Calibrated</CardTitle>
+                        <CheckCircle2 className="h-4 w-4 text-success" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-green-600">
+                        <div className="text-2xl font-bold text-success">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.current_calibrations ?? 0)}
                         </div>
-                        <p className="text-xs text-muted-foreground">In calibration</p>
+                        <p className="text-xs text-muted-foreground">Calibration current</p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Due Soon</CardTitle>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-yellow-600">
+                        <div className="text-2xl font-bold text-warning">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.due_soon ?? 0)}
                         </div>
                         <p className="text-xs text-muted-foreground">Within 30 days</p>
@@ -123,38 +129,64 @@ export function CalibrationDashboardPage() {
                 </Card>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {/* Most urgent first: failed gauges (out of use), then overdue, then due soon;
+                the quick links after the content (walk 2026-12-02). */}
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Quick Actions</CardTitle>
-                        <CardDescription>Calibration management tasks</CardDescription>
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <CardTitle className="flex items-center gap-2">
+                                    <AlertTriangle className="h-5 w-5 text-destructive" />
+                                    Failed
+                                </CardTitle>
+                                <CardDescription>Latest calibration failed: out of use</CardDescription>
+                            </div>
+                            {failed.length > 0 && <Badge variant="destructive">{failed.length}</Badge>}
+                        </div>
                     </CardHeader>
-                    <CardContent className="space-y-2">
-                        <Link
-                            to="/quality/calibrations/records"
-                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                        >
-                            <div className="font-medium">View All Calibration Records</div>
-                            <div className="text-sm text-muted-foreground">Browse calibration history</div>
-                        </Link>
-                        <Link
-                            to="/quality/calibrations/records/new"
-                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                        >
-                            <div className="font-medium">Record New Calibration</div>
-                            <div className="text-sm text-muted-foreground">Add a calibration event</div>
-                        </Link>
-                        <Link
-                            to="/editor/equipment"
-                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
-                        >
-                            <div className="font-medium">Manage Equipment</div>
-                            <div className="text-sm text-muted-foreground">View and edit equipment</div>
-                        </Link>
+                    <CardContent>
+                        {failedLoading ? (
+                            <div className="flex items-center justify-center py-4">
+                                <Loader2 className="h-6 w-6 animate-spin" />
+                            </div>
+                        ) : failed.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">No failed gauges</p>
+                        ) : (
+                            <div className="space-y-2">
+                                {failed.slice(0, 5).map((record) => (
+                                    <Link
+                                        key={record.id}
+                                        to="/quality/calibrations/records/new"
+                                        search={{ equipment: record.equipment }}
+                                        title="Record its calibration"
+                                        className="block rounded-lg border border-destructive/50 p-2 transition-colors hover:bg-accent"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate text-sm font-medium">
+                                                {(record.equipment_info as { name?: string } | null)?.name}
+                                            </span>
+                                            <StatusBadge status="FAIL" size="sm" />
+                                        </div>
+                                        <div className="mt-1 text-xs text-muted-foreground">
+                                            Failed {formatDate(record.calibration_date)}
+                                        </div>
+                                    </Link>
+                                ))}
+                                {failed.length > 5 && (
+                                    <Link
+                                        to="/quality/calibrations/records"
+                                        className="block pt-2 text-center text-xs text-destructive hover:underline"
+                                    >
+                                        +{failed.length - 5} more failed
+                                    </Link>
+                                )}
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="order-3">
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <div>
@@ -165,7 +197,7 @@ export function CalibrationDashboardPage() {
                                 <CardDescription>Calibrations due within 30 days</CardDescription>
                             </div>
                             {Array.isArray(dueSoon) && dueSoon.length > 0 && (
-                                <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
+                                <Badge variant="secondary" className="bg-warning/15 text-foreground">
                                     {dueSoon.length}
                                 </Badge>
                             )}
@@ -218,7 +250,7 @@ export function CalibrationDashboardPage() {
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="order-2">
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <div>
@@ -279,6 +311,36 @@ export function CalibrationDashboardPage() {
                                 )}
                             </div>
                         )}
+                    </CardContent>
+                </Card>
+
+                <Card className="order-4">
+                    <CardHeader>
+                        <CardTitle>Quick actions</CardTitle>
+                        <CardDescription>Calibration management tasks</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                        <Link
+                            to="/quality/calibrations/records"
+                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                        >
+                            <div className="font-medium">View all calibration records</div>
+                            <div className="text-sm text-muted-foreground">Browse calibration history</div>
+                        </Link>
+                        <Link
+                            to="/quality/calibrations/records/new"
+                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                        >
+                            <div className="font-medium">Record a calibration</div>
+                            <div className="text-sm text-muted-foreground">Add a calibration event</div>
+                        </Link>
+                        <Link
+                            to="/editor/equipment"
+                            className="block p-3 rounded-lg border hover:bg-accent transition-colors"
+                        >
+                            <div className="font-medium">Manage equipment</div>
+                            <div className="text-sm text-muted-foreground">View and edit equipment</div>
+                        </Link>
                     </CardContent>
                 </Card>
             </div>
