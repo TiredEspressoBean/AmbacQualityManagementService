@@ -224,6 +224,23 @@ class DispositionListQueryCountTests(_CountMixin, TenantTestCase):
         self._dispositions(6)
         self.assertEqual(self._count('/api/QuarantineDispositions/?limit=200'), small)
 
+    def test_part_in_answers_several_parts_open_dispositions_at_once(self):
+        """The quarantine list's one request for its rows (usePartOpenDisposition)."""
+        from Tracker.models import QuarantineDisposition
+        from Tracker.models import Parts
+        self._dispositions(3)
+        first, _second, third = Parts.objects.filter(work_order=self.wo).order_by('ERP_id')
+        # A FAIL report can raise its own disposition too, so close every one of the
+        # third part's, without the close path's side effects.
+        QuarantineDisposition.objects.filter(part=third).update(current_state='CLOSED')
+        response = self.client.get('/api/QuarantineDispositions/', {
+            'part__in': [str(first.pk), str(third.pk)],
+            'current_state__in': ['OPEN', 'IN_PROGRESS'], 'limit': 1000})
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['results']
+        self.assertTrue(rows)
+        self.assertEqual({r['part'] for r in rows}, {str(first.pk)})
+
 
 class AccessListQueryCountTests(_CountMixin, TenantTestCase):
     def setUp(self):
@@ -253,3 +270,61 @@ class AccessListQueryCountTests(_CountMixin, TenantTestCase):
         small = self._count('/api/User/')
         self._people(6)
         self.assertEqual(self._count('/api/User/'), small)
+
+
+class OperatorHomeQueryCountTests(_CountMixin, TenantTestCase):
+    """The floor's landing page: the work queue, my in-flight work, the work centers
+    (b7 timing: each over 2 s)."""
+
+    def setUp(self):
+        super().setUp()
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, [
+            'view_steps', 'view_workorder', 'view_stepexecution', 'view_workcenter', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self.pt = PartTypes.objects.create(name='Injector', ID_prefix='INJ-')
+        self.process = Processes.objects.create(name='Injector build', part_type=self.pt,
+                                                status=ProcessStatus.APPROVED, approved_by=self.user_a)
+        self.steps = []
+        for i in range(3):
+            step = Steps.objects.create(name=f'Op {i}', part_type=self.pt)
+            ProcessStep.objects.create(process=self.process, step=step, order=i + 1, is_entry_point=i == 0)
+            self.steps.append(step)
+        self._n = 0
+
+    def _work_orders(self, n):
+        from Tracker.models import Parts, StepExecution, WorkOrder, WorkOrderStatus
+        for _ in range(n):
+            self._n += 1
+            wo = WorkOrder.objects.create(ERP_id=f'WO-H{self._n}', quantity=3, process=self.process,
+                                          workorder_status=WorkOrderStatus.IN_PROGRESS)
+            for j, step in enumerate(self.steps):
+                part = Parts.objects.create(ERP_id=f'INJ-{self._n}-{j}', part_type=self.pt,
+                                            work_order=wo, step=step)
+                if j == 0:
+                    StepExecution.objects.create(part=part, step=step, status='IN_PROGRESS',
+                                                 assigned_to=self.user_a)
+
+    def _work_centers(self, n):
+        from Tracker.models import Equipments, WorkCenter
+        for _ in range(n):
+            self._n += 1
+            wc = WorkCenter.objects.create(name=f'Cell {self._n}', code=f'C{self._n}')
+            wc.equipment.set([Equipments.objects.create(name=f'Bench {self._n}-{k}') for k in range(2)])
+
+    def test_the_work_queue_does_not_grow_with_work_orders(self):
+        self._work_orders(2)
+        small = self._count('/api/WorkQueue/?kind=PRODUCTION&limit=20')
+        self._work_orders(5)
+        self.assertEqual(self._count('/api/WorkQueue/?kind=PRODUCTION&limit=20'), small)
+
+    def test_in_flight_does_not_grow_with_my_open_work(self):
+        self._work_orders(2)
+        small = self._count('/api/StepExecutions/in-flight/')
+        self._work_orders(5)
+        self.assertEqual(self._count('/api/StepExecutions/in-flight/'), small)
+
+    def test_the_work_center_list_does_not_grow_with_work_centers(self):
+        self._work_centers(2)
+        small = self._count('/api/WorkCenters/?limit=500')
+        self._work_centers(6)
+        self.assertEqual(self._count('/api/WorkCenters/?limit=500'), small)

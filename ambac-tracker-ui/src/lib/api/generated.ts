@@ -54378,6 +54378,11 @@ Usage:
         schema: z.string().optional(),
       },
       {
+        name: "part__in",
+        type: "Query",
+        schema: z.array(z.string()).optional(),
+      },
+      {
         name: "part__part_type__name",
         type: "Query",
         schema: z.string().optional(),

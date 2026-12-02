@@ -128,7 +128,19 @@ class WorkCenterViewSet(VersionHistoryMixin, TenantScopedMixin, CSVImportMixin, 
         qs = super().get_queryset()
         if self.action == 'list':
             qs = qs.filter(is_current_version=True)
-        return qs
+        # The serializer's equipment names and its step and member counts, read per row
+        # (4 queries a work center); the operator home loads up to 500 (b7 timing).
+        # Through the same managers the per-row reads used, so the counts agree.
+        from django.db.models import Prefetch
+        from Tracker.models import Steps, UserWorkCenterMembership
+        return qs.prefetch_related(
+            'equipment',
+            Prefetch('steps',
+                     queryset=Steps.objects.filter(is_current_version=True).only('id', 'work_center_id'),  # tenant-safe: keyed by the scoped work centers; .objects auto-scopes
+                     to_attr='_current_steps'),
+            Prefetch('member_memberships', queryset=UserWorkCenterMembership.objects.only('id', 'work_center_id'),
+                     to_attr='_memberships'),
+        )
 
     @extend_schema(
         request=inline_serializer(name="MarkStagedInput", fields={

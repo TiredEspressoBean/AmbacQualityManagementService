@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button"
 import { schemas } from "@/lib/api/generated"
 import { z } from "zod"
-import { useRetrieveQuarantineDispositions } from "@/hooks/useRetrieveQuarantineDispositions"
+import { usePartOpenDisposition } from "@/hooks/usePartOpenDisposition"
 import { Link } from "@tanstack/react-router"
 import { ExternalLink, Loader2 } from "lucide-react"
 import { ReportButton } from "@/components/reports/ReportButton"
@@ -19,14 +19,9 @@ interface PartActionsCellProps {
 }
 
 export function QaQuarantineActionsCell({ part }: PartActionsCellProps) {
-    // Fetch dispositions for this part to find an active one
-    // Note: Quarantined parts should have auto-created dispositions from QR fail signal
-    const { data: dispositionsData, isLoading, isError } = useRetrieveQuarantineDispositions({
-        part: part.id
-    })
-
-    // Find the first non-closed disposition (auto-created when QR fails)
-    const activeDisposition = dispositionsData?.results?.find(d => d.current_state !== "CLOSED")
+    // The part's open disposition (auto-created when a QR fails), looked up with the
+    // other rows on the page in one request.
+    const { data: activeDisposition, isLoading, isError } = usePartOpenDisposition(String(part.id))
 
     // Wait for the lookup before offering an action. Rendering the "create"
     // button while the query is still in flight (data === undefined) would let

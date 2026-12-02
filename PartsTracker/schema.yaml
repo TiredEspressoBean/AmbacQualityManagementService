@@ -27487,6 +27487,15 @@ paths:
         schema:
           type: string
       - in: query
+        name: part__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
+      - in: query
         name: part__part_type__name
         schema:
           type: string

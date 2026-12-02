@@ -277,6 +277,9 @@ class QuarantineDispositionFilter(django_filters.FilterSet):
     unassigned queue asks for open ones on the server (round-3 #9)."""
     current_state__in = CharInFilter(field_name='current_state', lookup_expr='in',
                                      widget=QueryArrayWidget())
+    # Several parts' dispositions in one request: the quarantine list asked once per row
+    # (b7 timing 2026-12-02). Repeated values, like current_state__in.
+    part__in = CharInFilter(field_name='part', lookup_expr='in', widget=QueryArrayWidget())
 
     class Meta:
         model = QuarantineDisposition

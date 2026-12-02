@@ -74,11 +74,17 @@ class WorkCenterSerializer(SecureModelMixin):
     def get_step_count(self, obj):
         # Current routing steps stationed here. tenant-safe: reverse FK from an
         # in-tenant WorkCenter row.
+        prefetched = getattr(obj, '_current_steps', None)  # WorkCenterViewSet's prefetch
+        if prefetched is not None:
+            return len(prefetched)
         return obj.steps.filter(is_current_version=True).count()
 
     @extend_schema_field(serializers.IntegerField())
     def get_member_count(self, obj):
         # tenant-safe: reverse FK from an in-tenant WorkCenter row.
+        prefetched = getattr(obj, '_memberships', None)  # WorkCenterViewSet's prefetch
+        if prefetched is not None:
+            return len(prefetched)
         return obj.member_memberships.count()
 
     def update(self, instance, validated_data):

@@ -63414,6 +63414,8 @@ export interface operations {
                 ordering?: string;
                 part?: string;
                 part__ERP_id?: string;
+                /** @description Multiple values may be separated by commas. */
+                part__in?: string[];
                 part__part_type__name?: string;
                 quality_reports__material_lot?: string;
                 quality_reports__material_lot__supplier?: string;
