@@ -23,6 +23,7 @@ import {
     Users,
 } from "lucide-react";
 import { isUserAnApprover } from "@/lib/approvals/is-user-an-approver";
+import { formatDateTime } from "@/lib/date-only";
 
 type CapaApprovalTabProps = {
     capa: any;
@@ -289,11 +290,7 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                             Approved At
                                         </span>
                                         <p className="font-medium">
-                                            {currentApprovalRequest.completed_at
-                                                ? new Date(currentApprovalRequest.completed_at).toLocaleString()
-                                                : capa?.approved_at
-                                                    ? new Date(capa.approved_at).toLocaleString()
-                                                    : "—"}
+                                            {formatDateTime(currentApprovalRequest.completed_at ?? capa?.approved_at)}
                                         </p>
                                     </div>
                                 </div>
@@ -328,9 +325,7 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                         <div>
                                             <span className="text-muted-foreground">Rejected At</span>
                                             <p className="font-medium">
-                                                {currentApprovalRequest.completed_at
-                                                    ? new Date(currentApprovalRequest.completed_at).toLocaleString()
-                                                    : "—"}
+                                                {formatDateTime(currentApprovalRequest.completed_at)}
                                             </p>
                                         </div>
                                     </div>
@@ -392,7 +387,7 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                                         {response.approver_info?.full_name || response.approver_info?.username}
                                                     </span>
                                                     <span className="text-sm text-muted-foreground">
-                                                        {new Date(response.decision_date).toLocaleString()}
+                                                        {formatDateTime(response.decision_date)}
                                                     </span>
                                                 </div>
                                                 <StatusBadge status={response.decision} label={response.decision_display} />

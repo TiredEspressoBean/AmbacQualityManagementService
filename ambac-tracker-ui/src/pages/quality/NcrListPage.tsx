@@ -11,6 +11,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import type { Schema } from "@/lib/api/types";
+import { formatDate } from "@/lib/date-only";
 import type { NcrListSearchParams } from "@/lib/routes/search-params";
 
 const col = createColumnHelper<Schema<"NCR">>();
@@ -96,7 +97,7 @@ export function NcrListPage() {
                 <div className="flex items-center gap-1">
                     {openedBefore && (
                         <span className="mr-2 inline-flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-xs">
-                            Opened before {new Date(openedBefore).toLocaleDateString()}
+                            Opened before {formatDate(openedBefore)}
                             <button type="button" onClick={clearOpenedBefore} aria-label="Clear the date filter"
                                     className="rounded-full hover:bg-background">
                                 <X className="h-3 w-3" />
@@ -172,7 +173,7 @@ export function NcrListPage() {
                 col({
                     header: "Opened",
                     priority: 3,
-                    renderCell: (n) => new Date(n.created_at).toLocaleDateString(),
+                    renderCell: (n) => formatDate(n.created_at),
                 }),
             ]}
             generateDetailLink={(n) => `/quality/ncrs/${n.id}`}

@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { formatDate } from "@/lib/date-only";
 import { Package, Clock, CheckCircle2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,7 +82,7 @@ export function NcrAnalysisPage() {
                 : parts.length > 1 ? `${parts.length} parts`
                 : lot ? `Lot ${lot.lot_number}` : "—",
             description: n.description || (n.step_name ? `Failed ${n.step_name}` : ""),
-            created: new Date(n.created_at).toLocaleDateString(),
+            created: formatDate(n.created_at),
             createdIso: n.created_at,
         };
     }), [undecided]);

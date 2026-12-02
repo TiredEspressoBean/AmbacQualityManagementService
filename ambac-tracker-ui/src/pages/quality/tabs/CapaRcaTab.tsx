@@ -1,4 +1,4 @@
-import { parseISO } from "date-fns";
+import { formatDate } from "@/lib/date-only";
 import { useState } from "react"
 import { schemas, type RcaMethodEnum } from "@/lib/api/generated"
 import { asUserInfo } from "@/lib/extended-types"
@@ -399,7 +399,7 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
                                             <>Conducted by {asUserInfo(rca.conducted_by_info)?.username}</>
                                         )}
                                         {rca.conducted_date && (
-                                            <> on {parseISO(rca.conducted_date).toLocaleDateString()}</>
+                                            <> on {formatDate(rca.conducted_date)}</>
                                         )}
                                     </CardDescription>
                                 </div>

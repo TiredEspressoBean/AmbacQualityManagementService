@@ -6,7 +6,7 @@ import { useRetrieveQualityReportsBatch } from "@/hooks/useRetrieveQualityReport
 import { useRetrieveDispositionsBatch } from "@/hooks/useRetrieveDispositionsBatch"
 import { AlertTriangle } from "lucide-react"
 import { asUserInfo } from "@/lib/extended-types"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 type CapaOverviewTabProps = {
     capa: any
@@ -65,22 +65,20 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                         <div>
                             <span className="text-muted-foreground">Initiated Date</span>
                             <p className="font-medium">
-                                {capa?.initiated_date ? parseDateOnly(capa.initiated_date).toLocaleDateString() : "—"}
+                                {formatDate(capa?.initiated_date)}
                             </p>
                         </div>
                         <div>
                             <span className="text-muted-foreground">Due Date</span>
                             <p className="font-medium">
-                                {capa.due_date
-                                    ? parseDateOnly(capa.due_date).toLocaleDateString()
-                                    : "Not set"}
+                                {formatDate(capa.due_date, "Not set")}
                             </p>
                         </div>
                         {capa?.completed_date && (
                             <div>
                                 <span className="text-muted-foreground">Completed Date</span>
                                 <p className="font-medium">
-                                    {parseDateOnly(capa.completed_date).toLocaleDateString()}
+                                    {formatDate(capa.completed_date)}
                                 </p>
                             </div>
                         )}
@@ -135,9 +133,7 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                                         {capa?.approval_status === 'REJECTED' ? 'Rejected At' : 'Approved At'}
                                     </span>
                                     <p className="font-medium">
-                                        {capa?.approved_at
-                                            ? new Date(capa.approved_at).toLocaleDateString()
-                                            : "—"}
+                                        {formatDate(capa?.approved_at)}
                                     </p>
                                 </div>
                             </>

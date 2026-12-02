@@ -10,6 +10,7 @@ import { format } from "date-fns";
 
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDateTime } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,7 +94,7 @@ export function TrainingOverridesPage() {
                                     {rows.map((r) => (
                                         <tr key={r.execution_id} className="border-t align-top">
                                             <td className="whitespace-nowrap p-2 text-xs tabular-nums">
-                                                {r.at ? format(new Date(r.at), "PP p") : "—"}
+                                                {formatDateTime(r.at)}
                                             </td>
                                             <td className="p-2">{r.worker_name || "—"}</td>
                                             <td className="p-2">{r.authorized_by_name || "—"}</td>

@@ -7,7 +7,7 @@ import { useMyTraining, myTrainingOptions } from "@/hooks/useMyTraining"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Badge } from "@/components/ui/badge"
 import type { QueryClient } from "@tanstack/react-query"
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 // Prefetch function for route loader
@@ -219,7 +219,7 @@ export function TrainingDashboardPage() {
                                             {record.training_type_info?.name}
                                             {record.expires_date && (
                                                 <span className="ml-2">
-                                                    Expires: {parseDateOnly(record.expires_date).toLocaleDateString()}
+                                                    Expires: {formatDate(record.expires_date)}
                                                 </span>
                                             )}
                                         </div>
@@ -274,10 +274,10 @@ export function TrainingDashboardPage() {
                                             </div>
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-1">
-                                            Completed: {parseDateOnly(record.completed_date).toLocaleDateString()}
+                                            Completed: {formatDate(record.completed_date)}
                                             {record.expires_date && (
                                                 <span className="ml-2">
-                                                    | Expires: {parseDateOnly(record.expires_date).toLocaleDateString()}
+                                                    | Expires: {formatDate(record.expires_date)}
                                                 </span>
                                             )}
                                         </div>

@@ -23,6 +23,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { api } from "@/lib/api/generated";
 import { blobErrorMessage, downloadBlob } from "@/lib/download";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDate } from "@/lib/date-only";
 
 const calibrationExposureOptions = (id: string) =>
     queryOptions({
@@ -157,7 +158,7 @@ export function CalibrationExposurePage() {
                                                 <TableCell>{r.part || "—"}</TableCell>
                                                 <TableCell>{r.step || "—"}</TableCell>
                                                 <TableCell className="tabular-nums">
-                                                    {new Date(r.created_at).toLocaleDateString()}
+                                                    {formatDate(r.created_at)}
                                                 </TableCell>
                                                 <TableCell>{r.inspector || "—"}</TableCell>
                                                 <TableCell>

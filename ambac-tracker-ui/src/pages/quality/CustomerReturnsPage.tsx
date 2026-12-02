@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { OUTCOME_TONE, useListCustomerReturns } from "@/hooks/customerReturns";
+import { formatDateTime } from "@/lib/date-only";
 
 /**
  * Customer returns (RMA): units customers sent back. Each is new work on a known unit —
@@ -80,7 +81,7 @@ export function CustomerReturnsPage() {
                                                 <span className="block text-xs text-muted-foreground">{r.part_type_name}</span>
                                             )}
                                         </td>
-                                        <td className="py-2" title={new Date(r.received_at).toLocaleString()}>
+                                        <td className="py-2" title={formatDateTime(r.received_at)}>
                                             {formatDistanceToNowStrict(new Date(r.received_at), { addSuffix: true })}
                                         </td>
                                         <td className="py-2">

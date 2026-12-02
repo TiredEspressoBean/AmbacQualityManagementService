@@ -11,7 +11,7 @@ import { FileSignature } from "lucide-react";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import type { Schema } from "@/lib/api/types";
 import type { CapaListSearchParams } from "@/lib/routes/search-params";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"CAPA">>();
 
@@ -122,7 +122,7 @@ export function CapaListPage() {
                         const isOverdue = capa.is_overdue;
                         return (
                             <span className={isOverdue ? "text-destructive font-medium" : ""}>
-                                {parseDateOnly(capa.due_date).toLocaleDateString()}
+                                {formatDate(capa.due_date)}
                                 {isOverdue && " (Overdue)"}
                             </span>
                         );

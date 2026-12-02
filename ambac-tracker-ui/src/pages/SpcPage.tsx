@@ -31,6 +31,7 @@ import {
     toFreezeRequest,
     type ChartType as ApiChartType,
 } from "@/hooks/useSpcBaseline";
+import { formatDate } from "@/lib/date-only";
 
 // ---------- Types ----------
 type ChartMode = "xbar-r" | "xbar-s" | "i-mr";
@@ -685,7 +686,7 @@ export default function SpcPage() {
                 stdDev: Math.round(stdDev * 10000) / 10000,
                 values,
                 timestamp,
-                label: timestamp.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                label: formatDate(timestamp),
             });
         }
 
@@ -708,7 +709,7 @@ export default function SpcPage() {
                 value: Math.round(point.value * 1000) / 1000,
                 movingRange: i === 0 ? 0 : Math.round(movingRange * 1000) / 1000,
                 timestamp,
-                label: timestamp.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                label: formatDate(timestamp),
             };
         });
     }, [spcApiData]);
@@ -906,7 +907,7 @@ Process: ${selectedProcess.name}
 Step: ${selectedStep.name}
 Measurement: ${measurementDef.name}
 Subgroup: ${selectedPoint.subgroup}
-Date: ${selectedPoint.timestamp.toLocaleDateString()}
+Date: ${formatDate(selectedPoint.timestamp)}
 
 Violation(s): ${violations || "Manual investigation requested"}
 
@@ -939,7 +940,7 @@ Process: ${selectedProcess.name}
 Step: ${selectedStep.name}
 Measurement: ${measurementDef.name}
 Point: ${selectedIMRPoint.index}
-Date: ${selectedIMRPoint.timestamp.toLocaleDateString()}
+Date: ${formatDate(selectedIMRPoint.timestamp)}
 
 Violation(s): ${violations || "Manual investigation requested"}
 
@@ -1232,7 +1233,7 @@ Specification Limits:
                                     {activeBaseline && (
                                         <p className="mt-1 text-muted-foreground">
                                             Frozen{activeBaseline.frozen_by_name ? ` by ${activeBaseline.frozen_by_name}` : ""}
-                                            {activeBaseline.frozen_at ? ` on ${new Date(activeBaseline.frozen_at).toLocaleDateString()}` : ""}
+                                            {activeBaseline.frozen_at ? ` on ${formatDate(activeBaseline.frozen_at)}` : ""}
                                             {activeBaseline.freeze_reason ? ` — ${activeBaseline.freeze_reason}` : ""}
                                         </p>
                                     )}
@@ -2091,12 +2092,7 @@ Specification Limits:
                             )}
                         </DialogTitle>
                         <DialogDescription>
-                            {selectedPoint?.timestamp.toLocaleDateString(undefined, {
-                                weekday: "long",
-                                year: "numeric",
-                                month: "long",
-                                day: "numeric"
-                            })}
+                            {formatDate(selectedPoint?.timestamp, "")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -2207,12 +2203,7 @@ Specification Limits:
                             )}
                         </DialogTitle>
                         <DialogDescription>
-                            {selectedIMRPoint?.timestamp.toLocaleDateString(undefined, {
-                                weekday: "long",
-                                year: "numeric",
-                                month: "long",
-                                day: "numeric"
-                            })}
+                            {formatDate(selectedIMRPoint?.timestamp, "")}
                         </DialogDescription>
                     </DialogHeader>
 

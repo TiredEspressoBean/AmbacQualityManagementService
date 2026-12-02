@@ -33,7 +33,7 @@ import { useRetrieveParts } from "@/hooks/parts";
 import { QaPartActionsCell } from "@/components/qa-parts-actions-cell";
 import type { operations } from "@/lib/api/generated-types";
 import type { Schema } from "@/lib/api/types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 type WorkOrderListItem = Schema<"WorkOrderList">;
 type Part = Schema<"Parts">;
@@ -185,10 +185,7 @@ export default function QaWorkOrdersPage() {
                                     </TableCell>
                                     <TableCell>{workOrder.quantity}</TableCell>
                                     <TableCell>
-                                        {workOrder.expected_completion
-                                            ? parseDateOnly(workOrder.expected_completion).toLocaleDateString()
-                                            : "-"
-                                        }
+                                        {formatDate(workOrder.expected_completion)}
                                     </TableCell>
                                 </TableRow>
                             ))
@@ -257,7 +254,7 @@ export default function QaWorkOrdersPage() {
                                     {withExtendedPartFields(part).step_name || withExtendedPartFields(part).step_description} • {withExtendedPartFields(part).process_name} • {withExtendedPartFields(part).part_type_name}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                    Created: {new Date(part.created_at).toLocaleString()}
+                                    Created: {formatDateTime(part.created_at)}
                                 </div>
                             </div>
                             <div className="ml-4">
