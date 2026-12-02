@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { formatDate } from "@/lib/date-only";
 import { useState } from "react"
 import { schemas, type EffectivenessResultEnum } from "@/lib/api/generated"
-import { asUserInfo } from "@/lib/extended-types"
+import { asUserInfo, userName } from "@/lib/extended-types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge, getStatusIcon } from "@/components/ui/status-badge"
@@ -415,10 +415,10 @@ export function CapaVerificationTab({ capa }: CapaVerificationTabProps) {
 
                                         <div className="flex items-center justify-between pt-2 border-t">
                                             <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                                {verifiedByInfo?.username && (
+                                                {verifiedByInfo && (
                                                     <div className="flex items-center gap-1">
                                                         <User className="h-3 w-3" />
-                                                        Verified by {verifiedByInfo.username}
+                                                        Verified by {userName(verifiedByInfo)}
                                                     </div>
                                                 )}
                                                 {verification.verification_date && (

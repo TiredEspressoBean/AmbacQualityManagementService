@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { schemas, type TaskTypeEnum, type CapaTaskStatusEnum } from "@/lib/api/generated"
-import { asUserInfo } from "@/lib/extended-types"
+import { asUserInfo, userName } from "@/lib/extended-types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -25,7 +25,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { matchKey } from "@/lib/query-filters";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
-import { formatDate } from "@/lib/date-only";
+import { formatDate, todayLocal } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 type CapaTasksTabProps = {
@@ -261,16 +261,18 @@ export function CapaTasksTab({ capa }: CapaTasksTabProps) {
                     </div>
 
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        {assignedInfo?.username && (
+                        {assignedInfo && (
                             <div className="flex items-center gap-1">
                                 <User className="h-3 w-3" />
-                                {assignedInfo.username}
+                                {userName(assignedInfo)}
                             </div>
                         )}
                         {task.due_date && (
-                            <div className={`flex items-center gap-1 ${task.is_overdue ? "text-destructive" : ""}`}>
+                            // Overdue in red; due today flagged too, not left plain (walk 2026-12-02).
+                            <div className={`flex items-center gap-1 ${task.is_overdue ? "text-destructive"
+                                : task.status !== "COMPLETED" && task.due_date === todayLocal() ? "font-medium text-warning" : ""}`}>
                                 <Calendar className="h-3 w-3" />
-                                {formatDate(task.due_date)}
+                                {task.status !== "COMPLETED" && task.due_date === todayLocal() ? "Due today" : formatDate(task.due_date)}
                             </div>
                         )}
                         <Badge variant="secondary" className="text-xs">
@@ -518,7 +520,8 @@ export function CapaTasksTab({ capa }: CapaTasksTabProps) {
                     <div className="flex items-start gap-2 p-3 bg-muted/50 rounded-lg text-sm text-muted-foreground">
                         <Info className="h-4 w-4 mt-0.5 shrink-0" />
                         <p>
-                            Assigned users receive an email notification when tasks are created.
+                            Assigned people are notified when tasks are created (in the app; by email
+                            where email is switched on).
                             When all tasks are completed and RCA is finalized, the CAPA initiator and QA team
                             will be notified that this CAPA is ready for verification.
                         </p>

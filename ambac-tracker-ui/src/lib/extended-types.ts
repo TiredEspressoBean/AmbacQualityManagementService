@@ -44,6 +44,15 @@ export function asUserInfo(info: unknown): UserInfo | null {
     return info as UserInfo;
 }
 
+/** How a person reads on a page: their name. The username or email only when no name
+ *  is on file (UserSelectSerializer's full_name already falls back the same way). */
+export function userName(info: unknown, fallback = "—"): string {
+    const u = asUserInfo(info);
+    if (!u) return fallback;
+    const parts = `${u.first_name ?? ""} ${u.last_name ?? ""}`.trim();
+    return u.full_name || parts || u.username || u.email || fallback;
+}
+
 export function asOrderDetailInfo(info: unknown): OrderDetailInfo | null {
     if (!info || typeof info !== 'object') return null;
     return info as OrderDetailInfo;

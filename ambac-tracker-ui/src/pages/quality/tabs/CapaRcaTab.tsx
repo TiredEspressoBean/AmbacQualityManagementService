@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/date-only";
 import { useState } from "react"
 import { schemas, type RcaMethodEnum } from "@/lib/api/generated"
-import { asUserInfo } from "@/lib/extended-types"
+import { asUserInfo, userName } from "@/lib/extended-types"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -395,8 +395,8 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
                                         <StatusBadge status={rca.root_cause_verification_status} label={rca.root_cause_verification_status_display} />
                                     </CardTitle>
                                     <CardDescription>
-                                        {asUserInfo(rca.conducted_by_info)?.username && (
-                                            <>Conducted by {asUserInfo(rca.conducted_by_info)?.username}</>
+                                        {asUserInfo(rca.conducted_by_info) && (
+                                            <>Conducted by {userName(rca.conducted_by_info)}</>
                                         )}
                                         {rca.conducted_date && (
                                             <> on {formatDate(rca.conducted_date)}</>

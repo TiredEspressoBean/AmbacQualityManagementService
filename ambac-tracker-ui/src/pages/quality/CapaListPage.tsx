@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useListCapas } from "@/hooks/useListCapas";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { asUserInfo } from "@/lib/extended-types";
+import { asUserInfo, userName } from "@/lib/extended-types";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage";
 import { EditCapaActionsCell } from "@/components/edit-capa-action-cell";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -147,8 +147,10 @@ export function CapaListPage() {
                 col({
                     header: "Assigned To",
                     renderCell: (capa) => {
-                        const info = asUserInfo(capa.assigned_to_info);
-                        return info?.username || info?.email || <span className="text-muted-foreground">Unassigned</span>;
+                        // A name, not a clipped email (walk 2026-12-02).
+                        return asUserInfo(capa.assigned_to_info)
+                            ? userName(capa.assigned_to_info)
+                            : <span className="text-muted-foreground">Unassigned</span>;
                     },
                 }),
             ]}
