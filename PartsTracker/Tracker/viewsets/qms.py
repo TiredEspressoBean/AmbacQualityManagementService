@@ -480,8 +480,11 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         # read per row: fetched once for the page.
         return qs.select_related('assigned_to', 'resolution_completed_by', 'part__part_type',
                                  'part__work_order', 'ncr__containment_completed_by', 'ncr__raised_by', 'ncr__work_order',
+                                 'step',
                                  ).prefetch_related(
-            'quality_reports', 'documents', 'ncr__dispositions__part', 'ncr__dispositions__material_lot',
+            # Defects and annotations: the 3D-annotation check walks them per report.
+            'quality_reports__errors', 'quality_reports__annotations',
+            'documents', 'ncr__dispositions__part', 'ncr__dispositions__material_lot',
             'ncr__batch_execution__parts').distinct()
 
     @extend_schema(

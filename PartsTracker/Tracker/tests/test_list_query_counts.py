@@ -185,3 +185,71 @@ class QualityReportListQueryCountTests(_CountMixin, TenantTestCase):
         small = self._count('/api/QualityReports/?limit=100')
         self._reports(6)
         self.assertEqual(self._count('/api/QualityReports/?limit=100'), small)
+
+
+class DispositionListQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        from Tracker.models import QualityErrorsList, WorkOrder, WorkOrderStatus
+        self.grant_tenant_permissions(self.user_a, self.tenant_a,
+                                      ['view_quarantinedisposition', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self.pt = PartTypes.objects.create(name='Pump', ID_prefix='PM-')
+        process = Processes.objects.create(name='Pump build', part_type=self.pt,
+                                           status=ProcessStatus.APPROVED, approved_by=self.user_a)
+        self.step = Steps.objects.create(name='Bore check', part_type=self.pt)
+        ProcessStep.objects.create(process=process, step=self.step, order=1, is_entry_point=True)
+        self.wo = WorkOrder.objects.create(ERP_id='WO-P', quantity=10, process=process,
+                                           workorder_status=WorkOrderStatus.IN_PROGRESS)
+        self.defect = QualityErrorsList.objects.create(error_name='Bore oversize', part_type=self.pt)
+        self._n = 0
+
+    def _dispositions(self, n):
+        from Tracker.models import NCR, Parts, QualityReports, QuarantineDisposition
+        for _ in range(n):
+            self._n += 1
+            part = Parts.objects.create(ERP_id=f'PM-{self._n}', part_type=self.pt, work_order=self.wo,
+                                        step=self.step)
+            qr = QualityReports.objects.create(part=part, step=self.step, status='FAIL',
+                                               detected_by=self.user_a)
+            qr.errors.add(self.defect)
+            ncr = NCR.objects.create(description=f'Bore oversize {self._n}')
+            d = QuarantineDisposition.objects.create(ncr=ncr, part=part, step=self.step,
+                                                     assigned_to=self.user_a)
+            d.quality_reports.add(qr)
+
+    def test_the_disposition_list_does_not_grow_with_dispositions(self):
+        self._dispositions(2)
+        small = self._count('/api/QuarantineDispositions/?limit=200')
+        self._dispositions(6)
+        self.assertEqual(self._count('/api/QuarantineDispositions/?limit=200'), small)
+
+
+class AccessListQueryCountTests(_CountMixin, TenantTestCase):
+    def setUp(self):
+        super().setUp()
+        self.grant_tenant_permissions(self.user_a, self.tenant_a,
+                                      ['view_user', 'view_tenantgroup', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        self._n = 0
+
+    def _people(self, n):
+        from django.contrib.auth import get_user_model
+        for _ in range(n):
+            self._n += 1
+            user = get_user_model().objects.create_user(
+                username=f'person{self._n}', email=f'p{self._n}@tenant-a.com', password='x',
+                tenant=self.tenant_a)
+            self.grant_tenant_permissions(user, self.tenant_a, ['view_parts'])
+
+    def test_the_group_list_does_not_grow_with_groups(self):
+        self._people(2)
+        small = self._count('/api/TenantGroups/')
+        self._people(6)
+        self.assertEqual(self._count('/api/TenantGroups/'), small)
+
+    def test_the_user_list_does_not_grow_with_users(self):
+        self._people(2)
+        small = self._count('/api/User/')
+        self._people(6)
+        self.assertEqual(self._count('/api/User/'), small)

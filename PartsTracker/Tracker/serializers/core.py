@@ -416,6 +416,44 @@ class TenantMinimalSerializer(serializers.Serializer):
     slug = serializers.SlugField(read_only=True)
 
 
+class _UserListSerializer(serializers.ListSerializer):
+    """Reads a page's groups, memberships and open invitations in one pass each, not
+    three-plus queries per user (slow-page review 2026-12-02). Each answer matches the
+    per-user method's; a user missing from a map falls back to it."""
+
+    def to_representation(self, data):
+        from django.db.models import Count
+        from Tracker.models import TenantGroup, TenantMembership, UserInvitation
+        items = list(data.all() if hasattr(data, 'all') else data)
+        ids = [u.pk for u in items]
+        request = self.context.get('request')
+        page = {}
+        if request is not None and ids:
+            group_tenant = getattr(request.user, 'tenant', None)
+            if group_tenant is not None:
+                pairs = list(TenantGroup.objects.filter(tenant=group_tenant, role_assignments__user__in=ids)
+                             .values_list('role_assignments__user', 'id').distinct())
+                groups = {g.id: g for g in TenantGroup.objects.filter(id__in={gid for _u, gid in pairs})
+                          .annotate(_user_count=Count('role_assignments__user', distinct=True))}
+                by_user = {pk: [] for pk in ids}
+                for user_id, group_id in pairs:
+                    by_user[user_id].append(groups[group_id])
+                page['groups'] = {pk: TenantGroupSerializer(sorted(gs, key=lambda g: g.name), many=True).data
+                                  for pk, gs in by_user.items()}
+            member_tenant = getattr(request, 'tenant', None)
+            if member_tenant is not None:
+                status = dict(TenantMembership.objects.filter(user__in=ids, tenant=member_tenant)
+                              .values_list('user_id', 'status'))
+                page['membership'] = {pk: status.get(pk) or 'NONE' for pk in ids}
+            open_invites = {}
+            for inv in (UserInvitation.objects.filter(user__in=ids, accepted_at__isnull=True)  # tenant-safe: by the user FK
+                        .order_by('user_id', '-sent_at')):
+                open_invites.setdefault(inv.user_id, inv)
+            page['invitation'] = {pk: open_invites.get(pk) for pk in ids}
+        self.child.context['user_page'] = page
+        return super().to_representation(items)
+
+
 class UserSerializer(SecureModelMixin):
     """Enhanced user serializer with company and permission info"""
     full_name = serializers.SerializerMethodField()
@@ -452,14 +490,19 @@ class UserSerializer(SecureModelMixin):
     def get_invitation_state(self, obj):
         from django.utils import timezone
         from Tracker.models import UserInvitation
-        inv = (UserInvitation.objects.filter(user=obj, accepted_at__isnull=True)  # tenant-safe: by the user FK
-               .order_by('-sent_at').first())
+        page = self.context.get('user_page', {}).get('invitation')
+        if page is not None and obj.pk in page:
+            inv = page[obj.pk]
+        else:
+            inv = (UserInvitation.objects.filter(user=obj, accepted_at__isnull=True)  # tenant-safe: by the user FK
+                   .order_by('-sent_at').first())
         if inv is None:
             return None
         return 'pending' if inv.expires_at > timezone.now() else 'expired'
 
     class Meta:
         model = User
+        list_serializer_class = _UserListSerializer
         fields = (
             'id', 'username', 'first_name', 'last_name', 'email', 'full_name', 'is_staff', 'is_active', 'date_joined',
             'last_login', 'parent_company', 'parent_company_id', 'contact_role', 'groups',
@@ -502,6 +545,9 @@ class UserSerializer(SecureModelMixin):
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_groups(self, obj):
         """Get user groups (tenant-scoped)"""
+        page = self.context.get('user_page', {}).get('groups')
+        if page is not None and obj.pk in page:
+            return page[obj.pk]
         # Get tenant from request context if available, otherwise use obj's tenant
         request = self.context.get('request')
         tenant = getattr(request.user, 'tenant', None) if request else getattr(obj, 'tenant', None)
@@ -515,6 +561,9 @@ class UserSerializer(SecureModelMixin):
         administered): 'ACTIVE'/'SUSPENDED' from TenantMembership, or 'NONE' if
         there is no membership row. Falls back to the user's home tenant when
         there is no request-tenant context."""
+        page = self.context.get('user_page', {}).get('membership')
+        if page is not None and obj.pk in page:
+            return page[obj.pk]
         request = self.context.get('request')
         tenant = getattr(request, 'tenant', None) if request else None
         if tenant is None:
@@ -654,6 +703,9 @@ class TenantGroupSerializer(serializers.ModelSerializer):
     @extend_schema_field({"type": "integer"})
     def get_user_count(self, obj):
         """Return count of users in this group via UserRole"""
+        annotated = getattr(obj, '_user_count', None)  # a user list page counts them in one pass
+        if annotated is not None:
+            return annotated
         return obj.role_assignments.values('user').distinct().count()
 
 

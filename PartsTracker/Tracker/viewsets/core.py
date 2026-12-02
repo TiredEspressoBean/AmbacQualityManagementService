@@ -260,7 +260,7 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             return User.objects.none()
 
         # Start with the base queryset from parent (applies standard mixin processing)
-        qs = super().get_queryset().select_related('parent_company', 'tenant')
+        qs = super().get_queryset().select_related('parent_company', 'tenant', 'job_role')
 
         user = self.request.user
         request_tenant = self.tenant  # From middleware

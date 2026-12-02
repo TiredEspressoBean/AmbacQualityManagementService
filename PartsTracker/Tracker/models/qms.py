@@ -1188,9 +1188,13 @@ class QuarantineDisposition(SecureModel):
 
         # A superseded report was withdrawn (its capture voided): annotating the defect it
         # claimed would record one that wasn't there (walk 2026-10-22).
-        for report in self.quality_reports.filter(superseded_at__isnull=True):
+        # Walks `.all()` so the disposition list's prefetch serves it (it asked per row,
+        # twice — can_be_completed and the blockers; slow-page review 2026-12-02).
+        for report in self.quality_reports.all():
+            if report.superseded_at is not None:
+                continue
             # Check if any error type on this report requires 3D annotation
-            requires_annotation = report.errors.filter(requires_3d_annotation=True).exists()
+            requires_annotation = any(e.requires_3d_annotation for e in report.errors.all())
 
             if requires_annotation:
                 # Check if the report has any annotations
