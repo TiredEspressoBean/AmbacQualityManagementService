@@ -28,6 +28,7 @@ import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { downloadCsv } from "@/lib/csv";
 import { formatDate, formatMonth } from "@/lib/date-only";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const HORIZONS = [6, 12, 24, 36];
 
@@ -395,7 +396,8 @@ export function CapacityPlanningPage() {
     tab?: string; part_type?: string; quantity?: number; due?: string;
   };
   const [partType, setPartType] = useState(search.part_type ?? "");
-  const [quantity, setQuantity] = useState(search.quantity ? String(search.quantity) : "100");
+  // Empty unless a link brings one: a prefilled 100 was easy to check by mistake.
+  const [quantity, setQuantity] = useState(search.quantity ? String(search.quantity) : "");
   const [targetDate, setTargetDate] = useState(search.due ?? "");
   const [submitted, setSubmitted] = useState<{
     part_type: string; quantity: number; target_date: string; months: number;
@@ -825,7 +827,7 @@ export function CapacityPlanningPage() {
             <div className="grid gap-1 sm:col-span-2">
               <Label className="text-xs">Part type</Label>
               <Select value={partType} onValueChange={setPartType}>
-                <SelectTrigger><SelectValue placeholder="Choose a part type" /></SelectTrigger>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Choose a part type" /></SelectTrigger>
                 <SelectContent>
                   {partTypes.map((p: any) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
@@ -840,8 +842,8 @@ export function CapacityPlanningPage() {
             </div>
             <div className="grid gap-1">
               <Label className="text-xs">Wanted by</Label>
-              <Input type="date" value={targetDate}
-                     onChange={(e) => setTargetDate(e.target.value)} />
+              {/* The app's date popover, not the browser's mm/dd/yyyy box. */}
+              <DatePicker value={targetDate} onChange={setTargetDate} />
             </div>
             <div className="sm:col-span-4">
               <Button
