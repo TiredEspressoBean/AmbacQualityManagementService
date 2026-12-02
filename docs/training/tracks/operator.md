@@ -178,10 +178,18 @@ start the cycle.
 
 1. Scan `INJ-OPS-021` and **Start**. Fit the nozzle, control valve and solenoid with
    new seals, record the **Assembly Torque** (25 Nm ± 2) and confirm the seals.
-2. **Complete step**. You don't scan the components: the nozzle, valve, solenoid,
+2. **Seal & O-ring kit**: say whether you fitted a new kit: **Used** (and how
+   many) or **Not used**. The kit is an optional part, so only your answer says
+   whether one came off the shelf. If you took it from a particular lot, **Name the
+   lot**. Otherwise it's taken from the job's kit, else the oldest on the shelf.
+3. **Complete step**. You don't scan the components: the nozzle, valve, solenoid,
    spring and seals are drawn from stock and recorded against this injector when you
-   complete the step.
-3. 021 waits for its lot-mate. Do the same for `INJ-OPS-022`: when it's complete,
+   complete the step, and a seal kit too if you said Used.
+
+   **Try to break it:** press **Complete step** before answering the kit
+   question. It's refused: *"Say whether Seal & O-Ring Kit was used on
+   INJ-OPS-021"*.
+4. 021 waits for its lot-mate. Do the same for `INJ-OPS-022`: when it's complete,
    both move on together.
 
 Assembly also uses a press-fit die, and a die is good for so many bodies. **PF-1**

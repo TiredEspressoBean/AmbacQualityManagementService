@@ -59,17 +59,23 @@ you.
 
 Log in as Maria. The home page is a list of decisions waiting on you:
 
+- **Needs you**, at the top: everything waiting on you personally, overdue first:
+  approvals, your dispositions and the ones nobody has taken yet, lots held at
+  receiving and lots to inspect, and your own training due. **See all in Inbox**
+  opens the full list.
 - **Needs attention**: a whole-lot reject an inspector has asked for, a finding on a
   repair unit waiting for a decision, a repair unit waiting on its customer's answer,
   NCRs open more than 7 days, decisions waiting to be made, parts in quarantine,
   CAPAs waiting for their effectiveness check.
-- **Quality**: open NCRs, quarantined parts, NCRs awaiting a CAPA decision, active
-  and overdue CAPAs, first pass yield.
-- **NCRs to take**: NCRs nobody owns yet, one row per NCR, with **Take it**; and
-  **My NCRs**: the ones you own, with what each still needs.
+- **Work in progress**: what the shop has running now, and who's off the clock.
+- **My NCRs**: the NCRs you own, with what each still needs; and **NCRs to take**:
+  NCRs nobody owns yet, one row per NCR, with **Take it**. **NCR aging** shows how
+  long the open ones have been open.
 - **Overdue calibrations**: every gauge past its due date, shop-wide.
-- **Supplier qualifications expiring**, **Competency coverage** and **Training**.
-- **Approvals in flight**, and **My quality actions**: what is assigned to you.
+- **Supplier qualifications expiring**, **Approvals in flight** (every approval
+  pending in the shop, not only yours) and **Periodic review due**.
+- **Quality**: open NCRs, quarantined parts, NCRs awaiting a CAPA decision, active
+  and overdue CAPAs, first pass yield; with **Competency coverage** and **Training**.
 
 **Exercise 1.1.** From the home page alone, say which gauges are overdue and by how
 long, which lot is waiting on your decision and why, and how many approvals are
