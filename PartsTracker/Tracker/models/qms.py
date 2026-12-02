@@ -1730,6 +1730,12 @@ class CAPA(SecureModel):
             if hasattr(self, 'tasks') and self._live_tasks().exists():
                 return CapaStatus.PENDING_VERIFICATION
 
+        # A plan awaiting its approval (or rejected) hasn't started, whatever containment
+        # tasks it holds: work begins once approved (ruling 2026-10-20). It read "In
+        # progress" beside "needs approval before work can begin" (walk 2026-12-02).
+        if self.approval_status in ('PENDING', 'REJECTED'):
+            return CapaStatus.OPEN
+
         # Check if work has started
         has_tasks = hasattr(self, 'tasks') and self._live_tasks().exists()
         has_rca = hasattr(self, 'rca_records') and self.rca_records.exists()
@@ -1782,6 +1788,8 @@ class CAPA(SecureModel):
                 Exists(any_task) & ~Exists(open_task) & Exists(rca_done),
                 then=Value(CapaStatus.PENDING_VERIFICATION),
             ),
+            # Awaiting (or refused) plan approval: not started (see computed_status).
+            When(approval_status__in=['PENDING', 'REJECTED'], then=Value(CapaStatus.OPEN)),
             When(
                 Exists(any_task) | Exists(any_rca),
                 then=Value(CapaStatus.IN_PROGRESS),

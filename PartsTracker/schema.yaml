@@ -91377,11 +91377,13 @@ components:
     TrainingDueItemStatusEnum:
       enum:
       - MISSING
+      - BELOW_LEVEL
       - OVERDUE
       - EXPIRING
       type: string
       description: |-
         * `MISSING` - MISSING
+        * `BELOW_LEVEL` - BELOW_LEVEL
         * `OVERDUE` - OVERDUE
         * `EXPIRING` - EXPIRING
     TrainingMatrix:

@@ -112,6 +112,17 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
         # tenant-safe: ids from the tenant-scoped viewset queryset
         return CalibrationRecord.objects.filter(id__in=qs.values('id')).latest_per_equipment()
 
+    def get_serializer_context(self):
+        """Each gauge's latest record, so an older one reads SUPERSEDED, not Current
+        (walk 2026-12-02). Computed once per request over the tenant's records — the same
+        rule as the dashboard and the status filter (`_latest`)."""
+        context = super().get_serializer_context()
+        if not getattr(self, 'swagger_fake_view', False) and getattr(self, 'tenant', None) is not None:
+            context['latest_calibration_ids'] = set(  # tenant-safe: explicit tenant filter
+                CalibrationRecord.objects.filter(tenant=self.tenant)
+                .latest_per_equipment().values_list('id', flat=True))
+        return context
+
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return CalibrationRecord.objects.none()

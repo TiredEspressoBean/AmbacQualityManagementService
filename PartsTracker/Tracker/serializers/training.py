@@ -70,7 +70,7 @@ class TrainingDueItemSerializer(serializers.Serializer):
     user_name = serializers.CharField()
     training_type_id = serializers.CharField()
     training_name = serializers.CharField()
-    status = serializers.ChoiceField(choices=['MISSING', 'OVERDUE', 'EXPIRING'])
+    status = serializers.ChoiceField(choices=['MISSING', 'BELOW_LEVEL', 'OVERDUE', 'EXPIRING'])
     status_text = serializers.CharField()
     days = serializers.IntegerField(allow_null=True)
     due_date = serializers.DateField(allow_null=True)

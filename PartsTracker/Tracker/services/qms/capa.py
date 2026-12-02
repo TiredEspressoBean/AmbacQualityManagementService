@@ -88,6 +88,15 @@ def transition_capa(capa: CAPA, new_status, user, notes: str | None = None) -> C
         )
 
     # Validate requirements for specific transitions
+    if current == CapaStatus.OPEN and new_status == CapaStatus.IN_PROGRESS:
+        # Work begins only once the plan is approved (ruling 2026-10-20: QA Manager
+        # approval gates Major/Critical CAPAs). The status reached In progress beside
+        # "needs approval before work can begin" (walk 2026-12-02). Containment is
+        # tasks, worked regardless.
+        if capa_plan_refusal(capa):
+            raise ValueError(
+                f"This {capa.get_severity_display()} CAPA needs QA Manager approval before "
+                f"work begins; containment can go ahead.")
     if new_status == CapaStatus.PENDING_VERIFICATION:
         if not capa.rca_complete():
             raise ValueError("Cannot move to PENDING_VERIFICATION: RCA not completed")

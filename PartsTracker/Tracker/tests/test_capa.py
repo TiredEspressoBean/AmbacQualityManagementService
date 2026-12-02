@@ -328,6 +328,31 @@ class CAPAApprovalTestCase(TenantTestCase):
         self.assertTrue(capa.approval_required)
         self.assertEqual(capa.approval_status, 'PENDING')
 
+    def test_a_major_capa_does_not_start_before_its_approval(self):
+        """Walk 2026-12-02: CAPA-2024-005 read In progress beside "needs management
+        approval before work can begin". Work begins once approved (ruling 2026-10-20)."""
+        from Tracker.services.qms.capa import transition_capa
+        capa = CAPA.objects.create(capa_type='CORRECTIVE', severity='MAJOR',
+                                   problem_statement="Major issue", initiated_by=self.user,
+                                   assigned_to=self.user)
+        self.assertEqual(capa.approval_status, 'PENDING')
+        # A containment task doesn't make it "In progress" while the plan waits.
+        from Tracker.models import CapaTasks
+        CapaTasks.objects.create(capa=capa, task_type='CONTAINMENT', description="Hold stock",
+                                 assigned_to=self.user)
+        self.assertEqual(capa.computed_status, 'OPEN')
+        annotated = CAPA.objects.filter(pk=capa.pk).annotate(
+            s=CAPA.computed_status_annotation()).values_list('s', flat=True).get()
+        self.assertEqual(annotated, 'OPEN')
+        with self.assertRaisesMessage(ValueError, "needs QA Manager approval before work begins"):
+            transition_capa(capa, 'IN_PROGRESS', self.user)
+        capa.refresh_from_db()
+        self.assertEqual(capa.status, 'OPEN')
+        CAPA.objects.filter(pk=capa.pk).update(approval_status='APPROVED')
+        capa.refresh_from_db()
+        transition_capa(capa, 'IN_PROGRESS', self.user)
+        self.assertEqual(capa.status, 'IN_PROGRESS')
+
 
 class CAPASeverityTemplateTests(TenantTestCase):
     """Severity chooses the approval template. CAPA_CRITICAL and CAPA_MAJOR were seeded

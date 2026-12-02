@@ -19461,12 +19461,13 @@ export type TrainingDueItem = {
 export type TrainingDueItemStatusEnum =
   /**
    * * `MISSING` - MISSING
+   * `BELOW_LEVEL` - BELOW_LEVEL
    * `OVERDUE` - OVERDUE
    * `EXPIRING` - EXPIRING
    *
-   * @enum MISSING, OVERDUE, EXPIRING
+   * @enum MISSING, BELOW_LEVEL, OVERDUE, EXPIRING
    */
-  "MISSING" | "OVERDUE" | "EXPIRING";
+  "MISSING" | "BELOW_LEVEL" | "OVERDUE" | "EXPIRING";
 export type TrainingMatrix = {
   qualified_at: number;
   job_roles: Array<TrainingMatrixColumn>;
@@ -29125,7 +29126,12 @@ const InviteViewerResponse = z.object({
   user_created: z.boolean(),
 });
 const InviteError = z.object({ detail: z.string() });
-const TrainingDueItemStatusEnum = z.enum(["MISSING", "OVERDUE", "EXPIRING"]);
+const TrainingDueItemStatusEnum = z.enum([
+  "MISSING",
+  "BELOW_LEVEL",
+  "OVERDUE",
+  "EXPIRING",
+]);
 const TrainingDueItem = z.object({
   user_id: z.number().int(),
   user_name: z.string(),

@@ -153,3 +153,29 @@ class CalibrationExposureTests(TenantTestCase):
         rows = {r.report_number: r for r in exposure_for(fail).reports}
         self.assertEqual(set(rows["QR-LOAD"].part_ids), {str(p.pk) for p in members})
         self.assertEqual(rows["QR-FEB"].part_ids, ())
+
+
+
+class SupersededCalibrationTests(TenantTestCase):
+    """Walk 2026-12-02: a gauge's older calibration read "Current" beside its newer one.
+    Only the latest per gauge is in force; the others read SUPERSEDED."""
+
+    def test_only_the_latest_record_per_gauge_is_current(self):
+        eq_type = EquipmentType.objects.create(tenant=self.tenant_a, name="Micrometer")
+        gauge = Equipments.objects.create(tenant=self.tenant_a, name="MIC-1", serial_number="MIC-1",
+                                          equipment_type=eq_type)
+        today = datetime.date.today()
+
+        def cal(on):
+            return CalibrationRecord.objects.create(
+                tenant=self.tenant_a, equipment=gauge, calibration_date=on,
+                due_date=on + datetime.timedelta(days=365), result='PASS')
+        older = cal(today - datetime.timedelta(days=30))
+        newer = cal(today)
+        self.grant_tenant_permissions(self.user_a, self.tenant_a,
+                                      ['view_calibrationrecord', 'full_tenant_access'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        rows = {r["id"]: r for r in self.client.get('/api/CalibrationRecords/?limit=50').json()["results"]}
+        self.assertEqual(rows[str(newer.pk)]["status"], 'CURRENT')
+        self.assertEqual(rows[str(older.pk)]["status"], 'SUPERSEDED')
+        self.assertFalse(rows[str(older.pk)]["is_current"])

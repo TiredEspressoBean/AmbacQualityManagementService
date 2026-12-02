@@ -710,6 +710,9 @@ def _merge_strictest(a: dict, b: dict) -> dict:
 DUE_MISSING = 'MISSING'
 DUE_OVERDUE = 'OVERDUE'
 DUE_EXPIRING = 'EXPIRING'
+# Holds the training in date, below the level the work needs (walk 2026-12-02: it read
+# "Missing" for someone current at L1 where L3 is required).
+DUE_BELOW_LEVEL = 'BELOW_LEVEL'
 
 
 @dataclass(frozen=True)
@@ -719,9 +722,11 @@ class TrainingDue:
     user_name: str
     training_type_id: str
     training_name: str
-    status: str            # DUE_MISSING | DUE_OVERDUE | DUE_EXPIRING
+    status: str            # DUE_MISSING | DUE_BELOW_LEVEL | DUE_OVERDUE | DUE_EXPIRING
     days: int | None       # overdue / missing-past-grace by N days, or expires in N days
     due_date: object       # date | None: expiry, or joined + grace; None = due from day one
+    held_level: int | None = None       # BELOW_LEVEL: the in-date level they hold
+    required_level: int | None = None   # BELOW_LEVEL: the level the work needs
 
     @property
     def status_text(self) -> str:
@@ -729,6 +734,8 @@ class TrainingDue:
             return f"Expires in {self.days} day{'' if self.days == 1 else 's'}"
         if self.status == DUE_OVERDUE:
             return f"Overdue {self.days} day{'' if self.days == 1 else 's'}"
+        if self.status == DUE_BELOW_LEVEL:
+            return f"Below required level (L{self.held_level} of L{self.required_level})"
         return "Missing"
 
 
@@ -791,10 +798,11 @@ def training_due(tenant, *, training_type_ids=None, include_missing=True,
                 continue
             name = u.get_full_name() or u.username
 
-            def item(status, days, due_date):
+            def item(status, days, due_date, held_level=None):
                 return TrainingDue(user_id=u.id, user_name=name, training_type_id=str(t.id),
                                    training_name=t.name, status=status, days=days,
-                                   due_date=due_date)
+                                   due_date=due_date, held_level=held_level,
+                                   required_level=level if held_level is not None else None)
 
             # The longest-lasting record AT the required level decides (as the scheduler's
             # lapse check does): a lower-level renewal neither satisfies nor hides it.
@@ -824,7 +832,13 @@ def training_due(tenant, *, training_type_ids=None, include_missing=True,
             due = fell.astimezone(tz).date() + timedelta(days=t.complete_within_days or 0)
             if today < due:
                 continue  # still inside the grace period
-            items.append(item(DUE_MISSING, (today - due).days, due))
+            # Held in date, but below the level: not missing — the level is.
+            in_date = [r.level for r in records.get((u.id, col), ())
+                       if r.expires_date is None or r.expires_date >= today]
+            if in_date:
+                items.append(item(DUE_BELOW_LEVEL, (today - due).days, due, held_level=max(in_date)))
+            else:
+                items.append(item(DUE_MISSING, (today - due).days, due))
     return items
 
 

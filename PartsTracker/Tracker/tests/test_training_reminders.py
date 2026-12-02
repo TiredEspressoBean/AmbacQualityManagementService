@@ -14,7 +14,7 @@ from Tracker.services.core.clock import tenant_today
 from Tracker.services.core.notifications.schedule import fire_schedule
 from Tracker.services.core.notifications.scheduled_content import get_provider
 from Tracker.services.training import (
-    DUE_EXPIRING, DUE_MISSING, DUE_OVERDUE, build_training_matrix, create_training_record,
+    DUE_EXPIRING, DUE_BELOW_LEVEL, DUE_MISSING, DUE_OVERDUE, build_training_matrix, create_training_record,
     create_training_requirement, training_due,
 )
 from Tracker.tests.base import TenantTestCase
@@ -104,10 +104,14 @@ class TrainingDueTests(_Fixture):
         self._record(self.bob, self.harass, level=1)
         self.assertNotIn(("Bob", "Harassment Prevention"), self._due())
         self.assertIn(("Alice", "Harassment Prevention"), self._due())
-        # A levelled type still asks for its level.
-        create_training_requirement(tenant=self.tenant_a, training_type=self.cmm, job_role=self.role)
+        # A levelled type still asks for its level. Held in date below it, it is below
+        # the level, not missing (walk 2026-12-02).
+        req = create_training_requirement(tenant=self.tenant_a, training_type=self.cmm, job_role=self.role)
         self._record(self.alice, self.cmm, level=1)
-        self.assertEqual(self._due()[("Alice", "CMM Operation")].status, DUE_MISSING)
+        item = self._due()[("Alice", "CMM Operation")]
+        self.assertEqual((item.status, item.held_level, item.required_level),
+                         (DUE_BELOW_LEVEL, 1, req.min_level))
+        self.assertEqual(item.status_text, f"Below required level (L1 of L{req.min_level})")
 
 
 class TrainingDueProviderTests(_Fixture):

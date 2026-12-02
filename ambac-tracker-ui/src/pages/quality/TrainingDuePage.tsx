@@ -26,6 +26,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 const STATUS_BADGE: Record<string, "destructive" | "secondary" | "outline"> = {
     OVERDUE: "destructive",
     MISSING: "secondary",
+    BELOW_LEVEL: "secondary",
     EXPIRING: "outline",
 };
 
@@ -69,6 +70,7 @@ export function TrainingDuePage() {
                                 <SelectItem value="ALL">Everything due</SelectItem>
                                 <SelectItem value="OVERDUE">Overdue</SelectItem>
                                 <SelectItem value="MISSING">Missing</SelectItem>
+                                <SelectItem value="BELOW_LEVEL">Below required level</SelectItem>
                                 <SelectItem value="EXPIRING">Expiring</SelectItem>
                             </SelectContent>
                         </Select>

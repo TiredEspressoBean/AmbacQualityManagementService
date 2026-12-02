@@ -30,6 +30,17 @@ class CalibrationRecordSerializer(SecureModelMixin):
     CORRECTED_FIELDS = ('equipment', 'calibration_date', 'due_date', 'result', 'calibration_type',
                         'as_found_in_tolerance', 'adjustments_made')
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Only a gauge's latest record is in force: an older one read "Current" beside
+        # its newer record (walk 2026-12-02). The latest ids come from the viewset, one
+        # pass per request (CalibrationRecordQuerySet.latest_per_equipment).
+        latest = self.context.get('latest_calibration_ids')
+        if latest is not None and instance.pk not in latest and not instance.archived:
+            data['status'] = 'SUPERSEDED'
+            data['is_current'] = False
+        return data
+
     def create(self, validated_data):
         validated_data.pop('edit_reason', None)
         return super().create(validated_data)

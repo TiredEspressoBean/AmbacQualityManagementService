@@ -1382,7 +1382,7 @@ function TrainingStripBlock() {
         <StatSection icon={GraduationCap} title="Training">
             <StatTile label="Current" value={data.current} icon={GraduationCap} link="/quality/training" />
             <StatTile
-                label="Expiring soon" value={data.expiring_soon} icon={CalendarClock}
+                label="Records expiring" value={data.expiring_soon} icon={CalendarClock}
                 link="/quality/training"
                 variant={data.expiring_soon > 0 ? "warning" : "default"}
             />

@@ -41582,11 +41582,12 @@ export interface components {
         };
         /**
          * @description * `MISSING` - MISSING
+         *     * `BELOW_LEVEL` - BELOW_LEVEL
          *     * `OVERDUE` - OVERDUE
          *     * `EXPIRING` - EXPIRING
          * @enum {string}
          */
-        TrainingDueItemStatusEnum: "MISSING" | "OVERDUE" | "EXPIRING";
+        TrainingDueItemStatusEnum: "MISSING" | "BELOW_LEVEL" | "OVERDUE" | "EXPIRING";
         /** @description Operators x training-types competency matrix. */
         TrainingMatrix: {
             qualified_at: number;

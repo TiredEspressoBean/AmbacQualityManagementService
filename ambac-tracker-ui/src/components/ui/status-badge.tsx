@@ -225,6 +225,8 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     CURRENT: { icon: CheckCircle2, colorClass: COLORS.success, label: "Current" },
     DUE_SOON: { icon: Clock, colorClass: COLORS.warning, label: "Due Soon" },
     OVERDUE: { icon: XCircle, colorClass: COLORS.danger, label: "Overdue" },
+    // An older calibration of a gauge that has a newer one: history, not in force.
+    SUPERSEDED: { icon: Clock, colorClass: COLORS.neutral, label: "Superseded" },
     IN_TOLERANCE: { icon: CheckCircle2, colorClass: COLORS.success, label: "In Tolerance" },
     OUT_OF_TOLERANCE: { icon: XCircle, colorClass: COLORS.danger, label: "Out of Tolerance" },
     ADJUSTED: { icon: Wrench, colorClass: COLORS.warning, label: "Adjusted" },
