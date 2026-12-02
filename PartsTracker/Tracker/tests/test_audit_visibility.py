@@ -101,6 +101,22 @@ class AuditVisibilityTests(TenantTestCase):
         self.assertIn(self.entry.id, ids)
         self.assertNotIn(system.id, ids)
 
+    def test_an_access_entry_shows_what_was_done_not_who_the_person_is(self):
+        """Walk 2026-12-02: a document's history listed "User Citizenship: USA" and
+        "User Us Person: True" from a view's stored payload. The trail keeps it (an
+        export-control review reads it); the API shows the verb only."""
+        LogEntry.objects.create(
+            content_type=self.part_ct, object_pk=str(self.part.pk), object_repr="AUD-1",
+            action=LogEntry.Action.ACCESS, actor=self.user_a,
+            changes={"action_type": "document_view", "user_citizenship": "USA",
+                     "user_us_person": True, "itar_controlled": False})
+        resp = self._get(LINE, self._one_record())
+        access = [e for e in resp.json()["results"] if e["action"] == LogEntry.Action.ACCESS]
+        self.assertEqual(len(access), 1, resp.content)
+        self.assertEqual(access[0]["changes"], {"action_type": "document_view"})
+        self.assertEqual(access[0]["changes_display"], [{"field": "access", "old": None, "new": "Viewed"}])
+        self.assertNotIn("USA", resp.content.decode())
+
     def test_a_single_entry_for_a_hidden_record_is_not_found(self):
         resp = self._get(['view_logentry', 'view_parts'], f"/api/auditlog/{self.entry.id}/")
         self.assertEqual(resp.status_code, 404, resp.content)

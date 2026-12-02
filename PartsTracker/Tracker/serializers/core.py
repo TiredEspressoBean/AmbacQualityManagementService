@@ -712,6 +712,13 @@ class AuditLogSerializer(serializers.ModelSerializer):
         # rather than rewrite the trail.
         from Tracker.services.core.audit_visibility import mask_changes
         data['changes'] = mask_changes(data.get('changes'))
+        # An access entry's payload records the accessor's export-control posture
+        # (citizenship, US-person) and the file's details for an after-the-fact review.
+        # It stays in the trail; the API shows what was done, not who the person is
+        # (walk 2026-12-02: a document's history listed "User Citizenship: USA").
+        if instance.action == LogEntry.Action.ACCESS:
+            raw = data.get('changes') if isinstance(data.get('changes'), dict) else {}
+            data['changes'] = {'action_type': raw.get('action_type')}
         return data
 
     @extend_schema_field(AuditChangeSerializer(many=True))

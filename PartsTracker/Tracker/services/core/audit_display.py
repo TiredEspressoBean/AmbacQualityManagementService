@@ -77,6 +77,14 @@ def _choices(model, field) -> dict[str, str]:
     return {str(k): str(v) for k, v in (getattr(f, 'flatchoices', None) or [])}
 
 
+def _is_file(model, field) -> bool:
+    from django.db import models
+    try:
+        return isinstance(model._meta.get_field(field), models.FileField)
+    except Exception:  # noqa: BLE001 - no model, or a field since removed
+        return False
+
+
 def _is_datetime(model, field) -> bool:
     from django.db import models
     try:
@@ -127,8 +135,26 @@ def resolve_fk_names(entries) -> dict[tuple[type, str], str]:
     return names
 
 
+_ACCESS_VERBS = {'view': 'Viewed', 'download': 'Downloaded', 'print': 'Printed',
+                  'export': 'Exported', 'query': 'Queried'}
+
+
+def access_verb(entry) -> str:
+    """What an ACCESS entry records, as a verb: 'document_view' → "Viewed"."""
+    changes = entry.changes_dict if isinstance(entry.changes_dict, dict) else {}
+    kind = str(changes.get('action_type') or '')
+    return _ACCESS_VERBS.get(kind.rsplit('_', 1)[-1], kind.replace('_', ' ').capitalize() or 'Accessed')
+
+
 def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
-    """One entry's changes as words: names for ids, verbs for m2m, empties dropped."""
+    """One entry's changes as words: names for ids, verbs for m2m, empties dropped.
+
+    An ACCESS entry (a view, a download) is its verb alone. Its stored payload holds the
+    accessor's export-control posture (citizenship, US-person) for an after-the-fact
+    review: access-control inputs, never shown as history (walk 2026-12-02)."""
+    from auditlog.models import LogEntry
+    if getattr(entry, 'action', None) == LogEntry.Action.ACCESS:
+        return (DisplayChange(field='access', old=None, new=access_verb(entry)),)
     model = entry.content_type.model_class()
     out = []
     changes = entry.changes_dict if isinstance(entry.changes_dict, dict) else {}
@@ -158,6 +184,7 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
         # A choice field reads as its label ("In progress", not IN_PROGRESS — walk
         # 2026-12-02, a work order's History).
         choices = _choices(model, field)
+        is_file = _is_file(model, field)
 
         def show(v):
             # "Tracker.QualityReports.None" is auditlog's text for an empty related
@@ -168,6 +195,9 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
                 return _plant_time(v, as_time)
             if choices and str(v) in choices:
                 return choices[str(v)]
+            if is_file:
+                # The file's name, not where storage keeps it (tenant/date/uuid path).
+                return str(v).replace('\\', '/').rsplit('/', 1)[-1]
             return names.get((related, str(v)), str(v)) if related else str(v)
 
         o, n = show(old), show(new)

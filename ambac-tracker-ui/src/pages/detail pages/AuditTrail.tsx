@@ -66,6 +66,7 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                             <div className={`w-3 h-3 rounded-full border-2 ${
                                 entry.action === 0 ? 'bg-green-100 border-green-500' :
                                 entry.action === 1 ? 'bg-blue-100 border-blue-500' :
+                                entry.action === 3 ? 'bg-muted border-muted-foreground/40' :
                                 'bg-red-100 border-red-500'
                             }`} />
                             {index < entries.length - 1 && (
@@ -80,9 +81,14 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                                         entry.action === 0 ? 'bg-green-100 text-green-800' :
                                         entry.action === 1 ? 'bg-blue-100 text-blue-800' :
+                                        entry.action === 3 ? 'bg-muted text-muted-foreground' :
                                         'bg-red-100 text-red-800'
                                     }`}>
-                                        {actionLabel(entry.action)}
+                                        {/* An access reads as what was done ("Viewed"), by whom
+                                            beside it; it was "Unknown" with the raw payload. */}
+                                        {entry.action === 3
+                                            ? (entry.changes_display?.[0]?.new ?? "Accessed")
+                                            : actionLabel(entry.action)}
                                     </span>
                                     <span className="text-sm font-medium text-foreground">
                                         {actorName(entry.actor_info) ?? (entry.actor != null ? `User ${entry.actor}` : "System")}
@@ -98,7 +104,7 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                             <div className="text-sm text-muted-foreground mt-2">
                                 {/* changes_display names foreign keys ("Released By: Jennifer Walsh",
                                     not 187) and drops empty values; built server-side. */}
-                                {renderChanges(entry.changes_display ?? [], entry.action)}
+                                {entry.action !== 3 && renderChanges(entry.changes_display ?? [], entry.action)}
                             </div>
                         </div>
                     </div>
