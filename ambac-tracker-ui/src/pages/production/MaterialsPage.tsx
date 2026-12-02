@@ -56,7 +56,7 @@ type Tab = "onorder" | "late" | "awaiting" | "onhand" | "held" | "rejected" | "a
 const TABS: { id: Tab; label: string }[] = [
     { id: "onorder", label: "On order" },
     // Overdue or due within a few days — what a buyer chases today.
-    { id: "late", label: "Late" },
+    { id: "late", label: "Late or due soon" },
     { id: "awaiting", label: "Awaiting inspection" },
     { id: "onhand", label: "On hand" },
     { id: "held", label: "Held" },

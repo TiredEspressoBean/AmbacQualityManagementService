@@ -106,9 +106,12 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                             <p className="text-sm font-medium">Order quantity</p>
                             <p className="text-sm text-muted-foreground">
                                 {workOrder.target_good_quantity ?? workOrder.quantity ?? "Not specified"}
-                                {workOrder.quantity != null && (
-                                    <span> · {workOrder.quantity} part{workOrder.quantity === 1 ? "" : "s"} started</span>
-                                )}
+                                {/* The units that exist, not the planned quantity: it read "8
+                                    parts started" on an order with none created (walk 2026-12-02). */}
+                                {(() => {
+                                    const started = workOrder.parts_count ?? parts.length;
+                                    return <span> · {started === 0 ? "no parts started yet" : `${started} part${started === 1 ? "" : "s"} started`}</span>;
+                                })()}
                             </p>
                         </div>
                     </div>
