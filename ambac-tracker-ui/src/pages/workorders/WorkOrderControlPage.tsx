@@ -2037,7 +2037,7 @@ export function WorkOrderControlPage() {
                                         {/* A quarantined part's row is tinted, not only badged (walk 2026-12-02);
                                             selection still shows over it. */}
                                         <TableRow className={cn(
-                                            p.status === "QUARANTINED" && "bg-amber-50/70 dark:bg-amber-950/30",
+                                            p.status === "QUARANTINED" && "bg-warning/10",
                                             selected.has(p.id) && "bg-accent/50")}>
                                             <TableCell>
                                                 <Checkbox

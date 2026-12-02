@@ -46,7 +46,7 @@ export function DocumentsDashboardPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Pending Approval</CardTitle>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
@@ -59,10 +59,10 @@ export function DocumentsDashboardPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Needs My Approval</CardTitle>
-                        <FileSignature className="h-4 w-4 text-orange-600" />
+                        <FileSignature className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-orange-600">
+                        <div className="text-2xl font-bold text-warning">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.needs_my_approval ?? 0)}
                         </div>
                         <p className="text-xs text-muted-foreground">Requiring your action</p>
@@ -118,13 +118,13 @@ export function DocumentsDashboardPage() {
                             <Link
                                 to="/documents/list"
                                 search={{ needsMyApproval: true }}
-                                className="block p-3 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors"
+                                className="block rounded-lg border border-warning/40 bg-warning/10 p-3 transition-colors hover:bg-warning/20"
                             >
                                 <div className="flex items-center gap-2">
-                                    <AlertTriangle className="h-4 w-4 text-orange-600" />
-                                    <div className="font-medium text-orange-800">Documents Needing Approval</div>
+                                    <AlertTriangle className="h-4 w-4 text-warning" />
+                                    <div className="font-medium">Documents needing approval</div>
                                 </div>
-                                <div className="text-sm text-orange-700 ml-6">
+                                <div className="ml-6 text-sm text-muted-foreground">
                                     {stats?.needs_my_approval} document(s) require your review
                                 </div>
                             </Link>
@@ -144,7 +144,7 @@ export function DocumentsDashboardPage() {
                                 <CardDescription>Documents requiring your approval</CardDescription>
                             </div>
                             {(pendingApprovals?.length ?? 0) > 0 && (
-                                <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
+                                <Badge variant="secondary" className="bg-warning/15 text-foreground">
                                     {pendingApprovals?.length}
                                 </Badge>
                             )}

@@ -602,11 +602,11 @@ function LoadMembers({ batch, labels, held, candidates, onChange }: {
                     <span key={id} title={held.get(id)}
                         className={"inline-flex items-center gap-1 rounded border py-0.5 pl-2 pr-0.5 font-mono text-sm "
                             + (held.has(id)
-                                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                                ? "border-warning/40 bg-warning/10"
                                 : "bg-muted/40")}>
                         {labels.get(id) ?? id.slice(0, 8)}
                         {held.has(id) && (
-                            <span className="font-sans text-[11px] font-medium uppercase tracking-wide">held</span>
+                            <span className="font-sans text-[11px] font-medium uppercase tracking-wide text-warning">held</span>
                         )}
                         {/* A 17px × beside the serial took a part out in one tap (walk
                             2026-12-02): a full-size target, and it asks first. */}
