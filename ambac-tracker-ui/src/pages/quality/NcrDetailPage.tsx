@@ -567,7 +567,8 @@ function HeaderCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boolean; o
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <Button className="ml-auto" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+                            {/* Beside the severity it saves, not detached at the far edge. */}
+                            <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
                                 {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                 Save
                             </Button>
@@ -596,7 +597,9 @@ function ContainmentCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boole
     const [performedBy, setPerformedBy] = useState<number | null>(ncr.containment_performed_by ?? null);
     const done = !!ncr.containment_completed_at;
     const [correcting, setCorrecting] = useState(false);
-    const employees = useEmployeeSearch(canEdit && !done);
+    // "If not you": the picker leaves you out.
+    const { data: me } = useAuthUser();
+    const employees = useEmployeeSearch(canEdit && !done, me?.pk);
 
     const record = useMutation({
         mutationFn: async () => {
