@@ -194,7 +194,7 @@ export function WorkOrderStatusActions({
                 </Button>
             )}
             {canResume && (
-                <Button variant="default" size="sm" disabled={busy} onClick={() => setResumeOpen(true)}>
+                <Button aria-haspopup="dialog" variant="default" size="sm" disabled={busy} onClick={() => setResumeOpen(true)}>
                     <RotateCcw className="h-4 w-4 mr-2" />
                     Resume
                 </Button>

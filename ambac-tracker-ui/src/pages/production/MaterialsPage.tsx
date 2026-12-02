@@ -171,14 +171,14 @@ export function MaterialsPage() {
                             <Badge variant="secondary" className="ml-1.5 tabular-nums">{dueForCount!.length} due</Badge>
                         )}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
                         <FileUp className="h-4 w-4 mr-1" /> Import expected deliveries
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setReceiptsOpen(true)}
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setReceiptsOpen(true)}
                         title="What was received, by PO line, to post in the ERP">
                         <FileDown className="h-4 w-4 mr-1" /> Receipts for ERP
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setExpectOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setExpectOpen(true)}>
                         <Truck className="h-4 w-4 mr-1" /> Add expected delivery
                     </Button>
                     <Button size="sm" onClick={() => navigate({ to: "/production/material-lots/receive" })}>

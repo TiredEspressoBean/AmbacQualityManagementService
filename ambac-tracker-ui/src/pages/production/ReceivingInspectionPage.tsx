@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { LoadFailed } from "@/components/common/LoadFailed";
 import { recordedDefectReason, withRecordedDefects } from "@/lib/receiving-tally";
 import { Link, useParams, useNavigate } from "@tanstack/react-router";
@@ -257,11 +258,11 @@ export function ReceivingInspectionPage() {
                         <LotHoldBadges lot={lot} />
                         <div className="ml-auto flex items-center gap-2">
                             {canExtend(lot) && (
-                                <Button variant="outline" size="sm" onClick={() => setExtendOpen(true)}>
+                                <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setExtendOpen(true)}>
                                     Extend shelf life
                                 </Button>
                             )}
-                            <Button variant="outline" size="sm" onClick={() => setDocsOpen(true)}>
+                            <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setDocsOpen(true)}>
                                 <FileText className="h-4 w-4 mr-1" /> Documents
                             </Button>
                             <ReportButton reportType="receiving_inspection_record" params={{ lot_id: lotId }}
@@ -324,7 +325,7 @@ export function ReceivingInspectionPage() {
                                     Waiting for approval to accept with the sample unfinished ({acceptWaiting}).
                                 </p>
                             ) : (
-                                <Button variant="outline" size="sm" onClick={() => setIncompleteOpen(true)}>
+                                <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setIncompleteOpen(true)}>
                                     Accept unfinished…
                                 </Button>
                             )}
@@ -520,16 +521,19 @@ export function ReceivingInspectionPage() {
                         <div className="space-y-3">
                             <p className="text-sm">This lot has been <b>{lot.status.toLowerCase()}</b>.</p>
                             {lot.status === "REJECTED" && lot.supplier && canInitiateCapa && (
-                                <Button variant="outline" disabled={scarMut.isPending}
-                                    onClick={() => scarMut.mutate({ id: lotId }, {
+                                <ConfirmButton disabled={scarMut.isPending}
+                                    title={`Raise a SCAR with ${lot.supplier_name ?? "the supplier"}?`}
+                                    description="A supplier corrective action request is opened against this rejected lot, for the supplier to answer."
+                                    confirmLabel="Raise SCAR"
+                                    onConfirm={() => scarMut.mutate({ id: lotId }, {
                                         onSuccess: (r: { capa_number?: string; already_open?: boolean }) =>
                                             r?.already_open
                                                 ? toast.info(`A SCAR is already open on this lot (${r.capa_number})`)
                                                 : toast.success(`SCAR raised${r?.capa_number ? ` (${r.capa_number})` : ""}`),
                                         onError: () => toast.error("Could not raise SCAR"),
                                     })}>
-                                    Raise SCAR
-                                </Button>
+                                    Raise SCAR…
+                                </ConfirmButton>
                             )}
                         </div>
                     )}

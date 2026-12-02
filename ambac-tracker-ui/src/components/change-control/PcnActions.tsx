@@ -40,7 +40,7 @@ export function PcnActions({ pcnId, status }: Props) {
                 </Button>
             )}
             {canClose && (
-                <Button size="sm" onClick={() => setCloseOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" onClick={() => setCloseOpen(true)}>
                     <CheckSquare className="h-4 w-4 mr-2" /> Close
                 </Button>
             )}

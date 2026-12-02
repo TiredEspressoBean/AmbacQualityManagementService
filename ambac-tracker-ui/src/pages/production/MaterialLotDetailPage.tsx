@@ -127,7 +127,7 @@ export function MaterialLotDetailPage() {
                         </Button>
                     )}
                     {["RECEIVED", "AWAITING_INSPECTION", "ACCEPTED", "IN_USE", "QUARANTINE", "REJECTED"].includes(l.status ?? "") && (
-                        <Button size="sm" variant="outline" onClick={() => setMoveOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setMoveOpen(true)}>
                             <MapPin className="mr-1 h-4 w-4" /> Move
                         </Button>
                     )}
@@ -148,7 +148,7 @@ export function MaterialLotDetailPage() {
                             run={(reason) => api.api_MaterialLots_place_hold_create({ reason }, { params: { id: lotId } })}
                         />
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setDocsOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setDocsOpen(true)}>
                         <FileText className="mr-1 h-4 w-4" /> Documents
                     </Button>
                     <Button size="sm" variant="outline"
@@ -252,7 +252,7 @@ export function MaterialLotDetailPage() {
                         {/* Keyed wrong at receipt, and nothing taken from it yet. */}
                         {hasPerm("change_materiallot") && l.status !== "ON_ORDER"
                             && Number(l.quantity_remaining) === Number(l.quantity) && !l.child_lot_count && (
-                            <Button size="sm" variant="ghost" onClick={() => setSourceOpen(true)}>Correct receipt details</Button>
+                            <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setSourceOpen(true)}>Correct receipt details</Button>
                         )}
                     </CardHeader>
                     <CardContent className="grid grid-cols-2 gap-4">

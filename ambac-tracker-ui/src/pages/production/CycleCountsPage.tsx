@@ -65,7 +65,7 @@ export function CycleCountsPage() {
                         item&rsquo;s count class.
                     </p>
                 </div>
-                <Button onClick={() => setStartOpen(true)}><ListChecks className="mr-1 h-4 w-4" /> Start a count</Button>
+                <Button aria-haspopup="dialog" onClick={() => setStartOpen(true)}><ListChecks className="mr-1 h-4 w-4" /> Start a count</Button>
             </div>
             {accuracy && <AccuracyStrip accuracy={accuracy} />}
 

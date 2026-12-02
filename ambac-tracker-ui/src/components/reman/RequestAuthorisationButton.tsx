@@ -32,7 +32,7 @@ export function RequestAuthorisationButton({ coreId, coreNumber, size = "sm", va
     if (!canRequest) return null;
     return (
         <>
-            <Button type="button" size={size} variant={variant} onClick={() => setOpen(true)}>
+            <Button aria-haspopup="dialog" type="button" size={size} variant={variant} onClick={() => setOpen(true)}>
                 Authorise…
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>

@@ -49,7 +49,7 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
     return (<div className="flex items-center gap-1">
             {has("change_parttype_sourcing") && (
                 <>
-                    <Button variant="ghost" size="icon" onClick={() => setSourcingOpen(true)}
+                    <Button aria-haspopup="dialog" variant="ghost" size="icon" onClick={() => setSourcingOpen(true)}
                         title="Sourcing — supplier, lead time, safety stock">
                         <Truck className="h-4 w-4"/>
                     </Button>

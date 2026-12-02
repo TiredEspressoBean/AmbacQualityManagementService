@@ -73,7 +73,7 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
                 </p>
             )}
             {canReceive && (
-                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setOpen(true)}>
                     <Undo2 className="mr-1 h-4 w-4" /> Receive return…
                 </Button>
             )}
@@ -89,7 +89,7 @@ export function ReceiveReturnButton({ partId, partTypeId }: { partId: string; pa
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setOpen(true)}>
                 <Undo2 className="mr-1 h-4 w-4" /> Receive return…
             </Button>
             {open && <ReceiveReturnDialog partId={partId} partTypeId={partTypeId}

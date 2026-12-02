@@ -74,7 +74,7 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
     return (
         <div className="flex flex-wrap gap-2">
             {canAuthor && (
-                <Button size="sm" variant="outline" onClick={() => setAuthorOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setAuthorOpen(true)}>
                     <FileEdit className="h-4 w-4 mr-2" /> Edit plan
                 </Button>
             )}
@@ -124,12 +124,12 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                 </Button>
             )}
             {canImplement && (
-                <Button size="sm" onClick={() => setImplementOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" onClick={() => setImplementOpen(true)}>
                     <Hammer className="h-4 w-4 mr-2" /> Implement
                 </Button>
             )}
             {canCancel && (
-                <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
                     <Ban className="h-4 w-4 mr-2" /> Cancel
                 </Button>
             )}

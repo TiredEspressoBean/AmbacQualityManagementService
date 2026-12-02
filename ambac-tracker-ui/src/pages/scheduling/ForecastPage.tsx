@@ -237,7 +237,7 @@ export function ForecastPage() {
           </p>
         </div>
         {canEdit && (
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
+          <Button aria-haspopup="dialog" variant="outline" onClick={() => setImportOpen(true)}>
             <Upload className="mr-1.5 h-4 w-4" /> Import forecast
           </Button>
         )}

@@ -4,6 +4,7 @@
  * override expiry and re-runs its advancement at once; refusing records why. Nobody
  * decides their own request. Hidden when nothing is waiting.
  */
+import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -95,7 +96,11 @@ export function BypassRequestsCard() {
                                     <span className="text-xs text-muted-foreground">Your request — someone else decides it</span>
                                 ) : refusing !== r.id && (
                                     <div className="flex gap-2">
-                                        <Button size="sm" disabled={busy} onClick={() => approve.mutate(r.id)}>Approve</Button>
+                                        <ConfirmButton variant="default" disabled={busy}
+                                            title="Approve this request?"
+                                            description="The gate it names is cleared for this visit and the part can move on; your approval is recorded."
+                                            confirmLabel="Approve"
+                                            onConfirm={() => approve.mutate(r.id)}>Approve…</ConfirmButton>
                                         <Button size="sm" variant="outline" disabled={busy} onClick={() => setRefusing(r.id)}>Refuse</Button>
                                     </div>
                                 )}

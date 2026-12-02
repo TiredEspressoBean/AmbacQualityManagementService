@@ -210,17 +210,17 @@ export function FpiStatusBanner({
                                 : "Setup verified — all parts can proceed through this step."}
                         </p>
                     </div>
-                    <Button size="sm" variant="ghost" onClick={() => setSetupOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setSetupOpen(true)}>
                         New setup
                     </Button>
                     {voidable && (
-                        <Button size="sm" variant="ghost" onClick={() => setVoidOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setVoidOpen(true)}>
                             Void pass
                         </Button>
                     )}
                     {/* A waiver is corrected by a new first piece (a pass by Void pass). */}
                     {fpiStatus.can_restart && (
-                        <Button size="sm" variant="ghost" onClick={() => setRestartOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setRestartOpen(true)}>
                             Start a new first piece
                         </Button>
                     )}

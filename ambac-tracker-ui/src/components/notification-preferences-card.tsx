@@ -120,7 +120,7 @@ export function NotificationPreferencesCard() {
                                     Disable
                                 </Button>
                             )}
-                            <Button variant="outline" onClick={() => setSheetOpen(true)}>
+                            <Button aria-haspopup="dialog" variant="outline" onClick={() => setSheetOpen(true)}>
                                 {ordersSchedule ? "Edit" : "Set up"}
                             </Button>
                         </div>

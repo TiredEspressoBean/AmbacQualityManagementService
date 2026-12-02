@@ -85,14 +85,14 @@ export function PcrActions({ pcrId, status }: Props) {
                                     ? "Finalize approval"
                                     : "Approve"}
                     </Button>
-                    <Button size="sm" variant="destructive" onClick={() => setRejectOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="destructive" onClick={() => setRejectOpen(true)}>
                         <XCircle className="h-4 w-4 mr-2" />
                         Reject
                     </Button>
                 </>
             )}
             {isCancellable && (
-                <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
                     <Ban className="h-4 w-4 mr-2" />
                     Cancel
                 </Button>

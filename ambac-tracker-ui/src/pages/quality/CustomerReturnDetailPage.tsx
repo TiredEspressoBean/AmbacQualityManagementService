@@ -54,7 +54,7 @@ export function CustomerReturnDetailPage() {
                         </CardDescription>
                     </div>
                     {canChange && r.can_return_unrepaired && (
-                        <Button size="sm" variant="outline" onClick={() => setReturnOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setReturnOpen(true)}>
                             <Undo2 className="mr-1 h-4 w-4" /> Return unrepaired…
                         </Button>
                     )}

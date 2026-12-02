@@ -48,7 +48,7 @@ export function ShippingPage() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setStockOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setStockOpen(true)}>
                         <Truck className="mr-1 h-4 w-4" /> Ship stock…
                     </Button>
                     <div className="rounded-md border px-3 py-2 text-sm">
@@ -260,7 +260,7 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
                     {group.requires_coc && (
                         <Badge variant="outline" className="gap-1"><FileCheck2 className="h-3 w-3" /> CoC with every shipment</Badge>
                     )}
-                    <Button size="sm" className="ml-auto" disabled={count === 0} onClick={() => setOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" className="ml-auto" disabled={count === 0} onClick={() => setOpen(true)}>
                         <Truck className="mr-1 h-4 w-4" /> Ship {count || ""}…
                     </Button>
                 </CardTitle>

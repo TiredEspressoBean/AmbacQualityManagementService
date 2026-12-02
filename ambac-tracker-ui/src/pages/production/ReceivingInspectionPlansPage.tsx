@@ -76,7 +76,7 @@ export function ReceivingInspectionPlansPage() {
         modelName="Steps"
         useList={useReceivingPlansList}
         extraToolbarContent={
-          <Button size="sm" onClick={() => setDialogOpen(true)}>
+          <Button aria-haspopup="dialog" size="sm" onClick={() => setDialogOpen(true)}>
             <PackagePlus className="h-4 w-4 mr-1" /> New Plan
           </Button>
         }

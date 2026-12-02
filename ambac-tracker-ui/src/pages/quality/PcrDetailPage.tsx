@@ -111,7 +111,7 @@ export function PcrDetailPage() {
                                 </Button>
                             )}
                             {pcr.status === "DRAFT" && has("change_processchangerequest") && (
-                                <Button size="sm" onClick={() => setSubmitOpen(true)}>
+                                <Button aria-haspopup="dialog" size="sm" onClick={() => setSubmitOpen(true)}>
                                     <Send className="h-4 w-4 mr-2" />
                                     Submit for approval
                                 </Button>

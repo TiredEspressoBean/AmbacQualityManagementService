@@ -361,11 +361,11 @@ export function OrderDetailsPage() {
                     </Badge>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setDocumentsModalOpen(true)}>
+                    <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setDocumentsModalOpen(true)}>
                         <File className="h-4 w-4 mr-2" />
                         Documents
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setInviteModalOpen(true)}>
+                    <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setInviteModalOpen(true)}>
                         <UserPlus className="h-4 w-4 mr-2" />
                         Invite
                     </Button>
@@ -757,7 +757,7 @@ export function OrderDetailsPage() {
                                     </div>
                                 ))}
                             </div>
-                            <Button variant="ghost" size="sm" className="w-full mt-3 text-xs" onClick={() => setInviteModalOpen(true)}>
+                            <Button aria-haspopup="dialog" variant="ghost" size="sm" className="w-full mt-3 text-xs" onClick={() => setInviteModalOpen(true)}>
                                 <UserPlus className="h-3 w-3 mr-1" />
                                 Invite someone
                             </Button>

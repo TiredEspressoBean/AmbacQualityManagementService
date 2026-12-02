@@ -51,7 +51,8 @@ export function ReasonActionButton({
     });
     return (
         <>
-            <Button size={size} variant={variant} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
+            <Button size={size} variant={variant} aria-haspopup="dialog"
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
                 {label}
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>

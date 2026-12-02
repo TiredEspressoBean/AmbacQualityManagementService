@@ -184,7 +184,7 @@ export function NcrListPage() {
                 <Card className="border-primary shadow-lg">
                     <CardContent className="flex items-center gap-2 p-3">
                         <div className="mr-2 border-r pr-2 text-sm font-medium">{chosen.size} selected</div>
-                        <Button size="sm" disabled={chosen.size < 2} onClick={() => setCombineOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" disabled={chosen.size < 2} onClick={() => setCombineOpen(true)}>
                             <Combine className="mr-1 h-4 w-4" />
                             Combine into one NCR
                         </Button>

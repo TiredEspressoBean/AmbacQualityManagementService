@@ -147,7 +147,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                 </div>
                 <div className="flex shrink-0 gap-2">
                     {canAdd && (
-                        <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setAddOpen(true)}>
                             <Plus className="mr-1 h-4 w-4" /> Add parts
                         </Button>
                     )}
@@ -159,7 +159,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                         </Button>
                     )}
                     {canDecide && (
-                        <Button size="sm" onClick={() => setDecideOpen(true)}>
+                        <Button aria-haspopup="dialog" size="sm" onClick={() => setDecideOpen(true)}>
                             {chosenWaiting.length
                                 ? `Decide ${chosenWaiting.length} chosen`
                                 : `Decide all waiting (${waiting.length})`}
@@ -951,7 +951,7 @@ function DocumentsCard({ ncr }: { ncr: Ncr }) {
                 <CardDescription>Evidence for this NCR: containment photos, segregation tags, concessions.</CardDescription>
             </CardHeader>
             <CardContent>
-                <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setOpen(true)}>
+                <Button aria-haspopup="dialog" type="button" variant="outline" size="sm" className="w-full" onClick={() => setOpen(true)}>
                     <FileText className="mr-2 h-4 w-4" />
                     View or attach documents
                 </Button>

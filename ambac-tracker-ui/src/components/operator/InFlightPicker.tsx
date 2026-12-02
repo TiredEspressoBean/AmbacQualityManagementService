@@ -351,7 +351,7 @@ export function ContinueWorkButton({ workOrderId }: { workOrderId: string }) {
     if (!count && !(supervisor && anyone?.items.length)) return null;
     return (
         <>
-            <Button variant="outline" onClick={() => setOpen(true)}>
+            <Button aria-haspopup="dialog" variant="outline" onClick={() => setOpen(true)}>
                 Continue work{count ? ` (${count})` : ""}
             </Button>
             <InFlightPicker open={open} onOpenChange={setOpen} workOrderId={workOrderId}

@@ -14,7 +14,7 @@ export function UndoSplitButton({ onUndo, isPending }: { onUndo: () => void; isP
     const [confirmOpen, setConfirmOpen] = useState(false);
     return (
         <>
-            <Button variant="outline" size="sm" onClick={() => setConfirmOpen(true)} disabled={isPending}>
+            <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setConfirmOpen(true)} disabled={isPending}>
                 <Undo2 className="mr-1 h-3 w-3" />
                 {isPending ? "Undoing…" : "Undo split"}
             </Button>

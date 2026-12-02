@@ -9,6 +9,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       position="top-right"
+      // Below the page header, whose actions (Save, Discard, Scrap…) a toast at the
+      // very top covered (walks 2026-12-02).
+      offset={{ top: 136, right: 16 }}
       duration={4000}
       closeButton
       richColors

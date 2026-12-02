@@ -125,7 +125,7 @@ export function SupplierQualificationFormPage() {
                     {isEdit ? "Edit qualification" : "New supplier qualification"}
                 </h1>
                 {isEdit && (
-                    <Button variant="outline" size="sm" onClick={() => setDocsOpen(true)}>
+                    <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setDocsOpen(true)}>
                         <FileText className="h-4 w-4 mr-1" /> Documents (cert, audit, PPAP)
                     </Button>
                 )}

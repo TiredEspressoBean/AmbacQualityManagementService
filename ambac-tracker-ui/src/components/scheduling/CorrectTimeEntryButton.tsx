@@ -50,7 +50,7 @@ export function CorrectTimeEntryButton({ entry }: {
     });
     return (
         <>
-            <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Correct times</Button>
+            <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setOpen(true)}>Correct times</Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>

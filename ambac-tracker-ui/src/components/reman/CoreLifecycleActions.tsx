@@ -46,7 +46,7 @@ export function ScrapCoreButton({ core }: {
 
     return (
         <>
-            <Button variant="destructive" onClick={() => setOpen(true)}>
+            <Button aria-haspopup="dialog" variant="destructive" onClick={() => setOpen(true)}>
                 <Trash2 className="mr-2 h-4 w-4" /> Scrap
             </Button>
             <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }}>
@@ -103,7 +103,7 @@ export function ReopenCoreButton({ core }: {
 
     return (
         <>
-            <Button variant="outline" onClick={() => setOpen(true)}>Reopen core…</Button>
+            <Button variant="outline" aria-haspopup="dialog" onClick={() => setOpen(true)}>Reopen core…</Button>
             <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }}>
                 <DialogContent>
                     <DialogHeader>
@@ -154,7 +154,7 @@ export function IssueCreditButton({ core }: {
     if (core.core_credit_issued || !core.core_credit_value) return null;
     return (
         <>
-            <Button variant="outline" onClick={() => setOpen(true)}>
+            <Button variant="outline" aria-haspopup="dialog" onClick={() => setOpen(true)}>
                 <DollarSign className="mr-2 h-4 w-4" /> Issue credit…
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>

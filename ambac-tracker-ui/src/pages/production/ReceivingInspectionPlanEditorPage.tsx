@@ -158,7 +158,7 @@ export function ReceivingInspectionPlanEditorPage() {
               <span>Characteristics</span>
               {measurementCount > 0 && <Badge variant="secondary" className="text-xs">{measurementCount}</Badge>}
             </div>
-            <Button variant="outline" size="sm" onClick={() => setMeasurementsOpen(true)}>
+            <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setMeasurementsOpen(true)}>
               <Settings className="h-4 w-4 mr-1" /> Configure
             </Button>
           </div>
@@ -170,7 +170,7 @@ export function ReceivingInspectionPlanEditorPage() {
               <span>Sampling method</span>
               <Badge variant="secondary" className="text-xs">{samplingMethodLabel(activeRuleset)}</Badge>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setSamplingOpen(true)}>
+            <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setSamplingOpen(true)}>
               <Settings className="h-4 w-4 mr-1" /> Configure
             </Button>
           </div>
@@ -196,7 +196,7 @@ export function ReceivingInspectionPlanEditorPage() {
               <FileText className="h-4 w-4 text-muted-foreground" />
               <span>Documents</span>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setDocumentsOpen(true)}>
+            <Button aria-haspopup="dialog" variant="outline" size="sm" onClick={() => setDocumentsOpen(true)}>
               <Settings className="h-4 w-4 mr-1" /> Configure
             </Button>
           </div>

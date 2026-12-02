@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { useParams, Link } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -188,15 +189,18 @@ function WorkCentersTab({ userId }: { userId: number }) {
                                 </TableCell>
                                 <TableCell className="text-right">
                                     {canManage && (
-                                        <Button
-                                            size="sm"
+                                        <ConfirmButton
                                             variant="ghost"
                                             className="h-7 px-2 text-xs text-muted-foreground"
                                             disabled={removeMut.isPending}
-                                            onClick={() => removeMut.mutate(m.id)}
+                                            title="Remove this role?"
+                                            description="They lose what the role lets them do now. It can be granted again; the removal is kept on their access history."
+                                            confirmLabel="Remove role"
+                                            destructive
+                                            onConfirm={() => removeMut.mutate(m.id)}
                                         >
-                                            <X className="mr-1 h-3.5 w-3.5" /> Remove
-                                        </Button>
+                                            <X className="mr-1 h-3.5 w-3.5" /> Remove…
+                                        </ConfirmButton>
                                     )}
                                 </TableCell>
                             </TableRow>

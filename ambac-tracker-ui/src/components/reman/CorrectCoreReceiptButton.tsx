@@ -44,7 +44,7 @@ export function CorrectCoreReceiptButton({ core }: {
     const changed = mode !== core.fulfilment_mode || (order === ORDER_NONE ? null : order) !== (core.order ?? null);
     return (
         <>
-            <Button variant="ghost" onClick={() => setOpen(true)}>Correct receipt…</Button>
+            <Button aria-haspopup="dialog" variant="ghost" onClick={() => setOpen(true)}>Correct receipt…</Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>

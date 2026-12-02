@@ -365,7 +365,7 @@ export function CycleCountPage() {
                                     })}>
                                     {apply.isPending ? "Applying…" : "Apply to UQMES"}
                                 </Button>
-                                <Button variant="outline" disabled={sendBack.isPending} onClick={() => setRecountOpen(true)}>
+                                <Button aria-haspopup="dialog" variant="outline" disabled={sendBack.isPending} onClick={() => setRecountOpen(true)}>
                                     Send back for recount
                                 </Button>
                                 <span className="text-xs text-muted-foreground">

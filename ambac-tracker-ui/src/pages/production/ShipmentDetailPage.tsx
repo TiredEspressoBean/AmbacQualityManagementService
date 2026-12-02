@@ -79,11 +79,11 @@ export function ShipmentDetailPage() {
                                     <FileText className="mr-1 h-4 w-4" /> Returned as received
                                 </Button>
                             )}
-                            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
+                            <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setEditOpen(true)}>
                                 <Pencil className="mr-1 h-4 w-4" /> Edit paperwork
                             </Button>
                             {mayVoid && (
-                                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setVoidOpen(true)}>
+                                <Button aria-haspopup="dialog" size="sm" variant="ghost" className="text-destructive" onClick={() => setVoidOpen(true)}>
                                     Void…
                                 </Button>
                             )}

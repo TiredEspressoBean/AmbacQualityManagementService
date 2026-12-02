@@ -1524,7 +1524,7 @@ export function WorkOrderControlPage() {
                     <span className="ml-auto text-[11px] text-muted-foreground">
                         Machine downtime, quarantined parts and CAPAs
                     </span>
-                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setReportOpen(true)}>
+                    <Button aria-haspopup="dialog" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setReportOpen(true)}>
                         <CircleAlert className="mr-1 h-3 w-3" />
                         Report…
                     </Button>
@@ -1646,7 +1646,7 @@ export function WorkOrderControlPage() {
                     )}
                     {currentHold != null ? (
                         <>
-                            <Button variant="outline" onClick={() => setClearHoldOpen(true)}>
+                            <Button aria-haspopup="dialog" variant="outline" onClick={() => setClearHoldOpen(true)}>
                                 Clear hold
                             </Button>
                             <ClearHoldDialog open={clearHoldOpen} onOpenChange={setClearHoldOpen}
@@ -1654,7 +1654,7 @@ export function WorkOrderControlPage() {
                                              onConfirm={clearHold} needsSupervisor={!mayClearHold} />
                         </>
                     ) : (
-                        <Button variant="outline" onClick={() => setHoldDialogOpen(true)}>
+                        <Button aria-haspopup="dialog" variant="outline" onClick={() => setHoldDialogOpen(true)}>
                             <PauseCircle className="mr-1 h-4 w-4" />
                             Place on hold
                         </Button>
