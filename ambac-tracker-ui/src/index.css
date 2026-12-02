@@ -74,6 +74,14 @@
   /* Destructive - always red, semantic color */
   --destructive: oklch(0.577 0.245 27.325);
 
+  /* Warning (held, awaiting, due soon) and success (passed, done): semantic, like
+     destructive. Use bg-warning/10 text-warning border-warning/40, not amber-NNN with
+     dark: variants (ruling 2026-12-02). */
+  --warning: oklch(0.666 0.179 58.318);
+  --warning-foreground: oklch(0.279 0.077 45.635);
+  --success: oklch(0.627 0.194 149.214);
+  --success-foreground: oklch(0.985 0 0);
+
   /* Form elements */
   --border: var(--brand-border-light, oklch(0.92 0.004 286.32));
   --input: var(--brand-border-light, oklch(0.92 0.004 286.32));
@@ -128,6 +136,12 @@
   /* Destructive - lighter red for dark mode */
   --destructive: oklch(0.704 0.191 22.216);
 
+  /* Warning / success - lighter for dark mode */
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-foreground: oklch(0.279 0.077 45.635);
+  --success: oklch(0.792 0.209 151.711);
+  --success-foreground: oklch(0.266 0.065 152.934);
+
   /* Form elements */
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
@@ -159,6 +173,10 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
