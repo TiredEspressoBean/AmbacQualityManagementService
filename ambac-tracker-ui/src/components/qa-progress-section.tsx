@@ -10,7 +10,7 @@ import { memo, useState } from "react";
 import { useQaSignoffs } from "@/hooks/useInspectionInbox";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { QaSignOffDialog, type SignOffTarget } from "@/components/qa/QaSignOffDialog";
-import { formatDate as appDate } from "@/lib/date-only";
+import { formatDate as appDate, formatMinutes } from "@/lib/date-only";
 
 // Guard against null / invalid dates so a missing timestamp renders nothing
 // rather than "Invalid Date".
@@ -66,11 +66,11 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
 
     return (
         <div className="space-y-6">
-            {/* Work Order Header */}
+            {/* Work order summary — the page header already names it. */}
             <Card>
                 <CardHeader className="pb-3">
                     <CardTitle className="text-lg flex items-center gap-2">
-                        {workOrder.ERP_id}
+                        Summary
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -397,7 +397,7 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                                                 )}
                                                                 {step.duration_seconds && (
                                                                     <span>
-                                                                        {Math.round(step.duration_seconds / 60)}m
+                                                                        {formatMinutes(step.duration_seconds / 60)}
                                                                     </span>
                                                                 )}
                                                             </div>

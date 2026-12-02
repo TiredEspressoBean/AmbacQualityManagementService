@@ -68,6 +68,15 @@ def _fk_model(model, field):
     return f.related_model if getattr(f, 'many_to_one', False) else None
 
 
+def _choices(model, field) -> dict[str, str]:
+    """`{stored value: label}` for a choice field, else empty."""
+    try:
+        f = model._meta.get_field(field)
+    except Exception:  # noqa: BLE001 - no model, or a field since removed
+        return {}
+    return {str(k): str(v) for k, v in (getattr(f, 'flatchoices', None) or [])}
+
+
 def _is_datetime(model, field) -> bool:
     from django.db import models
     try:
@@ -146,6 +155,9 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
             from Tracker.services.core.clock import plant_tz
             tz = plant_tz()
         as_time = tz if _is_datetime(model, field) else None
+        # A choice field reads as its label ("In progress", not IN_PROGRESS — walk
+        # 2026-12-02, a work order's History).
+        choices = _choices(model, field)
 
         def show(v):
             # "Tracker.QualityReports.None" is auditlog's text for an empty related
@@ -154,6 +166,8 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
                 return None
             if as_time is not None:
                 return _plant_time(v, as_time)
+            if choices and str(v) in choices:
+                return choices[str(v)]
             return names.get((related, str(v)), str(v)) if related else str(v)
 
         o, n = show(old), show(new)

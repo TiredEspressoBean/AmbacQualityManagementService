@@ -469,10 +469,23 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         uid = str(user.id)
         memberships = [str(pk) for pk in TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=self.tenant, user=user).values_list('id', flat=True)]
-        entries = (LogEntry.objects.filter(actor__tenant=self.tenant)
-                   .filter(Q(content_type=ur_ct, changes__user__0=uid)
-                           | Q(content_type=ur_ct, changes__user__1=uid)
-                           | Q(content_type=tm_ct, object_pk__in=memberships))
+        about_them = (Q(content_type=ur_ct, changes__user__0=uid)
+                      | Q(content_type=ur_ct, changes__user__1=uid)
+                      | Q(content_type=tm_ct, object_pk__in=memberships))
+        # Changes made with no actor — the deploy-time permission sync, an import, a
+        # command — are this tenant's when the membership is this tenant's, or the role's
+        # group is (a person can hold roles in several tenants; UserRole reaches its
+        # tenant through its group). Hidden before, like every system change on a
+        # record (walk 2026-12-02).
+        from Tracker.models import TenantGroup
+        group_ids = [str(g) for g in TenantGroup.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=self.tenant).values_list('id', flat=True)]
+        system = Q(actor__isnull=True) & (
+            Q(content_type=tm_ct, object_pk__in=memberships)
+            | (Q(content_type=ur_ct)
+               & (Q(changes__group__0__in=group_ids) | Q(changes__group__1__in=group_ids))
+               & (Q(changes__user__0=uid) | Q(changes__user__1=uid))))
+        entries = (LogEntry.objects.filter((Q(actor__tenant=self.tenant) & about_them) | system)
                    .select_related('actor').order_by('-timestamp')[:200])
         return Response(AuditLogSerializer(entries, many=True).data)
 

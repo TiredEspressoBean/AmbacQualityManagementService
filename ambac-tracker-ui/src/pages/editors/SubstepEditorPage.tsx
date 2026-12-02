@@ -415,11 +415,20 @@ export function SubstepEditorPage() {
     // A refused save, shown under the header next to Save / Discard: a toast went
     // missing or covered them (walks 2026-12-02). Cleared by the next save or a discard.
     const [saveError, setSaveError] = useState<string | null>(null);
+    // Which substep the server refused (a row id, or a staged one's tempId), so the
+    // message sits on that substep rather than over the whole list (walk 2026-12-02).
+    const [saveErrorId, setSaveErrorId] = useState<string | null>(null);
     const [discardOpen, setDiscardOpen] = useState(false);
+    // Bumped by Discard: re-mounts the rows, so an open editor shows the saved body
+    // again. Clearing the pending state alone left the editor holding the discarded
+    // content under a "Saved" footer (walk 2026-12-02).
+    const [discardGen, setDiscardGen] = useState(0);
     const handleSaveAll = async () => {
         if (!hasUnsavedChanges || !stepId) return;
         setIsSaving(true);
         setSaveError(null);
+        setSaveErrorId(null);
+        let failing: string | null = null;
         try {
             // 1. DELETE pending deletes first so freed order slots are
             //    available for any subsequent inserts/reorders.
@@ -430,6 +439,7 @@ export function SubstepEditorPage() {
             //    the (step, order) unique constraint; sending them one at a
             //    time keeps us out of races with the local order numbers.
             for (const draft of pendingCreates) {
+                failing = draft.tempId;
                 await create.mutateAsync({
                     step: stepId,
                     order: draft.order,
@@ -465,10 +475,14 @@ export function SubstepEditorPage() {
                             : (await api.api_Substeps_sampling_rule_create(
                                 { step: stepId, rule_type: sampling.rule_type, value: sampling.value })).id;
                     }
-                    return update.mutateAsync({ id, data: payload });
+                    return update.mutateAsync({ id, data: payload }).catch((e) => {
+                        failing = id;
+                        throw e;
+                    });
                 }),
             );
 
+            failing = null;
             // 4. Reorder (existing-only — pending creates haven't joined
             //    pendingOrder since dragging temp rows is disabled). Drop
             //    any ids that were just deleted so the server payload is
@@ -488,6 +502,8 @@ export function SubstepEditorPage() {
             setPendingOrder(null);
         } catch (e) {
             setSaveError(apiErrorMessage(e) ?? "The server refused the change. Nothing after it was saved.");
+            setSaveErrorId(failing);
+            if (failing) setExpandedId(failing);
         } finally {
             setIsSaving(false);
         }
@@ -500,6 +516,8 @@ export function SubstepEditorPage() {
     const discardAll = () => {
         setDiscardOpen(false);
         setSaveError(null);
+        setSaveErrorId(null);
+        setDiscardGen((g) => g + 1);
         setPendingBySubstepId({});
         setPendingCreates([]);
         setPendingDeletes(new Set());
@@ -702,7 +720,7 @@ export function SubstepEditorPage() {
                     </div>
                 </div>
 
-                {saveError && (
+                {saveError && !saveErrorId && (
                     <div role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                         <div className="min-w-0 flex-1">
@@ -743,8 +761,10 @@ export function SubstepEditorPage() {
                             {sortedSubsteps.map((s) => (
                                 <SubstepRow
                                     showOncePerLot={isReceivingPlan}
-                                    key={s.id}
+                                    key={`${s.id}:${discardGen}`}
                                     substep={s}
+                                    error={saveErrorId === s.id ? saveError : null}
+                                    onDismissError={() => { setSaveError(null); setSaveErrorId(null); }}
                                     expanded={expandedId === s.id}
                                     pending={pendingBySubstepId[s.id]}
                                     isPendingDelete={pendingDeletes.has(s.id)}
@@ -785,8 +805,10 @@ export function SubstepEditorPage() {
                             {pendingCreates.map((draft) => (
                                 <PendingCreateRow
                                     showOncePerLot={isReceivingPlan}
-                                    key={draft.tempId}
+                                    key={`${draft.tempId}:${discardGen}`}
                                     draft={draft}
+                                    error={saveErrorId === draft.tempId ? saveError : null}
+                                    onDismissError={() => { setSaveError(null); setSaveErrorId(null); }}
                                     expanded={expandedId === draft.tempId}
                                     editable={isEditable}
                                     onToggle={() =>
@@ -842,8 +864,23 @@ export function SubstepEditorPage() {
 // SubstepRow — collapsed/expanded row
 // ============================================================================
 
+function RowError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+    return (
+        <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+                <div className="font-medium text-destructive">Can't save this substep</div>
+                <div className="text-muted-foreground">{message}</div>
+            </div>
+            <Button size="sm" variant="ghost" className="h-7 px-2" onClick={onDismiss}>Dismiss</Button>
+        </div>
+    );
+}
+
 function SubstepRow({
     showOncePerLot = false,
+    error = null,
+    onDismissError,
     substep,
     expanded,
     pending,
@@ -861,6 +898,8 @@ function SubstepRow({
     onDragEnd,
 }: {
     showOncePerLot?: boolean;
+    error?: string | null;
+    onDismissError?: () => void;
     substep: Substep;
     expanded: boolean;
     pending: PendingEdits | undefined;
@@ -980,6 +1019,7 @@ function SubstepRow({
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 )}
             </button>
+            {error && <RowError message={error} onDismiss={() => onDismissError?.()} />}
             {expanded && (
                 <SubstepExpandedBody
                     showOncePerLot={showOncePerLot}
@@ -1330,6 +1370,8 @@ function SubstepExpandedBody({
  */
 function PendingCreateRow({
     showOncePerLot = false,
+    error = null,
+    onDismissError,
     draft,
     expanded,
     editable,
@@ -1338,6 +1380,8 @@ function PendingCreateRow({
     onRemove,
 }: {
     showOncePerLot?: boolean;
+    error?: string | null;
+    onDismissError?: () => void;
     draft: PendingCreate;
     expanded: boolean;
     editable: boolean;
@@ -1393,6 +1437,7 @@ function PendingCreateRow({
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 )}
             </button>
+            {error && <RowError message={error} onDismiss={() => onDismissError?.()} />}
             {expanded && (
                 <div className="space-y-3 border-t bg-muted/10 p-3">
                     <div className="flex flex-wrap items-center gap-3 rounded-md border bg-background p-2 text-sm">

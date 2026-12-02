@@ -22,6 +22,7 @@ import { useContentTypeMapping } from "@/hooks/useContentTypes";
 import { api } from "@/lib/api/generated";
 import { endpointFn } from "@/lib/api/endpoint-fn";
 import { CorrectionReasons } from "@/components/audit/CorrectionReasons";
+import { formatDateTime } from "@/lib/date-only";
 import type { components } from "@/lib/api/generated-types";
 
 type Version = components["schemas"]["VersionSummary"];
@@ -38,10 +39,13 @@ const norm = (v: unknown) => (v === "None" || v === undefined || v === "" ? null
 /** Relation managers are logged as their repr, which says nothing. */
 const meaningless = (v: unknown) => typeof v === "string" && v.startsWith("<");
 const fieldLabel = (f: string) => f.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/;
 const show = (v: unknown) => {
     const n = norm(v);
     if (n === null || n === "") return "—";
     const s = String(n);
+    // auditlog stores a datetime as "2026-12-02 15:22:14.635056" (UTC).
+    if (ISO_DATETIME.test(s)) return formatDateTime(s.replace(" ", "T") + (/[zZ+]/.test(s.slice(19)) ? "" : "Z"));
     return s.length > 40 ? `${s.slice(0, 40)}…` : s;
 };
 /** A field whose stored value is a code reads as its label (a lot's holds); a storage
@@ -66,7 +70,10 @@ const showField = (field: string, v: unknown, locationNames?: Map<string, string
     return show(v);
 };
 
-type Change = { field: string; from: unknown; to: unknown };
+/** `shown`: the server's words for the change (audit_display: names for ids, labels for
+ *  choices, the plant's clock for times) — a History read "Released by: 1922" and
+ *  "Workorder status: PENDING" (walk 2026-12-02). */
+type Change = { field: string; from: unknown; to: unknown; shown?: { old: string | null; new: string | null } };
 type Event = {
     key: string; at: string; who: string; kind: "created" | "revision" | "changed" | "deleted";
     version: number; changes: Change[]; reason?: string | null;
@@ -147,8 +154,12 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                     });
                 } else if (e.action === 1) {
                     ps.forEach(([f, , to]) => values.set(f, to));
+                    const shown = new Map((e.changes_display ?? []).map((c) => [c.field, c]));
                     const changes = ps.filter(([, from, to]) => String(from) !== String(to))
-                        .map(([f, from, to]) => ({ field: f, from, to }));
+                        .map(([f, from, to]) => {
+                            const d = shown.get(f.replace(/_/g, " "));
+                            return { field: f, from, to, shown: d ? { old: d.old ?? null, new: d.new ?? null } : undefined };
+                        });
                     if (changes.length) out.push({ key: `${e.id}`, at: e.timestamp, who, version: v.version, kind: "changed", changes });
                 } else if (e.action === 2) {
                     out.push({ key: `${e.id}`, at: e.timestamp, who, version: v.version, kind: "deleted", changes: [] });
@@ -218,9 +229,9 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                                     {ev.changes.slice(0, 6).map((c) => (
                                         <div key={c.field} className="flex flex-wrap gap-1">
                                             <span className="font-medium">{fieldLabel(c.field)}:</span>
-                                            <span className="text-muted-foreground line-through">{showField(c.field, c.from, locationNames, partNames)}</span>
+                                            <span className="text-muted-foreground line-through">{c.shown ? (c.shown.old ?? "—") : showField(c.field, c.from, locationNames, partNames)}</span>
                                             <span className="text-muted-foreground">→</span>
-                                            <span>{showField(c.field, c.to, locationNames, partNames)}</span>
+                                            <span>{c.shown ? (c.shown.new ?? "—") : showField(c.field, c.to, locationNames, partNames)}</span>
                                         </div>
                                     ))}
                                     {ev.changes.length > 6 && (

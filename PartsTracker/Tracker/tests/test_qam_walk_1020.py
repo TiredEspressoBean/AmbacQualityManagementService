@@ -455,6 +455,22 @@ class PersonAccessHistoryTests(_Api):
         self.assertIn(("userrole", 2), seen)      # removed
         self.assertIn(("tenantmembership", 1), seen)  # suspended
 
+    def test_a_role_granted_by_no_one_shows_but_not_another_tenants(self):
+        """Walk 2026-12-02: a grant made outside a request (the deploy-time permission
+        sync, an import) has no actor and was hidden. It shows for this tenant's group;
+        the same person's grant in another tenant does not."""
+        from Tracker.models import User
+        from Tracker.services.core.user import add_user_to_tenant_group
+        dave = User.objects.create(tenant=self.tenant_a, username="dave2@x.test",
+                                   email="dave2@x.test", user_type="INTERNAL")
+        add_user_to_tenant_group(dave, "Operator", tenant=self.tenant_a)   # no actor
+        add_user_to_tenant_group(dave, "QA Manager", tenant=self.tenant_b)  # no actor, other tenant
+        rows = self.client.get(f"/api/User/{dave.id}/access-history/").json()
+        grants = [r for r in rows if r["content_type_name"].lower().replace(" ", "") == "userrole"
+                  and r["action"] == 0]
+        self.assertEqual(len(grants), 1, rows)
+        self.assertIsNone(grants[0]["actor"])
+
     def test_never_invited_is_not_a_pending_invite(self):
         from Tracker.models import User
         u = User.objects.create(tenant=self.tenant_a, username="seeded@x.test",
