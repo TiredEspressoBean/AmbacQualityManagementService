@@ -975,8 +975,12 @@ function ActionBar({
                             ? `Tap to scroll to: ${missing.map((m) => m.label).join(", ")}`
                             : undefined
                     }
-                    variant={isDeselected ? "secondary" : "default"}
-                    className="h-14 min-w-52 text-base font-semibold"
+                    // Not ready reads as not ready: an amber outline while fields are
+                    // missing (a filled primary looked like it would go — walk
+                    // 2026-12-02). Still tappable: it takes you to what's missing.
+                    variant={isDeselected ? "secondary" : blocked ? "outline" : "default"}
+                    className={`h-14 min-w-52 text-base font-semibold ${blocked && !isDeselected
+                        ? "border-2 border-amber-500 text-amber-700 dark:text-amber-400" : ""}`}
                 >
                     {isDeselected ? (
                         <>Skip & next <ArrowRight className="ml-2 h-4 w-4" /></>

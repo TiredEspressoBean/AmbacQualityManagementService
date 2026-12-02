@@ -37,7 +37,8 @@ type Attrs = {
 const STATUS_META: Record<Status, { label: string; icon: React.ComponentType<{ className?: string }>; cls: string }> = {
     PASS: { label: "Pass", icon: ShieldCheck, cls: "bg-green-600 text-white" },
     FAIL: { label: "Fail", icon: ShieldAlert, cls: "bg-destructive text-destructive-foreground" },
-    PENDING: { label: "Pending", icon: ShieldQuestion, cls: "bg-amber-500 text-white" },
+    // A result not in yet (a lab, a re-test), not a third verdict (walk 2026-12-02).
+    PENDING: { label: "Result pending", icon: ShieldQuestion, cls: "bg-amber-500 text-white" },
     // Neutral, not the fail red: planned repair work, not a nonconformance.
     REPAIR: { label: "Needs repair", icon: Wrench, cls: "bg-sky-600 text-white" },
 };
@@ -123,7 +124,7 @@ function View(props: NodeViewProps) {
                             type="button"
                             disabled={!isOperator}
                             onClick={() => isOperator && setValue(s)}
-                            className={`flex flex-1 items-center justify-center gap-1.5 rounded border px-3 py-2 text-sm transition ${
+                            className={`flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded border px-3 py-2.5 text-base font-medium transition ${
                                 active
                                     ? STATUS_META[s].cls
                                     : "bg-background hover:bg-muted disabled:opacity-60"

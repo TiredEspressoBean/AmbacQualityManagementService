@@ -16,12 +16,13 @@
  * backend binds to the batch via a SubstepCompletion.
  */
 
+import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { formatDateTime } from "@/lib/date-only";
 import { useEffect, useRef, useState } from "react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { PartContext } from "@/components/dwi/shared/PartContext";
-import { Loader2, Package, Lock, CheckCircle2 } from "lucide-react";
+import { Loader2, Package, Lock, CheckCircle2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -593,17 +594,20 @@ function LoadMembers({ batch, labels, candidates, onChange }: {
         <div className="space-y-1.5 border-t px-3 py-2">
             <div className="flex flex-wrap items-center gap-1">
                 {members.map((id) => (
-                    <span key={id} className="inline-flex items-center gap-1 rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]">
+                    <span key={id} className="inline-flex items-center gap-1 rounded border bg-muted/40 py-0.5 pl-2 pr-0.5 font-mono text-sm">
                         {labels.get(id) ?? id.slice(0, 8)}
+                        {/* A 17px × beside the serial took a part out in one tap (walk
+                            2026-12-02): a full-size target, and it asks first. */}
                         {members.length > 1 && (
-                            <button type="button" className="text-muted-foreground hover:text-destructive"
-                                aria-label={`Take ${labels.get(id) ?? "this part"} out of the load`}
-                                title="Take it out of the load — it wasn't put in"
+                            <ConfirmButton variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive"
                                 disabled={remove.isPending}
-                                onClick={() => remove.mutate({ id: batch.id, part: id },
+                                title={`Take ${labels.get(id) ?? "this part"} out of this load?`}
+                                description="Only if it wasn't put in. It stays at this step, out of the load."
+                                confirmLabel="Take it out"
+                                onConfirm={() => remove.mutate({ id: batch.id, part: id },
                                     { onSuccess: () => onChange?.(), onError: say })}>
-                                ×
-                            </button>
+                                <X className="h-4 w-4" aria-label={`Take ${labels.get(id) ?? "this part"} out of the load`} />
+                            </ConfirmButton>
                         )}
                     </span>
                 ))}
