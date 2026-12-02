@@ -9,7 +9,8 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { formatDate } from "@/lib/date-only"
+import { enumLabel, formatDate } from "@/lib/date-only"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { useParams, useNavigate, Link } from "@tanstack/react-router"
 import { useInfiniteQuery, infiniteQueryOptions, useQueryClient, useQueries, useQuery, queryOptions } from "@tanstack/react-query"
 
@@ -421,22 +422,15 @@ export default function EditDispositionFormPage() {
                     <Separator orientation="vertical" className="h-6" />
                     <div className="flex items-center gap-2">
                         <h1 className="text-lg font-semibold">
-                            {`Disposition #${disposition?.disposition_number ?? dispositionId}`}
+                            {`Disposition ${disposition?.disposition_number ?? ""}`.trim()}
                         </h1>
                         {disposition && (
                             <>
-                                <Badge variant={
-                                    disposition.current_state === "CLOSED" ? "default" :
-                                    disposition.current_state === "IN_PROGRESS" ? "secondary" : "outline"
-                                }>
-                                    {disposition.current_state?.replace("_", " ")}
-                                </Badge>
-                                <Badge variant={
-                                    disposition.severity === "CRITICAL" ? "destructive" :
-                                    disposition.severity === "MAJOR" ? "secondary" : "outline"
-                                }>
-                                    {disposition.severity}
-                                </Badge>
+                                <StatusBadge status={disposition.current_state ?? ""} label={enumLabel(disposition.current_state)} />
+                                {disposition.severity && (
+                                    <StatusBadge status={disposition.severity}
+                                        label={disposition.severity_display ?? enumLabel(disposition.severity)} />
+                                )}
                                 {disposition.current_state === "CLOSED" && canApproveDisposition && (
                                     <ReasonActionButton
                                         label="Reopen"
@@ -763,7 +757,7 @@ export default function EditDispositionFormPage() {
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-muted-foreground">Status:</span>
-                                        <Badge variant="outline">{part.part_status?.replace("_", " ")}</Badge>
+                                        <StatusBadge status={part.part_status ?? ""} label={enumLabel(part.part_status)} />
                                     </div>
                                     {part.order_name && (
                                         <div className="flex justify-between">
@@ -799,12 +793,13 @@ export default function EditDispositionFormPage() {
                                                         {p.disposition_type ? ` · ${dispositionTypeLabels[p.disposition_type] ?? p.disposition_type}` : ""}
                                                     </Link>
                                                 )}
-                                                <Badge
-                                                    variant={p.part_status === "QUARANTINED" ? "destructive" : "outline"}
-                                                    className="text-xs"
-                                                >
-                                                    {p.awaiting_decision ? "Awaiting decision" : p.part_status?.replace(/_/g, " ")}
-                                                </Badge>
+                                                {/* The part's own status, labelled: the chips alternated
+                                                    red and outline with no visible reason. */}
+                                                {p.awaiting_decision ? (
+                                                    <StatusBadge status="PENDING" label="Awaiting decision" />
+                                                ) : (
+                                                    <StatusBadge status={p.part_status ?? ""} label={enumLabel(p.part_status)} />
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -838,9 +833,7 @@ export default function EditDispositionFormPage() {
                                                     {label}
                                                 </span>
                                                 {qr && (
-                                                    <Badge variant={qr.status === "FAIL" ? "destructive" : "default"}>
-                                                        {qr.status}
-                                                    </Badge>
+                                                    <StatusBadge status={qr.status ?? ""} label={enumLabel(qr.status)} />
                                                 )}
                                             </Link>
                                         )
@@ -870,7 +863,7 @@ export default function EditDispositionFormPage() {
                                             </Link>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-2 text-green-600">
+                                        <div className="flex items-center gap-2 text-success">
                                             <CheckCircle className="h-4 w-4" />
                                             <span className="text-sm">All complete</span>
                                         </div>
