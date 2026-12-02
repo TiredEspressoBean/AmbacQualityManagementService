@@ -10,11 +10,12 @@ import {
     AlertDialogAction
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2 } from "lucide-react";
+import { Archive, Pencil } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useDeleteCalibrationRecord } from "@/hooks/useDeleteCalibrationRecord";
 import { toast } from "sonner";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 type Props = {
     recordId: string;
@@ -24,6 +25,8 @@ export function EditCalibrationRecordActionCell({ recordId }: Props) {
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const deleteRecord = useDeleteCalibrationRecord();
+    // Archiving is QA Manager and Tenant Admin only (K18); others correct by recording a newer calibration.
+    const mayArchive = usePermissionSet().has("delete_calibrationrecord");
 
     const handleEdit = () => {
         navigate({
@@ -36,11 +39,11 @@ export function EditCalibrationRecordActionCell({ recordId }: Props) {
         deleteRecord.mutate({ id: recordId }, {
             onSuccess: () => {
                 setOpen(false);
-                toast.success("Calibration record deleted successfully.");
+                toast.success("Calibration record archived.");
             },
             onError: (error) => {
-                console.error("Failed to delete calibration record:", error);
-                toast.error("Failed to delete calibration record.");
+                console.error("Failed to archive calibration record:", error);
+                toast.error("Couldn't archive the calibration record.");
             },
         });
     };
@@ -55,20 +58,21 @@ export function EditCalibrationRecordActionCell({ recordId }: Props) {
             >
                 <Pencil className="h-4 w-4" />
             </Button>
+            {mayArchive && (
             <AlertDialog open={open} onOpenChange={setOpen}>
                 <AlertDialogTrigger asChild>
                     <Button
                         variant="ghost"
                         size="icon"
                         className="text-destructive"
-                        title="Delete Calibration Record"
+                        title="Archive calibration record"
                     >
-                        <Trash2 className="h-4 w-4" />
+                        <Archive className="h-4 w-4" />
                     </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Calibration Record?</AlertDialogTitle>
+                        <AlertDialogTitle>Archive calibration record?</AlertDialogTitle>
                         <AlertDialogDescription>
                             It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
                         </AlertDialogDescription>
@@ -79,11 +83,12 @@ export function EditCalibrationRecordActionCell({ recordId }: Props) {
                             onClick={handleDelete}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            Delete
+                            Archive
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            )}
         </div>
     );
 }

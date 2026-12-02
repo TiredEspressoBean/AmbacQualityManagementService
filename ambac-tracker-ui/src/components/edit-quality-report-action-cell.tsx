@@ -10,11 +10,12 @@ import {
     AlertDialogAction
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2 } from "lucide-react";
+import { Archive, Pencil } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useDeleteQualityReport } from "@/hooks/useDeleteQualityReport.ts";
 import { toast } from "sonner";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 type Props = {
     qualityReportId: string;
@@ -27,6 +28,8 @@ export function EditQualityReportActionsCell({ qualityReportId, reportNumber }: 
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const deleteQualityReport = useDeleteQualityReport();
+    // Archiving is QA Manager and Tenant Admin only (K18); an inspector corrects by voiding the capture.
+    const mayArchive = usePermissionSet().has("delete_qualityreports");
 
     const handleEdit = () => {
         navigate({
@@ -39,11 +42,11 @@ export function EditQualityReportActionsCell({ qualityReportId, reportNumber }: 
         deleteQualityReport.mutate(qualityReportId, {
             onSuccess: () => {
                 setOpen(false);
-                toast.success(`${name} deleted.`);
+                toast.success(`${name} archived.`);
             },
             onError: (error) => {
-                console.error("Failed to delete quality report:", error);
-                toast.error(`Couldn't delete ${name}`);
+                console.error("Failed to archive quality report:", error);
+                toast.error(`Couldn't archive ${name}`);
             },
         });
     };
@@ -58,21 +61,22 @@ export function EditQualityReportActionsCell({ qualityReportId, reportNumber }: 
             >
                 <Pencil className="h-4 w-4" />
             </Button>
+            {mayArchive && (
             <AlertDialog open={open} onOpenChange={setOpen}>
                 <AlertDialogTrigger asChild>
                     <Button
                         variant="ghost"
                         size="icon"
                         className="text-destructive"
-                        title="Delete inspection record"
+                        title="Archive inspection record"
                     >
-                        <Trash2 className="h-4 w-4" />
+                        <Archive className="h-4 w-4" />
                     </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            Delete {name}?
+                            Archive {name}?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
@@ -85,11 +89,12 @@ export function EditQualityReportActionsCell({ qualityReportId, reportNumber }: 
                             onClick={handleDelete}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            Confirm Delete
+                            Archive
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            )}
         </div>
     );
 }

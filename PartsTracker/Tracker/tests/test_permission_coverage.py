@@ -261,3 +261,17 @@ class PermissionCoverageGuardTest(TestCase):
             "typo or removed model? Seeding drops them silently:\n  "
             + "\n  ".join(missing),
         )
+
+
+class QualityRecordArchiveHoldersTest(TestCase):
+    """Archiving an inspection or calibration record is QA Manager and Tenant Admin
+    only (user ruling K18, 2026-12-02); other roles correct through void/supersede."""
+
+    def test_only_qa_manager_and_tenant_admin_archive_quality_records(self):
+        from Tracker.presets import QUALITY_RECORD_ARCHIVE
+        holders = {
+            preset['name'] for key, preset in GROUP_PRESETS.items()
+            if key != 'system_admin'
+            and any(c in preset['permissions'] for c in QUALITY_RECORD_ARCHIVE)
+        }
+        self.assertEqual(holders, {'QA Manager', 'Tenant Admin'})

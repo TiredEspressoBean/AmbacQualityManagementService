@@ -575,10 +575,8 @@ MANAGER_DELETE_PERMISSIONS = [
     'delete_materialstagingline',
     'delete_assemblyusage',
     'delete_equipments', 'delete_equipmenttype',
-    'delete_calibrationrecord',
     'delete_workcenter', 'delete_shift', 'delete_scheduleslot',
     'delete_downtimeevent', 'delete_timeentry',
-    'delete_qualityreports', 'delete_qualityerrorslist', 'delete_qualityreportdefect',
     'delete_qaapproval', 'delete_quarantinedisposition',
     'delete_capa', 'delete_capatasks', 'delete_capataskassignee', 'delete_capaverification',
     'delete_rcarecord', 'delete_fishbone', 'delete_fivewhys', 'delete_rootcause',
@@ -592,6 +590,14 @@ MANAGER_DELETE_PERMISSIONS = [
     'delete_trainingrecord',
     'delete_companies', 'delete_externalapiorderidentifier',
     'delete_facility', 'delete_archivereason',
+]
+
+# Archiving an inspection or calibration record: QA Manager and Tenant Admin only
+# (user ruling K18, 2026-12-02). They are the quality evidence; an inspector corrects
+# one by voiding the capture or recording a newer calibration, never by archiving it.
+QUALITY_RECORD_ARCHIVE = [
+    'delete_qualityreports', 'delete_qualityerrorslist', 'delete_qualityreportdefect',
+    'delete_calibrationrecord',
 ]
 
 # Shared master data — customers/suppliers, equipment types, the defect list — is
@@ -811,6 +817,7 @@ GROUP_PRESETS = {
             *AUTHORING_PERMISSIONS,
             *SOD_APPROVAL_PERMISSIONS,
             *MANAGER_DELETE_PERMISSIONS,
+            *QUALITY_RECORD_ARCHIVE,
             *MASTER_DATA_WRITE,
             *TEAM_ACCESS_ADMIN_PERMISSIONS,
             *NOTIFICATION_ADMIN_PERMISSIONS,
@@ -876,6 +883,7 @@ GROUP_PRESETS = {
             *AUTHORING_PERMISSIONS,
             *SOD_APPROVAL_PERMISSIONS,
             *MANAGER_DELETE_PERMISSIONS,
+            *QUALITY_RECORD_ARCHIVE,
             *MASTER_DATA_WRITE,
             *TEAM_ACCESS_ADMIN_PERMISSIONS,
             *NOTIFICATION_ADMIN_PERMISSIONS,
