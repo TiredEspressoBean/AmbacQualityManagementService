@@ -862,7 +862,11 @@ function FoundCard({ ncr }: { ncr: Ncr }) {
 }
 
 function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
-    const canDecide = usePermissionSet().has("initiate_capa");
+    const perms = usePermissionSet();
+    const canDecide = perms.has("initiate_capa");
+    // Creating the CAPA also takes add_capa on the server (create isn't exempt from the
+    // method check); every preset with initiate_capa has it, but the button follows the server.
+    const canRaise = canDecide && perms.has("add_capa");
     const [asking, setAsking] = useState<"NOT_REQUIRED" | "DEFERRED" | null>(null);
     const record = useMutation({
         mutationFn: (v: { decision: "NOT_REQUIRED" | "DEFERRED"; note: string }) =>
@@ -903,13 +907,13 @@ function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                 )}
                 {canDecide && decision !== "PROMOTED" && !ncr.combined_into && (
                     <div className="flex flex-wrap gap-2">
-                        <Button size="sm" asChild>
+                        {canRaise && <Button size="sm" asChild>
                             <Link to="/quality/capas/new"
                                   search={{ ncrs: String(ncr.id),
                                             quality_reports: ncr.report_ids.map(String).join(",") || undefined }}>
                                 Raise CAPA
                             </Link>
-                        </Button>
+                        </Button>}
                         <Button size="sm" variant="outline" onClick={() => setAsking("NOT_REQUIRED")}>No CAPA needed</Button>
                         <Button size="sm" variant="outline" onClick={() => setAsking("DEFERRED")}>Defer</Button>
                     </div>
