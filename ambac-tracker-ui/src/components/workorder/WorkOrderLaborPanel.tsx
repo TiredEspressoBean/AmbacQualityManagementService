@@ -42,6 +42,14 @@ export function WorkOrderLaborPanel({ workOrderId }: { workOrderId: string }) {
         </div>
       </div>
 
+      {/* People worked steps here but none of it was while clocked in: a bare 0.0 read as
+          contradicting the traveler's step times (walk 2026-12-02). */}
+      {data.rows.length > 0 && data.direct_hours === 0 && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-sm">
+          No clocked-in time: hours count only while the operator is clocked in. The step
+          records on the traveler show the work itself.
+        </p>
+      )}
       {data.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No work started on this job yet.</p>
       ) : (

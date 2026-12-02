@@ -1,6 +1,7 @@
 // src/hooks/useAuthUser.ts
 import { useQuery, queryOptions } from '@tanstack/react-query'
 import { api } from '@/lib/api/generated'
+import { apiErrorStatus } from '@/lib/api-error'
 
 // Tenant-group shape on the auth payload — exactly what the backend returns:
 // `[{id: str(TenantGroup UUID), name}]` (TenantAwareUserDetailsSerializer.get_groups).
@@ -42,6 +43,14 @@ export function useAuthUser() {
     return useQuery({
         ...authUserOptions(),
         staleTime: 5 * 60 * 1000, // treat as fresh for 5 minutes
-        retry: false,             // don't retry if unauthenticated
+        // Not signed in (401/403) is an answer, not a failure: no retry. A server error or
+        // no connection is "can't reach the server": retry it, so a backend restart
+        // doesn't render the signed-out sidebar (walk 2026-12-02). The page banner
+        // (QueryErrorBanner) says the server can't be reached meanwhile.
+        retry: (failureCount, error) => {
+            const status = apiErrorStatus(error);
+            return (status === undefined || status >= 500) && failureCount < 4;
+        },
+        retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
     })
 }

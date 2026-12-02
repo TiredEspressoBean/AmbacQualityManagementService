@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TrialBanner } from "@/components/trial-banner";
+import { QueryErrorBanner } from "@/components/QueryErrorBanner";
 
 export default function Layout() {
     const { location } = useRouterState();
@@ -42,6 +43,7 @@ export default function Layout() {
                                 <ThemeToggle />
                             </div>
                         </div>
+                        <QueryErrorBanner />
 
                         {/* Main has no padding — pages own their own gutters via
                             their container divs. Keeping main padding-free is
