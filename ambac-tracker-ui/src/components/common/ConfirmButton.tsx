@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 
 export function ConfirmButton({
     children, title, description, confirmLabel, onConfirm, disabled, variant = "outline",
-    size = "sm", className, destructive = false,
+    size = "sm", className, destructive = false, ariaLabel,
 }: {
     children: ReactNode;
     title: string;
@@ -24,12 +24,14 @@ export function ConfirmButton({
     size?: "sm" | "default";
     className?: string;
     destructive?: boolean;
+    /** The button's accessible name when its children are only an icon. */
+    ariaLabel?: string;
 }) {
     const [open, setOpen] = useState(false);
     return (
         <>
             <Button size={size} variant={variant} className={className} disabled={disabled}
-                    aria-haspopup="dialog" onClick={() => setOpen(true)}>
+                    aria-haspopup="dialog" aria-label={ariaLabel} onClick={() => setOpen(true)}>
                 {children}
             </Button>
             <AlertDialog open={open} onOpenChange={setOpen}>

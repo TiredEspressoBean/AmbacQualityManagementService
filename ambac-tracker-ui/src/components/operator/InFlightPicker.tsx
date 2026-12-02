@@ -232,7 +232,7 @@ export function InFlightPicker({ open, onOpenChange, workOrderId, title = "Pick 
                     {/* Radix's own close control, as the corner X is: the walk saw a plain
                         onClick here leave the dialog open. */}
                     <DialogClose asChild>
-                        <Button variant="outline">Close</Button>
+                        <Button variant="outline" className="h-11">Close</Button>
                     </DialogClose>
                 </div>
                 {moving && (
@@ -328,8 +328,8 @@ function ReassignDialog({ item, mode, meId, onClose, onTaken }: {
                         placeholder={mode === "take" ? "e.g. Went home sick; finishing the lot" : "e.g. Moved to the bench; Sam finishes it"} />
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
-                    <Button disabled={!reason.trim() || !target || reassign.isPending} onClick={() => reassign.mutate()}>
+                    <Button variant="outline" className="h-11" onClick={onClose}>Cancel</Button>
+                    <Button className="h-11" disabled={!reason.trim() || !target || reassign.isPending} onClick={() => reassign.mutate()}>
                         {reassign.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
                         {mode === "take" ? "Take over" : "Hand off"}
                     </Button>

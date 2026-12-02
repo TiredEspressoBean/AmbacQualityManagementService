@@ -611,14 +611,15 @@ function LoadMembers({ batch, labels, held, candidates, onChange }: {
                         {/* A 17px × beside the serial took a part out in one tap (walk
                             2026-12-02): a full-size target, and it asks first. */}
                         {members.length > 1 && (
-                            <ConfirmButton variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive"
+                            <ConfirmButton variant="ghost" className="h-11 w-11 p-0 text-muted-foreground hover:text-destructive"
+                                ariaLabel={`Take ${labels.get(id) ?? "this part"} out of the load`}
                                 disabled={remove.isPending}
                                 title={`Take ${labels.get(id) ?? "this part"} out of this load?`}
                                 description="Only if it wasn't put in. It stays at this step, out of the load."
                                 confirmLabel="Take it out"
                                 onConfirm={() => remove.mutate({ id: batch.id, part: id },
                                     { onSuccess: () => onChange?.(), onError: say })}>
-                                <X className="h-4 w-4" aria-label={`Take ${labels.get(id) ?? "this part"} out of the load`} />
+                                <X className="h-4 w-4" aria-hidden />
                             </ConfirmButton>
                         )}
                     </span>

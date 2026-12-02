@@ -56,6 +56,7 @@ import {
 } from "@/components/dwi/shared/PartContext";
 import { SubstepOperatorView } from "@/components/dwi/SubstepOperatorView";
 import { BatchPanel } from "@/components/dwi/BatchPanel";
+import { useBatchesForWoStep } from "@/hooks/useBatchExecutions";
 import { DecisionResolverPanel } from "@/components/dwi/DecisionResolverPanel";
 import { ReworkLimitBanner } from "@/components/dwi/ReworkLimitBanner";
 import { FpiStatusBanner } from "@/components/fpi-status-banner";
@@ -421,6 +422,8 @@ export function OperatorSubstepRuntimePage() {
 
     // Cohort parts at this (WO, Step) — fuels the BatchPanel's "Start
     // batch with cohort" action. Enabled only when both ids are present.
+    // This step's loads (the BatchPanel's own query, so cached): names a load in the header.
+    const { data: loadsData } = useBatchesForWoStep(search.workOrder ?? "", stepId ?? "");
     const cohortQueryEnabled = Boolean(search.workOrder && stepId);
     const { data: cohortPartsData } = useRetrieveParts(
         cohortQueryEnabled
@@ -571,12 +574,20 @@ export function OperatorSubstepRuntimePage() {
         requestSignature: signaturePrompt.request,
     };
     const completion = resolveCompletion(completionCtx);
+    // The unit in the header; on a load, the load — naming one of three parts read as
+    // working that one (walk 2026-12-02).
+    const partId = stepExecution?.part_info?.id ? String(stepExecution.part_info.id) : null;
+    const myLoad = partId
+        ? (loadsData?.results ?? []).find((b) => !b.completed_at && (b.parts ?? []).map(String).includes(partId))
+        : undefined;
+    const loadSize = myLoad?.parts?.length ?? 0;
+    const unitLabel = loadSize > 1 ? `Load of ${loadSize}` : stepExecution?.part_info?.ERP_id;
 
     return (
         <PartContext.Provider value={partContext}>
             <div className="flex h-full min-h-0 flex-col bg-background operator-runtime">
                 <ProgressRail
-                    heading={[stepTitle, stepExecution?.part_info?.ERP_id].filter(Boolean).join(" · ") || undefined}
+                    heading={[stepTitle, unitLabel].filter(Boolean).join(" · ") || undefined}
                     substeps={sortedSubsteps}
                     currentIdx={at}
                     confirmedIds={confirmedIds}
@@ -752,30 +763,36 @@ function ProgressRail({
                             type="button"
                             onClick={() => onJump(i)}
                             title={`${i + 1}. ${s.title}${isDeselected ? " — not in sample" : ""}`}
-                            className={`h-2 flex-1 rounded-full transition ${
+                            // A 44 px target around the slim bar: the 8 px bar was the
+                            // whole target (walk 2026-12-02).
+                            className="group flex h-11 flex-1 items-center"
+                            aria-label={`Jump to substep ${i + 1}: ${s.title}`}
+                        >
+                            <span className={`h-2.5 w-full rounded-full transition ${
                                 isCurrent
                                     ? "bg-primary/30 ring-2 ring-primary ring-offset-1 ring-offset-background"
                                     : isConfirmed
                                         ? "bg-green-500"
                                         : isDeselected
-                                            ? "bg-muted-foreground/20 hover:bg-muted-foreground/40"
-                                            : "bg-muted hover:bg-muted-foreground/30"
-                            }`}
-                            aria-label={`Jump to substep ${i + 1}: ${s.title}`}
-                        />
+                                            ? "bg-muted-foreground/20 group-hover:bg-muted-foreground/40"
+                                            : "bg-muted group-hover:bg-muted-foreground/30"
+                            }`} />
+                        </button>
                     );
                 })}
                 <button
                     type="button"
                     onClick={() => onJump(reviewIdx)}
                     title="End-of-step review"
-                    className={`h-2 w-8 rounded-full transition ${
+                    className="group flex h-11 w-11 items-center"
+                    aria-label="Jump to review"
+                >
+                    <span className={`h-2.5 w-full rounded-full transition ${
                         currentIdx === reviewIdx
                             ? "bg-primary"
-                            : "bg-muted hover:bg-muted-foreground/30"
-                    }`}
-                    aria-label="Jump to review"
-                />
+                            : "bg-muted group-hover:bg-muted-foreground/30"
+                    }`} />
+                </button>
             </div>
         </div>
     );
@@ -953,7 +970,9 @@ function ActionBar({
                                 : `${missing.length} required fields missing — ${missing
                                       .slice(0, 2)
                                       .map((m) => m.label)
-                                      .join(", ")}${missing.length > 2 ? ", …" : ""}`}
+                                      // "+ N more" held to the last name by no-break spaces: a
+                                      // bare "…" wrapped onto a line of its own (walk 2026-12-02).
+                                      .join(", ")}${missing.length > 2 ? ` + ${missing.length - 2} more` : ""}`}
                         </span>
                     ) : captureCount > 0 ? (
                         <span className="text-muted-foreground">

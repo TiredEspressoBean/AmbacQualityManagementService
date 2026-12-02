@@ -2034,7 +2034,11 @@ export function WorkOrderControlPage() {
                                 const isExpanded = expanded.has(p.id);
                                 return (
                                     <Fragment key={p.id}>
-                                        <TableRow className={cn(selected.has(p.id) && "bg-accent/50")}>
+                                        {/* A quarantined part's row is tinted, not only badged (walk 2026-12-02);
+                                            selection still shows over it. */}
+                                        <TableRow className={cn(
+                                            p.status === "QUARANTINED" && "bg-amber-50/70 dark:bg-amber-950/30",
+                                            selected.has(p.id) && "bg-accent/50")}>
                                             <TableCell>
                                                 <Checkbox
                                                     checked={selected.has(p.id)}
