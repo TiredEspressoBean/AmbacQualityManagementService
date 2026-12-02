@@ -74,7 +74,9 @@ function adaptDowntime(e: DowntimeEvent): ExceptionItem {
 }
 
 function adaptQd(q: QuarantineDisposition): ExceptionItem {
-    const resolved = !!q.resolution_completed_at;
+    // Closed is closed, however it got there: one closed without a resolution stamp
+    // (not a nonconformance, a scrap) listed under "Open only" (walk 2026-12-02).
+    const resolved = !!q.resolution_completed_at || q.current_state === "CLOSED";
     return {
         id: q.id,
         kind: "QUARANTINE",
@@ -83,7 +85,9 @@ function adaptQd(q: QuarantineDisposition): ExceptionItem {
         severity: mapQdSeverity(q.severity),
         state: q.current_state ?? (resolved ? "RESOLVED" : "OPEN"),
         opened_at: q.containment_completed_at ?? q.resolution_completed_at ?? new Date().toISOString(),
-        closed_at: resolved ? q.resolution_completed_at ?? null : null,
+        closed_at: resolved
+            ? q.resolution_completed_at ?? q.containment_completed_at ?? new Date().toISOString()
+            : null,
         work_order_ids: q.work_order_id ? [q.work_order_id] : [],
         reported_by: q.assignee_name ?? "—",
         source_ref: `QuarantineDisposition/${q.id}`,

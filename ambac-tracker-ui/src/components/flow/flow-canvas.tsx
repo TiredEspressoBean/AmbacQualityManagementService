@@ -9,6 +9,7 @@ import {
   useEdgesState,
   addEdge,
   useReactFlow,
+  getNodesBounds,
   type Node,
   type Edge,
   type Connection,
@@ -19,6 +20,10 @@ import { buildNodesAndEdges, useAutoLayout, type StepData, type StepEdgeInput } 
 import type { DemoMode } from '@/lib/demo-data/process-flow-demo';
 import { Button } from '@/components/ui/button';
 import { Maximize2, Trash2 } from 'lucide-react';
+
+/** Below this a fitted graph's text is unreadable; open at OPEN_ZOOM instead. */
+const READABLE_ZOOM = 0.75;
+const OPEN_ZOOM = 0.8;
 
 /** MiniMap color based on node type */
 function getNodeColor(node: Node): string {
@@ -337,9 +342,19 @@ export function FlowCanvas({
       nodeTypes={flowNodeTypes}
       fitView
       fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
-      // Fit again once the canvas has its size: the first fit ran against a smaller
-      // box and left the graph tiny at the bottom (walk 2026-12-02).
-      onInit={(instance) => { window.setTimeout(() => instance.fitView({ padding: 0.08, maxZoom: 1 }), 50); }}
+      // Fit once the canvas has its size — the first fit ran against a smaller box —
+      // but never below a readable zoom: a long chain fit to the width rendered its text
+      // at ~6px. Too long to fit readably, it opens at 0.8 from its start (top-left) and
+      // the Fit button shows it all (walks 2026-12-02).
+      onInit={(instance) => {
+        window.setTimeout(() => {
+          instance.fitView({ padding: 0.08, maxZoom: 1 });
+          if (instance.getZoom() < READABLE_ZOOM) {
+            const b = getNodesBounds(instance.getNodes());
+            instance.setViewport({ x: 24 - b.x * OPEN_ZOOM, y: 24 - b.y * OPEN_ZOOM, zoom: OPEN_ZOOM });
+          }
+        }, 50);
+      }}
       minZoom={0.1}
       maxZoom={2}
       defaultEdgeOptions={{ type: 'smoothstep', animated: true }}

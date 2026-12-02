@@ -125,7 +125,9 @@ export function OrderBookPage() {
                                         <div className="whitespace-nowrap font-mono text-xs">{r.order_number}</div>
                                         <div className="text-muted-foreground">{r.name}</div>
                                     </td>
-                                    <td className="px-3 py-2">{r.customer_name ?? "—"}</td>
+                                    {/* Room for a company name on one or two lines; "Blocked by"
+                                        no longer takes the slack (walk 2026-12-02). */}
+                                    <td className="min-w-36 px-3 py-2">{r.customer_name ?? "—"}</td>
                                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                                         {formatDate(r.earliest_due)}
                                     </td>
@@ -135,7 +137,7 @@ export function OrderBookPage() {
                                             : <span className="text-xs text-muted-foreground">Planned</span>}
                                     </td>
                                     <td className="px-3 py-2"><ProjectionText p={r.projection} /></td>
-                                    <td className="px-3 py-2"><BlockerChips blockers={r.blockers} more={r.more_blockers} /></td>
+                                    <td className="w-64 px-3 py-2"><BlockerChips blockers={r.blockers} more={r.more_blockers} /></td>
                                     <td className="px-3 py-2"><ProgressBar p={r.progress} /></td>
                                 </tr>
                             ))}

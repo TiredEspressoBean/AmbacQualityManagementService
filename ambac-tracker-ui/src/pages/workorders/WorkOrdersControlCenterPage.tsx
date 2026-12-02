@@ -74,7 +74,7 @@ import { useExceptions } from "./useExceptions";
 import { useBulkPlaceOnHoldWorkOrders } from "@/hooks/useBulkPlaceOnHoldWorkOrders";
 import { useBulkClearHoldWorkOrders } from "@/hooks/useBulkClearHoldWorkOrders";
 import { BulkAddPartsDialog } from "./BulkAddPartsDialog";
-import { formatDate, parseDateOnly, todayLocal } from "@/lib/date-only";
+import { enumLabel, formatDate, parseDateOnly, todayLocal } from "@/lib/date-only";
 
 // Nested serializer shapes that the codegen exposes as `{}`. The backend
 // produces these fields on WorkOrderList; we cast through for FK crawl.
@@ -535,7 +535,7 @@ export function WorkOrdersControlCenterPage() {
                                 onClick={() => setTile("with_exceptions")}
                                 // Work orders, counted once however many exceptions each has;
                                 // the Exceptions tab counts the exceptions themselves.
-                                label="Orders with exceptions"
+                                label="Work orders with exceptions"
                                 count={tileCounts.with_exceptions}
                                 Icon={CircleAlert}
                                 emphasis="destructive"
@@ -1340,21 +1340,20 @@ function ExceptionsList({
                                             {e.severity}
                                         </Badge>
                                         <Badge variant="outline" className="text-[10px]">
-                                            {e.state.replace(/_/g, " ")}
+                                            {enumLabel(e.state)}
                                         </Badge>
                                         <span className="text-[11px] text-muted-foreground">
                                             {hoursSince(e.opened_at)}h ago · {e.reported_by}
                                             {e.resolved_by ? ` · resolved by ${e.resolved_by}` : ""}
                                         </span>
-                                        <span className="text-[10px] font-mono text-muted-foreground">
-                                            {e.source_ref}
-                                        </span>
                                     </div>
                                     <div className="text-sm font-medium">{e.title}</div>
                                     <div className="text-sm text-muted-foreground">{e.description}</div>
-                                    <div className="flex flex-wrap items-center gap-1 pt-1 text-xs">
+                                    {/* The record's own number is in its title; the internal
+                                        "CAPA/<id>" ref and an empty "Impacts 0 WOs:" are gone. */}
+                                    {impacted.length > 0 && <div className="flex flex-wrap items-center gap-1 pt-1 text-xs">
                                         <span className="text-muted-foreground">
-                                            Impacts {impacted.length} WO{impacted.length === 1 ? "" : "s"}:
+                                            Affects {impacted.length} work order{impacted.length === 1 ? "" : "s"}:
                                         </span>
                                         {impacted.map((w) => (
                                             <button
@@ -1365,7 +1364,7 @@ function ExceptionsList({
                                                 {w.erp_id}
                                             </button>
                                         ))}
-                                    </div>
+                                    </div>}
                                 </div>
                                 <div className="flex flex-col items-end gap-1">
                                     <ExceptionRowAction exc={e} onResolve={onResolve} />

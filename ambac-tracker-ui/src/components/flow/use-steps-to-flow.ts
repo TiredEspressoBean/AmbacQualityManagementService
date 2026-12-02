@@ -273,7 +273,7 @@ export function buildNodesAndEdges(steps: StepData[], stepEdges?: StepEdgeInput[
           data: { edge_type: 'ESCALATION' },
           source: String(edge.from_step),
           target: String(edge.to_step),
-          label: 'Max Exceeded',
+          label: 'Over max',
           type: 'smoothstep',
           style: { stroke: '#f97316', strokeDasharray: '5,5' },
           animated: true,

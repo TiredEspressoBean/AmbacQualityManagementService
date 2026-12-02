@@ -135,7 +135,7 @@ function transformToWorkOrderFlow(
           id: `e${edge.from_step}-${edge.to_step}-esc`,
           source: String(edge.from_step),
           target: String(edge.to_step),
-          label: 'Max Exceeded',
+          label: 'Over max',
           type: 'smoothstep',
           style: { stroke: '#f97316', strokeDasharray: '5,5' },
           animated: true,
