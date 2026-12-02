@@ -577,6 +577,9 @@ MANAGER_DELETE_PERMISSIONS = [
     'delete_equipments', 'delete_equipmenttype',
     'delete_workcenter', 'delete_shift', 'delete_scheduleslot',
     'delete_downtimeevent', 'delete_timeentry',
+    # The defect catalog is shared master data, not an inspection record: its delete stays
+    # with the managers who edit it (MASTER_DATA_WRITE).
+    'delete_qualityerrorslist',
     'delete_qaapproval', 'delete_quarantinedisposition',
     'delete_capa', 'delete_capatasks', 'delete_capataskassignee', 'delete_capaverification',
     'delete_rcarecord', 'delete_fishbone', 'delete_fivewhys', 'delete_rootcause',
@@ -596,7 +599,7 @@ MANAGER_DELETE_PERMISSIONS = [
 # (user ruling K18, 2026-12-02). They are the quality evidence; an inspector corrects
 # one by voiding the capture or recording a newer calibration, never by archiving it.
 QUALITY_RECORD_ARCHIVE = [
-    'delete_qualityreports', 'delete_qualityerrorslist', 'delete_qualityreportdefect',
+    'delete_qualityreports', 'delete_qualityreportdefect',
     'delete_calibrationrecord',
 ]
 
