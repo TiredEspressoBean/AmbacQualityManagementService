@@ -31,9 +31,13 @@ Changes made through the application's normal save path are logged:
 - Who made the change
 - When (timestamp)
 
-Bulk system updates, which bypass that path, are not logged, and changes made
-with no acting user (background and system writes) are not visible in the
-tenant's audit log.
+Bulk system updates, which bypass that path, are not logged.
+
+Changes made with no acting user (background jobs, scheduled tasks, imports,
+commands) are logged too. On a record's own **History** they show, as made by
+**System**, to anyone who can open the record. The same goes for a person's
+access history. The tenant-wide **Audit Log** browse lists only changes made by
+someone in the tenant. System changes are read on the record they're about.
 
 ### Authentication events are **not** logged
 
