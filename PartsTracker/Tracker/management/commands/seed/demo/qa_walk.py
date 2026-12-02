@@ -930,6 +930,34 @@ class DemoQaWalkSeeder(BaseSeeder):
                     if getattr(d, stamp) is not None:
                         fields[stamp] = done
                 QuarantineDisposition.objects.filter(pk=d.pk).update(**fields)
+        self._clock_the_visits(wo)
+
+    def _clock_the_visits(self, wo):
+        """The walk's people were on the clock while they worked: a SHIFT entry over
+        each worked visit, so the job's Labor reads hours (direct time counts only
+        while clocked in, services/mes/labor_report). The re-dated visits fall outside
+        the seeded working week's 07:00–15:30 (a 2-day plating step pushes them back),
+        and QA wasn't clocked at all, so the Labor tab read 0.0 against the
+        traveler's step times (walk 2026-12-02). Days before today only: today Mike
+        hasn't clocked in and Dave is off sick (the tracks start there). Overlapping
+        entries merge in the labor report."""
+        from Tracker.models import TimeEntry
+        from Tracker.services.core.clock import plant_tz, tenant_today
+        from datetime import datetime
+        tz = plant_tz(self.tenant)
+        today = tenant_today(self.tenant)
+        start_of_today = timezone.make_aware(datetime(today.year, today.month, today.day), tz)
+        visits = (StepExecution.objects.filter(part__work_order=wo, started_at__isnull=False,
+                                               exited_at__isnull=False, exited_at__lt=start_of_today)
+                  .select_related('assigned_to', 'completed_by'))
+        for v in visits:
+            who = v.completed_by or v.assigned_to
+            if who is None:
+                continue
+            TimeEntry.objects.get_or_create(
+                tenant=self.tenant, user=who, entry_type='SHIFT',
+                start_time=v.started_at - timedelta(minutes=5),
+                defaults={'end_time': v.exited_at + timedelta(minutes=5)})
 
     def _shift_back(self, wo, delta):
         """Move a work order's walked history back in time. The services stamp now();
