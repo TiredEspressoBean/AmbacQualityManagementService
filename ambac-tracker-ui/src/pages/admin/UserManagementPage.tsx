@@ -464,16 +464,15 @@ export function UserManagementPage() {
                     </div>
                     <div className="flex items-center gap-2">
                         <InviteUninvitedButton />
-                        <Button
-                            variant="outline"
-                            onClick={() => navigate({ to: "/admin/users/new" })}
-                        >
+                        {/* Adding one person is the page's everyday action, so it's the
+                            primary; bulk is the occasional one, with its own icon. */}
+                        <Button variant="outline" onClick={() => navigate({ to: "/admin/users/bulk-invite" })}>
+                            <UsersIcon className="h-4 w-4 mr-1.5" />
+                            Bulk actions
+                        </Button>
+                        <Button onClick={() => navigate({ to: "/admin/users/new" })}>
                             <UserPlus className="h-4 w-4 mr-1.5" />
                             Add user
-                        </Button>
-                        <Button onClick={() => navigate({ to: "/admin/users/bulk-invite" })}>
-                            <UserPlus className="h-4 w-4 mr-1.5" />
-                            Bulk Actions
                         </Button>
                     </div>
                 </div>
@@ -662,7 +661,8 @@ export function UserManagementPage() {
                                         <td className="px-3 py-2">
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-7 w-7">
+                                                    <Button variant="ghost" size="icon" className="h-7 w-7"
+                                                            aria-label={`Actions for ${u.email}`}>
                                                         <MoreHorizontal className="h-4 w-4" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
