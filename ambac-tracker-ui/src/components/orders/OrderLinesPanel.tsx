@@ -14,6 +14,7 @@ import { AlertTriangle, Loader2, PackagePlus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -79,7 +80,7 @@ function AddLineForm({ orderId, nextLineNumber, onDone }: {
       </td>
       <td className="px-3 py-2">
         <Select value={partType} onValueChange={setPartType}>
-          <SelectTrigger className="h-8"><SelectValue placeholder="Part type…" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-full" aria-label="Part type"><SelectValue placeholder="Part type…" /></SelectTrigger>
           <SelectContent>
             {partTypes.map((pt: { id: string; name: string }) => (
               <SelectItem key={pt.id} value={pt.id}>{pt.name}</SelectItem>
@@ -96,8 +97,8 @@ function AddLineForm({ orderId, nextLineNumber, onDone }: {
       <td className="px-3 py-2 text-right text-muted-foreground">—</td>
       <td className="px-3 py-2 text-right text-muted-foreground">—</td>
       <td className="px-3 py-2">
-        <Input className="h-8" type="date" value={dueDate}
-               onChange={(e) => setDueDate(e.target.value)} />
+        <DatePicker className="h-8 min-w-36" value={dueDate} onChange={setDueDate}
+                    placeholder="Due date" aria-label="Due date" />
       </td>
       <td className="px-3 py-2 text-right">
         <div className="flex justify-end gap-1">
@@ -148,7 +149,7 @@ function LineRow({ line, orderId, canPlan, canEdit, readOnly, extra }: {
             )}
             {/* Received cores disagree with the line: worth a look, not a block. */}
             {line.fulfilment_warning && (
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
+              <AlertTriangle className="h-3.5 w-3.5 text-warning"
                              aria-label={line.fulfilment_warning}>
                 <title>{line.fulfilment_warning}</title>
               </AlertTriangle>
@@ -167,7 +168,7 @@ function LineRow({ line, orderId, canPlan, canEdit, readOnly, extra }: {
             {/* A short-closed work order still counts as planned; say what it didn't build. */}
             {line.short_closed_shortfall > 0 && (
               <span
-                className="block text-[11px] text-amber-600 dark:text-amber-400"
+                className="block text-[11px] text-warning"
                 title="Work orders on this line were short-closed: completed with fewer built than planned"
               >
                 {line.short_closed_shortfall} short-closed
@@ -177,7 +178,7 @@ function LineRow({ line, orderId, canPlan, canEdit, readOnly, extra }: {
           <td className="px-3 py-2 text-right tabular-nums">
             {/* The one number that drives a decision, so it gets the colour. */}
             <span className={remaining > 0 && !cancelled
-              ? "font-semibold text-amber-600 dark:text-amber-400"
+              ? "font-semibold text-warning"
               : "text-muted-foreground"}>
               {remaining}
             </span>
@@ -268,7 +269,7 @@ export function OrderLinesPanel({ orderId, readOnly = false, extra, extraHeader 
           </span>
           {!readOnly && unplanned > 0 && (
             <Badge variant="outline"
-                   className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+                   className="border-warning/40 text-warning">
               {unplanned} unplanned
             </Badge>
           )}
