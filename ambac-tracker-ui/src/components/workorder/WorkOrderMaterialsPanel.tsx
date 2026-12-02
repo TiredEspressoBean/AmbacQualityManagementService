@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { useWorkOrderMaterialRequirements } from "@/hooks/useScheduling";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/date-only";
 
 const STATUS: Record<string, { label: string; className: string }> = {
   ok: { label: "On hand", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" },
@@ -25,8 +26,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-const fmtDate = (d: string | null) =>
-  d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
+const fmtDate = (d: string | null) => formatDate(d, "") || null;
 
 const todayISO = new Date().toISOString().slice(0, 10);
 

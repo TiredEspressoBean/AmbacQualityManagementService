@@ -28,6 +28,7 @@ import { retrieveHarvestedComponentsOptions } from "@/hooks/useRetrieveHarvested
 import { rebuildPlanOptions } from "@/hooks/useRebuildPlan";
 import { getCookie } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { formatDateTime } from "@/lib/date-only";
 
 const headers = () => ({ "X-CSRFToken": getCookie("csrftoken") });
 
@@ -90,7 +91,7 @@ export function PendingFindingsCard({ coreId }: { coreId: string }) {
                             <p className="mt-1 text-muted-foreground">“{c.proposed_finding}”</p>
                             <p className="text-xs text-muted-foreground">
                                 {c.proposed_by_name ?? "Unknown"}
-                                {c.proposed_at ? ` · ${new Date(c.proposed_at).toLocaleString()}` : ""}
+                                {c.proposed_at ? ` · ${formatDateTime(c.proposed_at)}` : ""}
                             </p>
                         </div>
                         <div className="flex shrink-0 gap-2">

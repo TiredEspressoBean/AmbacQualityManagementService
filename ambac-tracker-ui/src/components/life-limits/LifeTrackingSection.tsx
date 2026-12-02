@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { formatDate } from "@/lib/date-only";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,7 @@ export function LifeTrackingSection({ contentType, objectId }: {
                 const r = lastReset(t);
                 return r ? (
                     <p className="mt-1 text-xs text-muted-foreground">
-                        Last reset {r.at ? new Date(r.at).toLocaleDateString() : ""}
+                        Last reset {formatDate(r.at, "")}
                         {r.by ? ` by ${r.by}` : ""}
                         {/* The figure it replaced, so the reset can be checked. */}
                         {r.from_value != null ? `, at ${n(r.from_value)}` : ""}

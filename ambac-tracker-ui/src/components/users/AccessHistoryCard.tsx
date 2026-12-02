@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api/generated";
+import { formatDateTime } from "@/lib/date-only";
 
 type Entry = {
     id: number; action: number; timestamp: string; object_repr?: string | null;
@@ -66,7 +67,7 @@ export function AccessHistoryCard({ userId }: { userId: string }) {
                                 <div>{text}</div>
                                 <div className="text-xs text-muted-foreground">
                                     {e.actor_info?.full_name || e.actor_info?.username || "System"} ·{" "}
-                                    <span title={new Date(e.timestamp).toLocaleString()}>
+                                    <span title={formatDateTime(e.timestamp)}>
                                         {formatDistanceToNowStrict(new Date(e.timestamp), { addSuffix: true })}
                                     </span>
                                 </div>

@@ -218,7 +218,7 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                                 </div>
                                 <div className="min-w-0 flex-1 space-y-1 text-sm">
                                     <div className="text-xs text-muted-foreground">
-                                        {ev.who} · <span title={new Date(ev.at).toLocaleString()}>{formatDistanceToNowStrict(new Date(ev.at), { addSuffix: true })}</span>
+                                        {ev.who} · <span title={formatDateTime(ev.at)}>{formatDistanceToNowStrict(new Date(ev.at), { addSuffix: true })}</span>
                                     </div>
                                     {ev.reason && <div className="italic">“{ev.reason}”</div>}
                                     {ev.unknownBase && (

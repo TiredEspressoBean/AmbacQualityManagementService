@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { api } from "@/lib/api/generated";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { formatDateTime } from "@/lib/date-only";
 
 /**
  * What went into this unit — the as-built record: each component fitted, by whom and
@@ -38,7 +39,7 @@ export function AsBuiltCard({ partId, coreStatus }: {
                         <div className={u.is_installed ? "" : "text-muted-foreground line-through"}>
                             <span className="font-medium">{u.component_label}</span>
                             <span className="ml-2 text-xs text-muted-foreground">
-                                fitted {new Date(u.installed_at).toLocaleString()}
+                                fitted {formatDateTime(u.installed_at)}
                                 {u.installed_by_name ? ` by ${u.installed_by_name}` : ""}
                             </span>
                         </div>

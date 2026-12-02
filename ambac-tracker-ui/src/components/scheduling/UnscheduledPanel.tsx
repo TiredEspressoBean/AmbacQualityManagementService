@@ -18,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useUnscheduled, type UnscheduledReason, type UnscheduledRow } from "@/hooks/useScheduling";
+import { formatDate } from "@/lib/date-only";
 
 // Severity drives the accent only — the ordering itself is the backend's.
 const TONE: Record<UnscheduledReason, string> = {
@@ -42,13 +43,8 @@ const TONE: Record<UnscheduledReason, string> = {
   not_solved: "border-l-sky-500",
 };
 
-/** "2026-10-08" → "Oct 8" — the board's own date register, not an ISO stamp. */
-const shortDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-};
+/** "2026-10-08" → "Oct 8, 2026" — the app's date format, not an ISO stamp. */
+const shortDate = (iso: string) => formatDate(iso, iso);
 
 type Props = {
   open: boolean;

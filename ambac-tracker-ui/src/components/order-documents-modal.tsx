@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { format } from "date-fns";
 import {
     File, FileText, Image, FileSpreadsheet, Download,
     Search, X, Loader2
@@ -14,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useScopedDocuments } from "@/hooks/useScopedDocuments";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 interface Document {
     id: string;
@@ -51,7 +50,7 @@ function DocumentRow({ doc }: { doc: Document }) {
             <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{doc.file_name}</p>
                 <p className="text-xs text-muted-foreground">
-                    {format(parseDateOnly(doc.upload_date), "MMM d, yyyy")}
+                    {formatDate(doc.upload_date)}
                 </p>
             </div>
             {doc.file_url && (

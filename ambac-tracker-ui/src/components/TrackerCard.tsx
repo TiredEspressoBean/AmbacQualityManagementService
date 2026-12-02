@@ -15,9 +15,9 @@ import {
     MessageSquare,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { parseDateOnly } from "@/lib/date-only"
+import { formatDate } from "@/lib/date-only"
 import { deliveryCountdown } from "@/lib/delivery-countdown"
-import { formatDistanceToNow, format } from "date-fns"
+import { formatDistanceToNow } from "date-fns"
 import { Link } from "@tanstack/react-router"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -162,7 +162,7 @@ export function ExpandableOrderTracker({
                         <div className="text-right shrink-0">
                             <p className="text-xs text-muted-foreground mb-1">Delivery</p>
                             <p className="text-sm font-semibold">
-                                {format(parseDateOnly(estimatedCompletion), "MMM d, yyyy")}
+                                {formatDate(estimatedCompletion)}
                             </p>
                             {countdown && (
                                 <Badge
@@ -230,7 +230,7 @@ export function ExpandableOrderTracker({
                 {shippedSerials > 0 && !open && (
                     <p className="pt-2 text-xs text-muted-foreground">
                         {shippedSerials} serial{shippedSerials === 1 ? "" : "s"} shipped in {shipments.length} shipment{shipments.length === 1 ? "" : "s"}
-                        {shipments[0]?.shipped_at && ` · latest ${format(new Date(shipments[0].shipped_at), "PP")}`}
+                        {shipments[0]?.shipped_at && ` · latest ${formatDate(shipments[0].shipped_at)}`}
                     </p>
                 )}
 
@@ -321,7 +321,7 @@ export function ExpandableOrderTracker({
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <span className="font-medium font-mono">{sh.shipment_number}</span>
                                             <span className="text-muted-foreground tabular-nums">
-                                                {sh.shipped_at ? format(new Date(sh.shipped_at), "PP") : "Not yet shipped"}
+                                                {formatDate(sh.shipped_at, "Not yet shipped")}
                                             </span>
                                         </div>
                                         {(sh.carrier || sh.tracking_number) && (

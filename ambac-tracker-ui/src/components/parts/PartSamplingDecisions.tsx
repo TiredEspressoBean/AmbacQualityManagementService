@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { formatDateTime } from "@/lib/date-only";
 
 const partSamplingDecisionsOptions = (partId: string) =>
     queryOptions({
@@ -24,7 +25,7 @@ export function PartSamplingDecisions({ partId }: { partId: string }) {
                         <span className={d.selected ? "font-medium" : ""}>{d.summary}</span>
                         <span className="text-muted-foreground">
                             {d.ruleset_type === "FALLBACK" ? "fallback ruleset · " : ""}
-                            {new Date(d.timestamp).toLocaleString()}
+                            {formatDateTime(d.timestamp)}
                         </span>
                     </li>
                 ))}

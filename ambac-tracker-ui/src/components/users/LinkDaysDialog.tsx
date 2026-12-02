@@ -11,13 +11,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatDateTime } from "@/lib/date-only";
 
 export const LINK_DAYS_DEFAULT = 7;
 export const LINK_DAYS_MAX = 30;
 
 /** What the link dialog says once a link is made — the same words for both kinds. */
 export const linkValidUntil = (name: string, expiresAt: string | Date, pending = false) => {
-    const until = new Date(expiresAt).toLocaleString();
+    const until = formatDateTime(expiresAt);
     return pending
         ? `Already invited — this link works until ${until}.`
         : `Give this link to ${name} in person. It works once, until ${until}.`;

@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/select";
 import { itemCountStatusOptions } from "@/hooks/useCycleCounts";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { formatDate } from "@/lib/date-only";
 
 export type AbcClass = "A" | "B" | "C";
 
@@ -62,13 +63,13 @@ export function CountStatusLine({ item }: { item: { material: string } | { part_
     const firstDue = st.locations[0];
     return (
         <div className="text-sm" title={st.locations.map((l) =>
-            `${l.location}: ${l.last_counted ? `counted ${new Date(l.last_counted).toLocaleDateString()}` : "never counted"}, due ${localDate(l.due_on).toLocaleDateString()}`,
+            `${l.location}: ${l.last_counted ? `counted ${formatDate(l.last_counted)}` : "never counted"}, due ${formatDate(l.due_on)}`,
         ).join("\n")}>
             <span className="text-muted-foreground">Last counted </span>
-            {st.last_counted ? new Date(st.last_counted).toLocaleDateString() : "never"}
+            {formatDate(st.last_counted, "never")}
             <span className="text-muted-foreground"> · next due </span>
             <span className={overdue || dueNow ? "font-medium text-amber-700 dark:text-amber-400" : undefined}>
-                {due == null ? "—" : overdue ? `${due.toLocaleDateString()} (overdue)` : dueNow ? "now" : due.toLocaleDateString()}
+                {due == null ? "—" : overdue ? `${formatDate(due)} (overdue)` : dueNow ? "now" : formatDate(due)}
             </span>
             {st.locations.length > 1 && firstDue && (
                 <span className="text-muted-foreground"> at {firstDue.location}{st.never_counted ? ", never counted there" : ""}</span>

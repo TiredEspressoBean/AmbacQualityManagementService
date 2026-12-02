@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { QualityResultBadge } from "@/components/quality/QualityResultBadge";
-import { formatDistanceToNow, format } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import {
     ChevronDown, ChevronRight, AlertTriangle, CheckCircle2,
     Clock, RotateCcw, Wrench, Package, Activity, File, FileText, Image, Download
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Separator } from "@/components/ui/separator";
 import { useRetrieveDocuments } from "@/hooks/useRetrieveDocuments";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 interface QualityInfo {
     has_errors?: boolean;
@@ -244,7 +244,7 @@ export function OrderLineItem({ part, index, partsContentTypeId }: OrderLineItem
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-xs font-medium truncate">{doc.file_name}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {doc.upload_date ? format(parseDateOnly(doc.upload_date), "MMM d, yyyy") : ""}
+                                                    {formatDate(doc.upload_date, "")}
                                                 </p>
                                             </div>
                                             <Download className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -257,7 +257,7 @@ export function OrderLineItem({ part, index, partsContentTypeId }: OrderLineItem
 
                     {/* Timestamps */}
                     <div className="text-xs text-muted-foreground pt-2 border-t">
-                        Created {format(new Date(part.created_at), "MMM d, yyyy 'at' h:mm a")}
+                        Created {formatDateTime(part.created_at)}
                     </div>
                 </div>
             </CollapsibleContent>

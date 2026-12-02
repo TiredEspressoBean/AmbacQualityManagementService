@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { orderShippingOptions } from "@/hooks/useShipping";
+import { formatDate } from "@/lib/date-only";
 
 const STATE: Record<string, { label: string; variant: "default" | "secondary" | "outline" }> = {
     OPEN: { label: "Not shipped", variant: "outline" },
@@ -42,14 +43,14 @@ export function OrderShippingCard({ orderId }: { orderId: string }) {
                                     {l.shipped} / {l.ordered}
                                     <div><Badge variant={STATE[l.state]?.variant ?? "outline"}>{STATE[l.state]?.label ?? l.state}</Badge></div>
                                 </td>
-                                <td className="py-2 pr-3 tabular-nums">{l.due_date ?? "—"}</td>
+                                <td className="py-2 pr-3 tabular-nums">{formatDate(l.due_date)}</td>
                                 <td className="py-2">
                                     {l.shipments.length === 0 ? <span className="text-muted-foreground">—</span> : (
                                         <div className="flex flex-wrap gap-1.5">
                                             {l.shipments.map((s) => (
                                                 <Link key={s.shipment_id} to="/production/shipments/$shipmentId" params={{ shipmentId: s.shipment_id }}>
                                                     <Badge variant="outline" className={s.on_time ? "" : "border-destructive text-destructive"}>
-                                                        {s.shipment_number} · {s.quantity} · {new Date(s.shipped_at).toLocaleDateString()}{s.on_time ? " · on time" : " · late"}
+                                                        {s.shipment_number} · {s.quantity} · {formatDate(s.shipped_at)}{s.on_time ? " · on time" : " · late"}
                                                     </Badge>
                                                 </Link>
                                             ))}

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSubmitProcessChangeRequest } from "@/hooks/useSubmitProcessChangeRequest";
 import { toast } from "sonner";
+import { formatDate } from "@/lib/date-only";
 
 type Priority = "LOW" | "NORMAL" | "HIGH" | "CRITICAL";
 
@@ -180,7 +181,7 @@ export function SubmitPcrDialog({ open, onOpenChange, pcr, onSubmitted }: Props)
                     {isExtension ? (
                         <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
                             Extends temporary change <span className="font-medium">{pcr.extends_request_number}</span>
-                            {pcr.temporary_until ? ` to ${pcr.temporary_until}` : ""}. No process edit.
+                            {pcr.temporary_until ? ` to ${formatDate(pcr.temporary_until)}` : ""}. No process edit.
                         </p>
                     ) : (
                         <div className="space-y-3 rounded-md border p-3">

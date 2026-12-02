@@ -3,6 +3,7 @@
 import { PauseCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { HOLD_REASONS } from "@/pages/workorders/constants";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 export type WorkOrderHold = {
     reason: string;
@@ -26,9 +27,9 @@ export function WorkOrderHoldBanner({ hold }: { hold: WorkOrderHold }) {
                     <div className="text-xs text-muted-foreground">
                         {hold.hours_open != null ? `${hold.hours_open}h open` : "Open"}
                         {hold.placed_by_name ? ` · placed by ${hold.placed_by_name}` : ""}
-                        {hold.placed_at ? ` on ${new Date(hold.placed_at).toLocaleString()}` : ""}
+                        {hold.placed_at ? ` on ${formatDateTime(hold.placed_at)}` : ""}
                         {hold.expected_clear_at
-                            ? ` · expected clear ${new Date(hold.expected_clear_at).toLocaleDateString()}`
+                            ? ` · expected clear ${formatDate(hold.expected_clear_at)}`
                             : ""}
                     </div>
                     {hold.notes && <div className="text-xs text-muted-foreground">{hold.notes}</div>}
@@ -62,10 +63,10 @@ export function WorkOrderHoldHistory({ holds }: { holds: readonly ClearedHold[] 
                         </div>
                         <div className="text-xs text-muted-foreground">
                             Placed{h.placed_by_name ? ` by ${h.placed_by_name}` : ""}
-                            {h.placed_at ? ` ${new Date(h.placed_at).toLocaleString()}` : ""}
+                            {h.placed_at ? ` ${formatDateTime(h.placed_at)}` : ""}
                             {" · "}cleared{h.cleared_by_name ? ` by ${h.cleared_by_name}` : ""}
                             {h.cleared_authorized_by_name ? `, authorised by ${h.cleared_authorized_by_name}` : ""}
-                            {` ${new Date(h.cleared_at).toLocaleString()}`}
+                            {` ${formatDateTime(h.cleared_at)}`}
                         </div>
                         <div className="text-xs">
                             {h.clear_notes ? <>Resolved: {h.clear_notes}</> : <span className="text-muted-foreground">No resolution note.</span>}

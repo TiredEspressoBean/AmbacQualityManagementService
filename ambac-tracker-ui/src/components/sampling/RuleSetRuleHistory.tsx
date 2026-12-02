@@ -4,7 +4,7 @@
  * the set, so the set's History read "No recorded changes" (user decision 2026-10-20).
  */
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { formatDateTime } from "@/lib/date-only";
 
 import { api } from "@/lib/api/generated";
 import { RULE_TYPES } from "@/components/sampling/rule-types";
@@ -49,7 +49,7 @@ export function RuleSetRuleHistory({ ruleSetId }: { ruleSetId: string }) {
                                 );
                             })}
                             <div className="text-xs text-muted-foreground">
-                                {e.actor_name || "System"} · {format(new Date(e.timestamp), "PP p")}
+                                {e.actor_name || "System"} · {formatDateTime(e.timestamp)}
                             </div>
                         </li>
                     );

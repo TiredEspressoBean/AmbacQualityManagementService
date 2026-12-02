@@ -41,10 +41,9 @@ function FulfilmentSelect({ value, onChange, disabled }: {
 }
 import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { formatDate } from "@/lib/date-only";
 
-const fmtDate = (iso: string | null) =>
-  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(undefined,
-    { month: "short", day: "numeric", year: "numeric" }) : "—";
+const fmtDate = (iso: string | null) => formatDate(iso);
 
 /** Adding a line. Inline rather than a dialog: an order routinely has several lines and
  *  they get typed one after another, so a modal that has to be reopened per line is the
