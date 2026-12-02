@@ -54,10 +54,10 @@ export function TrainingDashboardPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Current</CardTitle>
-                        <CheckCircle2 className="h-4 w-4 text-green-600" />
+                        <CheckCircle2 className="h-4 w-4 text-success" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-green-600">
+                        <div className="text-2xl font-bold text-success">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.current ?? 0)}
                         </div>
                         <p className="text-xs text-muted-foreground">Valid training</p>
@@ -67,10 +67,10 @@ export function TrainingDashboardPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Records expiring</CardTitle>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-yellow-600">
+                        <div className="text-2xl font-bold text-warning">
                             {statsLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : (stats?.expiring_soon ?? 0)}
                         </div>
                         {/* Every record, required or not — Training Due counts only required
@@ -97,10 +97,11 @@ export function TrainingDashboardPage() {
                 </Card>
             </div>
 
+            {/* The lists first, the quick links after them (walk 2026-12-02). */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                <Card>
+                <Card className="order-last">
                     <CardHeader>
-                        <CardTitle>Quick Actions</CardTitle>
+                        <CardTitle>Quick actions</CardTitle>
                         <CardDescription>Training management tasks</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-2">
@@ -186,7 +187,7 @@ export function TrainingDashboardPage() {
                                 <CardDescription>Training expiring within 30 days</CardDescription>
                             </div>
                             {Array.isArray(expiringSoon) && expiringSoon.length > 0 && (
-                                <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
+                                <Badge variant="secondary" className="bg-warning/15 text-foreground">
                                     {expiringSoon.length}
                                 </Badge>
                             )}
@@ -207,7 +208,8 @@ export function TrainingDashboardPage() {
                                         className="p-2 rounded-lg border"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-medium text-sm truncate">
+                                            <span className="min-w-0 truncate text-sm font-medium"
+                                                  title={record.user_info?.full_name || record.user_info?.username}>
                                                 {record.user_info?.full_name || record.user_info?.username}
                                             </span>
                                             <div className="flex items-center gap-1 shrink-0">
@@ -262,7 +264,8 @@ export function TrainingDashboardPage() {
                                         className="p-2 rounded-lg border"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-medium text-sm truncate">
+                                            <span className="min-w-0 truncate text-sm font-medium"
+                                                  title={record.training_type_info?.name}>
                                                 {record.training_type_info?.name}
                                             </span>
                                             <div className="flex items-center gap-1 shrink-0">
