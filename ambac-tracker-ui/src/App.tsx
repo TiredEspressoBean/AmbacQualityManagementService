@@ -19,6 +19,14 @@ const router = createAppRouter(queryClient);
  *  link's check. */
 const SIGNED_OUT_QUERIES = new Set(["tenant", "sign-in-notice", "password-reset-check", "invitation-check"]);
 
+function showQueryDevtools(): boolean {
+    try {
+        return window.localStorage.getItem("rq-devtools") === "1";
+    } catch {
+        return false;
+    }
+}
+
 export default function App() {
     const interceptorSetup = useRef(false);
 
@@ -105,7 +113,10 @@ export default function App() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ReactQueryDevtools initialIsOpen={false} />
+            {/* Its floating button sat over every page's last row (Delete, View, a
+                status cell) in dev and in every walk's screenshots. Opt in with
+                localStorage["rq-devtools"] = "1" (visual sweep 2026-12-02). */}
+            {showQueryDevtools() && <ReactQueryDevtools initialIsOpen={false} />}
             <ThemeProvider>
                 <TenantProvider>
                     <RouterProvider router={router}/>

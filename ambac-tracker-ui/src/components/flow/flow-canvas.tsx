@@ -336,6 +336,10 @@ export function FlowCanvas({
       onConnect={onConnect}
       nodeTypes={flowNodeTypes}
       fitView
+      fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
+      // Fit again once the canvas has its size: the first fit ran against a smaller
+      // box and left the graph tiny at the bottom (walk 2026-12-02).
+      onInit={(instance) => { window.setTimeout(() => instance.fitView({ padding: 0.08, maxZoom: 1 }), 50); }}
       minZoom={0.1}
       maxZoom={2}
       defaultEdgeOptions={{ type: 'smoothstep', animated: true }}
@@ -351,7 +355,9 @@ export function FlowCanvas({
         nodeColor={getNodeColor}
         zoomable
         pannable
-        position="bottom-left"
+        // Out of the graph's way: it starts at the left, where the minimap sat over it.
+        position="bottom-right"
+        style={{ width: 160, height: 100 }}
       />
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
 

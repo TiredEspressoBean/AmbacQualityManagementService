@@ -334,8 +334,11 @@ export const ReworkNode = memo(({ data }: StepNodeProps) => {
         <RefreshCw className="h-3 w-3 text-orange-600" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
         {data.maxVisits && (
-          <span className="text-xs bg-orange-100 dark:bg-orange-900 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full font-medium">
-            {data.visitNumber ?? '?'}/{data.maxVisits}
+          // A unit's visit count only exists on a run; the process view shows the cap
+          // ("?/3" read as broken data, walk 2026-12-02).
+          <span className="text-xs bg-orange-100 dark:bg-orange-900 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full font-medium"
+                title={`At most ${data.maxVisits} visits`}>
+            {data.visitNumber != null ? `${data.visitNumber}/${data.maxVisits}` : `max ${data.maxVisits}`}
           </span>
         )}
       </BaseNodeHeader>

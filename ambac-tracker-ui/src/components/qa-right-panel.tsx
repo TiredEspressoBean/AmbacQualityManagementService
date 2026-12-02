@@ -1,4 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatDateTime, formatMinutes } from "@/lib/date-only";
 import { QualityResultBadge } from "@/components/quality/QualityResultBadge";
 import { QaDocumentsSection } from "./qa-documents-section";
 import { useRetrieveThreeDModels } from "@/hooks/useRetrieveThreeDModels";
@@ -154,13 +155,13 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                                 )}
                                                                 <div className="flex items-center gap-4 text-xs">
                                                                     {step.started_at && (
-                                                                        <span>Started: {new Date(step.started_at).toLocaleString()}</span>
+                                                                        <span>Started: {formatDateTime(step.started_at)}</span>
                                                                     )}
                                                                     {step.completed_at && (
-                                                                        <span>Completed: {new Date(step.completed_at).toLocaleString()}</span>
+                                                                        <span>Completed: {formatDateTime(step.completed_at)}</span>
                                                                     )}
                                                                     {step.duration_seconds && (
-                                                                        <span>Duration: {Math.round(step.duration_seconds / 60)}m</span>
+                                                                        <span>Duration: {formatMinutes(step.duration_seconds / 60)}</span>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -300,7 +301,7 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                             <div className="mt-2 text-xs text-muted-foreground">
                                                                 <span>Approved by: {step.approved_by.name}</span>
                                                                 {step.approved_by.approved_at && (
-                                                                    <span> at {new Date(step.approved_by.approved_at).toLocaleString()}</span>
+                                                                    <span> at {formatDateTime(step.approved_by.approved_at)}</span>
                                                                 )}
                                                             </div>
                                                         )}

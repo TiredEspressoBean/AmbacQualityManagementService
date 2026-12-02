@@ -308,6 +308,17 @@ export interface ModelEditorProps<T> {
 /** A list title as a noun in a sentence: lowercased, except an acronym ("NCRs", not "ncrs"). */
 const listNoun = (title: string) => /^[A-Z]{2}/.test(title) ? title : title.toLowerCase();
 
+/** A list title's last word made singular, for its create button: "Work Orders" →
+ *  "Work Order", "Processes" → "Process", "Companies" → "Company". The page titles are
+ *  plural, so "New {title}" read "New CAPAs" (visual sweep 2026-12-02). */
+function singular(title: string): string {
+    return title.replace(/(\w+)$/, (w) =>
+        /ies$/i.test(w) ? w.slice(0, -3) + "y"
+            : /(ss|x|ch|sh)es$/i.test(w) ? w.slice(0, -2)
+                : /[^s]s$/i.test(w) ? w.slice(0, -1)
+                    : w);
+}
+
 /** A filter's heading from its field label: "Is disassembly" → "Disassembly",
  *  "Part Type" → "Part type". */
 function filterHeading(display: string): string {
@@ -759,7 +770,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
                     {extraToolbarContent}
                     {onCreate && canCreate && (
                         <Button onClick={onCreate}>
-                            <Plus className="mr-1 h-4 w-4" /> {createLabel ?? `New ${title}`}
+                            <Plus className="mr-1 h-4 w-4" /> {createLabel ?? `New ${singular(title)}`}
                         </Button>
                     )}
                 </div>

@@ -9,7 +9,7 @@
  *  remaining is fully planned; anything above 0 is demand nobody has committed capacity
  *  to yet, which is exactly the work that is invisible on the schedule.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, Loader2, PackagePlus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -116,8 +116,9 @@ function AddLineForm({ orderId, nextLineNumber, onDone }: {
   );
 }
 
-function LineRow({ line, orderId, canPlan, canEdit, readOnly }: {
+function LineRow({ line, orderId, canPlan, canEdit, readOnly, extra }: {
   line: OrderLine; orderId: string; canPlan: boolean; canEdit: boolean; readOnly: boolean;
+  extra?: (line: OrderLine) => ReactNode;
 }) {
   const plan = usePlanOrderLine(orderId);
   const setFulfilment = useSetOrderLineFulfilment(orderId);
@@ -185,6 +186,7 @@ function LineRow({ line, orderId, canPlan, canEdit, readOnly }: {
         </>
       )}
       <td className="px-3 py-2 text-sm text-muted-foreground">{fmtDate(line.due_date)}</td>
+      {extra && <td className="px-3 py-2">{extra(line)}</td>}
       {!readOnly && (
       <td className="px-3 py-2 text-right">
         <div className="flex justify-end gap-1">
@@ -230,8 +232,11 @@ function LineRow({ line, orderId, canPlan, canEdit, readOnly }: {
  *                    order editor instead. */
 // Every Button here is type="button": the panel sits inside the order form, where a
 // Button defaults to submit — "Plan 6" also saved the order ("Order updated successfully!").
-export function OrderLinesPanel({ orderId, readOnly = false }: {
+export function OrderLinesPanel({ orderId, readOnly = false, extra, extraHeader }: {
   orderId: string; readOnly?: boolean;
+  /** One more column per line, for a page that knows more about each (the staff order
+   *  page's progress and Check capacity), so it isn't a second table of the same lines. */
+  extra?: (line: OrderLine) => ReactNode; extraHeader?: string;
 }) {
   const { data, isLoading } = useOrderLines(orderId);
   const { has } = usePermissionSet();
@@ -284,7 +289,7 @@ export function OrderLinesPanel({ orderId, readOnly = false }: {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <thead className="text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3 py-1.5">#</th>
                   <th className="px-3 py-1.5">Part type</th>
@@ -292,13 +297,15 @@ export function OrderLinesPanel({ orderId, readOnly = false }: {
                   {!readOnly && <th className="px-3 py-1.5 text-right">Planned</th>}
                   {!readOnly && <th className="px-3 py-1.5 text-right">Remaining</th>}
                   <th className="px-3 py-1.5">Due</th>
+                  {extra && <th className="px-3 py-1.5">{extraHeader ?? ""}</th>}
                   {!readOnly && <th className="px-3 py-1.5"></th>}
                 </tr>
               </thead>
               <tbody>
                 {lines.map((l) => (
                   <LineRow key={l.id} line={l} orderId={orderId} canPlan={canPlan}
-                           canEdit={!readOnly && has("change_orderline")} readOnly={readOnly} />
+                           canEdit={!readOnly && has("change_orderline")} readOnly={readOnly}
+                           extra={extra} />
                 ))}
                 {adding && (
                   <AddLineForm orderId={orderId} nextLineNumber={nextLineNumber}

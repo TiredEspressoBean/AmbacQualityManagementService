@@ -12,7 +12,7 @@ import type { PendingApproval } from "@/hooks/useMyPendingApprovals";
 import { ATTENTION_BUCKETS, useNeedsYou, type AttentionBucket, type AttentionItem } from "@/hooks/useNeedsYou";
 import { getApprovalReferenceUrl } from "@/lib/inbox/approvalLink";
 import { useAuthUser } from "@/hooks/useAuthUser";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 import { cn } from "@/lib/utils";
 
 const BUCKET_LABEL: Record<AttentionBucket, string> = {
@@ -75,7 +75,7 @@ export function NeedsYouCard({ limit = 8 }: { limit?: number }) {
                                         {/* Every row has the column, so dates line up and a
                                             missing one says so rather than leaving a gap. */}
                                         <span className="w-20 shrink-0 pt-0.5 text-right text-xs text-muted-foreground">
-                                            {item.due ? parseDateOnly(item.due)?.toLocaleDateString() : "No date"}
+                                            {formatDate(item.due, "No date")}
                                         </span>
                                     </Link>
                                 </li>

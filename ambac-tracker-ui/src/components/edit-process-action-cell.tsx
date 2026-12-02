@@ -18,9 +18,12 @@ import {toast} from "sonner";
 
 type Props = {
     processId: string;
+    /** Only a draft is archived from the list: an approved or deprecated routing is
+     *  retired by deprecating it (a red delete on Approved rows, walk 2026-12-02). */
+    status?: string | null;
 };
 
-export function EditProcessActionsCell({processId}: Props) {
+export function EditProcessActionsCell({processId, status}: Props) {
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const deleteProcess = useDeleteProcesses();
@@ -36,7 +39,7 @@ export function EditProcessActionsCell({processId}: Props) {
         deleteProcess.mutate(processId, {
             onSuccess: () => {
                 setOpen(false);
-                toast.success(`Process deleted successfully.`);
+                toast.success("Process archived.");
             }, onError: (error) => {
                 console.error("Failed to delete process:", error);
             },
@@ -48,17 +51,17 @@ export function EditProcessActionsCell({processId}: Props) {
             variant="ghost"
             size="icon"
             onClick={handleEditFlow}
-            title="Edit Process"
+            title="Open the process flow"
         >
             <Workflow className="h-4 w-4"/>
         </Button>
-        <AlertDialog open={open} onOpenChange={setOpen}>
+        {(status ?? "DRAFT") === "DRAFT" && <AlertDialog open={open} onOpenChange={setOpen}>
             <AlertDialogTrigger asChild>
                 <Button
                     variant="ghost"
                     size="icon"
                     className="text-destructive"
-                    title="Delete Process"
+                    title="Archive this draft"
                 >
                     <Delete className="h-4 w-4"/>
                 </Button>
@@ -66,7 +69,7 @@ export function EditProcessActionsCell({processId}: Props) {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        Delete this process?
+                        Archive this draft process?
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         It&rsquo;s archived, not erased: its history is kept, but it leaves the process list and
@@ -79,10 +82,10 @@ export function EditProcessActionsCell({processId}: Props) {
                         onClick={deletingProcess}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     >
-                        Confirm Delete
+                        Archive
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
-        </AlertDialog>
+        </AlertDialog>}
     </div>);
 }

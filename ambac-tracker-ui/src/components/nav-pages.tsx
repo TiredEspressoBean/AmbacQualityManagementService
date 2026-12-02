@@ -9,6 +9,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarMenuBadge,
+    useSidebar,
 } from "@/components/ui/sidebar"
 import {
     Collapsible,
@@ -28,6 +29,40 @@ export type Page = {
     external?: boolean  // Opens in new tab as regular link
 }
 
+const hasBadge = (p: Page) => p.badge !== undefined && p.badge !== 0
+
+/** One nav item. In the icon-only sidebar the badge (hidden there) becomes a dot on
+ *  the icon, and the item's name is its tooltip (visual sweep 2026-12-02). */
+function NavItem({ item }: { item: Page }) {
+    const inner = (
+        <>
+            <span className="relative">
+                <item.icon className="size-4" />
+                {hasBadge(item) && (
+                    <span aria-hidden
+                          className="absolute -right-1 -top-1 hidden size-2 rounded-full bg-primary group-data-[collapsible=icon]:block" />
+                )}
+            </span>
+            <span>{item.name}</span>
+        </>
+    )
+    return (
+        <SidebarMenuItem>
+            <SidebarMenuButton asChild
+                tooltip={hasBadge(item) ? `${item.name} · ${item.badgeTitle ?? item.badge}` : item.name}>
+                {item.external ? (
+                    <a href={item.url} target="_blank" rel="noopener noreferrer">{inner}</a>
+                ) : (
+                    <Link to={item.url}>{inner}</Link>
+                )}
+            </SidebarMenuButton>
+            {hasBadge(item) && (
+                <SidebarMenuBadge title={item.badgeTitle}>{item.badge}</SidebarMenuBadge>
+            )}
+        </SidebarMenuItem>
+    )
+}
+
 // Simple flat list of nav items (no header)
 export function NavPages({
     title,
@@ -40,30 +75,7 @@ export function NavPages({
         <SidebarGroup>
             {title && <SidebarGroupLabel>{title}</SidebarGroupLabel>}
             <SidebarMenu>
-                {pages.map((item) => (
-                    <SidebarMenuItem key={item.name}>
-                        <SidebarMenuButton asChild>
-                            {item.external ? (
-                                <a
-                                    href={item.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <item.icon />
-                                    <span>{item.name}</span>
-                                </a>
-                            ) : (
-                                <Link to={item.url}>
-                                    <item.icon />
-                                    <span>{item.name}</span>
-                                </Link>
-                            )}
-                        </SidebarMenuButton>
-                        {item.badge !== undefined && item.badge !== 0 && (
-                            <SidebarMenuBadge title={item.badgeTitle}>{item.badge}</SidebarMenuBadge>
-                        )}
-                    </SidebarMenuItem>
-                ))}
+                {pages.map((item) => <NavItem key={item.name} item={item} />)}
             </SidebarMenu>
         </SidebarGroup>
     )
@@ -80,6 +92,10 @@ export function NavPagesCollapsible({
     defaultOpen?: boolean
 }) {
     const [isOpen, setIsOpen] = useState(defaultOpen)
+    // Icon-only sidebar: there is no header to open a section with, so every
+    // section's items show as icons. A closed section rendered nothing and left a
+    // blank gap (visual sweep 2026-12-02).
+    const iconOnly = useSidebar().state === "collapsed"
 
     // Sum numeric badges from child pages so a collapsed section can still
     // signal "there's work in here" without the user having to expand it.
@@ -94,7 +110,7 @@ export function NavPagesCollapsible({
 
     return (
         <SidebarGroup>
-            <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+            <Collapsible open={isOpen || iconOnly} onOpenChange={setIsOpen}>
                 <CollapsibleTrigger asChild>
                     <SidebarGroupLabel className="cursor-pointer hover:bg-sidebar-accent rounded-md transition-colors flex items-center justify-between pr-2">
                         <span className="flex items-center gap-2">
@@ -115,19 +131,7 @@ export function NavPagesCollapsible({
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                     <SidebarMenu>
-                        {pages.map((item) => (
-                            <SidebarMenuItem key={item.name}>
-                                <SidebarMenuButton asChild>
-                                    <Link to={item.url}>
-                                        <item.icon />
-                                        <span>{item.name}</span>
-                                    </Link>
-                                </SidebarMenuButton>
-                                {item.badge !== undefined && item.badge !== 0 && (
-                                    <SidebarMenuBadge title={item.badgeTitle}>{item.badge}</SidebarMenuBadge>
-                                )}
-                            </SidebarMenuItem>
-                        ))}
+                        {pages.map((item) => <NavItem key={item.name} item={item} />)}
                     </SidebarMenu>
                 </CollapsibleContent>
             </Collapsible>

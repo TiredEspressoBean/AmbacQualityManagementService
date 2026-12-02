@@ -74,7 +74,7 @@ export function ProcessEditorPage() {
     return (
         <>
             <ModelEditorPage
-                title="Process"
+                title="Processes"
                 modelName="Processes"
                 showDetailsLink={true}
                 useList={useProcessList}
@@ -85,7 +85,7 @@ export function ProcessEditorPage() {
                     col({ header: "Steps", renderCell: (p) => p.num_steps, priority: 2 }),
                     col({ header: "Reman", renderCell: (p) => p.is_remanufactured ? "Yes" : "No", priority: 3 }),
                 ]}
-                renderActions={(process) => <EditProcessActionsCell processId={process.id} />}
+                renderActions={(process) => <EditProcessActionsCell processId={process.id} status={process.status} />}
                 onCreate={() => setWizardOpen(true)}
             />
             <NewProcessWizard open={wizardOpen} onOpenChange={setWizardOpen} />

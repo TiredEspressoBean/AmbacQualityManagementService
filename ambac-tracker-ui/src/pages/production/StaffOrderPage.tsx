@@ -14,15 +14,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api/generated";
-import { parseDateOnly } from "@/lib/date-only";
+import { enumLabel, formatDate } from "@/lib/date-only";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { OrderLinesPanel } from "@/components/orders/OrderLinesPanel";
-import { FULFILMENT_LABEL, type Fulfilment } from "@/hooks/useOrderLines";
 import { BlockerChips, ProgressBar, ProjectionText } from "@/components/orders/OrderBookBits";
 import { useOrderBookDetail } from "@/hooks/useOrderBook";
 import { useOrderDetails } from "@/hooks/useOrderDetails";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
-const day = (d: string | null | undefined) => (d ? parseDateOnly(d).toLocaleDateString() : "—");
+const day = (d: string | null | undefined) => formatDate(d);
 
 export function StaffOrderPage() {
     const { orderId } = useParams({ from: "/production/orders/$orderId" });
@@ -54,7 +54,7 @@ export function StaffOrderPage() {
                     <div className="text-sm text-muted-foreground">
                         {row.customer_name ?? "No customer"}
                         {order?.customer_first_name ? ` · ${order.customer_first_name} ${order.customer_last_name ?? ""}` : ""}
-                        {order?.order_status ? ` · ${order.order_status}` : ""}
+                        {order?.order_status ? ` · ${enumLabel(order.order_status)}` : ""}
                     </div>
                 </div>
                 {canEdit && (
@@ -79,60 +79,33 @@ export function StaffOrderPage() {
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-base">Lines</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                    {/* Planning happens here: Plan N / cancel line / Add line. */}
-                    <OrderLinesPanel orderId={orderId} />
-                    {book.lines.length > 0 && (
-                        <table className="w-full text-sm">
-                            <thead className="text-xs text-muted-foreground">
-                                <tr>
-                                    <th className="py-1 text-left font-medium">Line</th>
-                                    <th className="py-1 text-left font-medium">Item</th>
-                                    <th className="py-1 text-left font-medium">Due</th>
-                                    <th className="py-1 text-left font-medium">Progress</th>
-                                    <th className="py-1 text-right font-medium" />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {book.lines.map((ln) => (
-                                    <tr key={ln.line_id} className="border-t">
-                                        <td className="py-1.5">L{ln.line_number}</td>
-                                        <td className="py-1.5">{ln.quantity} × {ln.part_type_name}
-                                            {ln.fulfilment && ln.fulfilment !== "NEW_BUILD" && (
-                                                <Badge variant="secondary" className="ml-2">
-                                                    {FULFILMENT_LABEL[ln.fulfilment as Fulfilment] ?? ln.fulfilment}
-                                                </Badge>
-                                            )}
-                                            {ln.remaining > 0 && (
-                                                <Badge variant="outline" className="ml-2 border-amber-500/60 text-amber-700 dark:text-amber-400">
-                                                    {ln.remaining} unplanned
-                                                </Badge>
-                                            )}
-                                        </td>
-                                        <td className="py-1.5 tabular-nums">{day(ln.due_date)}</td>
-                                        <td className="py-1.5"><ProgressBar p={ln.progress} /></td>
-                                        <td className="py-1.5 text-right">
-                                            {ln.status === "OPEN" && (
-                                                <Button type="button" size="sm" variant="ghost" asChild>
-                                                    <Link to="/production/capacity" search={{
-                                                        tab: "simulator", part_type: ln.part_type_id,
-                                                        quantity: Math.max(ln.remaining, 1),
-                                                        ...(ln.due_date ? { due: ln.due_date } : {}),
-                                                    }}>
-                                                        <CalendarClock className="mr-1 h-4 w-4" /> Check capacity
-                                                    </Link>
-                                                </Button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </CardContent>
-            </Card>
+            {/* One table of the lines: planning (Plan N / cancel / Add line) and, per line,
+                its progress and Check capacity. A second table of the same lines sat under
+                a nested card (walk 2026-12-02). */}
+            <OrderLinesPanel
+                orderId={orderId}
+                extraHeader="Progress"
+                extra={(line) => {
+                    const ln = book.lines.find((b) => String(b.line_id) === String(line.id));
+                    if (!ln) return null;
+                    return (
+                        <div className="flex items-center gap-2">
+                            <ProgressBar p={ln.progress} />
+                            {ln.status === "OPEN" && (
+                                <Button type="button" size="sm" variant="ghost" asChild>
+                                    <Link to="/production/capacity" search={{
+                                        tab: "simulator", part_type: ln.part_type_id,
+                                        quantity: Math.max(ln.remaining, 1),
+                                        ...(ln.due_date ? { due: ln.due_date } : {}),
+                                    }}>
+                                        <CalendarClock className="mr-1 h-4 w-4" /> Check capacity
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
+                    );
+                }}
+            />
 
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">Work orders</CardTitle></CardHeader>
@@ -157,8 +130,10 @@ export function StaffOrderPage() {
                                                   className="font-mono text-xs text-primary hover:underline">{w.erp_id}</Link>
                                         </td>
                                         <td className="py-1.5">
-                                            {w.status.replace(/_/g, " ").toLowerCase()}
-                                            {!w.released && <Badge variant="outline" className="ml-2">not released</Badge>}
+                                            <StatusBadge status={w.status} />
+                                            {!w.released && !["COMPLETED", "CANCELLED"].includes(w.status) && (
+                                                <Badge variant="outline" className="ml-2">Not released</Badge>
+                                            )}
                                             {w.units.length > 0 && (
                                                 <div className="text-xs text-muted-foreground">
                                                     This order's {w.units.join(", ")}

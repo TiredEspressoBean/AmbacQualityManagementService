@@ -1522,7 +1522,7 @@ export function WorkOrderControlPage() {
                         </Badge>
                     )}
                     <span className="ml-auto text-[11px] text-muted-foreground">
-                        Unified · Downtime + Quarantine + CAPA
+                        Machine downtime, quarantined parts and CAPAs
                     </span>
                     <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setReportOpen(true)}>
                         <CircleAlert className="mr-1 h-3 w-3" />

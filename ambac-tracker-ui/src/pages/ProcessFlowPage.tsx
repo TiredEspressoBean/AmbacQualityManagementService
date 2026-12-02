@@ -1090,7 +1090,7 @@ export default function ProcessFlowPage() {
               <CardDescription>
                 {!isDemo && !isProcessEditable
                   ? processStatus === 'APPROVED'
-                    ? 'This process is locked. Propose Change to revise it.'
+                    ? 'This process is locked. Propose a change to revise it.'
                     : processStatus === 'PENDING_APPROVAL'
                       ? 'Submitted for approval: locked until its approvers sign.'
                       : 'This process is locked.'
@@ -1193,6 +1193,15 @@ export default function ProcessFlowPage() {
                 searchPlaceholder="Search processes..."
                 emptyText="No process found."
               />
+
+              {/* The way to revise a locked process, where the banner says it is — not
+                  only in the ⋮ menu (walk 2026-12-02). */}
+              {!isDemo && processId && processStatus === 'APPROVED' && canProposeChange && (
+                <Button variant="outline" className="h-9" onClick={handleProposeChange}
+                        disabled={proposeChange.isPending}>
+                  <FileEdit className="mr-2 h-4 w-4" /> Propose change
+                </Button>
+              )}
 
               {/* Process Actions */}
               {!isDemo && processId && (
