@@ -1451,8 +1451,9 @@ Specification Limits:
                                 <p className="text-sm text-muted-foreground mt-1">
                                     {hasOutOfControl ? (
                                         <>
-                                            <strong>{activeOutOfControl.length} point{activeOutOfControl.length !== 1 ? "s" : ""}</strong> {activeOutOfControl.length === 1 ? "shows" : "show"} unusual variation.
-                                            Click on red points in the chart to investigate.
+                                            {/* The how is in "Next" below; said once. */}
+                                            <strong>{activeOutOfControl.length} point{activeOutOfControl.length !== 1 ? "s" : ""}</strong> {activeOutOfControl.length === 1 ? "shows" : "show"} unusual variation
+                                            <span title="Common causes: material changes, equipment wear, operator differences, environmental factors."> (common causes on hover)</span>.
                                         </>
                                     ) : !capabilityJudgeable ? (
                                         <>
@@ -1491,11 +1492,6 @@ Specification Limits:
                                         )}
                                     </p>
                                 </div>
-                                {hasOutOfControl && (
-                                    <p className="mt-1 text-xs text-muted-foreground">
-                                        Common causes: material changes, equipment wear, operator differences, environmental factors.
-                                    </p>
-                                )}
                             </div>
                         </div>
                     </CardContent>
@@ -1523,8 +1519,13 @@ Specification Limits:
                                     5 measurements for one subgroup of 5") — a bare "—" beside
                                     a σ read as a bug (walk 2026-12-02). */}
                                 <p className="text-xs text-muted-foreground">
-                                    {!capabilityJudgeable && capabilityData?.interpretation
-                                        ? capabilityData.interpretation
+                                    {/* No figure, so no verdict: the server's interpretation could
+                                        still say "capable and well-centered" beside a "—". The
+                                        reason, as the banner gives it. */}
+                                    {!capabilityJudgeable
+                                        ? (capability.sigma > 0 && Number.isFinite(capability.cpk)
+                                            ? `Needs at least ${MIN_SUBGROUPS_FOR_CAPABILITY} subgroups (${spcData.length} so far)`
+                                            : "No variation in the readings: σ is zero")
                                         : "Target: ≥1.33"}
                                 </p>
                             </CardContent>
@@ -2044,7 +2045,7 @@ Specification Limits:
                             Out of Control Points Detected
                         </CardTitle>
                         <CardDescription className="text-xs">
-                            {outOfControl.length} point(s) require investigation
+                            {outOfControl.length === 1 ? "1 point needs" : `${outOfControl.length} points need`} investigating
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="pt-0">

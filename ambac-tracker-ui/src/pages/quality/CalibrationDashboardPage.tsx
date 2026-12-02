@@ -186,71 +186,7 @@ export function CalibrationDashboardPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="order-3">
-                    <CardHeader>
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Clock className="h-5 w-5" />
-                                    Due Soon
-                                </CardTitle>
-                                <CardDescription>Calibrations due within 30 days</CardDescription>
-                            </div>
-                            {Array.isArray(dueSoon) && dueSoon.length > 0 && (
-                                <Badge variant="secondary" className="bg-warning/15 text-foreground">
-                                    {dueSoon.length}
-                                </Badge>
-                            )}
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        {dueSoonLoading ? (
-                            <div className="flex items-center justify-center py-4">
-                                <Loader2 className="h-6 w-6 animate-spin" />
-                            </div>
-                        ) : !Array.isArray(dueSoon) || dueSoon.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No calibrations due soon</p>
-                        ) : (
-                            <div className="space-y-2">
-                                {dueSoon.slice(0, 5).map((record: any) => (
-                                    <Link
-                                        key={record.id}
-                                        to="/quality/calibrations/records/new"
-                                        search={{ equipment: record.equipment }}
-                                        title="Record its calibration"
-                                        className="block p-2 rounded-lg border transition-colors hover:bg-accent"
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-medium text-sm truncate">
-                                                {record.equipment_info?.name}
-                                            </span>
-                                            <StatusBadge status="DUE_SOON" size="sm" />
-                                        </div>
-                                        <div className="text-xs text-muted-foreground mt-1">
-                                            {record.equipment_info?.equipment_type}
-                                            {record.due_date && (
-                                                <span className="ml-2">
-                                                    Due: {formatDate(record.due_date)}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </Link>
-                                ))}
-                                {dueSoon.length > 5 && (
-                                    <Link
-                                        to="/quality/calibrations/records"
-                                        search={{ status: 'due_soon' }}
-                                        className="block text-xs text-muted-foreground text-center pt-2 hover:underline"
-                                    >
-                                        +{dueSoon.length - 5} more due soon
-                                    </Link>
-                                )}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card className="order-2">
+                <Card>
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <div>
@@ -314,7 +250,71 @@ export function CalibrationDashboardPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="order-4">
+                <Card>
+                    <CardHeader>
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Clock className="h-5 w-5" />
+                                    Due Soon
+                                </CardTitle>
+                                <CardDescription>Calibrations due within 30 days</CardDescription>
+                            </div>
+                            {Array.isArray(dueSoon) && dueSoon.length > 0 && (
+                                <Badge variant="secondary" className="bg-warning/15 text-foreground">
+                                    {dueSoon.length}
+                                </Badge>
+                            )}
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        {dueSoonLoading ? (
+                            <div className="flex items-center justify-center py-4">
+                                <Loader2 className="h-6 w-6 animate-spin" />
+                            </div>
+                        ) : !Array.isArray(dueSoon) || dueSoon.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">No calibrations due soon</p>
+                        ) : (
+                            <div className="space-y-2">
+                                {dueSoon.slice(0, 5).map((record: any) => (
+                                    <Link
+                                        key={record.id}
+                                        to="/quality/calibrations/records/new"
+                                        search={{ equipment: record.equipment }}
+                                        title="Record its calibration"
+                                        className="block p-2 rounded-lg border transition-colors hover:bg-accent"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-medium text-sm truncate">
+                                                {record.equipment_info?.name}
+                                            </span>
+                                            <StatusBadge status="DUE_SOON" size="sm" />
+                                        </div>
+                                        <div className="text-xs text-muted-foreground mt-1">
+                                            {record.equipment_info?.equipment_type}
+                                            {record.due_date && (
+                                                <span className="ml-2">
+                                                    Due: {formatDate(record.due_date)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </Link>
+                                ))}
+                                {dueSoon.length > 5 && (
+                                    <Link
+                                        to="/quality/calibrations/records"
+                                        search={{ status: 'due_soon' }}
+                                        className="block text-xs text-muted-foreground text-center pt-2 hover:underline"
+                                    >
+                                        +{dueSoon.length - 5} more due soon
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card>
                     <CardHeader>
                         <CardTitle>Quick actions</CardTitle>
                         <CardDescription>Calibration management tasks</CardDescription>

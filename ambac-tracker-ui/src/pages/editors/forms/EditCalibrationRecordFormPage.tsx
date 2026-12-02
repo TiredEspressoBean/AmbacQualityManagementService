@@ -483,9 +483,9 @@ export default function EditCalibrationRecordFormPage() {
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                            <SelectItem value="not_recorded">Not Recorded</SelectItem>
-                                            <SelectItem value="true">In Tolerance</SelectItem>
-                                            <SelectItem value="false">Out of Tolerance</SelectItem>
+                                            <SelectItem value="not_recorded">Not recorded</SelectItem>
+                                            <SelectItem value="true">In tolerance</SelectItem>
+                                            <SelectItem value="false">Out of tolerance</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <FormDescription>
