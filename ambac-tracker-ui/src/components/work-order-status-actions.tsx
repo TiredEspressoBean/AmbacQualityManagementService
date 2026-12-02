@@ -3,7 +3,6 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Button } from "@/components/ui/button";
 import {
     AlertDialog,
-    AlertDialogTrigger,
     AlertDialogContent,
     AlertDialogHeader,
     AlertDialogFooter,
@@ -29,7 +28,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { PlayCircle, PauseCircle, XCircle, RotateCcw, Undo2 } from "lucide-react";
+import { ChevronDown, PlayCircle, PauseCircle, XCircle, RotateCcw, Undo2 } from "lucide-react";
+import {
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { usePlaceOnHoldWorkOrder } from "@/hooks/usePlaceOnHoldWorkOrder";
 import { useClearHoldWorkOrder } from "@/hooks/useClearHoldWorkOrder";
 import { HOLD_REASONS, type HoldReason } from "@/pages/workorders/constants";
@@ -179,30 +181,58 @@ export function WorkOrderStatusActions({
         return null;
     }
 
+    const hasMore = canUnrelease || canHold || canCancel;
     return (
-        <div className="flex items-center gap-2">
-            {/* Release Button */}
+        <div className="flex flex-wrap items-center gap-2">
+            {/* The order's next step stays a button (Release, or Resume when held); the
+                rarer ones live under More, so the header fits (walk 2026-12-02). Their
+                dialogs are rendered outside the menu, which closes when one opens. */}
             {canRelease && (
-                <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => handleRelease()}
-                    disabled={release.isPending}
-                >
+                <Button variant="outline" size="sm" onClick={() => handleRelease()} disabled={release.isPending}>
                     <PlayCircle className="h-4 w-4 mr-2" />
                     Release
                 </Button>
             )}
-            {canUnrelease && (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleUnrelease}
-                    disabled={unrelease.isPending}
-                >
-                    <Undo2 className="h-4 w-4 mr-2" />
-                    Un-release
+            {canResume && (
+                <Button variant="default" size="sm" disabled={busy} onClick={() => setResumeOpen(true)}>
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    Resume
                 </Button>
+            )}
+            {hasMore && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="sm">
+                            More <ChevronDown className="ml-1 h-3.5 w-3.5 opacity-60" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                        {canUnrelease && (
+                            <DropdownMenuItem disabled={unrelease.isPending} onSelect={handleUnrelease}>
+                                <Undo2 className="h-4 w-4" /> Un-release
+                            </DropdownMenuItem>
+                        )}
+                        {canHold && (
+                            <DropdownMenuItem disabled={busy} onSelect={() => setHoldDialogOpen(true)}>
+                                <PauseCircle className="h-4 w-4" /> Place on hold
+                            </DropdownMenuItem>
+                        )}
+                        {canCancel && currentStatus !== "ON_HOLD" && (
+                            <DropdownMenuItem disabled={busy} onSelect={() => setShortCloseOpen(true)}>
+                                Short-close…
+                            </DropdownMenuItem>
+                        )}
+                        {canCancel && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem disabled={busy} onSelect={() => setCancelDialogOpen(true)}
+                                                  className="text-destructive focus:text-destructive">
+                                    <XCircle className="h-4 w-4" /> Cancel work order…
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
             )}
             <Dialog
                 open={releaseBlockers.length > 0}
@@ -250,18 +280,7 @@ export function WorkOrderStatusActions({
                 </DialogContent>
             </Dialog>
 
-            {/* Hold Button */}
-            {canHold && (
-                <Dialog open={holdDialogOpen} onOpenChange={setHoldDialogOpen}>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setHoldDialogOpen(true)}
-                        disabled={busy}
-                    >
-                        <PauseCircle className="h-4 w-4 mr-2" />
-                        Hold
-                    </Button>
+            <Dialog open={holdDialogOpen} onOpenChange={setHoldDialogOpen}>
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Put Work Order on Hold</DialogTitle>
@@ -315,51 +334,21 @@ export function WorkOrderStatusActions({
                             </Button>
                         </DialogFooter>
                     </DialogContent>
-                </Dialog>
-            )}
-
-            {/* Resume Button */}
+            </Dialog>
             {canResume && (
-                <>
-                    <Button variant="default" size="sm" disabled={busy} onClick={() => setResumeOpen(true)}>
-                        <RotateCcw className="h-4 w-4 mr-2" />
-                        Resume
-                    </Button>
-                    <ClearHoldDialog open={resumeOpen} onOpenChange={setResumeOpen} hold={currentHold}
-                                     pending={clearHold.isPending} onConfirm={handleResume}
-                                     needsSupervisor={!mayClearHold} />
-                </>
+                <ClearHoldDialog open={resumeOpen} onOpenChange={setResumeOpen} hold={currentHold}
+                                 pending={clearHold.isPending} onConfirm={handleResume}
+                                 needsSupervisor={!mayClearHold} />
             )}
-
-            {/* Short-close: complete with fewer built than planned (same gate as Cancel). */}
-            {canCancel && currentStatus !== "ON_HOLD" && (
-                <>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setShortCloseOpen(true)}>
-                        Short-close
-                    </Button>
-                    <ShortCloseDialog
-                        workOrderId={workOrderId}
-                        open={shortCloseOpen}
-                        onOpenChange={setShortCloseOpen}
-                        onDone={() => onStatusChange?.()}
-                    />
-                </>
-            )}
-
-            {/* Cancel Button */}
             {canCancel && (
-                <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-                    <AlertDialogTrigger asChild>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            disabled={busy}
-                        >
-                            <XCircle className="h-4 w-4 mr-2" />
-                            Cancel
-                        </Button>
-                    </AlertDialogTrigger>
+                <ShortCloseDialog
+                    workOrderId={workOrderId}
+                    open={shortCloseOpen}
+                    onOpenChange={setShortCloseOpen}
+                    onDone={() => onStatusChange?.()}
+                />
+            )}
+            <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                             <AlertDialogTitle>Cancel Work Order?</AlertDialogTitle>
@@ -379,8 +368,7 @@ export function WorkOrderStatusActions({
                             </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
-                </AlertDialog>
-            )}
+            </AlertDialog>
         </div>
     );
 }

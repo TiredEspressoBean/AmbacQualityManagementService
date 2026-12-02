@@ -11,9 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, AlertTriangle, Truck } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Truck, X } from "lucide-react";
 import { QaProgressSection } from "@/components/qa-progress-section";
 import { QaRightPanel } from "@/components/qa-right-panel";
+import { QaDocumentsSection } from "@/components/qa-documents-section";
 import { WorkOrderStatusActions } from "@/components/work-order-status-actions";
 import { StartWorkDialog } from "@/components/workorder/StartWorkDialog";
 import { ContinueWorkButton } from "@/components/operator/InFlightPicker";
@@ -122,11 +123,62 @@ export function WorkOrderDetailPage() {
     const priority = workOrder.priority || 3;
     const priorityConfig = PRIORITY_LABELS[priority] || PRIORITY_LABELS[3];
 
+    const tabs = (
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
+            <TabsList>
+                <TabsTrigger value="overview">Overview</TabsTrigger>
+                <TabsTrigger value="parts">Parts</TabsTrigger>
+                <TabsTrigger value="materials">Materials</TabsTrigger>
+                <TabsTrigger value="labor">Labor</TabsTrigger>
+                <TabsTrigger value="history">History</TabsTrigger>
+                <TabsTrigger value="documents">Documents</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="overview" className="mt-6 h-full overflow-auto">
+                <QaProgressSection
+                    workOrder={workOrder}
+                    parts={allParts}
+                    isLoadingParts={isLoadingAllParts}
+                    onJumpToStatus={handleJumpToStatus}
+                />
+            </TabsContent>
+
+            <TabsContent value="parts" className="mt-6 h-full overflow-auto">
+                <WorkOrderPartsTable
+                    workOrderId={workOrderId}
+                    onPartSelect={setSelectedPart}
+                    selectedPartId={selectedPart?.id}
+                    statusFilter={partsStatusFilter}
+                    onStatusFilterChange={setPartsStatusFilter}
+                />
+            </TabsContent>
+
+            <TabsContent value="materials" className="mt-6 h-full overflow-auto">
+                <WorkOrderMaterialsPanel workOrderId={workOrderId} />
+            </TabsContent>
+
+            <TabsContent value="labor" className="mt-6 h-full overflow-auto">
+                <WorkOrderLaborPanel workOrderId={workOrderId} />
+            </TabsContent>
+
+            {/* Every change, with the reasons on record — an automatic close and
+                what reopened it among them (walk 2026-12-01). */}
+            <TabsContent value="history" className="mt-6 h-full overflow-auto">
+                <RecordHistoryCard endpoint="WorkOrders" id={workOrderId} model="workorder" />
+            </TabsContent>
+            <TabsContent value="documents" className="mt-6">
+                <QaDocumentsSection workOrder={workOrder} />
+            </TabsContent>
+        </Tabs>
+    );
+
     return (
         <div className="space-y-4 p-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+            {/* Header: the order and its state on one line, its actions on the next —
+                in one row they ran off the page, with Hold and Cancel out of reach
+                (walk 2026-12-02). */}
+            <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Button
                         variant="ghost"
                         onClick={() => window.history.back()}
@@ -134,8 +186,8 @@ export function WorkOrderDetailPage() {
                         <ArrowLeft className="h-4 w-4 mr-2" />
                         Back
                     </Button>
-                    <div className="flex items-center gap-3">
-                        <h1 className="text-2xl font-semibold">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="whitespace-nowrap text-2xl font-semibold">
                             {workOrder.ERP_id}
                         </h1>
                         <StatusBadge status={currentStatus} />
@@ -180,12 +232,12 @@ export function WorkOrderDetailPage() {
                     </div>
                 </div>
 
-                {/* Status Actions */}
-                <div className="flex items-center gap-2">
-                    <WorkOrderDocuments workOrderId={workOrderId} />
-                    <ContinueWorkButton workOrderId={workOrderId} />
+                {/* Actions: the work itself first (Start Work is the one primary), then
+                    the order's state, then its paperwork. */}
+                <div className="flex flex-wrap items-center gap-2">
                     <StartWorkDialog workOrderId={workOrderId} blockedReason={workOrder.start_refusal}
                                      initialPartId={startPartId} />
+                    <ContinueWorkButton workOrderId={workOrderId} />
                     <WorkOrderStatusActions
                         workOrderId={workOrderId}
                         currentStatus={currentStatus}
@@ -193,6 +245,7 @@ export function WorkOrderDetailPage() {
                         currentHold={(workOrder.current_hold as WorkOrderHold | null) ?? null}
                         onStatusChange={() => refetchWorkOrder()}
                     />
+                    <WorkOrderDocuments workOrderId={workOrderId} />
                 </div>
             </div>
 
@@ -211,67 +264,33 @@ export function WorkOrderDetailPage() {
                 </p>
             )}
 
-            {/* Resizable Panel Layout */}
-            <ResizablePanelGroup
-                direction="horizontal"
-                className="w-full max-w-[1600px] mx-auto rounded-lg border min-h-[calc(100vh-220px)]"
-            >
-                {/* Left Panel - Work Order Info & Forms */}
-                <ResizablePanel defaultSize={40} minSize={30} className="p-6">
-                    <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
-                        <TabsList className="grid w-full grid-cols-5">
-                            <TabsTrigger value="overview">Overview</TabsTrigger>
-                            <TabsTrigger value="parts">Parts</TabsTrigger>
-                            <TabsTrigger value="materials">Materials</TabsTrigger>
-                            <TabsTrigger value="labor">Labor</TabsTrigger>
-                            <TabsTrigger value="history">History</TabsTrigger>
-                        </TabsList>
-
-                        <TabsContent value="overview" className="mt-6 h-full overflow-auto">
-                            <QaProgressSection
-                                workOrder={workOrder}
-                                parts={allParts}
-                                isLoadingParts={isLoadingAllParts}
-                                onJumpToStatus={handleJumpToStatus}
-                            />
-                        </TabsContent>
-
-                        <TabsContent value="parts" className="mt-6 h-full overflow-auto">
-                            <WorkOrderPartsTable
-                                workOrderId={workOrderId}
-                                onPartSelect={setSelectedPart}
-                                selectedPartId={selectedPart?.id}
-                                statusFilter={partsStatusFilter}
-                                onStatusFilterChange={setPartsStatusFilter}
-                            />
-                        </TabsContent>
-
-                        <TabsContent value="materials" className="mt-6 h-full overflow-auto">
-                            <WorkOrderMaterialsPanel workOrderId={workOrderId} />
-                        </TabsContent>
-
-                        <TabsContent value="labor" className="mt-6 h-full overflow-auto">
-                            <WorkOrderLaborPanel workOrderId={workOrderId} />
-                        </TabsContent>
-
-                        {/* Every change, with the reasons on record — an automatic close and
-                            what reopened it among them (walk 2026-12-01). */}
-                        <TabsContent value="history" className="mt-6 h-full overflow-auto">
-                            <RecordHistoryCard endpoint="WorkOrders" id={workOrderId} model="workorder" />
-                        </TabsContent>
-                    </Tabs>
-                </ResizablePanel>
-
-                <ResizableHandle />
-
-                {/* Right Panel - Documents / 3D Annotations */}
-                <ResizablePanel defaultSize={60} minSize={40} className="p-6">
-                    <QaRightPanel
-                        workOrder={workOrder}
-                        selectedPart={selectedPart}
-                    />
-                </ResizablePanel>
-            </ResizablePanelGroup>
+            {/* The tabs get the page's width; documents are a tab. A part picked in the
+                Parts tab opens its traveler / documents / 3D beside the list, closable
+                (an always-on half-width panel crushed Materials and mostly read "No
+                documents found", walk 2026-12-02). */}
+            {selectedPart ? (
+                <ResizablePanelGroup
+                    direction="horizontal"
+                    className="w-full rounded-lg border min-h-[calc(100vh-220px)]"
+                >
+                    <ResizablePanel defaultSize={55} minSize={35} className="p-6">
+                        {tabs}
+                    </ResizablePanel>
+                    <ResizableHandle />
+                    <ResizablePanel defaultSize={45} minSize={30} className="p-6">
+                        <div className="mb-2 flex justify-end">
+                            <Button size="sm" variant="ghost" onClick={() => setSelectedPart(null)}>
+                                <X className="mr-1 h-4 w-4" /> Close {selectedPart.ERP_id ?? "part"}
+                            </Button>
+                        </div>
+                        <QaRightPanel workOrder={workOrder} selectedPart={selectedPart} />
+                    </ResizablePanel>
+                </ResizablePanelGroup>
+            ) : (
+                <div className="w-full rounded-lg border p-6">
+                        {tabs}
+                </div>
+            )}
         </div>
     );
 }
