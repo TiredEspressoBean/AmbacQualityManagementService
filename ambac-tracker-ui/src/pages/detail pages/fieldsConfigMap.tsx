@@ -8,6 +8,7 @@ import { ReportButton } from '@/components/reports/ReportButton';
 import { PartLinkedRecordsSection } from './PartLinkedRecordsSection';
 import { QRDetailSections } from './QRCapaDecisionSection';
 import { Link } from '@tanstack/react-router';
+import { formatDate, formatDateTime } from '@/lib/date-only';
 
 // List of model types that have detail page configurations
 export const SUPPORTED_MODELS = [
@@ -20,8 +21,8 @@ export const SUPPORTED_MODELS = [
 
 // Helper functions for common field renderers
 export const commonRenderers = {
-    date: (value: any) => value ? new Date(value).toLocaleDateString() : '—',
-    datetime: (value: any) => value ? new Date(value).toLocaleString() : '—',
+    date: (value: any) => formatDate(value),
+    datetime: (value: any) => formatDateTime(value),
     boolean: (value: any) => value ? 'Yes' : 'No',
     percentage: (value: any) => value ? `${Number(value).toFixed(1)}%` : '—',
     // Handle UUID fields that might come as URLs, objects, or plain IDs

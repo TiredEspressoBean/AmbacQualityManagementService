@@ -55,6 +55,7 @@ import {
     ShieldMinus,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatDate } from "@/lib/date-only";
 
 // Member shape is owned by useTenantGroupMembers (TenantGroupMember). Alias to keep
 // the rest of this file's identifier stable.
@@ -451,7 +452,7 @@ export function GroupDetailPage() {
                                                 <TableCell>{member.user_name}</TableCell>
                                                 <TableCell>{member.user_email}</TableCell>
                                                 <TableCell className="text-muted-foreground text-sm">
-                                                    {new Date(member.granted_at).toLocaleDateString()}
+                                                    {formatDate(member.granted_at)}
                                                 </TableCell>
                                             </TableRow>
                                         ))

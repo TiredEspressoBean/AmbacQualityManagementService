@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"SamplingRule">>();
 
@@ -59,7 +60,7 @@ export function SamplingRulesEditorPage() {
                 col({ header: "Ruleset", renderCell: (rule) => rule.ruleset_name || (rule.ruleset ? `#${rule.ruleset}` : "-"), priority: 3 }),
                 col({ header: "Order", renderCell: (rule) => rule.order ?? "-", priority: 2 }),
                 col({ header: "Value", renderCell: (rule) => rule.value ?? "-", priority: 2 }),
-                col({ header: "Created At", renderCell: (rule) => new Date(rule.created_at).toLocaleString(), priority: 4 }),
+                col({ header: "Created At", renderCell: (rule) => formatDateTime(rule.created_at), priority: 4 }),
             ]}
             renderActions={(rule) => rule.ruleset ? (
                 <Button asChild variant="ghost" size="icon" title="Edit in its rule set">

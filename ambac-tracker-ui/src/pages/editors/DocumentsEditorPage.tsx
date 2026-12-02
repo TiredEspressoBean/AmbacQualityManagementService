@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FileSignature, X } from "lucide-react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Documents">>();
 
@@ -184,9 +184,7 @@ export function DocumentsEditorPage() {
                     header: "Uploaded",
                     renderCell: (doc) => (
                         <span className="text-sm">
-                            {doc.upload_date
-                                ? parseDateOnly(doc.upload_date).toLocaleDateString()
-                                : "—"}
+                            {formatDate(doc.upload_date)}
                         </span>
                     ),
                     priority: 4,

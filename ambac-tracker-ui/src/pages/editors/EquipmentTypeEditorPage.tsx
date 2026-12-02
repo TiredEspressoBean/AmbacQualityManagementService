@@ -4,6 +4,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { EditEquipmentTypeActionsCell } from "@/components/edit-equipment-type-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"EquipmentType">>();
 
@@ -56,8 +57,8 @@ export function EquipmentTypeEditorPage() {
                 col({ header: "ID", renderCell: (equipment) => equipment.id, priority: 1 }),
                 col({ header: "Name", renderCell: (equipment) => equipment.name, priority: 1 }),
                 col({ header: "Description", renderCell: (equipment) => equipment.description || "-", priority: 5 }),
-                col({ header: "Created", renderCell: (equipment) => equipment.created_at ? new Date(equipment.created_at).toLocaleDateString() : "-", priority: 4 }),
-                col({ header: "Updated", renderCell: (equipment) => equipment.updated_at ? new Date(equipment.updated_at).toLocaleDateString() : "-", priority: 4 }),
+                col({ header: "Created", renderCell: (equipment) => formatDate(equipment.created_at), priority: 4 }),
+                col({ header: "Updated", renderCell: (equipment) => formatDate(equipment.updated_at), priority: 4 }),
             ]}
             renderActions={(equipmentType) => <EditEquipmentTypeActionsCell equipmentTypeId={equipmentType.id} />}
             onCreate={() => navigate({ to: "/editor/equipment/new" })}

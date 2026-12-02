@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditorPage.tsx";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Schema } from "@/lib/api/types";
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDate } from "@/lib/date-only";
 
 // Custom wrapper hook for consistent usage
 function useQaWorkOrdersList({
@@ -99,7 +99,7 @@ export function QaWorkOrdersPage() {
                     header: "Due Date",
                     renderCell: (wo) => {
                         if (!wo.expected_completion) return <span className="text-muted-foreground">—</span>;
-                        return parseDateOnly(wo.expected_completion).toLocaleDateString();
+                        return formatDate(wo.expected_completion);
                     }
                 }),
                 col({

@@ -4,6 +4,7 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/date-only";
 import { usePartTypeQualitySummary } from "@/hooks/usePartTypeQualitySummary";
 
 /**
@@ -249,7 +250,7 @@ export function PartTypeQualityRenderer({ modelData }: RendererProps) {
                                         </div>
                                     </div>
                                     <span className="flex-shrink-0 text-xs text-muted-foreground">
-                                        {new Date(r.created_at).toLocaleDateString()}
+                                        {formatDate(r.created_at)}
                                     </span>
                                 </div>
                             ))}

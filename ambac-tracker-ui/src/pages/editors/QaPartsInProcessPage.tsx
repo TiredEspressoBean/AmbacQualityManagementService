@@ -4,6 +4,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { QaPartActionsCell } from "@/components/qa-parts-actions-cell.tsx";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Schema } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Parts">>();
 
@@ -60,7 +61,7 @@ export function QaPartsInProcessPage() {
                 col({ header: "Step", renderCell: (p) => p.step_name ?? "—" }),
                 col({ header: "Process", renderCell: (p) => p.process_name }),
                 col({ header: "Part Type", renderCell: (p) => p.part_type_name ?? p.part_type }),
-                col({ header: "Created At", renderCell: (p) => new Date(p.created_at).toLocaleString() }),
+                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at) }),
             ]}
             renderActions={(part) => <QaPartActionsCell part={part} />}
             onCreate={() => navigate({ to: "/editor/parts/new" })}

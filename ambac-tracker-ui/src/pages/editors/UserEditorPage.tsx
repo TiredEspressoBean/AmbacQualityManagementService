@@ -4,6 +4,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { EditUserActionsCell } from "@/components/edit-user-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"User">>();
 
@@ -110,12 +111,7 @@ export function UserEditorPage() {
                 }),
                 col({
                     header: "Joined",
-                    renderCell: (user) => {
-                        if (user.date_joined) {
-                            return new Date(user.date_joined).toLocaleDateString();
-                        }
-                        return "-";
-                    },
+                    renderCell: (user) => formatDate(user.date_joined),
                     priority: 4
                 }),
             ]}

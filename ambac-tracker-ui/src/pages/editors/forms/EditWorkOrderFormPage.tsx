@@ -38,7 +38,7 @@ import { apiErrorMessage } from '@/lib/api/describeApiError'
 import type { Schema } from '@/lib/api/types'
 import { DocumentUploader } from "@/pages/editors/forms/DocumentUploader.tsx";
 import { isFieldRequired } from '@/lib/zod-config'
-import { parseDateOnly } from "@/lib/date-only";
+import { formatDateTime, parseDateOnly } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 const WORKORDER_STATUS = schemas.WorkOrderStatusEnum.options
@@ -293,7 +293,7 @@ export default function WorkOrderFormPage() {
                             {workOrder!.priority_changes!.slice(0, 5).map((c, i) => (
                                 <li key={i} className="text-muted-foreground">
                                     <span className="text-foreground">{c.from_priority} → {c.to_priority}</span>
-                                    {" · "}{c.changed_by ?? "someone"}, {new Date(c.changed_at).toLocaleString()}
+                                    {" · "}{c.changed_by ?? "someone"}, {formatDateTime(c.changed_at)}
                                     <span className="block">“{c.reason}”</span>
                                 </li>
                             ))}

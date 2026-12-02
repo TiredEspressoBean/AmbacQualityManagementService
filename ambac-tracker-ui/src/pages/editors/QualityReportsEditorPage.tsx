@@ -5,6 +5,7 @@ import { EditQualityReportActionsCell } from "@/components/edit-quality-report-a
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
+import { formatDate } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"QualityReports">>();
 
@@ -120,7 +121,7 @@ export function QualityReportsEditorPage() {
                 }),
                 col({
                     header: "Created",
-                    renderCell: (qr) => new Date(qr.created_at).toLocaleDateString(),
+                    renderCell: (qr) => formatDate(qr.created_at),
                 }),
             ]}
             renderActions={(qualityReport) => <EditQualityReportActionsCell qualityReportId={qualityReport.id} reportNumber={qualityReport.report_number} />}

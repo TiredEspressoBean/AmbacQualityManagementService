@@ -5,6 +5,7 @@ import { EditPartActionsCell } from "@/components/edit-parts-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Schema } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"Parts">>();
 
@@ -62,7 +63,7 @@ export function PartsEditorPage() {
                 col({ header: "Status", renderCell: (p) => <StatusBadge status={p.part_status} size="sm" />, priority: 1 }),
                 col({ header: "Part Type", renderCell: (p) => p.part_type_name ?? p.part_type, priority: 2 }),
                 col({ header: "Step", renderCell: (p) => p.step_name ?? "—", priority: 3 }),
-                col({ header: "Created At", renderCell: (p) => new Date(p.created_at).toLocaleString(), priority: 4 }),
+                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at), priority: 4 }),
             ]}
             renderActions={(part) => <EditPartActionsCell partId={part.id} />}
             onCreate={() => navigate({ to: "/editor/parts/new" })}
