@@ -212,7 +212,10 @@ function View(props: NodeViewProps) {
             }
         >
             {kind === "confirm" ? (
-                <label className="flex items-center gap-2 text-sm" contentEditable={false}>
+                // The whole row is the target, at least 44 px tall: a gloved tap on the
+                // words checks it as well as one on the box (walk 2026-12-02).
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm hover:bg-muted/40"
+                    contentEditable={false}>
                     <input
                         type="checkbox"
                         className="h-6 w-6 shrink-0"

@@ -124,6 +124,7 @@ export function BatchPanel({
     );
     const availableParts = cohortParts.filter((p) => !openBatchedIds.has(p.id));
     const labelById = new Map(cohortParts.map((p) => [p.id, p.label]));
+    const heldById = new Map(cohortParts.filter((p) => p.held).map((p) => [p.id, p.held as string]));
     // "Fresh" = in no batch at all. Coverage + select-all key off these so a
     // part sitting in a sealed load isn't counted/treated-batched.
     const freshParts = availableParts.filter((p) => !sealedBatchedIds.has(p.id) && !p.held);
@@ -328,7 +329,7 @@ export function BatchPanel({
                                         </Button>
                                     )}
                                 </div>
-                                <LoadMembers batch={b} labels={labelById}
+                                <LoadMembers batch={b} labels={labelById} held={heldById}
                                     candidates={availableParts.filter((p) => !p.held)} onChange={onChange} />
                                 <BatchCaptureSection
                                     batchId={b.id}
@@ -362,7 +363,7 @@ export function BatchPanel({
                                         Complete load
                                     </Button>
                                 </div>
-                                <LoadMembers batch={b} labels={labelById}
+                                <LoadMembers batch={b} labels={labelById} held={heldById}
                                     candidates={availableParts.filter((p) => !p.held)} onChange={onChange} />
                                 <BatchCaptureSection
                                     batchId={b.id}
@@ -555,9 +556,11 @@ type LoadRow = {
  * each change is recorded, and listed under the parts. A part whose step is already
  * completed comes out through the traveller's "Take this part out", with a reason.
  */
-function LoadMembers({ batch, labels, candidates, onChange }: {
+function LoadMembers({ batch, labels, held, candidates, onChange }: {
     batch: LoadRow;
     labels: Map<string, string>;
+    /** Why a member is held, by part id. */
+    held: Map<string, string>;
     candidates: CohortPart[];
     onChange?: () => void;
 }) {
@@ -594,8 +597,17 @@ function LoadMembers({ batch, labels, candidates, onChange }: {
         <div className="space-y-1.5 border-t px-3 py-2">
             <div className="flex flex-wrap items-center gap-1">
                 {members.map((id) => (
-                    <span key={id} className="inline-flex items-center gap-1 rounded border bg-muted/40 py-0.5 pl-2 pr-0.5 font-mono text-sm">
+                    // A held member reads held on the chip itself, not only in the "· N held"
+                    // count (walk 2026-12-02): three quarantined parts looked like any others.
+                    <span key={id} title={held.get(id)}
+                        className={"inline-flex items-center gap-1 rounded border py-0.5 pl-2 pr-0.5 font-mono text-sm "
+                            + (held.has(id)
+                                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                                : "bg-muted/40")}>
                         {labels.get(id) ?? id.slice(0, 8)}
+                        {held.has(id) && (
+                            <span className="font-sans text-[11px] font-medium uppercase tracking-wide">held</span>
+                        )}
                         {/* A 17px × beside the serial took a part out in one tap (walk
                             2026-12-02): a full-size target, and it asks first. */}
                         {members.length > 1 && (

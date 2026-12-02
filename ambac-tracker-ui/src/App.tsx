@@ -28,6 +28,13 @@ function showQueryDevtools(): boolean {
     }
 }
 
+// A backstop, not a budget: a request stranded when the server restarted mid-flight
+// never settled, and its page sat on the skeleton until a reload (cores, calendar —
+// walk 2026-12-02). Timed out, the query errors and retries. Generous, so a big export
+// or a report render isn't cut short. Set here, before the first query fires; the
+// generated clients share this one instance.
+api.axios.defaults.timeout = 120_000;
+
 export default function App() {
     const interceptorSetup = useRef(false);
 

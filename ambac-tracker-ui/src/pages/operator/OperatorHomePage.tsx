@@ -33,6 +33,7 @@ import { InFlightPicker, inFlightOptions, useOpenInFlight, waitingLine } from "@
 import { toast } from "sonner";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { PanelUnavailable, failedEmpty } from "@/components/common/PanelUnavailable";
 import { formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -224,7 +225,8 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
     const { data: workload } = useQuery(myWorkloadOptions(scopedWcIds));
     const runs = workload?.results ?? [];
     // Everything I have open — part visits and loads, any station — for Resume's picker.
-    const { data: inFlight } = useQuery(inFlightOptions());
+    const inFlightQuery = useQuery(inFlightOptions());
+    const inFlight = inFlightQuery.data;
     const [pickerOpen, setPickerOpen] = useState(false);
     const resumable = inFlight?.items ?? [];
     const resumeNext = resumable[0] ?? null;
@@ -304,22 +306,25 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
 
     // LIVE — inbound awareness: the in-app notification feed (unread only).
     // "Got it" marks the item read (shared cache with the header bell).
-    const { data: feedItems } = useNotificationFeed({ unread: true, limit: 8 });
+    const feedQuery = useNotificationFeed({ unread: true, limit: 8 });
+    const feedItems = feedQuery.data;
     const markRead = useMarkNotificationRead();
     const unread = feedItems ?? [];
 
     // LIVE — human-authored shift notes active for this operator; "Got it" acks.
-    const { data: shiftNotes = [] } = useActiveShiftNotes();
+    const shiftNotesQuery = useActiveShiftNotes();
+    const shiftNotes = shiftNotesQuery.data ?? [];
     const ackShiftNote = useAcknowledgeShiftNote();
 
     // LIVE — the work queue. UP NEXT = first ready row; THEN = next few; the
     // "N blocked" caption counts is_held rows. Rank is server-side (priority →
     // due → aging), so we just consume in order.
-    const { data: queueRows = [] } = useWorkQueue({
+    const queueQuery = useWorkQueue({
         kind: "PRODUCTION",
         workCenterIds: scopedWcIds,
         limit: 20,
     });
+    const queueRows = queueQuery.data ?? [];
     const readyRows = queueRows.filter((r) => r.readiness === "ready");
     // Work orders the machine may have been running: my open runs first, then my
     // station's queue. With exactly one open run, its work order is preselected.
@@ -592,6 +597,8 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                                 </PreviewLock>
                             )}
                         </>
+                    ) : failedEmpty(queueQuery) ? (
+                        <PanelUnavailable />
                     ) : (
                         <div className="flex flex-col gap-1 text-muted-foreground">
                             <p className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -646,9 +653,11 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         </>
                     ) : (
                         <>
-                            <p className="my-2 text-sm text-muted-foreground">
-                                Nothing left unfinished. Scan a traveler to start work.
-                            </p>
+                            {failedEmpty(inFlightQuery) ? <PanelUnavailable className="my-2" /> : (
+                                <p className="my-2 text-sm text-muted-foreground">
+                                    Nothing left unfinished. Scan a traveler to start work.
+                                </p>
+                            )}
                             <Button className="h-12 w-full" variant="outline" disabled>Resume</Button>
                         </>
                     )}
@@ -678,9 +687,9 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         )}
                     </div>
                     <div className="mt-2 space-y-1.5 text-sm">
-                        {feed.length === 0 && (
-                            <p className="text-muted-foreground">All caught up — nothing new.</p>
-                        )}
+                        {feed.length === 0 && (failedEmpty(feedQuery)
+                            ? <PanelUnavailable />
+                            : <p className="text-muted-foreground">All caught up — nothing new.</p>)}
                         {feed.map((n) => (
                             <div key={n.id} className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
@@ -712,9 +721,9 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                             <Badge className="bg-indigo-600 text-white hover:bg-indigo-600">{shiftNotes.length}</Badge>
                         )}
                     </div>
-                    {shiftNotes.length === 0 && (
-                        <p className="mt-2 text-sm text-muted-foreground">No shift notes right now.</p>
-                    )}
+                    {shiftNotes.length === 0 && (failedEmpty(shiftNotesQuery)
+                        ? <PanelUnavailable className="mt-2" />
+                        : <p className="mt-2 text-sm text-muted-foreground">No shift notes right now.</p>)}
                     {/* Must-acknowledge notes lead, called out — a compulsory action. */}
                     {mustAckNotes.length > 0 && (
                         <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 dark:border-amber-800 dark:bg-amber-950">
