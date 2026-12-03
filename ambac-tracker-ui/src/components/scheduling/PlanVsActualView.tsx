@@ -291,7 +291,7 @@ export function PlanVsActualView({ liveTasks, groupBy, zoom }: {
         return planned;
     };
     const toFeature = (o: Op): GanttFeature => ({
-        id: o.id, name: o.label, ...drawn(o), status: { id: o.kind, name: o.kind, color: "#94a3b8" },
+        id: o.id, name: o.label, ...drawn(o), status: { id: o.kind, name: o.kind, color: "var(--muted-foreground)" },
     });
     const selectedOp = selected ? ops.find((o) => o.id === selected) ?? null : null;
 
@@ -369,7 +369,7 @@ export function PlanVsActualView({ liveTasks, groupBy, zoom }: {
                                                     cardClassName={[
                                                         STYLE[o.kind],
                                                         o.kind === "future" && o.isLate ? "ring-2 ring-inset ring-destructive text-destructive" : "",
-                                                        ooo ? "outline outline-2 outline-fuchsia-500" : "",
+                                                        ooo ? "outline outline-2 outline-out-of-order" : "",
                                                         selected === o.id ? "ring-2 ring-primary" : "",
                                                     ].join(" ")}>
                                                     <p className="flex-1 truncate text-xs" title={`${o.label}\n${describe(o)}${o.outOfOrder ? "\nstarted ahead of plan" : ""}`}>
