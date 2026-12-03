@@ -1,15 +1,16 @@
 import { Link } from "@tanstack/react-router";
+import { useQueries } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
-import { useSupplierScorecard } from "@/hooks/useSupplierScorecard";
+import { supplierScorecardOptions, useSupplierScorecard } from "@/hooks/useSupplierScorecard";
 import { useSupplierQualificationStatus } from "@/hooks/useSupplierQualifications";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 function Metric({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" | "warn" }) {
     const color =
-        tone === "bad" ? "text-destructive" : tone === "warn" ? "text-amber-600" : tone === "good" ? "text-green-600" : "";
+        tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : tone === "good" ? "text-success" : "";
     return (
         <div className="rounded-md border p-3">
             <div className="text-xs text-muted-foreground">{label}</div>
@@ -42,8 +43,8 @@ function QualificationBadge({ supplierId }: { supplierId: string }) {
 }
 
 const RATING_STYLE: Record<string, string> = {
-    A: "bg-green-600 text-white",
-    B: "bg-amber-500 text-white",
+    A: "bg-success text-success-foreground",
+    B: "bg-warning text-warning-foreground",
     C: "bg-destructive text-destructive-foreground",
 };
 
@@ -59,9 +60,9 @@ function RatingBadge({ rating, reason }: { rating: string | null; reason?: strin
 // Recommend-only standing review from the scorecard (never auto-transitions —
 // this is the human's cue to act via the qualification lifecycle).
 const STANDING_STYLE: Record<string, { label: string; className: string }> = {
-    REVIEW_SUSPEND: { label: "Review: suspend", className: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300" },
-    REVIEW_CONDITIONAL: { label: "Review: conditional", className: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300" },
-    REVIEW_RESTORE: { label: "Review: restore", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" },
+    REVIEW_SUSPEND: { label: "Review: suspend", className: "bg-destructive/15 text-destructive" },
+    REVIEW_CONDITIONAL: { label: "Review: conditional", className: "bg-warning/15 text-warning" },
+    REVIEW_RESTORE: { label: "Review: restore", className: "bg-success/15 text-success" },
 };
 
 const REVIEW_ACTION: Record<string, string> = {
@@ -91,11 +92,21 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
         search: { supplier: id, capa_type: "SUPPLIER" },
     };
     return (
-        <Card>
+        <Card className="h-full">
             <CardHeader>
-                <CardTitle className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                        {name}
+                {/* The name on its own line, the badges under it: in one row they
+                    squeezed the name to three lines. */}
+                <CardTitle className="flex items-start justify-between gap-2">
+                    <span className="block min-w-0">{name}</span>
+                    {sc && sc.open_scar_count > 0 && (
+                        <Link {...scarLink} className="shrink-0">
+                            <Badge variant="destructive" className="cursor-pointer hover:opacity-80">
+                                {sc.open_scar_count} open SCAR{sc.open_scar_count === 1 ? "" : "s"}
+                            </Badge>
+                        </Link>
+                    )}
+                </CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
                         {sc && <RatingBadge rating={sc.rating} reason={sc.rating_reason} />}
                         {sc && <StandingBadge action={sc.recommended_action} reason={sc.recommendation_reason} />}
                         {/* Every recommendation says where it's acted on — only suspend did. */}
@@ -105,15 +116,7 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
                             </Link>
                         )}
                         <QualificationBadge supplierId={id} />
-                    </span>
-                    {sc && sc.open_scar_count > 0 && (
-                        <Link {...scarLink}>
-                            <Badge variant="destructive" className="cursor-pointer hover:opacity-80">
-                                {sc.open_scar_count} open SCAR{sc.open_scar_count === 1 ? "" : "s"}
-                            </Badge>
-                        </Link>
-                    )}
-                </CardTitle>
+                </div>
             </CardHeader>
             <CardContent>
                 {isLoading || !sc ? (
@@ -126,7 +129,10 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
                             <Metric label="Lots received" value={String(sc.lots_received)} />
                             <Metric label="Accepted" value={String(sc.lots_accepted)} tone="good" />
                             <Metric label="Rejected" value={String(sc.lots_rejected)} tone={sc.lots_rejected > 0 ? "bad" : undefined} />
-                            <Metric label="Reject rate" value={pct(sc.reject_rate)} tone={sc.reject_rate > 0 ? "warn" : "good"} />
+                            {/* No lot decided yet: no rate to show, and not a green 0%. */}
+                            {sc.lots_accepted + sc.lots_rejected === 0
+                                ? <Metric label="Reject rate" value="—" />
+                                : <Metric label="Reject rate" value={pct(sc.reject_rate)} tone={sc.reject_rate > 0 ? "warn" : "good"} />}
                             <Metric label="CoC compliance" value={pct(sc.coc_compliance)} tone={sc.coc_compliance < 1 ? "warn" : "good"} />
                             <Metric
                                 label="On-time delivery"
@@ -146,8 +152,25 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
     );
 }
 
+// Worst first: rating C before B before A, then by reject rate; suppliers with nothing
+// received yet go last (walk 2026-12-02: the worst supplier sorted to the bottom).
+const RATING_RANK: Record<string, number> = { C: 0, B: 1, A: 2 };
+
 export function SupplierQualityPage() {
     const { data: companies, isLoading } = useRetrieveCompanies({ limit: 200, supplying: true });
+    const list = companies?.results ?? [];
+    // The same queries the cards read, so the sort costs no extra requests.
+    const scores = useQueries({ queries: list.map((c) => supplierScorecardOptions(String(c.id))) });
+    const sorted = list
+        .map((c, i) => ({ c, sc: scores[i]?.data }))
+        .sort((a, b) => {
+            const ra = a.sc && a.sc.lots_received > 0 ? (RATING_RANK[a.sc.rating ?? ""] ?? 3) : 4;
+            const rb = b.sc && b.sc.lots_received > 0 ? (RATING_RANK[b.sc.rating ?? ""] ?? 3) : 4;
+            if (ra !== rb) return ra - rb;
+            const diff = (b.sc?.reject_rate ?? 0) - (a.sc?.reject_rate ?? 0);
+            return diff !== 0 ? diff : a.c.name.localeCompare(b.c.name);
+        })
+        .map(({ c }) => c);
     return (
         <div className="container mx-auto space-y-4 p-6">
             <div>
@@ -160,7 +183,7 @@ export function SupplierQualityPage() {
                 <p className="text-sm text-muted-foreground">Loading suppliers…</p>
             ) : (
                 <div className="grid gap-4 lg:grid-cols-2">
-                    {(companies?.results ?? []).map((c) => (
+                    {sorted.map((c) => (
                         <ScorecardCard key={c.id} id={String(c.id)} name={c.name} />
                     ))}
                 </div>
