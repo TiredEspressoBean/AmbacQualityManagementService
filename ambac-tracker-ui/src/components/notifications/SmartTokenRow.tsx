@@ -33,7 +33,7 @@ export function SmartTokenRow({ token, onUpdate, onRemove }: Props) {
     const def = getSmartToken(token.tokenId);
     if (!def) {
         return (
-            <div className="rounded-md border bg-amber-500/10 px-3 py-2 text-xs">
+            <div className="rounded-md border bg-warning/10 px-3 py-2 text-xs">
                 Unknown smart token: {token.tokenId}
             </div>
         );

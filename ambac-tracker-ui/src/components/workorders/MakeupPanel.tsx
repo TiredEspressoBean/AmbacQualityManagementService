@@ -32,7 +32,7 @@ export function MakeupPanel({ workOrderId, onlyWhenShort = false }: {
             </div>
             {makeup.shortfall > 0 ? (
                 <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-red-600 dark:text-red-400">
+                    <span className="text-destructive">
                         {makeup.shortfall} short of {makeup.target_good} good
                     </span>
                     {canCreate && (

@@ -210,13 +210,13 @@ function CelValidationBanner({
     const unknown = referenced.filter((name) => !fieldNames.has(name));
 
     if (unknown.length === 0) {
-        return (<div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+        return (<div className="flex items-center gap-2 text-xs text-success">
                 <Check className="h-3.5 w-3.5"/>
                 Looks valid. Backend will type-check on save.
             </div>);
     }
     return (<div
-            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+            className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground space-y-1">
             <div className="font-medium">Unknown field(s) on this event's payload</div>
             <ul className="ml-4 list-disc">
                 {unknown.map((name) => {

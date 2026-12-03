@@ -425,7 +425,7 @@ export function WorkOrdersControlCenterPage() {
                     </div>
                 )}
                 {blocked.length > 0 && (
-                    <div className="space-y-2 rounded-md border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
+                    <div className="space-y-2 rounded-md border border-warning/60 bg-warning/10 p-3 text-sm">
                         <div className="font-medium">
                             {blocked.length} work order{blocked.length === 1 ? "" : "s"} not ready to release
                         </div>

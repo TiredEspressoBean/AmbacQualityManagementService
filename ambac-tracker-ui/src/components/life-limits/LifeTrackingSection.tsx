@@ -142,7 +142,7 @@ export function LifeTrackingSection({ contentType, objectId }: {
             })()}
             {t.pending_extension && (
                 <>
-                    <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                    <p className="mt-1 text-xs text-warning">
                         Extension to {n(t.pending_hard_limit)} requested ({t.pending_extension}) —
                         waiting for approval.
                     </p>

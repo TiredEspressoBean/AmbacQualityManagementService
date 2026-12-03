@@ -20,10 +20,10 @@ export function PartFailedLoadNotice({ partId }: { partId: string }) {
     const ncrs = canView ? (data?.results ?? []) : [];
     if (ncrs.length === 0) return null;
     return (
-        <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950">
+        <div className="space-y-1 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
             {ncrs.map((ncr) => (
                 <p key={String(ncr.id)} className="flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
                     <span>
                         In a failed load{ncr.step_name ? ` at ${ncr.step_name}` : ""} —{" "}
                         <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.id) }}

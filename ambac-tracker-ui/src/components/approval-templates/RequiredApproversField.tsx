@@ -126,7 +126,7 @@ export function RequiredApproversField({ value, onChange, disabled, inStage }: P
                 {selectedGroups.map((g) => (
                     <Row
                         key={`group-${g.id}`}
-                        icon={<UsersIcon className="h-4 w-4 text-amber-600" />}
+                        icon={<UsersIcon className="h-4 w-4 text-warning" />}
                         kindBadge="Role"
                         label={g.name}
                         sublabel={

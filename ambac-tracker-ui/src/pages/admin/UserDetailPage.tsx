@@ -172,7 +172,7 @@ function WorkCentersTab({ userId }: { userId: number }) {
                                 </TableCell>
                                 <TableCell>
                                     {m.is_primary ? (
-                                        <Badge className="gap-1 bg-amber-500 text-white hover:bg-amber-500">
+                                        <Badge className="gap-1 bg-warning text-warning-foreground hover:bg-warning">
                                             <Star className="h-3 w-3" /> Primary
                                         </Badge>
                                     ) : canManage ? (

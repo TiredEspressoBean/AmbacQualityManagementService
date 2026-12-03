@@ -247,7 +247,7 @@ export function RebuildPlanPage() {
                             <ul className="space-y-2">
                                 {plan.warnings.map((w, i) => (
                                     <li key={i} className="flex gap-2 text-sm text-muted-foreground">
-                                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                                         <span>{w}</span>
                                     </li>
                                 ))}

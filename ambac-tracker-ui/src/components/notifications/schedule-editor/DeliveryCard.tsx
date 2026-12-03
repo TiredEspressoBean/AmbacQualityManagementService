@@ -49,7 +49,7 @@ export function DeliveryCard({
                         In-app lands in each recipient's notifications. Customer contacts get email only.
                     </p>
                     {draft.channels.includes("email") && signIn && !signIn.email_enabled && (
-                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                        <p className="text-xs text-warning">
                             Email is off for this deployment; it will be skipped.
                         </p>
                     )}

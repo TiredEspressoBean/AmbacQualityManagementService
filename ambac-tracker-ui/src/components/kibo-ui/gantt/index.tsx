@@ -1978,7 +1978,7 @@ export const GanttPegLines: FC<GanttPegLinesProps> = ({ ids, revision, className
   const sx = dayPx / (measuredDayPxRef.current || 1);
   return (
     <div ref={ref} className={cn("pointer-events-none absolute inset-0 z-20", className)}>
-      <svg className="h-full w-full overflow-visible text-sky-500" fill="none">
+      <svg className="h-full w-full overflow-visible text-info" fill="none">
         {segs.map((s, i) => {
           const x1 = s.x1 * sx;
           const x2 = s.x2 * sx;

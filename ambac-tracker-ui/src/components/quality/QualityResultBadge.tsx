@@ -4,7 +4,7 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export const REPAIR_TONE = "border-sky-500/50 bg-sky-50 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300";
+export const REPAIR_TONE = "border-info/50 bg-info/15 text-foreground";
 
 export function QualityResultBadge({ status, prefix = "", className, superseded = false }: {
     status: string; prefix?: string; className?: string;

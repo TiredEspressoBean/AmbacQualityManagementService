@@ -83,7 +83,7 @@ export function DocumentVersionsTab({ document }: DocumentVersionsTabProps) {
                                                 <div className="flex items-center gap-2">
                                                     <span className="font-mono font-medium">v{ver.version || 1}</span>
                                                     {ver.is_current_version && (
-                                                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                                                        <Badge variant="success">
                                                             <CheckCircle2 className="h-3 w-3 mr-1" />
                                                             Current
                                                         </Badge>

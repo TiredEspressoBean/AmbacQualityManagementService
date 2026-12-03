@@ -64,7 +64,7 @@ export function PendingFindingsCard({ coreId }: { coreId: string }) {
     if (pending.length === 0) return null;
 
     return (
-        <Card className="border-amber-400/70">
+        <Card className="border-warning/70">
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                     <SearchCheck className="h-4 w-4" />

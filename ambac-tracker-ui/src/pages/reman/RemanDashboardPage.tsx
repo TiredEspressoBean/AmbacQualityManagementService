@@ -77,7 +77,7 @@ export function RemanDashboardPage() {
                         <CardTitle className="text-sm font-medium">
                             Awaiting Disassembly
                         </CardTitle>
-                        <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                        <AlertTriangle className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
                         {coresLoading ? (
@@ -96,7 +96,7 @@ export function RemanDashboardPage() {
                         <CardTitle className="text-sm font-medium">
                             In Disassembly
                         </CardTitle>
-                        <Wrench className="h-4 w-4 text-blue-500" />
+                        <Wrench className="h-4 w-4 text-info" />
                     </CardHeader>
                     <CardContent>
                         {coresLoading ? (
@@ -115,7 +115,7 @@ export function RemanDashboardPage() {
                         <CardTitle className="text-sm font-medium">
                             Usable Components
                         </CardTitle>
-                        <CheckCircle className="h-4 w-4 text-green-500" />
+                        <CheckCircle className="h-4 w-4 text-success" />
                     </CardHeader>
                     <CardContent>
                         {componentsLoading ? (

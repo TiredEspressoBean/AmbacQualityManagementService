@@ -272,7 +272,7 @@ export default function WorkCentersPage() {
                                         {w.is_constraint && (
                                             <Badge
                                                 variant="outline"
-                                                className="ml-2 border-amber-500/50 text-[10px] text-amber-700 dark:text-amber-400"
+                                                className="ml-2 border-warning/50 text-[10px] text-warning"
                                                 title="Paces order release under the bottleneck policy"
                                             >
                                                 Bottleneck

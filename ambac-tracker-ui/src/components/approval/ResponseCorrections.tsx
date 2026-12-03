@@ -15,7 +15,7 @@ export function ResponseCorrections({ corrections }: { corrections?: Correction[
     const rows = (corrections ?? []).filter((c) => c.field === "decision");
     if (rows.length === 0) return null;
     return (
-        <ul className="mt-2 space-y-1 border-l-2 border-amber-300 pl-2 text-xs text-muted-foreground">
+        <ul className="mt-2 space-y-1 border-l-2 border-warning/60 pl-2 text-xs text-muted-foreground">
             {rows.map((c, i) => (
                 <li key={i}>
                     {c.new_value === "WITHDRAWN"

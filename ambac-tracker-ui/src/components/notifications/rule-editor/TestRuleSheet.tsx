@@ -73,7 +73,7 @@ export function TestRuleSheet({
                             variant={result.fires && !result.error ? "default" : "secondary"}
                             className={cn(
                                 "text-sm px-3 py-1",
-                                result.error && "bg-amber-500/20 text-amber-900",
+                                result.error && "bg-warning/20 text-foreground",
                             )}
                         >
                             {result.error ? "stub error" : result.fires ? "yes" : "no"}

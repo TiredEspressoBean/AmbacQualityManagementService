@@ -341,11 +341,11 @@ function PeopleTab({ station }: { station: StationLite }) {
                                     onClick={() => !m.is_primary && setPrimary.mutate(String(m.id))}
                                 >
                                     <Star className={`h-4 w-4 ${m.is_primary
-                                        ? "fill-amber-400 text-amber-400"
-                                        : "text-muted-foreground hover:text-amber-400"}`} />
+                                        ? "fill-warning text-warning"
+                                        : "text-muted-foreground hover:text-warning"}`} />
                                 </button>
                             ) : (
-                                m.is_primary && <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                                m.is_primary && <Star className="h-4 w-4 fill-warning text-warning" />
                             )}
                             {canEdit && (
                                 <button

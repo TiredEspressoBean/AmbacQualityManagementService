@@ -146,9 +146,9 @@ function transformToMetricsFlow(
       data: nodeData,
       // Apply visual styling for bottlenecks
       className: bottleneckSeverity >= 0.8
-        ? 'shadow-red-500/50 shadow-xl'
+        ? 'shadow-destructive/50 shadow-xl'
         : bottleneckSeverity >= 0.6
-          ? 'shadow-orange-500/40 shadow-lg'
+          ? 'shadow-warning/40 shadow-lg'
           : undefined,
     });
   });

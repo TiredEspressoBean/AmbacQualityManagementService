@@ -25,8 +25,8 @@ export type DefectRow = {
 const SEVERITY_LABELS: Record<DefectSeverity, string> = { MINOR: "Minor", MAJOR: "Major", CRITICAL: "Critical" };
 const SEVERITIES: DefectSeverity[] = ["MINOR", "MAJOR", "CRITICAL"];
 const SEVERITY_CLS: Record<DefectSeverity, string> = {
-    MINOR: "text-blue-600",
-    MAJOR: "text-amber-600",
+    MINOR: "text-info",
+    MAJOR: "text-warning",
     CRITICAL: "text-destructive",
 };
 

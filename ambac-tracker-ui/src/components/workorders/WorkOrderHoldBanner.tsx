@@ -19,9 +19,9 @@ export const holdReasonLabel = (reason: string) =>
 
 export function WorkOrderHoldBanner({ hold }: { hold: WorkOrderHold }) {
     return (
-        <Card className="border-amber-500/50" role="status">
+        <Card className="border-warning/50" role="status">
             <CardContent className="flex items-start gap-3 p-3">
-                <PauseCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <PauseCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <div className="flex-1 space-y-0.5 text-sm">
                     <div className="font-medium">On hold · {holdReasonLabel(hold.reason)}</div>
                     <div className="text-xs text-muted-foreground">

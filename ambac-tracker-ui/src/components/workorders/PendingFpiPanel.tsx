@@ -131,9 +131,9 @@ export function PendingFpiPanel({ workOrderId, onActivity }: {
             ))}
             {rows.length > 0 && (
         <>
-            <div className="rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-4">
+            <div className="rounded-lg border-2 border-warning/50 bg-warning/10 p-4">
                 <div className="mb-3 flex items-center gap-2">
-                    <ShieldAlert className="h-5 w-5 text-amber-600" />
+                    <ShieldAlert className="h-5 w-5 text-warning" />
                     <h3 className="font-medium">
                         First piece waiting on QA
                         <Badge variant="secondary" className="ml-2">{rows.length}</Badge>

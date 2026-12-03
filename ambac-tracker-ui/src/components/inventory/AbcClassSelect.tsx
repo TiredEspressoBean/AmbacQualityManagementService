@@ -68,7 +68,7 @@ export function CountStatusLine({ item }: { item: { material: string } | { part_
             <span className="text-muted-foreground">Last counted </span>
             {formatDate(st.last_counted, "never")}
             <span className="text-muted-foreground"> · next due </span>
-            <span className={overdue || dueNow ? "font-medium text-amber-700 dark:text-amber-400" : undefined}>
+            <span className={overdue || dueNow ? "font-medium text-warning" : undefined}>
                 {due == null ? "—" : overdue ? `${formatDate(due)} (overdue)` : dueNow ? "now" : formatDate(due)}
             </span>
             {st.locations.length > 1 && firstDue && (

@@ -108,7 +108,7 @@ export function RebuildQueuePage() {
                                                     {(core.pending_finding_count ?? 0) > 0 && (
                                                         // Held at its check until a lead decides.
                                                         <Link to="/reman/cores/$id/rebuild" params={{ id }} className="ml-2">
-                                                            <Badge variant="outline" className="border-amber-500/60 font-sans text-amber-700 dark:text-amber-400">
+                                                            <Badge variant="warning" className="font-sans">
                                                                 {core.pending_finding_count} finding{core.pending_finding_count === 1 ? "" : "s"} to decide
                                                             </Badge>
                                                         </Link>

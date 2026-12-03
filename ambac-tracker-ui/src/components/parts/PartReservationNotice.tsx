@@ -39,7 +39,7 @@ export function PartReservationNotice({ partId, coreNumber }: { partId: string; 
     });
     if (!coreNumber) return null;
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             <p>
                 Reserved for core <span className="font-mono font-medium">{coreNumber}</span> — harvested
                 from a unit being repaired and returned, so it's that customer's property and can't be

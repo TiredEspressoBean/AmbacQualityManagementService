@@ -44,8 +44,8 @@ type Doc = {
 
 function statusBadge(status: string) {
     const s = status.toUpperCase();
-    if (s === "APPROVED" || s === "RELEASED") return <Badge className="bg-green-600">{status}</Badge>;
-    if (s === "UNDER_REVIEW") return <Badge variant="outline" className="border-amber-600 text-amber-600">{status}</Badge>;
+    if (s === "APPROVED" || s === "RELEASED") return <Badge variant="success">{status}</Badge>;
+    if (s === "UNDER_REVIEW") return <Badge variant="warning">{status}</Badge>;
     if (s === "OBSOLETE") return <Badge variant="destructive">{status}</Badge>;
     return <Badge variant="secondary">{status}</Badge>;
 }
