@@ -162,7 +162,7 @@ export function UserManagementPage() {
     const { data: me } = useAuthUser();
 
     const queryClient = useQueryClient();
-    const { data: usersData, isLoading } = useRetrieveUsers({
+    const { data: usersData, isLoading, isError: usersFailed } = useRetrieveUsers({
         limit: 200,
         search: search || undefined,
     });
@@ -458,7 +458,10 @@ export function UserManagementPage() {
                         <div>
                             <h1 className="text-2xl font-bold">User Management</h1>
                             <p className="text-sm text-muted-foreground">
-                                {users.length} user{users.length === 1 ? "" : "s"} in this organization
+                                {/* No count from a failed load: "0 users" was false during an outage. */}
+                                {usersFailed && !usersData
+                                    ? "Couldn't load the users. Retrying…"
+                                    : `${users.length} user${users.length === 1 ? "" : "s"} in this organization`}
                             </p>
                         </div>
                     </div>
@@ -584,7 +587,9 @@ export function UserManagementPage() {
                             {!isLoading && rows.length === 0 && (
                                 <tr>
                                     <td colSpan={7} className="px-3 py-8 text-center text-sm text-muted-foreground">
-                                        No users match the current filters.
+                                        {usersFailed && !usersData
+                                            ? "Couldn't load the users. Retrying…"
+                                            : "No users match the current filters."}
                                     </td>
                                 </tr>
                             )}
