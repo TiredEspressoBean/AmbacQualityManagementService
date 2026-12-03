@@ -226,7 +226,7 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
             </div>
 
             {released && wo.release_override_reason && (
-              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+              <p className="mt-2 text-xs text-warning">
                 Released over a failing check: {wo.release_override_reason}
               </p>
             )}
@@ -234,12 +234,12 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
             {!released && readiness && (
               <ul className="mt-2 space-y-1 text-xs">
                 {readiness.blockers.map((b) => (
-                  <li key={b.code} className="text-red-600 dark:text-red-400">
+                  <li key={b.code} className="text-destructive">
                     ✕ {b.detail}
                   </li>
                 ))}
                 {readiness.warnings.map((w) => (
-                  <li key={w.code} className="text-amber-700 dark:text-amber-400">
+                  <li key={w.code} className="text-warning">
                     ! {w.detail}
                   </li>
                 ))}

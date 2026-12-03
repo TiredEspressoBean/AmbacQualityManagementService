@@ -29,8 +29,8 @@ export type WallBand = {
 };
 
 const BAND_STYLE: Record<WallBand["kind"], string> = {
-  closure: "bg-red-500/15",
-  overtime: "bg-green-500/15",
+  closure: "bg-destructive/15",
+  overtime: "bg-success/15",
 };
 
 export function CrewWallChart({

@@ -112,7 +112,7 @@ export function UnscheduledPanel({ open, onOpenChange, onOpenWorkOrder }: Props)
 
             {data && groups.length === 0 && (
               <div className="flex flex-col items-center gap-2 py-10 text-center">
-                <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+                <CheckCircle2 className="h-8 w-8 text-success" />
                 <p className="text-sm font-medium">Everything open is on the board.</p>
                 <p className="text-xs text-muted-foreground">
                   All {data.open_units} open unit(s) across {data.open_work_orders} work
@@ -122,8 +122,8 @@ export function UnscheduledPanel({ open, onOpenChange, onOpenWorkOrder }: Props)
             )}
 
             {data?.is_stale && groups.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-xs">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
                 <span>
                   The active schedule is stale — some of these may resolve on the next
                   solve.

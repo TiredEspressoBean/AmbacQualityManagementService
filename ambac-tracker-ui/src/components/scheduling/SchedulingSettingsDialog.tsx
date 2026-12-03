@@ -292,7 +292,7 @@ export function SchedulingSettingsDialog({ open, onOpenChange }: Props) {
                         it falls back to balancing — say so rather than let it look
                         applied while behaving identically to the default. */}
                     {form.release_policy === "constraint" && (
-                      <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                      <p className="text-[11px] text-warning">
                         Mark the governing station as the bottleneck under Data Management →
                         Work Centers. Until one is marked, this behaves the same as
                         balancing every resource.

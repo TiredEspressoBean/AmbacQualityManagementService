@@ -63,7 +63,7 @@ export function MeasuredLine({ m, aspect }: { m: MeasuredStepTiming | undefined;
             {perLoad && m.load_per_load_minutes != null && ` · loading ${m.load_per_load_minutes} min per load`}
             {aspect === "cycle" && m.method === "average" && !perLoad && " (average)"}
             {drift && (
-                <Badge variant="outline" className="border-amber-500 text-[10px] font-normal text-amber-700 dark:text-amber-400">
+                <Badge variant="warning" className="text-[10px] font-normal">
                     differs by more than {m.drift_pct}%
                 </Badge>
             )}

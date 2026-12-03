@@ -25,8 +25,8 @@ import { formatDate } from "@/lib/date-only";
 /** Utilisation → tone. Banded, not a gradient: the planner's decision changes at
  *  "room / tight / over", and a smooth ramp makes 88% and 104% look alike. */
 const loadTone = (u: number) =>
-  u > 1 ? "text-red-600 dark:text-red-400"
-    : u > 0.85 ? "text-amber-700 dark:text-amber-400"
+  u > 1 ? "text-destructive"
+    : u > 0.85 ? "text-warning"
       : "text-muted-foreground";
 
 const shortDate = (iso: string | null) => (iso ? formatDate(iso, iso) : "—");
@@ -172,7 +172,7 @@ export function PullInWorkDialog({ open, onOpenChange, onNewWorkOrder }: Props) 
 
             {!isLoading && !rows.length && (
               <div className="flex flex-col items-center gap-2 py-10 text-center">
-                <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+                <CheckCircle2 className="h-8 w-8 text-success" />
                 <p className="text-sm font-medium">Nothing waiting to be released.</p>
                 <p className="text-xs text-muted-foreground">
                   Every open work order is already authorized for scheduling.
@@ -212,12 +212,12 @@ export function PullInWorkDialog({ open, onOpenChange, onNewWorkOrder }: Props) 
                   </div>
 
                   {r.blockers.map((b) => (
-                    <p key={b.code} className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    <p key={b.code} className="mt-1 text-xs text-destructive">
                       ✕ {b.detail}
                     </p>
                   ))}
                   {r.warnings.map((w) => (
-                    <p key={w.code} className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                    <p key={w.code} className="mt-1 text-xs text-warning">
                       ! {w.detail}
                     </p>
                   ))}
@@ -232,7 +232,7 @@ export function PullInWorkDialog({ open, onOpenChange, onNewWorkOrder }: Props) 
         {blockedSelected.length > 0 && (
           <div className="grid gap-1 border-t pt-3">
             <Label className="flex items-center gap-1.5 text-xs">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+              <AlertTriangle className="h-3.5 w-3.5 text-warning" />
               {blockedSelected.length} selected order(s) aren&rsquo;t ready — reason for
               releasing anyway
             </Label>

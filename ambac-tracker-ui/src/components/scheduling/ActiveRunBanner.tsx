@@ -32,8 +32,8 @@ export function ActiveRunBanner() {
 
   if (data.stale) {
     return (
-      <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <span>
           A {LABEL[data.kind ?? "solve"]?.toLowerCase() ?? "run"} was queued{" "}
           {humanSeconds(data.seconds_elapsed ?? 0)} ago and hasn&rsquo;t finished. The
