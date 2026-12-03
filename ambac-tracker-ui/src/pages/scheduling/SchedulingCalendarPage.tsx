@@ -85,10 +85,11 @@ const KIND_COLOR: Record<string, string> = {
   // company-lens net-headcount corner badge ("13/15") — variance coloring:
   // muted when fully staffed, amber when short, red when badly short (<80%).
   // The drill-down (crew/person lens or day click) carries the names.
-  HEADCOUNT_OK: "#475569",
-  // Fuchsia, light then deep: amber/red read as PTO/Closure in the legend (walk 12/02).
-  HEADCOUNT_LOW: "#e879f9",
-  HEADCOUNT_CRIT: "#a21caf",
+  // Theme tokens (index.css): the badge is text on the cell, and one hex was dim on
+  // the dark theme. Fuchsia, light then deep: amber/red read as PTO/Closure.
+  HEADCOUNT_OK: "var(--cal-headcount-ok)",
+  HEADCOUNT_LOW: "var(--cal-headcount-low)",
+  HEADCOUNT_CRIT: "var(--cal-headcount-crit)",
 };
 // Day numbering follows the MODEL/solver convention: 0=Monday .. 6=Sunday
 // (Python `date.weekday()`), matching Shift.days_of_week and the shifts tab.
@@ -730,7 +731,8 @@ export function SchedulingCalendarPage() {
                     return (
                       <span
                         className="rounded px-1 text-[10px] font-medium tabular-nums"
-                        style={{ color: KIND_COLOR[hc.status], backgroundColor: `${KIND_COLOR[hc.status]}1f` }}
+                        // color-mix, not a hex alpha suffix: the colour is a theme var now.
+                        style={{ color: KIND_COLOR[hc.status], backgroundColor: `color-mix(in oklch, ${KIND_COLOR[hc.status]} 12%, transparent)` }}
                         title={`${hc.avail} of ${hc.total} rostered available${hc.out ? ` · ${hc.out} out` : ""}`}
                       >
                         {hc.avail}/{hc.total}

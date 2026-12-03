@@ -369,7 +369,8 @@ function ConditionRow({
         <div className="flex flex-wrap items-start gap-2 rounded-md border p-2 bg-background">
             <div className="flex-1 min-w-[160px]">
                 <Select value={field.name} onValueChange={onFieldChange}>
-                    <SelectTrigger className="h-9">
+                    {/* Fills its column: shadcn's trigger is w-fit, which left a gap before the operator. */}
+                    <SelectTrigger className="h-9 w-full">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -497,7 +498,7 @@ function ValueInput({
         const v = typeof value === "string" ? value : "";
         return (
             <Select value={v || field.enum[0]} onValueChange={onChange}>
-                <SelectTrigger className="h-9">
+                <SelectTrigger className="h-9 w-full">
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

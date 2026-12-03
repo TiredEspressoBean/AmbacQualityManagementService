@@ -79,7 +79,7 @@ export const PAYLOAD_SCHEMAS: Record<string, PayloadField[]> = {
         { name: 'gate', type: 'string', description: 'The start gate that refused', label: 'Gate',
           enum: Object.keys(START_GATE_LABELS), enumLabels: START_GATE_LABELS },
         { name: 'cause', type: 'string', description: 'Why, where one gate has two', label: 'Cause',
-          enum: ['calibration'], enumLabels: { calibration: 'calibration overdue' } },
+          enum: ['calibration'], enumLabels: { calibration: 'Calibration overdue' } },
         { name: 'waiting_on', type: 'string', description: 'What the floor waits for', label: 'Waiting on' },
         { name: 'part_number', type: 'string', description: 'The part refused', label: 'Part' },
         { name: 'step_name', type: 'string', description: 'The step it was starting', label: 'Step' },
