@@ -331,7 +331,14 @@ function singular(title: string): string {
 // Acronyms keep their capitals when a field name is lower-cased ("Needs qa" → "Needs QA").
 const FILTER_ACRONYMS = ["qa", "ncr", "capa", "fpi", "erp", "id", "rma", "wo"];
 
+// Field names that don't say what the filter does, in words people use.
+const FILTER_RENAMES: Record<string, string> = {
+    "exclude terminal": "Hide closed",
+};
+
 function filterHeading(display: string): string {
+    const renamed = FILTER_RENAMES[display.trim().toLowerCase()];
+    if (renamed) return renamed;
     const t = display.replace(/^(Is|Has)\s+/i, "").toLowerCase()
         .split(" ")
         .map((w) => (FILTER_ACRONYMS.includes(w) ? w.toUpperCase() : w))
@@ -459,8 +466,12 @@ export function ModelEditorPage<T extends { id: string | number }>({
     });
 
     // Build search placeholder from metadata
-    const searchPlaceholder = searchHint ?? (metadata?.search_fields_display?.length
-        ? `Search by ${metadata.search_fields_display.join(", ")}...`
+    // Field names read like headings ("Erp Id" → "ERP ID"), and only the first three:
+    // a long list was cut off in the box anyway.
+    const searchFields = (metadata?.search_fields_display ?? []).map((f: string) => filterHeading(f).toLowerCase()
+        .split(" ").map((w) => (FILTER_ACRONYMS.includes(w) ? w.toUpperCase() : w)).join(" "));
+    const searchPlaceholder = searchHint ?? (searchFields.length
+        ? `Search ${searchFields.slice(0, 3).join(", ")}${searchFields.length > 3 ? "…" : ""}`
         : `Search ${listNoun(title)}...`);
 
     useEffect(() => {

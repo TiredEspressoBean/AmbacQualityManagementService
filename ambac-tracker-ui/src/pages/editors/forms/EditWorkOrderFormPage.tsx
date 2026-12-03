@@ -314,7 +314,7 @@ export default function WorkOrderFormPage() {
                             <FormControl>
                                 <Input placeholder="Enter ERP ID" {...field} />
                             </FormControl>
-                            <FormDescription>The ID of this workorder in the ERP system</FormDescription>
+                            <FormDescription>The ID of this work order in the ERP system</FormDescription>
                             <FormMessage/>
                         </FormItem>
                     )}
@@ -460,7 +460,7 @@ export default function WorkOrderFormPage() {
                                     />
                                 </PopoverContent>
                             </Popover>
-                            <FormDescription>Date this workorder is expected to complete</FormDescription>
+                            <FormDescription>Date this work order is expected to complete</FormDescription>
                             <FormMessage/>
                         </FormItem>
                     )}
