@@ -101,6 +101,20 @@ class StagingListTests(TenantContextMixin, TestCase):
         self.assertEqual(m['needed'], 10.0)
         self.assertEqual(m['short'], 0.0)
 
+    def test_an_optional_line_carries_its_expected_use(self):
+        """An optional line with a usage % reads "up to N, expected M": 2 per unit x 5
+        units = up to 10, and at 30% the job is expected to use 3. A required line has
+        no expectation — it is needed in full."""
+        self._job("WO-A", units=5)
+        self._stock(100)
+        m = staging_list(self.tenant)['stations'][0]['jobs'][0]['materials'][0]
+        self.assertIsNone(m['expected'])
+        BOMLine.objects.filter(material=self.seal).update(
+            is_optional=True, usage_percent=Decimal('30'))
+        m = staging_list(self.tenant)['stations'][0]['jobs'][0]['materials'][0]
+        self.assertEqual(m['needed'], 10.0)
+        self.assertEqual(m['expected'], 3.0)
+
     def test_a_shortage_is_reported_against_on_hand(self):
         self._job("WO-A", units=5)
         self._stock(4)

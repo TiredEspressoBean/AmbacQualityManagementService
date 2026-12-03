@@ -289,12 +289,26 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
             # if there's stock, and never a reason the job reads short.
             'short': 0.0 if line.is_optional else float(max(Decimal('0'), needed - have)),
             'optional': bool(line.is_optional),
+            # An optional line with a usage %: how many the job is expected to use, so the
+            # sheet reads "up to N, expected M" like the WO's Materials panel rather than
+            # kitting the full quantity as if every unit took one. None without a usage %.
+            'expected': _expected_use(line, needed),
             # The lots consumption WILL draw, so the picker pulls those and the
             # traceability record matches what physically went in.
             'lots': plan_draw(item.key, tenant, needed,
                               exclude_job=(work_order_id, step_id) if work_order_id else None),
         })
     return sorted(out, key=lambda m: (-m['short'], m['material']))
+
+
+def _expected_use(line, needed: Decimal):
+    """An optional line's expected use (its quantity x usage %), or None: a required
+    line is needed in full, and an optional one with no usage % has no expectation."""
+    from Tracker.services.mes.bom import planned_share
+    if not line.is_optional:
+        return None
+    share = planned_share(line)
+    return None if share is None else round(float(needed * share), 2)
 
 
 def _unmapped_components(part_type_id, bom_cache: dict) -> list:

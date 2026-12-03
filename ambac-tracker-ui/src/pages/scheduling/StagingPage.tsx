@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/generated";
 import { resolveScan } from "@/lib/scan";
 import { Input } from "@/components/ui/input";
+import { plural } from "@/lib/utils";
 import {
   useStagingList, useMarkStaged, useRecordPick,
   type StagingJob, type StagingMaterial,
@@ -122,8 +123,17 @@ function MaterialRow({ job, m }: { job: StagingJob; m: StagingMaterial }) {
           </span>
         )}
       </td>
-      <td className="w-20 py-1 text-right tabular-nums">
-        <strong>{m.needed}</strong>
+      <td className="w-24 py-1 text-right tabular-nums">
+        {/* An optional line with a usage %: the most it can take and what's expected,
+            like the WO's Materials panel, not the full quantity as if every unit used one. */}
+        {m.optional && m.expected != null ? (
+          <span className="whitespace-nowrap">
+            up to <strong>{m.needed}</strong>
+            <span className="block text-[11px] text-muted-foreground">expected {m.expected}</span>
+          </span>
+        ) : (
+          <strong>{m.needed}</strong>
+        )}
       </td>
       <td className="w-72 py-1 pl-2 text-right">
         {/* A rebuild supplies this line from what came out of the unit, and
@@ -273,7 +283,7 @@ function JobCard({ job, onToggle, busy }: {
         </span>
       </div>
 
-      {job.materials.length > 0 ? (
+      {job.materials.length > 0 && (
         <table className="mt-2 w-full text-xs">
           <tbody>
             {job.materials.map((m) => (
@@ -281,10 +291,6 @@ function JobCard({ job, onToggle, busy }: {
             ))}
           </tbody>
         </table>
-      ) : (
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          No material consumed at this step.
-        </p>
       )}
 
       {job.fixtures.length > 0 && (
@@ -592,9 +598,15 @@ export function StagingPage() {
         </div>
       )}
 
-      <div className={`grid gap-5 lg:grid-cols-2 ${lens === "pick" ? "hidden" : ""}`}>
-        {(data?.stations ?? []).map((s) => (
-          <section key={s.work_center_id} className="space-y-2">
+      {/* Columns, not a grid: a short station no longer leaves a hole beside a long one. */}
+      <div className={`gap-5 lg:columns-2 ${lens === "pick" ? "hidden" : ""}`}>
+        {(data?.stations ?? []).map((s) => {
+          // Jobs with nothing to pick or fit stay off the cards (a card per job said
+          // "No material consumed at this step"); one line names them instead.
+          const bare = s.jobs.filter((j) => j.materials.length === 0 && j.fixtures.length === 0);
+          const cards = s.jobs.filter((j) => j.materials.length > 0 || j.fixtures.length > 0);
+          return (
+          <section key={s.work_center_id} className="mb-5 space-y-2 break-inside-avoid">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               {s.name}
               <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
@@ -613,7 +625,7 @@ export function StagingPage() {
               )}
             </h2>
             <div className="space-y-2">
-              {s.jobs.map((j) => (
+              {cards.map((j) => (
                 <JobCard
                   key={`${j.work_order_id}-${j.step_id}`}
                   job={j}
@@ -621,9 +633,16 @@ export function StagingPage() {
                   busy={markStaged.isPending}
                 />
               ))}
+              {bare.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {plural(bare.length, "job")} here need{bare.length === 1 ? "s" : ""} nothing staged:{" "}
+                  <span className="font-mono">{bare.map((j) => j.erp_id).join(", ")}</span>
+                </p>
+              )}
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

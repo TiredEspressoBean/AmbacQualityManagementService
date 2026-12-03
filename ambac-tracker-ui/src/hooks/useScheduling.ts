@@ -694,6 +694,9 @@ export type StagingMaterial = {
    *  preferred — which to pull is a shop decision. */
   recovered_on_hand?: number;
   optional: boolean;
+  /** An optional line's expected use (needed x usage %); null for a required line or
+   *  one with no usage %. Absent on older responses. */
+  expected?: number | null;
   /** What was actually recorded as pulled. Null = nobody has confirmed this line yet,
    *  so consumption will fall back to FEFO and assert the plan rather than the fact. */
   picked_qty: number | null;
