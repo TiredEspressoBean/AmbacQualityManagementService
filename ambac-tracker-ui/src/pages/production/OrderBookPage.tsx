@@ -62,7 +62,7 @@ export function OrderBookPage() {
                             <span className="text-muted-foreground"> ({otd.on_time} of {otd.deliveries})</span>
                         )}
                         {otd.unmeasured > 0 && (
-                            <span className="text-amber-600"
+                            <span className="text-warning"
                                   title="Shipped work orders with no order-line due date and no expected completion. They can't be scored on time, so they're excluded from the percentage.">
                                 {" "}· {otd.unmeasured} not measurable
                             </span>
@@ -133,7 +133,7 @@ export function OrderBookPage() {
                                     </td>
                                     <td className="px-3 py-2">
                                         {r.unplanned > 0
-                                            ? <Badge variant="outline" className="border-amber-500/60 text-amber-700 dark:text-amber-400">{r.unplanned} unplanned</Badge>
+                                            ? <Badge variant="warning">{r.unplanned} unplanned</Badge>
                                             : <span className="text-xs text-muted-foreground">Planned</span>}
                                     </td>
                                     <td className="px-3 py-2"><ProjectionText p={r.projection} /></td>

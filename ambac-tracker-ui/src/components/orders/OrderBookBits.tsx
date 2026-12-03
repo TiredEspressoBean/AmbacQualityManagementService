@@ -23,12 +23,12 @@ export function ProjectionText({ p }: { p: Projection }) {
                 </span>
             )}
             {p.state === "on_track" && (
-                <span className="text-green-600 dark:text-green-400">
+                <span className="text-success">
                     {projected ? ` · projected ${projected}` : ""} · on track
                 </span>
             )}
             {p.state === "not_scheduled" && (
-                <span className="text-amber-600 dark:text-amber-400">
+                <span className="text-warning">
                     {projected ? ` · projected ${projected} (part)` : ""} · not scheduled
                 </span>
             )}
@@ -42,9 +42,7 @@ export function BlockerChips({ blockers, more = 0 }: { blockers: readonly OrderB
         <span className="flex flex-wrap gap-1">
             {blockers.map((b, i) => (
                 <Link key={`${b.kind}-${i}`} to={b.link} onClick={(e) => e.stopPropagation()}>
-                    <Badge variant="outline"
-                           className={b.kind === "on_hold" || b.kind === "quarantined"
-                               ? "border-destructive/50 text-destructive" : "border-amber-500/50 text-amber-700 dark:text-amber-400"}>
+                    <Badge variant={b.kind === "on_hold" || b.kind === "quarantined" ? "danger" : "warning"}>
                         {b.label}
                     </Badge>
                 </Link>
@@ -65,11 +63,11 @@ export function ProgressBar({ p }: { p: Progress }) {
     return (
         <div className="w-28" title={title} aria-label={title}>
             <div className="flex h-2 overflow-hidden rounded bg-muted">
-                {seg(p.shipped, "bg-green-600")}
-                {seg(p.done, "bg-green-400")}
-                {seg(p.in_work, "bg-sky-500")}
+                {seg(p.shipped, "bg-success")}
+                {seg(p.done, "bg-success/50")}
+                {seg(p.in_work, "bg-info")}
                 {seg(notStarted, "bg-muted-foreground/30")}
-                {seg(unplanned, "bg-amber-400/40")}
+                {seg(unplanned, "bg-warning/40")}
             </div>
             <div className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
                 {p.shipped}/{p.ordered} shipped

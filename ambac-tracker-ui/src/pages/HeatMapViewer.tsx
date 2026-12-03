@@ -1226,7 +1226,7 @@ function HeatMapViewerContent({
                                             const variant =
                                                 severity.value === "CRITICAL" ? "destructive" :
                                                 severity.value === "HIGH" ? "destructive" :
-                                                severity.value === "MEDIUM" ? "secondary" :
+                                                severity.value === "MEDIUM" ? "warning" :
                                                 "outline";
                                             return (
                                                 <Badge key={severity.value} variant={variant} className="text-xs">
@@ -1334,7 +1334,7 @@ function HeatMapViewerContent({
                                                     <Badge variant={
                                                         filteredAnnotations[selectedIdx].severity === "CRITICAL" ? "destructive" :
                                                         filteredAnnotations[selectedIdx].severity === "HIGH" ? "destructive" :
-                                                        filteredAnnotations[selectedIdx].severity === "MEDIUM" ? "secondary" :
+                                                        filteredAnnotations[selectedIdx].severity === "MEDIUM" ? "warning" :
                                                         "outline"
                                                     }>
                                                         {filteredAnnotations[selectedIdx].severity || "N/A"}

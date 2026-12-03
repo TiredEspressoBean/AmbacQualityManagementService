@@ -59,6 +59,10 @@ export function AnnotatorPage() {
         return reportsRequiringAnnotation.filter(r => selectedReportIds.includes(r.id));
     }, [reportsRequiringAnnotation, selectedReportIds]);
 
+    // Counted from the listed reports: a scoped link can carry ids that aren't listed
+    // (no error needing 3D annotation), and the footer said "3 selected" over one row.
+    const selectedIds = useMemo(() => selectedReports.map(r => r.id), [selectedReports]);
+
     const partId = selectedReports.length > 0 ? selectedReports[0].part : null;
 
     // Fetch part details to get part type
@@ -90,7 +94,7 @@ export function AnnotatorPage() {
     };
 
     // Show annotator if reports are selected and we have model data
-    if (startAnnotating && selectedReportIds.length > 0 && partId) {
+    if (startAnnotating && selectedIds.length > 0 && partId) {
         if (isLoadingModel) {
             return (
                 <div className="flex items-center justify-center h-screen">
@@ -139,7 +143,7 @@ export function AnnotatorPage() {
                                 {model3D?.name || `Model #${model3D?.id}`}
                             </h2>
                             <p className="text-xs text-muted-foreground">
-                                Part: {partData?.ERP_id || `#${partId}`} • {selectedReportIds.length} report{selectedReportIds.length > 1 ? 's' : ''}
+                                Part: {partData?.ERP_id || `#${partId}`} • {selectedIds.length} report{selectedIds.length > 1 ? 's' : ''}
                             </p>
                         </div>
                     </div>
@@ -149,7 +153,7 @@ export function AnnotatorPage() {
                     <PartAnnotator
                         modelId={model3D.id}
                         partId={partId}
-                        qualityReportIds={selectedReportIds}
+                        qualityReportIds={selectedIds}
                         showHeader={true}
                         startExpanded={true}
                         onSaveComplete={() => {
@@ -255,14 +259,14 @@ export function AnnotatorPage() {
                                 })}
                             </div>
 
-                            {selectedReportIds.length > 0 && (
+                            {selectedIds.length > 0 && (
                                 <div className="flex items-center justify-between pt-2">
                                     <p className="text-sm text-muted-foreground">
-                                        {selectedReportIds.length} report{selectedReportIds.length > 1 ? 's' : ''} selected
+                                        {selectedIds.length} report{selectedIds.length > 1 ? 's' : ''} selected
                                     </p>
                                     <Button
                                         onClick={() => setStartAnnotating(true)}
-                                        disabled={selectedReportIds.length === 0}
+                                        disabled={selectedIds.length === 0}
                                     >
                                         <Box className="h-4 w-4 mr-2" />
                                         Start Annotating

@@ -187,7 +187,7 @@ export function StaffOrderPage() {
                                         <td className="py-1.5 text-right tabular-nums">{s.quantity}</td>
                                         <td className="py-1.5 text-right">
                                             {s.on_time == null ? <span className="text-xs text-muted-foreground">no due date</span>
-                                                : s.on_time ? <Badge variant="outline" className="border-green-600/50 text-green-700 dark:text-green-400">ON TIME</Badge>
+                                                : s.on_time ? <Badge variant="success">ON TIME</Badge>
                                                     : <Badge variant="destructive">LATE</Badge>}
                                         </td>
                                     </tr>

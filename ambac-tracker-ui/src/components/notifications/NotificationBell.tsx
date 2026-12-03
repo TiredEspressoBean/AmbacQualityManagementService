@@ -49,7 +49,7 @@ export function NotificationBell() {
                         title={unread > 0 ? `${unread} unread notifications` : "Notifications"}>
                     <Bell className="h-4 w-4" />
                     {unread > 0 && (
-                        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
+                        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground">
                             {unread > 99 ? "99+" : unread}
                         </span>
                     )}
@@ -81,7 +81,7 @@ export function NotificationBell() {
                                 onClick={() => open(n)}
                                 className="flex w-full items-start gap-2 border-b px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-accent"
                             >
-                                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-blue-500"}`} />
+                                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-info"}`} />
                                 <span className="min-w-0 flex-1">
                                     <span className={`block truncate text-sm ${n.read_at ? "text-muted-foreground" : "font-medium"}`}>
                                         {n.rendered_subject || n.event_code}
