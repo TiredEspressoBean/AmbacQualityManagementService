@@ -24,6 +24,7 @@ import {
 import { useCreateDocument } from "@/hooks/useCreateDocument";
 import { useRetrieveContentTypes } from "@/hooks/useRetrieveContentTypes";
 import { schemas } from "@/lib/api/generated.ts";
+import { classificationLabel } from "@/lib/classification";
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MAX_LABEL } from "@/lib/upload-limits";
 
 const formSchema = z.object({
@@ -126,7 +127,7 @@ export function DocumentUploader({
                                         <SelectContent>
                                             {schemas.ClassificationEnum.options.map((level) => (
                                                 <SelectItem key={level} value={level}>
-                                                    {level.charAt(0).toUpperCase() + level.slice(1)}
+                                                    {classificationLabel(level)}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>

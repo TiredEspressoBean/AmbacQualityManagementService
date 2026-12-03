@@ -45,6 +45,7 @@ import { useRetrieveDocument } from "@/hooks/useRetrieveDocument";
 import { useCreateDocument } from "@/hooks/useCreateDocument";
 import { useParams } from "@tanstack/react-router";
 import { schemas } from "@/lib/api/generated";
+import { classificationLabel } from "@/lib/classification";
 import {
     Select,
     SelectContent,
@@ -554,7 +555,7 @@ export default function DocumentFormPage() {
                                     <SelectContent>
                                         {DOCUMENT_CLASSIFICATION.map((level) => (
                                             <SelectItem key={level} value={level}>
-                                                {level.charAt(0).toUpperCase() + level.slice(1).toLowerCase()}
+                                                {classificationLabel(level)}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>

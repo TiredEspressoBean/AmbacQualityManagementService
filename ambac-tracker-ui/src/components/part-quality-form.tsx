@@ -13,6 +13,7 @@ import { useCreateErrorType } from "@/hooks/useCreateErrorType";
 import { useCreateDocument } from "@/hooks/useCreateDocument";
 import { getCookie } from "@/lib/utils";
 import { schemas } from "@/lib/api/generated";
+import { classificationLabel } from "@/lib/classification";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -598,7 +599,7 @@ export function PartQualityForm({ part, onClose }: { part: any; onClose?: () => 
                                         <SelectContent>
                                             {schemas.ClassificationEnum.options.map((level) => (
                                                 <SelectItem key={level} value={level}>
-                                                    {level.charAt(0).toUpperCase() + level.slice(1)}
+                                                    {classificationLabel(level)}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
