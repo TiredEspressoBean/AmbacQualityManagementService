@@ -41,7 +41,7 @@ export function CustomerReturnsPage() {
                                 {v === "OPEN" ? "Open" : v === "CLOSED" ? "Closed" : "All"}
                             </Button>
                         ))}
-                        <Input className="w-64" placeholder="Search RMA, serial, customer, NCR…" value={search}
+                        <Input className="w-72" placeholder="Search RMA, serial, customer, NCR…" value={search}
                                onChange={(e) => setSearch(e.target.value)} />
                     </div>
                 </CardHeader>

@@ -718,7 +718,11 @@ export function ModelEditorPage<T extends { id: string | number }>({
                     placeholder={searchPlaceholder}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="flex-1 min-w-[200px]"
+                    // Wide enough for its hint: below 2xl the filter dropdowns share this
+                    // row and squeezed it to ~180px, cutting the placeholder mid-word.
+                    // They wrap to a second row instead.
+                    title={searchPlaceholder}
+                    className="flex-1 min-w-[280px]"
                 />
                 {effectiveSortOptions.length > 0 && (
                     <Select onValueChange={setOrdering} value={ordering}>

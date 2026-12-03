@@ -90,7 +90,7 @@ export function NcrListPage() {
             key={openedBefore ?? "all-dates"}
             // A view is a different list: start it from its first page.
             resetKey={view}
-            searchPlaceholder="Search NCRs by number, description or part…"
+            searchPlaceholder="Search number, description or part…"
             title="NCRs"
             modelName="NCRs"
             listQueryKey={["ncrs"]}
