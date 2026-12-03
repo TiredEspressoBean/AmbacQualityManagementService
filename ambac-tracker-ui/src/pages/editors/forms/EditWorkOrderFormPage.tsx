@@ -61,7 +61,9 @@ const formSchema = schemas.WorkOrderRequest.pick({
     // order/deal/company. Empty string from the select is coerced to null on submit.
     related_order: z.string().optional(),
     // Handle date separately since form uses Date object
-    expected_completion: z.coerce.date(),
+    // Optional, as on the model. Never pre-filled with today: an empty date stays
+    // empty, and a save mustn't write a date nobody chose.
+    expected_completion: z.date().optional(),
     // Why the priority changed — required by the server when an edit changes it.
     priority_reason: z.string().optional(),
     // Create only: how many units to start. Units on an existing order change through
@@ -70,7 +72,7 @@ const formSchema = schemas.WorkOrderRequest.pick({
 })
 
 type FormValues = Omit<Schema<"WorkOrderRequest">, "expected_completion"> & {
-    expected_completion: Date
+    expected_completion?: Date
     related_order: string
     priority_reason?: string
     units?: number
@@ -86,7 +88,7 @@ const required = {
     notes: isFieldRequired(formSchema.shape.notes),
     related_order: false, // optional — a WO need not be tied to a customer order
     process: isFieldRequired(formSchema.shape.process),
-    expected_completion: true,
+    expected_completion: false,
 }
 
 export default function WorkOrderFormPage() {
@@ -117,7 +119,7 @@ export default function WorkOrderFormPage() {
             notes: "",
             related_order: "",
             process: undefined,
-            expected_completion: new Date(),
+            expected_completion: undefined,
         } as unknown as FormValues,
     })
 
@@ -131,7 +133,7 @@ export default function WorkOrderFormPage() {
                 notes: workOrder.notes ?? "",
                 related_order: workOrder.related_order ?? "",
                 process: workOrder.process ?? undefined,
-                expected_completion: workOrder.expected_completion ? parseDateOnly(workOrder.expected_completion) : new Date(),
+                expected_completion: workOrder.expected_completion ? parseDateOnly(workOrder.expected_completion) : undefined,
             } as unknown as FormValues)
         }
     }, [mode, workOrder, form])
