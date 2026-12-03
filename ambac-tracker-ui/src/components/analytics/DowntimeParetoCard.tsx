@@ -71,7 +71,7 @@ export function DowntimeParetoCard({ days }: { days: number }) {
                 ) : !data || data.total_events === 0 ? (
                     <div className="h-[140px] flex items-center justify-center text-muted-foreground">
                         <div className="text-center">
-                            <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-2" />
+                            <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2" />
                             <p className="text-sm">No downtime recorded</p>
                         </div>
                     </div>

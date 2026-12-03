@@ -36,13 +36,13 @@ export function KpiCard({
 
   const variantStyles = {
     default: "border-muted/40 hover:border-primary/50",
-    warning: "border-yellow-500/40 hover:border-yellow-500/60",
+    warning: "border-warning/40 hover:border-warning/60",
     danger: "border-destructive/40 hover:border-destructive/60",
   };
 
   const valueStyles = {
     default: "text-foreground",
-    warning: "text-yellow-600",
+    warning: "text-warning",
     danger: "text-destructive",
   };
 
@@ -53,8 +53,8 @@ export function KpiCard({
   };
 
   const trendColor = {
-    up: "text-green-600",
-    down: "text-red-600",
+    up: "text-success",
+    down: "text-destructive",
     flat: "text-muted-foreground",
   };
 

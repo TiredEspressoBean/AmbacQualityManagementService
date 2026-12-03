@@ -56,7 +56,7 @@ export function CapaStatsCards({ filters }: { filters?: CapaStatsFilters }) {
     const severityItems = [
         { label: "Critical", value: stats.by_severity.CRITICAL, color: "bg-destructive" },
         { label: "Major", value: stats.by_severity.MAJOR, color: "bg-warning" },
-        { label: "Minor", value: stats.by_severity.MINOR, color: "bg-warning/50" },
+        { label: "Minor", value: stats.by_severity.MINOR, color: "bg-info" },
     ];
 
     const totalSeverity = severityItems.reduce((sum, item) => sum + item.value, 0);

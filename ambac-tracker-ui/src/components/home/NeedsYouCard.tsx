@@ -20,7 +20,7 @@ const BUCKET_LABEL: Record<AttentionBucket, string> = {
 };
 
 const BUCKET_TONE: Record<AttentionBucket, string> = {
-    overdue: "text-destructive", due_today: "text-amber-600 dark:text-amber-400",
+    overdue: "text-destructive", due_today: "text-warning",
     this_week: "text-muted-foreground", upcoming: "text-muted-foreground",
 };
 
@@ -54,7 +54,7 @@ export function NeedsYouCard({ limit = 8 }: { limit?: number }) {
                     <p className="text-sm text-muted-foreground">Couldn't load what's waiting on you.</p>
                 ) : rows.length === 0 ? (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <CheckCircle2 className="h-4 w-4 text-green-600" /> Nothing is waiting on you.
+                        <CheckCircle2 className="h-4 w-4 text-success" /> Nothing is waiting on you.
                     </p>
                 ) : (
                     <>

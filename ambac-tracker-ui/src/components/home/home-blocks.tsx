@@ -484,9 +484,9 @@ function StatTile({
     const valueClass = isZero
         ? "text-muted-foreground/50"
         : variant === "danger"
-            ? "text-red-600 dark:text-red-400"
+            ? "text-destructive"
             : variant === "warning"
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-warning"
                 : "text-foreground";
     return (
         <Link

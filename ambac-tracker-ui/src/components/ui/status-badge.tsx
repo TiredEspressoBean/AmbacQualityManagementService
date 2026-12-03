@@ -239,7 +239,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     // PRIORITY LEVELS
     // ═══════════════════════════════════════════════════════════════
     LOW: { icon: CircleDot, colorClass: COLORS.neutral, label: "Low" },
-    NORMAL: { icon: CircleDot, colorClass: COLORS.info, label: "Normal" },
+    NORMAL: { icon: CircleDot, colorClass: COLORS.neutral, label: "Normal" },
     HIGH: { icon: AlertTriangle, colorClass: COLORS.orange, label: "High" },
     URGENT: { icon: AlertTriangle, colorClass: COLORS.danger, label: "Urgent" },
 
@@ -267,7 +267,8 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     // Priority: 1=Urgent, 2=High, 3=Normal, 4=Low
     "1": { icon: AlertTriangle, colorClass: COLORS.danger, label: "Urgent" },
     "2": { icon: AlertTriangle, colorClass: COLORS.orange, label: "High" },
-    "3": { icon: CircleDot, colorClass: COLORS.info, label: "Normal" },
+    // Normal is the default, so it stays neutral; only High/Urgent take colour.
+    "3": { icon: CircleDot, colorClass: COLORS.neutral, label: "Normal" },
     "4": { icon: CircleDot, colorClass: COLORS.neutral, label: "Low" },
 
     // Action: 0=Create, 1=Update, 2=Delete, 3=Access (audit log)

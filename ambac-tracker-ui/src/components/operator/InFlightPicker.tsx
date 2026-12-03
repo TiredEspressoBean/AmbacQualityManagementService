@@ -189,7 +189,7 @@ export function InFlightPicker({ open, onOpenChange, workOrderId, title = "Pick 
                                             {!mine(item) && item.holder_name ? ` · ${item.holder_name}` : ""}
                                         </div>
                                         {!item.resume_execution_id && (
-                                            <div className="text-xs text-amber-700 dark:text-amber-400">
+                                            <div className="text-xs text-warning">
                                                 None of this load's parts is still at the step.
                                             </div>
                                         )}
@@ -201,7 +201,7 @@ export function InFlightPicker({ open, onOpenChange, workOrderId, title = "Pick 
                                             </Badge>
                                         )}
                                         {everyone && item.holder_off_clock && (
-                                            <Badge variant="outline" className="border-amber-500 font-normal text-amber-700 dark:text-amber-400">
+                                            <Badge variant="warning" className="font-normal">
                                                 Off the clock
                                             </Badge>
                                         )}
@@ -382,7 +382,7 @@ export function WorkInProgressCard() {
                     Work in progress ({items.length})
                 </Button>
                 <Button variant="outline" disabled={!off} onClick={() => setOpen("off")}
-                    className={off ? "border-amber-500 text-amber-700 dark:text-amber-400" : ""}>
+                    className={off ? "border-warning text-warning hover:text-warning" : ""}>
                     Off the clock ({off})
                 </Button>
             </div>

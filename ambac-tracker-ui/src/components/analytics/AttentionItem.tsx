@@ -31,23 +31,24 @@ const severityConfig: Record<
   },
   high: {
     icon: AlertCircle,
-    bgColor: "bg-orange-500/10",
-    textColor: "text-orange-600",
-    badgeColor: "bg-orange-500 text-white",
+    bgColor: "bg-warning/10",
+    textColor: "text-warning",
+    badgeColor: "bg-warning text-warning-foreground",
     label: "High",
   },
+  // Same ladder as severity badges: danger, warning, info, then neutral.
   medium: {
     icon: AlertCircle,
-    bgColor: "bg-yellow-500/10",
-    textColor: "text-yellow-600",
-    badgeColor: "bg-yellow-500 text-white",
+    bgColor: "bg-info/10",
+    textColor: "text-info",
+    badgeColor: "bg-info text-info-foreground",
     label: "Medium",
   },
   low: {
     icon: Info,
-    bgColor: "bg-blue-500/10",
-    textColor: "text-blue-600",
-    badgeColor: "bg-blue-500 text-white",
+    bgColor: "bg-muted",
+    textColor: "text-muted-foreground",
+    badgeColor: "bg-secondary text-secondary-foreground",
     label: "Low",
   },
 };
