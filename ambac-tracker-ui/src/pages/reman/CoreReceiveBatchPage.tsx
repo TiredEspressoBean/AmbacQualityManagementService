@@ -125,13 +125,22 @@ function toApiRow(row: Row): BulkCoreRow {
     return out;
 }
 
-// Column key order matching the help text. Treated as the fallback mapping
-// when no header row is detected.
+// The grid's column order, less For order (picked per row, never pasted). The mapping
+// for a paste with no header row, and the help text is built from it, so the two can't
+// drift (the hint listed an old order and a Notes column the grid doesn't have).
 const COLUMN_KEYS: (keyof Row)[] = [
-    "core_number", "core_type", "serial_number", "customer",
-    "source_type", "source_reference", "condition_grade",
-    "condition_notes", "core_credit_value", "received_date",
+    "core_type", "condition_grade", "received_date", "core_number", "serial_number",
+    "customer", "source_type", "source_reference", "fulfilment_mode", "core_credit_value",
 ];
+
+// What each pasteable column is called in the grid's header.
+const COLUMN_LABELS: Partial<Record<keyof Row, string>> = {
+    core_type: "Core Type", condition_grade: "Grade", received_date: "Received",
+    core_number: "Core Number", serial_number: "Serial", customer: "Customer",
+    source_type: "Source", source_reference: "Source Ref", fulfilment_mode: "Fulfilment",
+    core_credit_value: "Credit",
+};
+const PASTE_ORDER_HINT = COLUMN_KEYS.map((k) => COLUMN_LABELS[k] ?? k).join(", ");
 
 // Accepted header aliases per column. Case- and punctuation-insensitive —
 // normalized via normalizeHeader() before lookup.
@@ -465,8 +474,8 @@ export function CoreReceiveBatchPage() {
                     <CardDescription>
                         Required: Core Type, Grade and Received — and For order when the unit
                         goes back to its customer. To paste from a spreadsheet, put its columns
-                        in this order, or head them with these names: Core Number, Core Type,
-                        Serial, Customer, Source, Source Ref, Grade, Notes, Credit, Received.
+                        in this order, or head them with these names: {PASTE_ORDER_HINT}.
+                        For order is picked per row after pasting.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
