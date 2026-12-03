@@ -129,19 +129,26 @@ function ObjectCell({ entry }: { entry: any }) {
         ? `${kind}: ${entry.object_repr}`
         : entry.object_repr ?? `#${entry.object_pk}`;
 
+    // Two lines at most, the full name on hover: the Changes column gets the room.
     if (link && entry.action !== 2) {
         // Don't link deleted objects
         return (
             <Link
                 to={link}
-                className="text-primary hover:underline font-medium"
+                title={display}
+                className="line-clamp-2 max-w-60 font-medium text-primary hover:underline"
             >
                 {display}
             </Link>
         );
     }
 
-    return <span className={entry.action === 2 ? "text-muted-foreground line-through" : ""}>{display}</span>;
+    return (
+        <span title={display}
+            className={`line-clamp-2 max-w-60 ${entry.action === 2 ? "text-muted-foreground line-through" : ""}`}>
+            {display}
+        </span>
+    );
 }
 
 export function AuditLogViewerPage() {
@@ -197,9 +204,13 @@ export function AuditLogViewerPage() {
                     priority: 3,
                     // The same words as a record's history (changes_display: foreign keys
                     // named, a create's empty fields dropped), not the raw stored diff.
+                    // An update whose only change is a step's autosaved draft has nothing
+                    // to show: say what it was rather than an empty dash.
                     renderCell: (entry) => entry.changes_display?.length
-                        ? <div className="max-w-md text-sm">{renderAuditChanges(entry.changes_display.slice(0, 4), entry.action)}</div>
-                        : <span className="text-muted-foreground">—</span>,
+                        ? <div className="min-w-[16rem] text-sm">{renderAuditChanges(entry.changes_display.slice(0, 4), entry.action)}</div>
+                        : entry.changes && typeof entry.changes === "object" && "capture_draft" in entry.changes
+                            ? <span className="text-sm text-muted-foreground">Draft saved</span>
+                            : <span className="text-muted-foreground">—</span>,
                 }),
             ]}
         />
