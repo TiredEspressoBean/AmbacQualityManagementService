@@ -86,8 +86,9 @@ const KIND_COLOR: Record<string, string> = {
   // muted when fully staffed, amber when short, red when badly short (<80%).
   // The drill-down (crew/person lens or day click) carries the names.
   HEADCOUNT_OK: "#475569",
-  HEADCOUNT_LOW: "#d97706",
-  HEADCOUNT_CRIT: "#dc2626",
+  // Fuchsia, light then deep: amber/red read as PTO/Closure in the legend (walk 12/02).
+  HEADCOUNT_LOW: "#e879f9",
+  HEADCOUNT_CRIT: "#a21caf",
 };
 // Day numbering follows the MODEL/solver convention: 0=Monday .. 6=Sunday
 // (Python `date.weekday()`), matching Shift.days_of_week and the shifts tab.
@@ -1103,8 +1104,10 @@ function ListCard({ title, empty, actions, children }: {
   const hasItems = arr.length > 0;
   return (
     <div className="rounded-lg border p-3">
+      {/* Title on its own line, buttons under it: beside Import/Export a long title
+          ("Overtime / extra shifts") wrapped. */}
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h4 className="flex-1 text-sm font-medium">{title}</h4>
+        <h4 className="w-full text-sm font-medium">{title}</h4>
         {actions && <div className="flex items-center gap-1.5">{actions}</div>}
       </div>
       {hasItems ? <div className="space-y-1.5">{children}</div>

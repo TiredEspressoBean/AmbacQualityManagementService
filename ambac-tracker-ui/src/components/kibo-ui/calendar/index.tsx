@@ -286,7 +286,11 @@ export const CalendarBody = ({
         key={day}
         onClick={onDayClick ? (event) => onDayClick(cellDate, event) : undefined}
       >
-        {day}
+        {/* Additive (UQMES): today's number in a filled circle, the usual marker. */}
+        {isSameDay(cellDate, new Date()) ? (
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground"
+            aria-current="date">{day}</span>
+        ) : day}
         {/* Additive (UQMES): per-day corner badge (top-right, opposite the day
             number) for day-level metrics like net headcount — a property of the
             day, not an event, so it stays out of the feature stack. */}
