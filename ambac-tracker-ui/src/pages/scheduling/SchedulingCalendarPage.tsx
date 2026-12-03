@@ -866,7 +866,8 @@ export function SchedulingCalendarPage() {
             {recurring.filter((b) => inScope(b.user)).map((b: LaborBlock) => (
               <Row key={b.id}
                 label={`${userName(b.user)}: ${enumLabel(b.kind)}`}
-                sub={`Weekly ${weeklyDays(b.days_of_week)} · ${b.window_start ?? ""}–${b.window_end ?? ""}`}
+                // Times to the minute, like the shift card: "07:00–07:30", not "07:00:00".
+                sub={`Weekly ${weeklyDays(b.days_of_week)} · ${(b.window_start ?? "").slice(0, 5)}–${(b.window_end ?? "").slice(0, 5)}`}
                 color={KIND_COLOR[b.kind || "OTHER"]}
                 onDelete={() => delBlock.mutate(String(b.id))} canDelete={canPlan} />
             ))}
