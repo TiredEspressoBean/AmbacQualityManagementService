@@ -486,12 +486,15 @@ export function CapacityPlanningPage() {
           of it. An untimed operation costs zero hours and zero lead days, so it makes
           both the utilisation and the release dates read low with full confidence. */}
       {!!data?.untimed_orders?.length && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+        <div className="rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
           <strong>{data.untimed_orders.length}</strong>{" "}
           {data.untimed_orders.length === 1 ? "order has" : "orders have"} operations with
           no cycle time recorded, so their load and release dates below are understated.{" "}
           <span className="text-muted-foreground">
-            {data.untimed_orders.slice(0, 4).map((o) => o.erp_id).join(", ")}
+            {/* Each ID whole (monospace stays on one line): "TD-INJ- / 2026-0007" broke. */}
+            {data.untimed_orders.slice(0, 4).map((o, i) => (
+              <span key={o.erp_id}>{i > 0 && ", "}<span className="font-mono text-xs">{o.erp_id}</span></span>
+            ))}
             {data.untimed_orders.length > 4 && `, +${data.untimed_orders.length - 4} more`}
             {" — set cycle and setup times on the step in the process editor."}
           </span>

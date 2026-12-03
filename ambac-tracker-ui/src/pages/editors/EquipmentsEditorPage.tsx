@@ -54,7 +54,13 @@ export function EquipmentEditorPage() {
             showDetailsLink={true}
             useList={useEquipmentsList}
             columns={[
-                col({ header: "Name", renderCell: (equipment) => equipment.name, priority: 1 }),
+                // A name ends in a code ("Cylindrical Grinder GR-1"): break only between words,
+                // never after the code's hyphen.
+                col({ header: "Name", renderCell: (equipment) => (
+                    <span>{equipment.name.split(" ").map((w, i) => (
+                        <span key={i}>{i > 0 && " "}<span className="whitespace-nowrap">{w}</span></span>
+                    ))}</span>
+                ), priority: 1 }),
                 col({ header: "Equipment Type", renderCell: (equipment) => equipment.equipment_type_name || "—", priority: 2 }),
                 // Monospace, so a code stays whole ("CMM-|001" broke mid-code).
                 col({ header: "Serial #", renderCell: (equipment) => equipment.serial_number
