@@ -721,7 +721,7 @@ class SamplingTriggerState(SecureModel):
         ]
 
     def __str__(self):
-        return f"Fallback {self.ruleset} active on WO-{self.work_order.ERP_id} @ {self.step}"
+        return f"Fallback {self.ruleset} active on {self.work_order.ERP_id} @ {self.step}"
 
 
 class SamplingSeverityState(SecureModel):

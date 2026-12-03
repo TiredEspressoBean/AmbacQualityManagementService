@@ -3209,7 +3209,9 @@ class WorkOrder(SecureModel):
 
     def __str__(self):
         """Returns a string representation for admin and logs."""
-        return f"WO-{self.ERP_id} ({self.workorder_status})"
+        # The ERP id is the work order's name: a "WO-" prefix doubled up on ids that
+        # already carry it ("WO-WO-ASSESS-PM-001"; walk 2026-12-03).
+        return self.ERP_id
 
     def save(self, *args, **kwargs):
         """Enhanced save with sampling lifecycle management"""

@@ -3425,7 +3425,7 @@ class FPIRecord(SecureModel):
         ]
 
     def __str__(self):
-        return f"FPI for WO-{self.work_order.ERP_id} @ {self.step.name}"
+        return f"FPI for {self.work_order.ERP_id} @ {self.step.name}"
 
     def pass_inspection(self, user, notes='', performed_by=None, signature_data=None, **assurance):
         """Thin wrapper — delegates to `services.qms.fpi.pass_fpi`.
