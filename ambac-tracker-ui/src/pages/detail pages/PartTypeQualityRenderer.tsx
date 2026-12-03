@@ -81,7 +81,7 @@ export function PartTypeQualityRenderer({ modelData }: RendererProps) {
                 <Kpi
                     label="First Pass Yield"
                     value={reports.fpy != null ? `${reports.fpy}%` : "—"}
-                    sub={`${reports.total} inspection${reports.total === 1 ? "" : "s"} · planned repairs excluded`}
+                    sub={`${reports.total} result${reports.total === 1 ? "" : "s"} · pending and planned repairs excluded`}
                 />
                 {reports.repair > 0 && (
                     <Kpi label="Needed repair" value={`${reports.repair_rate}%`}

@@ -141,7 +141,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         )
         repairs_recent = inspected.filter(status='REPAIR').count()
-        recent_reports = inspected.exclude(status='REPAIR')
+        # PENDING has no result yet: out of FPY, not a not-pass.
+        recent_reports = inspected.exclude(status__in=('REPAIR', 'PENDING'))
         total_recent = recent_reports.count()
         passed_recent = recent_reports.filter(status='PASS').count()
         current_fpy = round((passed_recent / total_recent * 100), 1) if total_recent > 0 else 0
@@ -199,7 +200,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             created_at__lt=_day_start(end_date + timedelta(days=1), tz),
             archived=False,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
-        ).exclude(status='REPAIR').annotate(  # planned repairs aren't first-pass failures
+        # Planned repairs aren't first-pass failures, and PENDING has no result yet.
+        ).exclude(status__in=('REPAIR', 'PENDING')).annotate(
             date=TruncDate('created_at', tzinfo=tz)
         ).values('date').annotate(
             total=Count('id'),

@@ -2481,6 +2481,31 @@ class RepairRoutingTests(TenantTestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual((r.json()['current_fpy'], r.json()['needed_repair_rate']), (50.0, 33.3))
 
+    def test_first_pass_yield_leaves_out_reports_with_no_result_yet(self):
+        # A PENDING report (an inspection opened, not decided) is not a not-pass
+        # (2026-12-03): it lowered FPY on the dashboard, its trend and the part type.
+        from Tracker.models import QualityReports
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['full_tenant_access',
+                                                                   'view_qualityreports',
+                                                                   'view_parttypes'])
+        self.authenticate_as(self.user_a, self.tenant_a)
+        for status in ('PASS', 'FAIL', 'PENDING'):
+            QualityReports.objects.create(tenant=self.tenant_a, part=self.core.part,
+                                          step=self.steps['Check'], status=status,
+                                          detected_by=self.user_a)
+        r = self.client.get('/api/dashboard/kpis/')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['current_fpy'], 50.0)
+
+        r = self.client.get('/api/dashboard/fpy-trend/')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['average'], 50.0)
+
+        r = self.client.get(f'/api/PartTypes/{self.core.part.part_type_id}/quality-summary/')
+        self.assertEqual(r.status_code, 200, r.content)
+        reports = r.json()['reports']
+        self.assertEqual((reports['total'], reports['pending'], reports['fpy']), (2, 1, 50.0))
+
     def test_a_finding_waiting_on_a_lead_is_in_needs_attention(self):
         from Tracker.services.reman.findings import record_finding
         record_finding(self.hc, grade='SCRAP', finding='Cracked tip', user=self.user_a)

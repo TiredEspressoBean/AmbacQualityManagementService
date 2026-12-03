@@ -4575,12 +4575,13 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
         )
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: out of FPY
         # on both sides, and reported as its own "needed repair" rate.
+        # A PENDING report has no result yet: counted on its own, never as a not-pass.
         repair = all_reports.filter(status='REPAIR').count()
-        reports = all_reports.exclude(status='REPAIR')
+        pending = all_reports.filter(status='PENDING').count()
+        reports = all_reports.exclude(status__in=('REPAIR', 'PENDING'))
         total = reports.count()
         passed = reports.filter(status='PASS').count()
         failed = reports.filter(status='FAIL').count()
-        pending = reports.filter(status='PENDING').count()
         fpy = round(passed / total * 100, 1) if total else None
         repair_rate = round(repair / (total + repair) * 100, 1) if repair else None
 
