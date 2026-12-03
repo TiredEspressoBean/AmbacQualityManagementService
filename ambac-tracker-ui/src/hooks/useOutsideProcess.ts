@@ -7,6 +7,7 @@
  */
 import { useMutation, useQuery, useQueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { getCookie } from "@/lib/utils";
 import type { components } from "@/lib/api/generated-types";
 
@@ -30,7 +31,9 @@ export const readyToShipOptions = () =>
     queryOptions({
         queryKey: ["ospReadyToShip"] as const,
         queryFn: async () => {
-            const r = await api.api_OutsideProcessShipments_ready_to_ship_list();
+            // Read whole: the panel decides which of a WO's parts are ready from this
+            // tenant-wide list, so its default page of 25 groups showed parts as not ready.
+            const r = await api.api_OutsideProcessShipments_ready_to_ship_list({ queries: { limit: CATALOG_LIMIT } });
             return ((r as { results?: ReadyToShipGroup[] }).results ?? []) as ReadyToShipGroup[];
         },
         staleTime: 15_000,
@@ -45,7 +48,7 @@ export const ospShipmentsOptions = (queries?: Record<string, string>) =>
     queryOptions({
         queryKey: ["ospShipments", "list", queries] as const,
         queryFn: () =>
-            api.api_OutsideProcessShipments_list({ queries }) as Promise<PaginatedShipments>,
+            api.api_OutsideProcessShipments_list({ queries: { limit: CATALOG_LIMIT, ...queries } }) as Promise<PaginatedShipments>,
         staleTime: 15_000,
     });
 
@@ -58,7 +61,7 @@ export const listOSPShipmentsOptions = (workOrderId: string) =>
         queryKey: ["ospShipments", "by-wo", workOrderId] as const,
         queryFn: () =>
             api.api_OutsideProcessShipments_list({
-                queries: { work_order: workOrderId },
+                queries: { work_order: workOrderId, limit: CATALOG_LIMIT },
             }) as Promise<PaginatedShipments>,
         staleTime: 15_000,
     });
