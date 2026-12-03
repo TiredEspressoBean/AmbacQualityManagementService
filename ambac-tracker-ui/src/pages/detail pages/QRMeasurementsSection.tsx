@@ -126,7 +126,7 @@ function trimTrailingZeros(s: string): string {
 function SpecBadge({ inSpec, type }: { inSpec: boolean; type?: string }) {
     const label = type === "PASS_FAIL" ? (inSpec ? "PASS" : "FAIL") : inSpec ? "IN SPEC" : "OUT OF SPEC";
     const tone = inSpec
-        ? "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
-        : "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300";
+        ? "bg-success/15 text-foreground"
+        : "bg-destructive/15 text-foreground";
     return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}>{label}</span>;
 }

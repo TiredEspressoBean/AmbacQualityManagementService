@@ -172,21 +172,21 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
 function QRStatusBadge({ status }: { status: string }) {
     const tone =
         status === "PASS"
-            ? "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+            ? "bg-success/15 text-foreground"
             : status === "FAIL"
-                ? "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300"
+                ? "bg-destructive/15 text-foreground"
                 : status === "REPAIR"
-                    ? "bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300"
-                    : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
+                    ? "bg-info/15 text-foreground"
+                    : "bg-muted text-muted-foreground";
     return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}>{status}</span>;
 }
 
 function DispositionStateBadge({ state }: { state: string }) {
     const tone =
         state === "CLOSED"
-            ? "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+            ? "bg-success/15 text-foreground"
             : state === "IN_PROGRESS"
-                ? "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
-                : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
+                ? "bg-warning/15 text-foreground"
+                : "bg-muted text-muted-foreground";
     return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}>{state}</span>;
 }

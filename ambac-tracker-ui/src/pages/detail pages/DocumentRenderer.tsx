@@ -142,7 +142,7 @@ const TextFileViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fil
     if (error)
         return (
             <div className="flex flex-col items-center justify-center min-h-[200px] h-full text-center space-y-2">
-                <p className="text-sm text-red-600">Error loading file: {error}</p>
+                <p className="text-sm text-destructive">Error loading file: {error}</p>
                 <p className="text-xs text-muted-foreground">Try opening the file directly using the link above</p>
             </div>
         );
@@ -237,7 +237,7 @@ const ImageViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fileNa
         return (
             <div className="flex flex-col items-center justify-center min-h-[200px] h-full text-center space-y-2">
                 <div className="text-4xl">🖼️</div>
-                <p className="text-sm text-red-600">{error || 'Failed to load image'}</p>
+                <p className="text-sm text-destructive">{error || 'Failed to load image'}</p>
                 <p className="text-xs text-muted-foreground">Try opening the file directly using the link above</p>
             </div>
         );
@@ -275,9 +275,9 @@ const ImageViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fileNa
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Lightbox Controls */}
-                        <div className="bg-gray-900 text-white shadow-lg px-4 py-2 flex items-center justify-between rounded-t-lg">
+                        <div className="bg-popover text-popover-foreground shadow-lg px-4 py-2 flex items-center justify-between rounded-t-lg">
                             <div className="flex items-center space-x-2">
-                                <span className="text-sm font-medium text-gray-200 truncate max-w-[300px]">
+                                <span className="text-sm font-medium truncate max-w-[300px]">
                                     {fileName || 'Image'}
                                 </span>
                             </div>
@@ -287,14 +287,14 @@ const ImageViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fileNa
                                     href={url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm"
+                                    className="px-3 py-1 bg-primary hover:bg-primary/90 text-primary-foreground rounded text-sm"
                                     title="Open in new tab"
                                 >
                                     Open in New Tab
                                 </a>
                                 <button
                                     onClick={closeLightbox}
-                                    className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm"
+                                    className="px-3 py-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded text-sm"
                                     title="Close lightbox (ESC)"
                                 >
                                     ✕ Close
@@ -303,7 +303,7 @@ const ImageViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fileNa
                         </div>
 
                         {/* Lightbox Image Content */}
-                        <div className="bg-gray-100 rounded-b-lg p-4 flex items-center justify-center min-h-[400px] overflow-auto">
+                        <div className="bg-muted rounded-b-lg p-4 flex items-center justify-center min-h-[400px] overflow-auto">
                             <img
                                 src={imageSrc}
                                 alt={fileName || "Document"}
@@ -431,7 +431,7 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
             <div className="flex flex-col items-center justify-center min-h-[200px] h-full text-center space-y-4">
                 <div className="text-4xl">📄</div>
                 <div className="space-y-2">
-                    <p className="text-sm text-red-600">Failed to load PDF</p>
+                    <p className="text-sm text-destructive">Failed to load PDF</p>
                     <p className="text-xs text-muted-foreground">{error}</p>
                     <div className="space-y-2 pt-2">
                         <a
@@ -567,26 +567,26 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                     onClick={closeLightbox}
                 >
                     <div
-                        className="relative bg-white rounded-lg max-w-[95vw] max-h-[95vh] overflow-auto"
+                        className="relative bg-background rounded-lg max-w-[95vw] max-h-[95vh] overflow-auto"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Lightbox Controls */}
-                        <div className="sticky top-0 z-10 bg-gray-900 text-white shadow-lg p-3 flex items-center justify-between flex-wrap gap-2">
+                        <div className="sticky top-0 z-10 bg-popover text-popover-foreground shadow-lg p-3 flex items-center justify-between flex-wrap gap-2">
                             <div className="flex items-center space-x-4">
                                 <button
                                     onClick={goToPreviousPage}
                                     disabled={pageNumber <= 1}
-                                    className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                    className="px-3 py-1 bg-primary hover:bg-primary/90 text-primary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                 >
                                     Previous
                                 </button>
-                                <span className="text-sm font-medium text-gray-200">
+                                <span className="text-sm font-medium">
                                     Page {pageNumber} of {numPages || '?'}
                                 </span>
                                 <button
                                     onClick={goToNextPage}
                                     disabled={pageNumber >= (numPages || 1)}
-                                    className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                    className="px-3 py-1 bg-primary hover:bg-primary/90 text-primary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                 >
                                     Next
                                 </button>
@@ -597,25 +597,25 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                                     <button
                                         onClick={zoomOut}
                                         disabled={scale <= 0.5}
-                                        className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                         title="Zoom out"
                                     >
                                         −
                                     </button>
-                                    <span className="text-xs px-2 py-1 bg-gray-800 text-gray-200 rounded border border-gray-600 min-w-[3rem] text-center">
+                                    <span className="text-xs px-2 py-1 bg-background text-foreground rounded border min-w-[3rem] text-center">
                                         {Math.round(scale * 100)}%
                                     </span>
                                     <button
                                         onClick={zoomIn}
                                         disabled={scale >= 3.0}
-                                        className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                         title="Zoom in"
                                     >
                                         +
                                     </button>
                                     <button
                                         onClick={resetZoom}
-                                        className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-xs"
+                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded text-xs"
                                         title="Reset zoom"
                                     >
                                         Reset
@@ -624,7 +624,7 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
 
                                 <button
                                     onClick={closeLightbox}
-                                    className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm"
+                                    className="px-3 py-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded text-sm"
                                     title="Close lightbox (ESC)"
                                 >
                                     ✕ Close
@@ -633,7 +633,7 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                         </div>
 
                         {/* Lightbox PDF Content */}
-                        <div className="p-6 flex justify-center bg-gray-50 min-h-[600px]">
+                        <div className="p-6 flex justify-center bg-muted min-h-[600px]">
                             {pdfSrc && (
                                 <Document
                                     file={pdfSrc}
@@ -643,8 +643,8 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                                     loading={
                                         <div className="flex items-center justify-center h-[500px]">
                                             <div className="text-center space-y-2">
-                                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-600 mx-auto"></div>
-                                                <p className="text-sm text-gray-600">Loading PDF...</p>
+                                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-muted-foreground mx-auto"></div>
+                                                <p className="text-sm text-muted-foreground">Loading PDF...</p>
                                             </div>
                                         </div>
                                     }
@@ -653,7 +653,7 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                                         pageNumber={pageNumber}
                                         renderTextLayer
                                         renderAnnotationLayer
-                                        className="shadow-xl border border-gray-300"
+                                        className="shadow-xl border"
                                         scale={Math.max(scale, 1.2)} // Minimum 120% in lightbox
                                     />
                                 </Document>

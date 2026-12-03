@@ -47,7 +47,7 @@ const ModelDetailPageWrapper = () => {
     });
 
     if (isLoading) return <div className="p-6">Loading...</div>;
-    if (error || !modelData) return <div className="p-6 text-red-600">Failed to load data.</div>;
+    if (error || !modelData) return <div className="p-6 text-destructive">Failed to load data.</div>;
 
     return (
         <ModelDetailPage

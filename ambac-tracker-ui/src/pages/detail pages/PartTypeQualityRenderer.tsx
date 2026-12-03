@@ -36,11 +36,11 @@ function Kpi({
 }) {
     const toneCls =
         tone === "good"
-            ? "text-green-600"
+            ? "text-success"
             : tone === "bad"
                 ? "text-destructive"
                 : tone === "warn"
-                    ? "text-amber-600"
+                    ? "text-warning"
                     : "text-foreground";
     return (
         <Card>
@@ -189,7 +189,7 @@ export function PartTypeQualityRenderer({ modelData }: RendererProps) {
                                                     className={cn(
                                                         "rounded px-1.5 py-0.5 text-[10px] font-medium",
                                                         m.capable
-                                                            ? "bg-green-600/15 text-green-600"
+                                                            ? "bg-success/15 text-success"
                                                             : "bg-destructive/15 text-destructive",
                                                     )}
                                                 >
@@ -206,9 +206,9 @@ export function PartTypeQualityRenderer({ modelData }: RendererProps) {
                                             className={cn(
                                                 "h-2 rounded",
                                                 m.in_spec_pct >= 95
-                                                    ? "bg-green-600"
+                                                    ? "bg-success"
                                                     : m.in_spec_pct >= 80
-                                                        ? "bg-amber-500"
+                                                        ? "bg-warning"
                                                         : "bg-destructive",
                                             )}
                                             style={{ width: `${m.in_spec_pct}%` }}

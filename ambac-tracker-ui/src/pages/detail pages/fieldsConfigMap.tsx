@@ -1023,12 +1023,12 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         const status = String((data?.status as string) || value || '').toUpperCase();
                         if (!status) return '—';
                         const tone = status === 'PASS'
-                            ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
+                            ? 'bg-success/15 text-foreground'
                             : status === 'FAIL'
-                                ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+                                ? 'bg-destructive/15 text-foreground'
                                 : status === 'REPAIR'
-                                ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+                                ? 'bg-info/15 text-foreground'
+                                : 'bg-warning/15 text-foreground';
                         return <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${tone}`}>{value || status}</span>;
                     },
                     part_info: (info) => {
@@ -1200,19 +1200,20 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     current_state: (value) => {
                         const s = String(value || '').toUpperCase();
                         if (!s) return '—';
-                        const tone = s === 'CLOSED' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
-                            : s === 'IN_PROGRESS' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
+                        const tone = s === 'CLOSED' ? 'bg-success/15 text-foreground'
+                            : s === 'IN_PROGRESS' ? 'bg-info/15 text-foreground'
                             : s === 'CANCELLED' ? 'bg-muted text-muted-foreground'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+                            : 'bg-warning/15 text-foreground';
                         return <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${tone}`}>{s.replace(/_/g, ' ')}</span>;
                     },
-                    // Severity chip — CRITICAL red, MAJOR orange, MINOR yellow.
+                    // Severity chip — same tones as StatusBadge: CRITICAL danger,
+                    // MAJOR warning, MINOR info.
                     severity_display: (value, d) => {
                         if (!value) return '—';
                         const sev = String(d?.severity || '').toUpperCase();
-                        const tone = sev === 'CRITICAL' ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-                            : sev === 'MAJOR' ? 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300'
-                            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300';
+                        const tone = sev === 'CRITICAL' ? 'bg-destructive/15 text-foreground'
+                            : sev === 'MAJOR' ? 'bg-warning/15 text-foreground'
+                            : 'bg-info/15 text-foreground';
                         return <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${tone}`}>{String(value)}</span>;
                     },
                     // The money field for QA: can I close this, and if not, why?
@@ -1225,7 +1226,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                 return <span className="text-muted-foreground">Closed</span>;
                             }
                             return d?.can_be_completed
-                                ? <span className="font-medium text-green-600 dark:text-green-400">Ready to close</span>
+                                ? <span className="font-medium text-success">Ready to close</span>
                                 : '—';
                         }
                         return (
@@ -1415,10 +1416,10 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                 customRenderers: {
                     action: (value: number) => {
                         const labels: Record<number, { text: string; className: string }> = {
-                            0: { text: 'Created', className: 'text-green-600 dark:text-green-400 font-medium' },
-                            1: { text: 'Updated', className: 'text-blue-600 dark:text-blue-400 font-medium' },
-                            2: { text: 'Deleted', className: 'text-red-600 dark:text-red-400 font-medium' },
-                            3: { text: 'Accessed', className: 'text-gray-600 dark:text-gray-400 font-medium' },
+                            0: { text: 'Created', className: 'text-success font-medium' },
+                            1: { text: 'Updated', className: 'text-info font-medium' },
+                            2: { text: 'Deleted', className: 'text-destructive font-medium' },
+                            3: { text: 'Accessed', className: 'text-muted-foreground font-medium' },
                         };
                         const config = labels[value] || { text: 'Unknown', className: '' };
                         return <span className={config.className}>{config.text}</span>;
