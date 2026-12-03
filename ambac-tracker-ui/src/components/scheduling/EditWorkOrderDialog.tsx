@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { MakeupPanel } from "@/components/workorders/MakeupPanel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -192,7 +193,7 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
               {released ? (
                 <Button
                   size="sm" variant="outline"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!workOrderId) return;
                     // Under manual release the next solve drops its remaining work from
                     // the plan; with parts already on the floor, say so first.
@@ -200,7 +201,9 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
                     const msg = started
                       ? "Work has started on this order. Withdrawing the release takes its remaining work off the plan at the next solve — the parts on the floor stop being scheduled. Release it again to bring them back. Withdraw?"
                       : "Withdraw the release? The next solve takes this order off the plan until it is released again.";
-                    if (window.confirm(msg)) unrelease.mutate(workOrderId);
+                    if (await confirmAction({ title: "Withdraw the release?", description: msg, confirmLabel: "Withdraw" })) {
+                      unrelease.mutate(workOrderId);
+                    }
                   }}
                   disabled={unrelease.isPending || !mayRelease}
                   title={mayRelease ? undefined : NO_RELEASE}
@@ -294,8 +297,14 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
             )}
             <Button
               variant="destructive" size="sm"
-              onClick={() => {
-                if (workOrderId && window.confirm("Cancel this work order? It drops from the schedule.")) {
+              onClick={async () => {
+                if (workOrderId && await confirmAction({
+                  title: "Cancel this work order?",
+                  description: "Cancel this work order? It drops from the schedule.",
+                  confirmLabel: "Cancel work order",
+                  cancelLabel: "Keep it",
+                  destructive: true,
+                })) {
                   cancel.mutate(workOrderId, { onSuccess: () => onOpenChange(false) });
                 }
               }}

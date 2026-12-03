@@ -12,6 +12,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { api } from "@/lib/api/generated";
 import { clearLastAuthUser } from "@/hooks/useAuthUser";
 import { toast } from "sonner";
+import { ConfirmHost } from "@/components/ui/confirm-dialog";
 
 // Create router with queryClient for data prefetching
 const router = createAppRouter(queryClient);
@@ -136,6 +137,7 @@ export default function App() {
                         the route skeleton is waiting for. Bottom left, clear of the Query one. */}
                     {showQueryDevtools() && <TanStackRouterDevtools router={router} position="bottom-left" />}
                     <Toaster/>
+                    <ConfirmHost/>
                 </TenantProvider>
             </ThemeProvider>
         </QueryClientProvider>);

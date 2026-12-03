@@ -8,6 +8,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -167,8 +168,13 @@ export function DisassemblyBomPanel({ partTypeId }: { partTypeId: string }) {
                                         <TableCell className="text-right">
                                             <Button variant="ghost" size="icon" className="text-destructive"
                                                 aria-label={`Remove ${l.component_type_name}`}
-                                                onClick={() => {
-                                                    if (window.confirm(`Remove ${l.component_type_name} from the teardown?`)) {
+                                                onClick={async () => {
+                                                    if (await confirmAction({
+                                                        title: `Remove ${l.component_type_name}?`,
+                                                        description: `Remove ${l.component_type_name} from the teardown?`,
+                                                        confirmLabel: "Remove",
+                                                        destructive: true,
+                                                    })) {
                                                         remove.mutate(l.id, { onError: (e) => toastApiError(e) });
                                                     }
                                                 }}>

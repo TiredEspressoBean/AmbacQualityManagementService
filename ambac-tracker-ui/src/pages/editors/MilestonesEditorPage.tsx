@@ -6,6 +6,7 @@ import { ArrowLeft, Plus, Trash2, ChevronUp, ChevronDown, Loader2, Pencil, Histo
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -386,8 +387,13 @@ export function MilestonesEditorPage() {
                                         <Button variant="ghost" size="icon" className="h-8 w-8"
                                             aria-label={template.archived ? `Restore ${template.name}` : `Archive ${template.name}`}
                                             disabled={setArchived.isPending}
-                                            onClick={() => {
-                                                if (template.archived || window.confirm(`Archive ${template.name}? Orders using it keep it; new orders can't pick it.`)) {
+                                            onClick={async () => {
+                                                if (template.archived || await confirmAction({
+                                                    title: `Archive ${template.name}?`,
+                                                    description: `Archive ${template.name}? Orders using it keep it; new orders can't pick it.`,
+                                                    confirmLabel: "Archive",
+                                                    destructive: true,
+                                                })) {
                                                     setArchived.mutate({ id: template.id, archived: !template.archived });
                                                 }
                                             }}>

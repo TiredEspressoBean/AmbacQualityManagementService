@@ -37,6 +37,7 @@ import { PanelUnavailable, failedEmpty } from "@/components/common/PanelUnavaila
 import { formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import {
     Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -264,11 +265,15 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
     const [ackAtClockIn, setAckAtClockIn] = useState(false);
     // Clocking out with a step still running leaves that run open on the floor: say so
     // first (Operator walk — it went straight through).
-    const clockOut = () => {
+    const clockOut = async () => {
         const running = runs.find((r) => r.status === "IN_PROGRESS");
-        if (running && !window.confirm(
-            `${running.step_name ?? "A step"}${running.part_erp_id ? ` on ${running.part_erp_id}` : ""} is still running. ` +
-            "Clocking out leaves it open for the next shift to pick up. Clock out anyway?")) return;
+        if (running && !(await confirmAction({
+            title: "Clock out with a step running?",
+            description:
+                `${running.step_name ?? "A step"}${running.part_erp_id ? ` on ${running.part_erp_id}` : ""} is still running. ` +
+                "Clocking out leaves it open for the next shift to pick up. Clock out anyway?",
+            confirmLabel: "Clock out",
+        }))) return;
         clockAction.mutate({ kind: "clockout" });
     };
     const clockAction = useMutation({

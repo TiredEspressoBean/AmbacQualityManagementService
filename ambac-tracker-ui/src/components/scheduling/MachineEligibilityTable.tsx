@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -69,9 +70,14 @@ export function MachineEligibilityTable({ owner, readOnly = false }: { owner: Ow
         });
     }
 
-    function remove(row: StepEquipmentAffinity) {
+    async function remove(row: StepEquipmentAffinity) {
         const label = byStep ? row.equipment_name : row.step_name;
-        if (window.confirm(`Remove ${label}? The scheduler stops placing this step on that machine.`)) {
+        if (await confirmAction({
+            title: `Remove ${label}?`,
+            description: `Remove ${label}? The scheduler stops placing this step on that machine.`,
+            confirmLabel: "Remove",
+            destructive: true,
+        })) {
             del.mutate(row.id, { onError: (e) => toastApiError(e) });
         }
     }

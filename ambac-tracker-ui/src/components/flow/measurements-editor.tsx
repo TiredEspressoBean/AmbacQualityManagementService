@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Plus, Pencil, Trash2, Ruler } from 'lucide-react';
@@ -55,8 +56,13 @@ export function MeasurementsEditor({ stepId, stepName, open, onOpenChange, readO
     setMode('edit');
   };
 
-  const handleDelete = (measurementId: string) => {
-    if (!confirm('Are you sure you want to delete this measurement?')) return;
+  const handleDelete = async (measurementId: string) => {
+    if (!(await confirmAction({
+      title: 'Delete this measurement?',
+      description: 'Are you sure you want to delete this measurement?',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }))) return;
 
     deleteMutation.mutate(measurementId, {
       onSuccess: () => {

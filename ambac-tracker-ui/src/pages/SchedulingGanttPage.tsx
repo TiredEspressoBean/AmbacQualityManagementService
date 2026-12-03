@@ -24,6 +24,7 @@ import {
   type GanttFeature,
 } from "@/components/kibo-ui/gantt";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -1484,8 +1485,12 @@ export function SchedulingGanttPage() {
               variant="secondary"
               // Dispatch hands work to named operators on the floor — it goes out to their
               // queues, so it confirms first (Scheduler walk: it ran on a stray click).
-              onClick={() => {
-                if (window.confirm("Dispatch assigns operators to the live plan's operations and puts the work in their queues. Dispatch now?")) {
+              onClick={async () => {
+                if (await confirmAction({
+                  title: "Dispatch now?",
+                  description: "Dispatch assigns operators to the live plan's operations and puts the work in their queues. Dispatch now?",
+                  confirmLabel: "Dispatch",
+                })) {
                   dispatch.run();
                 }
               }}

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ArrowLeft, ClipboardPaste, Package, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import {
     Card,
@@ -319,7 +320,7 @@ export function CoreReceiveBatchPage() {
         setServerErrors({});
     }
 
-    function handlePaste(e: React.ClipboardEvent<HTMLElement>) {
+    async function handlePaste(e: React.ClipboardEvent<HTMLElement>) {
         const text = e.clipboardData.getData("text/plain");
         if (!text.includes("\t") && !text.includes("\n")) return; // ordinary paste
 
@@ -327,15 +328,17 @@ export function CoreReceiveBatchPage() {
         const cells = parsePastedTable(text);
         if (cells.length === 0) return;
 
-        // If existing rows have data, ask before clobbering. window.confirm
-        // is intentional here: this is a destructive, modal moment and the
-        // codebase doesn't have a confirm-dialog primitive yet.
+        // If existing rows have data, ask before clobbering.
         const existingFilled = rows.some(rowHasContent);
         if (existingFilled) {
-            const ok = window.confirm(
-                `Replace ${rows.length} existing row${rows.length === 1 ? "" : "s"} ` +
-                `with ${cells.length} pasted row${cells.length === 1 ? "" : "s"}?`,
-            );
+            const ok = await confirmAction({
+                title: "Replace the rows?",
+                description:
+                    `Replace ${rows.length} existing row${rows.length === 1 ? "" : "s"} ` +
+                    `with ${cells.length} pasted row${cells.length === 1 ? "" : "s"}?`,
+                confirmLabel: "Replace",
+                destructive: true,
+            });
             if (!ok) return;
         }
 

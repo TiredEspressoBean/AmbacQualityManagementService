@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/date-only";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -124,8 +125,12 @@ export function TemporaryChangeCard({ pcrId, artifactNumber, info }: {
                                             disabled={moveBack.isPending}
                                             // It changes the routing the work order runs on — say
                                             // so first (Engineering walk: it went straight through).
-                                            onClick={() => {
-                                                if (window.confirm(`Move ${w.erp_id} back to the baseline routing? Its remaining steps follow the baseline, not the temporary change.`)) {
+                                            onClick={async () => {
+                                                if (await confirmAction({
+                                                    title: `Move ${w.erp_id} back to baseline?`,
+                                                    description: `Move ${w.erp_id} back to the baseline routing? Its remaining steps follow the baseline, not the temporary change.`,
+                                                    confirmLabel: "Move back",
+                                                })) {
                                                     moveBack.mutate(w.id);
                                                 }
                                             }}

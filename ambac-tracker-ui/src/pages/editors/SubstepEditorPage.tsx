@@ -47,6 +47,7 @@ import {
     type Substep,
 } from "@/hooks/useSubsteps";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -298,11 +299,15 @@ export function SubstepEditorPage() {
     // Router transitions (back link, sidebar nav, programmatic navigate())
     // need their own confirm. Returning true blocks the navigation.
     useBlocker({
-        shouldBlockFn: () => {
+        shouldBlockFn: async () => {
             if (!hasUnsavedChanges) return false;
-            return !window.confirm(
-                "You have unsaved changes. Leave this page and discard them?",
-            );
+            return !(await confirmAction({
+                title: "Discard unsaved changes?",
+                description: "You have unsaved changes. Leave this page and discard them?",
+                confirmLabel: "Leave and discard",
+                cancelLabel: "Stay",
+                destructive: true,
+            }));
         },
         // The effect above owns reload / tab close, and only when something is staged.
         // Left at its default (true) the router added its own beforeunload that

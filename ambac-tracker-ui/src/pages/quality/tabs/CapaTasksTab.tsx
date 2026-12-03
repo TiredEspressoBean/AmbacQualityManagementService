@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { confirmAction } from "@/components/ui/confirm-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -142,7 +143,12 @@ export function CapaTasksTab({ capa }: CapaTasksTabProps) {
     }
 
     const handleDelete = async (taskId: string) => {
-        if (!confirm("Are you sure you want to delete this task?")) return
+        if (!(await confirmAction({
+            title: "Delete this task?",
+            description: "Are you sure you want to delete this task?",
+            confirmLabel: "Delete",
+            destructive: true,
+        }))) return
         try {
             await deleteTaskMutation.mutateAsync(taskId)
             queryClient.invalidateQueries(matchKey(["capa", capa?.id]))

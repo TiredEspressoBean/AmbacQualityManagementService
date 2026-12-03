@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { useRetrieveSteps } from "@/hooks/useRetrieveSteps";
 import { useRetrieveEquipments } from "@/hooks/useRetrieveEquipments";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
@@ -51,8 +52,13 @@ export function RowActions({ label, editTo, onDelete, canEdit, canDelete }: {
             )}
             {canDelete && (
                 <Button size="icon" variant="ghost" className="text-destructive" aria-label={`Delete ${label}`}
-                    onClick={() => {
-                        if (window.confirm(`Delete ${label}? The scheduler stops using it.`)) onDelete();
+                    onClick={async () => {
+                        if (await confirmAction({
+                            title: `Delete ${label}?`,
+                            description: `Delete ${label}? The scheduler stops using it.`,
+                            confirmLabel: "Delete",
+                            destructive: true,
+                        })) onDelete();
                     }}>
                     <Trash2 className="h-4 w-4" />
                 </Button>

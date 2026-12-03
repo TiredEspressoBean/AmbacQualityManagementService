@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -67,8 +68,12 @@ export function DocumentApprovalTab({ document }: DocumentApprovalTabProps) {
 
     // Submitting locks the draft for review and notifies the approvers — confirm, then
     // say it happened (Document Controller walk: no confirm, no toast).
-    const handleSubmitForApproval = () => {
-        if (!window.confirm("Submit this document for approval? The draft locks for review and the approvers are notified.")) return;
+    const handleSubmitForApproval = async () => {
+        if (!(await confirmAction({
+            title: "Submit for approval?",
+            description: "Submit this document for approval? The draft locks for review and the approvers are notified.",
+            confirmLabel: "Submit",
+        }))) return;
         submitForApproval(undefined, {
             onSuccess: () => toast.success("Submitted for approval — the approvers have been notified."),
             onError: (err: unknown) => toast.error(apiErrorMessage(err) ?? "Couldn't submit for approval"),

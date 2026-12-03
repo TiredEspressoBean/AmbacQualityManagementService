@@ -19,6 +19,7 @@ import { ArrowLeft, FlaskConical, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 
 import { BasicsCard } from "@/components/notifications/rule-editor/BasicsCard";
 import { DeliveryCard } from "@/components/notifications/rule-editor/DeliveryCard";
@@ -187,13 +188,17 @@ function EditorBody({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [root, mode, draft.eventCode]);
 
-    const switchToSimple = () => {
+    const switchToSimple = async () => {
         const parsed = parseCelToRoot(draft.conditionsSource, fields);
         if (!parsed) {
-            const proceed = window.confirm(
-                "Your condition uses syntax the form builder can't represent. " +
+            const proceed = await confirmAction({
+                title: "Discard the condition?",
+                description:
+                    "Your condition uses syntax the form builder can't represent. " +
                     "Switching will discard the current condition. Proceed?",
-            );
+                confirmLabel: "Switch and discard",
+                destructive: true,
+            });
             if (!proceed) return;
             setRoot(emptyRootGroup());
             patch({ conditionsSource: "" });

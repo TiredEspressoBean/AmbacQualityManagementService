@@ -17,6 +17,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { useDebounce } from "@/hooks/useDebounce";
 import { ArchiveRestore, ExternalLink, Plus } from "lucide-react";
@@ -530,7 +531,13 @@ export function ModelEditorPage<T extends { id: string | number }>({
     useEffect(() => { setSelected(new Set()); }, [offset, debouncedSearch, ordering, activeFilters, showArchived]);
     const archiveSelected = async () => {
         if (typeof destroyFn !== "function" || selected.size === 0) return;
-        if (!window.confirm(`Archive ${selected.size} ${selected.size === 1 ? "row" : "rows"}? They can be restored with "Show archived".`)) return;
+        const rows = `${selected.size} ${selected.size === 1 ? "row" : "rows"}`;
+        if (!(await confirmAction({
+            title: `Archive ${rows}?`,
+            description: `Archive ${rows}? They can be restored with "Show archived".`,
+            confirmLabel: "Archive",
+            destructive: true,
+        }))) return;
         setArchiving(true);
         const headers = { "X-CSRFToken": getCookie("csrftoken") };
         const results = await Promise.allSettled([...selected].map((id) =>
