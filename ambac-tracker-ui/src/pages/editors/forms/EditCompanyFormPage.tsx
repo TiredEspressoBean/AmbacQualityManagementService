@@ -1,6 +1,7 @@
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCard";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 
 import { useRetrieveCompany } from "@/hooks/useRetrieveCompany";
 import { useCreateCompanies } from "@/hooks/useCreateCompanies";
@@ -111,13 +112,15 @@ export default function CompanyFormPage() {
         }
     }, [mode, company, form]);
 
+    // The type rule is about the pair, so its message belongs to neither switch's label.
+    const [typeMissing, setTypeMissing] = useState(false);
     const createCompany = useCreateCompanies();
     const updateCompany = useUpdateCompanies();
 
     function onSubmit(values: FormValues) {
         // The server refuses neither too; saying so here keeps the form from round-tripping.
         if (!values.is_customer && !values.is_supplier) {
-            form.setError("is_customer", { message: "Choose whether this company is a customer, a supplier or both." });
+            setTypeMissing(true);
             return;
         }
         const submitData = {
@@ -175,10 +178,15 @@ export default function CompanyFormPage() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        // The shared create-form shell: 768px of form, the gutter outside, a back link.
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/companies"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Companies
+                </Link>
                 <h1 className="text-3xl font-bold">
-                    {mode === "edit" ? "Edit Company" : "Create Company"}
+                    {mode === "edit" ? "Edit company" : "New company"}
                 </h1>
                 <p className="text-muted-foreground">
                     {mode === "edit"
@@ -231,12 +239,14 @@ export default function CompanyFormPage() {
                         )}
                     />
 
-                    <div className="grid grid-cols-2 gap-4 rounded-md border p-4">
+                    {/* The pair is one choice: aligned on top, its message under both, and
+                        the box (not one label) marked when neither is on. */}
+                    <div className={`grid grid-cols-2 items-start gap-4 rounded-md border p-4 ${typeMissing ? "border-destructive" : ""}`}>
                         <FormField
                             control={form.control}
                             name="is_customer"
                             render={({ field }) => (
-                                <FormItem className="flex items-center justify-between gap-3">
+                                <FormItem className="flex items-start justify-between gap-3">
                                     <div>
                                         <FormLabel>Customer</FormLabel>
                                         <FormDescription>Buys from us — offered on orders.</FormDescription>
@@ -244,7 +254,7 @@ export default function CompanyFormPage() {
                                     <FormControl>
                                         <Switch checked={field.value ?? false} onCheckedChange={(v) => {
                                             field.onChange(v);
-                                            form.clearErrors("is_customer");
+                                            setTypeMissing(false);
                                         }} />
                                     </FormControl>
                                 </FormItem>
@@ -254,7 +264,7 @@ export default function CompanyFormPage() {
                             control={form.control}
                             name="is_supplier"
                             render={({ field }) => (
-                                <FormItem className="flex items-center justify-between gap-3">
+                                <FormItem className="flex items-start justify-between gap-3">
                                     <div>
                                         <FormLabel>Supplier</FormLabel>
                                         <FormDescription>Sells to us — offered on receipts and qualifications.</FormDescription>
@@ -262,16 +272,15 @@ export default function CompanyFormPage() {
                                     <FormControl>
                                         <Switch checked={field.value ?? false} onCheckedChange={(v) => {
                                             field.onChange(v);
-                                            form.clearErrors("is_customer");
+                                            setTypeMissing(false);
                                         }} />
                                     </FormControl>
                                 </FormItem>
                             )}
                         />
-                        {/* The type rule's message, under both switches. */}
-                        {form.formState.errors.is_customer?.message && (
+                        {typeMissing && (
                             <p className="col-span-2 text-sm text-destructive" role="alert">
-                                {form.formState.errors.is_customer.message}
+                                Choose whether this company is a customer, a supplier or both.
                             </p>
                         )}
                     </div>
@@ -317,6 +326,7 @@ export default function CompanyFormPage() {
                                     <Input
                                         type="number"
                                         min={1}
+                                        max={365}
                                         placeholder="Leave blank to use the site default"
                                         value={field.value ?? ""}
                                         onChange={(e) => field.onChange(
@@ -374,19 +384,22 @@ export default function CompanyFormPage() {
                         )}
                     />
 
-                    <div className="flex gap-4">
+                    {/* Cancel beside the save, as the equipment and part type forms. */}
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/companies">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createCompany.isPending || updateCompany.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateCompany.isPending
-                                    ? "Saving..."
-                                    : "Save Changes"
+                                    ? "Saving…"
+                                    : "Save changes"
                                 : createCompany.isPending
-                                    ? "Creating..."
-                                    : "Create Company"}
+                                    ? "Creating…"
+                                    : "Create company"}
                         </Button>
                     </div>
                 </form>
