@@ -1,5 +1,6 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 
 /**
  * Read-only list hooks for the three change-control artifact types.
@@ -10,12 +11,17 @@ import { api } from "@/lib/api/generated";
  * useful (even when the tenant has zero artifacts).
  */
 
+// The tables and tab counts show these whole, with no pager: unlimited, each stopped
+// at the API's default page of 25 (audit 2026-12-03). A register that grows past
+// CATALOG_LIMIT wants a pager; until then one page is the whole register.
+const WHOLE = { queries: { limit: CATALOG_LIMIT } };
+
 export const processChangeRequestsOptions = () =>
     queryOptions({
         queryKey: ["process-change-requests"] as const,
         queryFn: () =>
             (api as { api_process_change_requests_list: (args?: unknown) => Promise<unknown> })
-                .api_process_change_requests_list(),
+                .api_process_change_requests_list(WHOLE),
     });
 
 export const processChangeOrdersOptions = () =>
@@ -23,7 +29,7 @@ export const processChangeOrdersOptions = () =>
         queryKey: ["process-change-orders"] as const,
         queryFn: () =>
             (api as { api_process_change_orders_list: (args?: unknown) => Promise<unknown> })
-                .api_process_change_orders_list(),
+                .api_process_change_orders_list(WHOLE),
     });
 
 export const processChangeNoticesOptions = () =>
@@ -31,7 +37,7 @@ export const processChangeNoticesOptions = () =>
         queryKey: ["process-change-notices"] as const,
         queryFn: () =>
             (api as { api_process_change_notices_list: (args?: unknown) => Promise<unknown> })
-                .api_process_change_notices_list(),
+                .api_process_change_notices_list(WHOLE),
     });
 
 export function useProcessChangeRequests() {

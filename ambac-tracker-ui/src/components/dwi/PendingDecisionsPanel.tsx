@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReportActivity } from "@/hooks/useReportActivity";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { getCookie } from "@/lib/utils";
 
 const csrfHeaders = () => ({ "X-CSRFToken": getCookie("csrftoken") ?? "" });
@@ -43,6 +44,9 @@ const pendingDecisionsOptions = (workOrderId: string) =>
                     // it doesn't know -- so the panel was listing every
                     // PENDING decision in the tenant, not this work order's.
                     step_execution__part__work_order: workOrderId,
+                    // Whole: the panel counts and lists every unresolved decision on
+                    // the work order; the default page made "N unresolved" stop at 25.
+                    limit: CATALOG_LIMIT,
                 },
             }),
         enabled: !!workOrderId,

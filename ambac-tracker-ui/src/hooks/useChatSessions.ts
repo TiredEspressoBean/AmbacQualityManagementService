@@ -1,5 +1,6 @@
 import { useQuery, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { getCookie } from "@/lib/utils";
 
 export const CHAT_SESSIONS_QUERY_KEY = ["chatSessions"] as const;
@@ -24,7 +25,9 @@ type UpdateChatSessionVariables = {
 
 export const chatSessionsOptions = () => queryOptions({
   queryKey: CHAT_SESSIONS_QUERY_KEY,
-  queryFn: () => api.api_ChatSessions_list({}),
+  // Whole: the sidebar lists the user's sessions with no pager, and drops archived
+  // ones after fetching — a page of 25 could leave fewer than that showing.
+  queryFn: () => api.api_ChatSessions_list({ queries: { limit: CATALOG_LIMIT } }),
 });
 
 /**

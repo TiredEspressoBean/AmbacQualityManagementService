@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ConfirmButton } from "@/components/common/ConfirmButton";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { useParams, Link } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -214,7 +215,11 @@ export function UserDetailPage() {
         { enabled: Number.isFinite(userId) },
     );
 
-    const { data: trainingData, isLoading: isLoadingTraining } = useTrainingRecords({ user: userId });
+    const { data: trainingData, isLoading: isLoadingTraining } = useTrainingRecords({
+        user: userId,
+        // Whole: one person's records, listed and counted with no pager (stopped at 25).
+        limit: CATALOG_LIMIT,
+    });
     const trainingRecords = trainingData?.results ?? [];
 
     if (isLoading) {

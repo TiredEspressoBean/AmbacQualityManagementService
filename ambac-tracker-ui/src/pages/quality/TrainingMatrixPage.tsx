@@ -11,6 +11,7 @@
 import { useMemo, useState } from "react";
 import type { Schema } from "@/lib/api/types";
 import { formatDate } from "@/lib/date-only";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { useTrainingMatrix } from "@/hooks/useTrainingMatrix";
 import { useTrainingRecords } from "@/hooks/useTrainingRecords";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,7 @@ function CellProgression({ userId, trainingType }: { userId: number; trainingTyp
         user: userId,
         training_type: trainingType,
         ordering: "completed_date",
+        limit: CATALOG_LIMIT, // one person's history in one type, shown whole
     });
     const records = data?.results ?? [];
     if (isLoading) {
