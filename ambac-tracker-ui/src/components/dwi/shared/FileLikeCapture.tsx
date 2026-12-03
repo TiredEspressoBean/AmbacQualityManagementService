@@ -97,7 +97,7 @@ export function FileLikeCaptureView(
             <div contentEditable={false}>
                 {isOperator ? (
                     fileName ? (
-                        <div className="space-y-2 rounded border border-green-500/40 bg-green-50/40 p-2 text-xs dark:bg-green-950/20">
+                        <div className="space-y-2 rounded border border-success/40 bg-success/10 p-2 text-xs">
                             {/* Inline thumbnail for images so the operator
                                 sees what they captured. Other file types
                                 show the filename only. */}

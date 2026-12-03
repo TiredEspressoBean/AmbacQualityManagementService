@@ -308,7 +308,7 @@ function OperatorRuntime({
     return (
         <div className="space-y-2">
             {expectedCount === 0 && attrs.enumerate_from === "disassembly_bom" && (
-                <p className="text-xs text-amber-700 dark:text-amber-400">
+                <p className="text-xs text-warning">
                     No disassembly BOM is authored for this core type, so there is nothing to
                     expect. Add each component you find below.
                 </p>

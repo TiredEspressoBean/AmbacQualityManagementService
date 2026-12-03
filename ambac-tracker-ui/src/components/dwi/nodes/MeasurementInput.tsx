@@ -319,7 +319,7 @@ function View(props: NodeViewProps) {
                     )}
                     {required && <Badge variant="secondary" className="text-[10px]">Required</Badge>}
                     {inSpec === true && (
-                        <Badge className="bg-green-600 text-[10px] text-white">In spec</Badge>
+                        <Badge className="bg-success text-[10px] text-success-foreground">In spec</Badge>
                     )}
                     {inSpec === false && (
                         <Badge variant="destructive" className="text-[10px]">Out of spec</Badge>

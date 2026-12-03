@@ -97,7 +97,9 @@ function CalloutMarker({
                     }}
                     className={
                         "flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold shadow-md transition-transform " +
-                        (selected ? "scale-125 bg-amber-500 text-white" : "bg-sky-600 text-white hover:scale-110")
+                        // The white ring is kept: it separates the marker from whatever
+                        // part of the model sits behind it.
+                        (selected ? "scale-125 bg-warning text-warning-foreground" : "bg-info text-info-foreground hover:scale-110")
                     }
                 >
                     {n}
@@ -268,10 +270,10 @@ function PartCalloutPanel({
                                 onMouseDown={() => focusCallout(c)}
                                 className={
                                     "flex items-center gap-1.5 rounded border p-1.5 " +
-                                    (c.id === selectedId ? "border-amber-500" : "border-transparent")
+                                    (c.id === selectedId ? "border-warning" : "border-transparent")
                                 }
                             >
-                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
+                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info text-[10px] font-bold text-info-foreground">
                                     {c.n}
                                 </span>
                                 <Input
@@ -283,7 +285,7 @@ function PartCalloutPanel({
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className={"h-7 w-7 shrink-0 " + (c.view ? "text-sky-600" : "text-muted-foreground")}
+                                    className={"h-7 w-7 shrink-0 " + (c.view ? "text-info" : "text-muted-foreground")}
                                     onClick={() => setCalloutView(c.id)}
                                     title={c.view ? "Update this callout's saved camera view" : "Save current camera view to this callout"}
                                 >
@@ -312,7 +314,7 @@ function PartCalloutPanel({
                                     className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-muted/60"
                                     title={c.view ? "Fly to this callout" : undefined}
                                 >
-                                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white">
+                                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info text-[10px] font-bold text-info-foreground">
                                         {c.n}
                                     </span>
                                     <span>{c.label || <span className="text-muted-foreground">(no label)</span>}</span>

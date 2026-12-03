@@ -35,12 +35,12 @@ type Attrs = {
 };
 
 const STATUS_META: Record<Status, { label: string; icon: React.ComponentType<{ className?: string }>; cls: string }> = {
-    PASS: { label: "Pass", icon: ShieldCheck, cls: "bg-green-600 text-white" },
+    PASS: { label: "Pass", icon: ShieldCheck, cls: "bg-success text-success-foreground" },
     FAIL: { label: "Fail", icon: ShieldAlert, cls: "bg-destructive text-destructive-foreground" },
     // A result not in yet (a lab, a re-test), not a third verdict (walk 2026-12-02).
-    PENDING: { label: "Result pending", icon: ShieldQuestion, cls: "bg-amber-500 text-white" },
+    PENDING: { label: "Result pending", icon: ShieldQuestion, cls: "bg-warning text-warning-foreground" },
     // Neutral, not the fail red: planned repair work, not a nonconformance.
-    REPAIR: { label: "Needs repair", icon: Wrench, cls: "bg-sky-600 text-white" },
+    REPAIR: { label: "Needs repair", icon: Wrench, cls: "bg-info text-info-foreground" },
 };
 const ALL_STATUSES: Status[] = ["PASS", "FAIL", "PENDING"];
 
@@ -137,7 +137,7 @@ function View(props: NodeViewProps) {
                 })}
             </div>
             {v === "REPAIR" && (
-                <p className="mt-2 text-xs text-sky-700 dark:text-sky-400" contentEditable={false}>
+                <p className="mt-2 text-xs text-info" contentEditable={false}>
                     Repair needs a finding: record what needs repairing under
                     "Report a component found worse" before you complete the step. A
                     repair this check pre-approves sends the unit down that branch;

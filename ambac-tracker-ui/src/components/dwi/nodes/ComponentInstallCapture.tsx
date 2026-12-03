@@ -122,7 +122,7 @@ function OperatorRuntime({ captured, setCaptured }: {
     if (!part_id) return <p className="text-xs text-muted-foreground">Open this step on a unit to record what was fitted.</p>;
     if (partQ.isLoading || planQ.isLoading) return <p className="text-xs text-muted-foreground">Loading the rebuild plan…</p>;
     if (!coreId) return <p className="text-xs text-muted-foreground">This unit is not a reman core, so there is no rebuild plan to fit against.</p>;
-    if (slots.length === 0) return <p className="text-xs text-amber-700 dark:text-amber-400">The rebuild plan has no slots — check that the core type has a released assembly BOM.</p>;
+    if (slots.length === 0) return <p className="text-xs text-warning">The rebuild plan has no slots — check that the core type has a released assembly BOM.</p>;
 
     return (
         <div className="space-y-2">
@@ -169,7 +169,7 @@ function OperatorRuntime({ captured, setCaptured }: {
                                 </SelectContent>
                             </Select>
                         ) : (
-                            <p className="text-xs text-amber-700 dark:text-amber-400">
+                            <p className="text-xs text-warning">
                                 Nothing available to fit — see the rebuild plan.
                             </p>
                         )}

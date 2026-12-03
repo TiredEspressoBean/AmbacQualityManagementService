@@ -78,7 +78,7 @@ export function OptionalPartUsedCaptureEditForm({ node, updateAttributes }: Node
                     </SelectContent>
                 </Select>
                 {linesQ.isSuccess && lines.length === 0 && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                    <p className="text-[11px] text-warning">
                         This step consumes no optional BOM lines. Mark a line optional and set
                         its consumed-at step to this one first.
                     </p>
@@ -115,7 +115,7 @@ function OperatorRuntime({ lineId, answer, setAnswer }: {
     const rows = answer.lots ?? [];
     const setRows = (next: LotRow[]) => setAnswer({ ...answer, lots: next });
 
-    if (!lineId) return <p className="text-xs text-amber-700 dark:text-amber-400">No BOM line picked for this question.</p>;
+    if (!lineId) return <p className="text-xs text-warning">No BOM line picked for this question.</p>;
     if (lineQ.isLoading) return <p className="text-xs text-muted-foreground">Loading…</p>;
     return (
         <div className="space-y-2">
@@ -123,8 +123,8 @@ function OperatorRuntime({ lineId, answer, setAnswer }: {
             {/* The runtime's choice buttons (as Pass / Fail): equal width, full row. */}
             <div className="flex gap-1.5">
                 {([
-                    [true, "Used", Check, "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"],
-                    [false, "Not used", X, "border-slate-500 bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100"],
+                    [true, "Used", Check, "border-success bg-success/15 text-foreground"],
+                    [false, "Not used", X, "border-muted-foreground bg-muted text-foreground"],
                 ] as const).map(([used, label, Icon, activeCls]) => (
                     <button
                         key={label}

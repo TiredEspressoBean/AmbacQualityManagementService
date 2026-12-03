@@ -229,14 +229,14 @@ function View(props: NodeViewProps) {
             ) : (
                 <div contentEditable={false}>
                     {!signedView && capturedSig ? (
-                        <div className="rounded border border-green-500/40 bg-green-50/40 p-2 text-sm dark:bg-green-950/20">
+                        <div className="rounded border border-success/40 bg-success/10 p-2 text-sm">
                             <div className="font-medium">Signed</div>
                             {capturedSig.signed_at && (
                                 <div className="text-xs text-muted-foreground">{formatDateTime(capturedSig.signed_at)}</div>
                             )}
                         </div>
                     ) : signedView ? (
-                        <div className="rounded border border-green-500/40 bg-green-50/40 dark:bg-green-950/20 p-2 text-xs">
+                        <div className="rounded border border-success/40 bg-success/10 p-2 text-xs">
                             <div className="font-medium">
                                 Signed by {signedView.by}
                             </div>

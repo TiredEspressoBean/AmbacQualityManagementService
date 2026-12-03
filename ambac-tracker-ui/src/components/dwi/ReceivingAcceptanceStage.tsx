@@ -283,7 +283,7 @@ export function ReceivingAcceptanceStage({
     }
 
     const verdictBadge =
-        verdict === "accept" ? <Badge className="bg-green-600 hover:bg-green-600">ACCEPT</Badge>
+        verdict === "accept" ? <Badge className="bg-success text-success-foreground hover:bg-success">ACCEPT</Badge>
             : verdict === "reject" ? <Badge variant="destructive">REJECT</Badge>
                 : <Badge variant="outline">In progress</Badge>;
 
@@ -334,7 +334,7 @@ export function ReceivingAcceptanceStage({
                             />
                         </div>
                     )}
-                    <p className={`text-sm font-medium ${verdict === "reject" ? "text-destructive" : verdict === "accept" ? "text-green-600" : "text-muted-foreground"}`}>
+                    <p className={`text-sm font-medium ${verdict === "reject" ? "text-destructive" : verdict === "accept" ? "text-success" : "text-muted-foreground"}`}>
                         Total defective: {bd}{recordedDefectReason(counted, recordedDefects)} · Accept ≤ {ac} · Reject ≥ {re}
                         {verdict === "reject" && " — will REJECT"}
                         {verdict === "accept" && " — will ACCEPT"}

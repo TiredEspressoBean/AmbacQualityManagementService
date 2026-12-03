@@ -342,7 +342,7 @@ export function BatchPanel({
                         {runningBatches.map((b) => (
                             <div key={b.id} className="rounded border bg-background">
                                 <div className="flex items-center gap-3 px-3 py-2 text-sm">
-                                    <Badge variant="outline" className="border-blue-500 text-[10px] text-blue-700 dark:text-blue-400">
+                                    <Badge variant="info" className="text-[10px]">
                                         <Lock className="mr-1 h-3 w-3" /> Running
                                     </Badge>
                                     <div className="flex-1 text-xs">

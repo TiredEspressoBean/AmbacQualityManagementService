@@ -110,8 +110,8 @@ function SignatureSlot({
 }) {
     if (sig) {
         return (
-            <div className="flex items-center gap-2 rounded border border-green-500/40 bg-green-50/40 dark:bg-green-950/20 p-2 text-xs">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <div className="flex items-center gap-2 rounded border border-success/40 bg-success/10 p-2 text-xs">
+                <CheckCircle2 className="h-4 w-4 text-success" />
                 <div className="flex flex-col">
                     <span className="font-medium">{label}: {sig.display_name || sig.username
                         // A verifier's credentials before submit: the server names them then.
