@@ -161,7 +161,9 @@ function actionLabel(action: number): string {
     }
 }
 
-function renderChanges(
+/** One entry's changes in words, from the API's changes_display (foreign keys named,
+ *  empty values dropped): a record's history and the audit log both render it. */
+export function renderChanges(
     changes: { field: string; old?: string | null; new?: string | null }[],
     action: number
 ): React.ReactNode {

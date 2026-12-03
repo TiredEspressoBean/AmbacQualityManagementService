@@ -262,7 +262,8 @@ export default function EditLandingPage() {
                     ))}
                 </div>
 
-                <aside className="flex w-full shrink-0 flex-col gap-5 lg:w-72">
+                {/* Wider at xl: at w-72 the change titles took two lines and emails broke. */}
+                <aside className="flex w-full shrink-0 flex-col gap-5 lg:w-72 xl:w-80">
                     {canSeeAudit && (
                         <Panel title="Recent changes"
                             aside={<Link to="/admin/audit-log" className="text-xs text-muted-foreground hover:underline">Audit log</Link>}>
@@ -277,8 +278,10 @@ export default function EditLandingPage() {
                                         <span className="line-clamp-2 break-words text-sm font-medium" title={e.object_repr}>
                                             {n > 1 ? `${n} changes to ${e.object_repr}` : e.object_repr}
                                         </span>
-                                        <span className="truncate text-xs text-muted-foreground">
-                                            {table} · {e.actor_info?.full_name || e.actor_info?.username || "System"} · {formatDistanceToNowStrict(new Date(e.timestamp), { addSuffix: true })}
+                                        {/* When first, and the line may wrap: truncated, the
+                                            time was what got cut. */}
+                                        <span className="text-xs text-muted-foreground">
+                                            {formatDistanceToNowStrict(new Date(e.timestamp), { addSuffix: true })} · {table} · {e.actor_info?.full_name || e.actor_info?.username || "System"}
                                         </span>
                                     </span>
                                 </div>

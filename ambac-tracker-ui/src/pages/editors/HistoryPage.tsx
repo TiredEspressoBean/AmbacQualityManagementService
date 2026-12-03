@@ -9,6 +9,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Eye } from "lucide-react";
 import type { Schema } from "@/lib/api/types";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { renderChanges as renderAuditChanges } from "@/pages/detail pages/AuditTrail";
 
 const col = createColumnHelper<Schema<"AuditLog">>();
 
@@ -194,72 +195,14 @@ export function AuditLogViewerPage() {
                 col({
                     header: "Changes",
                     priority: 3,
-                    renderCell: (entry) =>
-                        entry.changes && typeof entry.changes === "object"
-                            ? renderChanges(entry.changes as Record<string, unknown>, entry.action)
-                            : <span className="text-muted-foreground">—</span>,
+                    // The same words as a record's history (changes_display: foreign keys
+                    // named, a create's empty fields dropped), not the raw stored diff.
+                    renderCell: (entry) => entry.changes_display?.length
+                        ? <div className="max-w-md text-sm">{renderAuditChanges(entry.changes_display.slice(0, 4), entry.action)}</div>
+                        : <span className="text-muted-foreground">—</span>,
                 }),
             ]}
         />
     );
 }
 
-function renderChanges(
-    changes: Record<string, unknown>,
-    action: number
-) {
-    const IGNORED_FIELDS = [
-        "id", "created_at", "modified_at", "created_by",
-        "sampled_parts", "supersedes", "rules", "version"
-    ];
-
-    const safeEntries = Object.entries(changes).filter(
-        ([field, val]) =>
-            !IGNORED_FIELDS.includes(field) &&
-            Array.isArray(val) &&
-            val.length === 2 &&
-            !(val[0] === null && val[1] === null)
-    ) as [string, [any, any]][];
-
-    const filtered = action === 0
-        ? safeEntries.filter(([_, [oldVal]]) => oldVal !== null).slice(0, 3)
-        : safeEntries;
-
-    if (filtered.length === 0) {
-        return <span className="text-muted-foreground text-sm">No significant changes</span>;
-    }
-
-    return (
-        <div className="space-y-1 text-sm">
-            {filtered.slice(0, 4).map(([field, [oldVal, newVal]]) => (
-                <div key={field} className="flex flex-wrap gap-1">
-                    <span className="font-medium">{formatFieldName(field)}:</span>
-                    <span className="text-destructive line-through">{formatValue(oldVal)}</span>
-                    <span className="text-muted-foreground">→</span>
-                    <span className="text-success">{formatValue(newVal)}</span>
-                </div>
-            ))}
-            {filtered.length > 4 && (
-                <span className="text-muted-foreground text-xs">
-                    +{filtered.length - 4} more changes
-                </span>
-            )}
-        </div>
-    );
-}
-
-function formatFieldName(field: string): string {
-    return field.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
-}
-
-function formatValue(val: any): string {
-    if (val === null || val === undefined) return "—";
-    if (typeof val === "string" && val.startsWith("Tracker.")) {
-        const parts = val.split(".");
-        return parts[2] ?? parts[1] ?? val;
-    }
-    if (typeof val === "string" && val.length > 30) {
-        return val.substring(0, 30) + "...";
-    }
-    return String(val);
-}
