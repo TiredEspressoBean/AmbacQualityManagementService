@@ -31,7 +31,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useRetrieveEquipment } from "@/hooks/useRetrieveEquipment";
 import { useCreateEquipment } from "@/hooks/useCreateEquipment";
@@ -105,7 +106,8 @@ export default function EquipmentFormPage() {
             manufacturer: "",
             model_number: "",
             location: null,
-            status: undefined,
+            // New equipment is in service unless said otherwise.
+            status: "IN_SERVICE",
             is_schedulable: false,
             runs_unattended: null,
             batch_capacity: 1,
@@ -207,8 +209,12 @@ export default function EquipmentFormPage() {
 
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        <div className="max-w-3xl mx-auto px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/equipment"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Equipment
+                </Link>
                 <h1 className="text-3xl font-bold">
                     {mode === "edit" ? "Edit Equipment" : "Create Equipment"}
                 </h1>
@@ -330,7 +336,7 @@ export default function EquipmentFormPage() {
                                     <FormLabel required={required.location}>Location</FormLabel>
                                     <FormControl>
                                         <LocationCombobox value={field.value ?? null} onChange={field.onChange}
-                                            placeholder="Where the machine is" />
+                                            placeholder="Pick a location" />
                                     </FormControl>
                                     <FormDescription>
                                         Where the machine is — one of your locations (a cell, a lab, the tool crib)
@@ -585,11 +591,14 @@ export default function EquipmentFormPage() {
                         )}
                     />
 
-                    <div className="flex gap-4">
+                    {/* Cancel back to the list, beside the save (there was no way out). */}
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/equipment">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createEquipment.isPending || updateEquipment.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateEquipment.isPending
