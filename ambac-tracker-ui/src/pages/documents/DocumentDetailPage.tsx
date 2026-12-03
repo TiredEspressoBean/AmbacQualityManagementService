@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { useParams, Link } from "@tanstack/react-router"
 import { useRetrieveDocument } from "@/hooks/useRetrieveDocument"
+import { isNotFound } from "@/lib/api/describeApiError"
+import { classificationLabel } from "@/lib/classification"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -27,7 +29,7 @@ import { DocumentLifecycleActions } from "@/components/documents/DocumentLifecyc
 export function DocumentDetailPage() {
     const { id } = useParams({ from: "/documents/$id" })
     const documentId = id
-    const { data: document, isLoading, error } = useRetrieveDocument(documentId)
+    const { data: document, isLoading, error, refetch } = useRetrieveDocument(documentId)
     const [showRevisionModal, setShowRevisionModal] = useState(false)
 
     const { has: hasPerm } = usePermissionSet()
@@ -42,6 +44,21 @@ export function DocumentDetailPage() {
         return (
             <div className="container mx-auto p-6 flex items-center justify-center min-h-[400px]">
                 <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        )
+    }
+
+    // A failed load is not a missing document: during an outage this said "not found".
+    if (error && !isNotFound(error)) {
+        return (
+            <div className="container mx-auto p-6">
+                <div className="text-center py-12">
+                    <h2 className="text-xl font-semibold mb-2">Couldn&rsquo;t load this document</h2>
+                    <p className="text-muted-foreground mb-4">
+                        The server didn&rsquo;t answer. Try again in a moment.
+                    </p>
+                    <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+                </div>
             </div>
         )
     }
@@ -105,7 +122,7 @@ export function DocumentDetailPage() {
                             />
                             <StatusBadge
                                 status={document.classification?.toUpperCase()}
-                                label={document.classification ?? undefined}
+                                label={classificationLabel(document.classification)}
                             />
                         </div>
                     </div>

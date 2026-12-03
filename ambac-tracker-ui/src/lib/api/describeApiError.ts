@@ -173,6 +173,14 @@ export function apiErrorField(body: ApiErrorBody | undefined, field: string): st
  * field name; a list is joined rather than shown as one. Undefined when the body carries
  * no message (a network error, a 500 page), so callers fall back to their own wording.
  */
+/** The server said the record isn't there (404) or isn't the reader's (403). Anything
+ *  else — a 5xx, a dropped connection — is a failed load, not a missing record: a page
+ *  must not say "not found" during an outage (walk 2026-12-03). */
+export function isNotFound(error: unknown): boolean {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    return status === 404 || status === 403;
+}
+
 export function apiErrorMessage(error: unknown): string | undefined {
     // Refused before it was sent — "Demand time fence days: at most 365", not zodios's
     // "Invalid Body parameter 'body'".
