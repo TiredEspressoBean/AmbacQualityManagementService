@@ -145,16 +145,16 @@ function DemoResetCard() {
     };
 
     return (
-        <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20">
+        <Card className="border-warning/40 bg-warning/5">
             <CardHeader className="pb-3">
                 <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/50">
-                        <RefreshCw className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-warning/15">
+                        <RefreshCw className="h-5 w-5 text-warning" />
                     </div>
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                             <CardTitle className="text-base">Reset Demo Data</CardTitle>
-                            <Badge variant="outline" className="text-xs border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400">
+                            <Badge variant="warning" className="text-xs">
                                 Demo Only
                             </Badge>
                         </div>
@@ -167,7 +167,7 @@ function DemoResetCard() {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="border-amber-300 hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/50"
+                                className="border-warning/50 hover:bg-warning/10"
                                 disabled={isResetting}
                             >
                                 {isResetting ? (
@@ -190,7 +190,8 @@ function DemoResetCard() {
                                 <AlertDialogAction
                                     onClick={handleReset}
                                     disabled={isResetting}
-                                    className="bg-amber-600 hover:bg-amber-700"
+                                    // Deletes every record: the destructive confirm, not amber.
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                 >
                                     {isResetting ? (
                                         <>

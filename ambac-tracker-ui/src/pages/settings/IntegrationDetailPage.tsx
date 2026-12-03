@@ -71,8 +71,8 @@ type IntegrationSettings = {
 };
 
 function DirectionIcon({ direction }: { direction: string }) {
-    if (direction === "inbound") return <ArrowDownToLine className="h-3.5 w-3.5 text-blue-500" />;
-    if (direction === "outbound") return <ArrowUpFromLine className="h-3.5 w-3.5 text-green-500" />;
+    if (direction === "inbound") return <ArrowDownToLine className="h-3.5 w-3.5 text-info" />;
+    if (direction === "outbound") return <ArrowUpFromLine className="h-3.5 w-3.5 text-success" />;
     return <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" />;
 }
 
@@ -357,7 +357,7 @@ export function IntegrationDetailPage() {
                                     Test Connection
                                 </Button>
                                 {testResult && (
-                                    <span className={`text-sm ${testResult.success ? "text-green-600" : "text-destructive"}`}>
+                                    <span className={`text-sm ${testResult.success ? "text-success" : "text-destructive"}`}>
                                         {testResult.message}
                                     </span>
                                 )}
@@ -555,7 +555,7 @@ export function IntegrationDetailPage() {
                                     <div key={log.id} className="flex items-center justify-between py-1.5 text-sm border-b last:border-0">
                                         <div className="flex items-center gap-2">
                                             {log.status === "SUCCESS"
-                                                ? <CheckCircle className="h-3.5 w-3.5 text-green-500" />
+                                                ? <CheckCircle className="h-3.5 w-3.5 text-success" />
                                                 : log.status === "FAILED"
                                                     ? <AlertCircle className="h-3.5 w-3.5 text-destructive" />
                                                     : <Loader2 className="h-3.5 w-3.5 text-muted-foreground animate-spin" />
