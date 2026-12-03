@@ -772,7 +772,7 @@ function ProgressRail({
                                 isCurrent
                                     ? "bg-primary/30 ring-2 ring-primary ring-offset-1 ring-offset-background"
                                     : isConfirmed
-                                        ? "bg-green-500"
+                                        ? "bg-success"
                                         : isDeselected
                                             ? "bg-muted-foreground/20 group-hover:bg-muted-foreground/40"
                                             : "bg-muted group-hover:bg-muted-foreground/30"
@@ -844,7 +844,7 @@ function SubstepStage({
                                 <Badge variant="outline">Optional</Badge>
                             )}
                             {isPending && (
-                                <Badge variant="outline" className="border-amber-500/60 text-amber-600">
+                                <Badge variant="warning">
                                     Pending sample
                                 </Badge>
                             )}
@@ -854,7 +854,7 @@ function SubstepStage({
                                 </Badge>
                             )}
                             {substep.is_inspection_point && (
-                                <Badge className="bg-amber-600 text-white">
+                                <Badge className="bg-warning text-warning-foreground">
                                     <FlaskConical className="mr-1 h-3 w-3" /> Inspection point
                                 </Badge>
                             )}
@@ -964,7 +964,7 @@ function ActionBar({
                             Not in sample — skip to the next substep
                         </span>
                     ) : blocked ? (
-                        <span className="text-amber-600">
+                        <span className="text-warning">
                             {missing.length === 1
                                 ? `1 required field missing: ${missing[0].label}`
                                 : `${missing.length} required fields missing — ${missing
@@ -999,7 +999,7 @@ function ActionBar({
                     // 2026-12-02). Still tappable: it takes you to what's missing.
                     variant={isDeselected ? "secondary" : blocked ? "outline" : "default"}
                     className={`h-14 min-w-52 text-base font-semibold ${blocked && !isDeselected
-                        ? "border-2 border-amber-500 text-amber-700 dark:text-amber-400" : ""}`}
+                        ? "border-2 border-warning text-warning" : ""}`}
                 >
                     {isDeselected ? (
                         <>Skip & next <ArrowRight className="ml-2 h-4 w-4" /></>
@@ -1126,7 +1126,7 @@ function ReviewStage({
                                     </Badge>
                                 )}
                                 {s.is_inspection_point && !isDeselected && (
-                                    <Badge className="bg-amber-600 text-[10px] text-white">
+                                    <Badge className="bg-warning text-[10px] text-warning-foreground">
                                         Inspection
                                     </Badge>
                                 )}
@@ -1146,7 +1146,7 @@ function ReviewStage({
                                 </Button>
                             </div>
                             {contradicts && (
-                                <div className="flex items-start gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300">
+                                <div className="flex items-start gap-2 border-b bg-warning/10 px-4 py-2 text-xs text-foreground">
                                     <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                     <span>
                                         A reading is out of spec, but the result says Pass. Check the reading and the
@@ -1195,9 +1195,9 @@ function ReviewStage({
                 stays enabled and opens the buy-off (house style: never silently
                 disable, operators stare at a dead button and don't know why). */}
             {fpiHold && (
-                <div className="rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-4">
+                <div className="rounded-lg border-2 border-warning/50 bg-warning/10 p-4">
                     <div className="flex items-start gap-3">
-                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
                         <div className="space-y-1">
                             <p className="font-medium">
                                 Held — First Piece Inspection buy-off required
@@ -1240,7 +1240,7 @@ function ReviewStage({
             ) : (
                 <div className="flex items-center justify-end gap-3 border-t pt-4">
                     {!stepExecutionAvailable && (
-                        <span className="text-xs text-amber-600">
+                        <span className="text-xs text-warning">
                             This step isn&rsquo;t started for this part. Start it from Start Work to record and complete it.
                         </span>
                     )}

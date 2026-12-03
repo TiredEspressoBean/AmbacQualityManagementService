@@ -87,9 +87,9 @@ const myFirstPiecesOptions = () =>
 const FIRST_PIECE_ROWS = 3;
 
 const FPI_VERDICT: Record<string, { label: string; className: string }> = {
-    PASSED: { label: "Passed", className: "font-medium text-emerald-700 dark:text-emerald-400" },
-    FAILED: { label: "Failed", className: "font-medium text-red-700 dark:text-red-400" },
-    WAIVED: { label: "Waived", className: "font-medium text-amber-700 dark:text-amber-400" },
+    PASSED: { label: "Passed", className: "font-medium text-success" },
+    FAILED: { label: "Failed", className: "font-medium text-destructive" },
+    WAIVED: { label: "Waived", className: "font-medium text-warning" },
 };
 
 /** Clock state: my one open time entry (end_time is null). */
@@ -355,8 +355,8 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
     const priorityLabel = (n: number | null | undefined) =>
         n === 1 ? "urgent" : n === 2 ? "high" : n === 3 ? "normal" : n === 4 ? "low" : null;
     const priorityTone = (n: number | null | undefined) =>
-        n === 1 ? "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300"
-            : n === 2 ? "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
+        n === 1 ? "bg-destructive/15 text-foreground"
+            : n === 2 ? "bg-warning/20 text-foreground"
                 : null;
     const mustAckNotes = shiftNotes.filter((n) => n.acknowledgment_required);
     const infoNotes = shiftNotes.filter((n) => !n.acknowledgment_required);
@@ -503,9 +503,9 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         const verdict = FPI_VERDICT[f.status];
                         return (
                             <div key={f.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${pending
-                                ? "border-orange-200 bg-orange-50 dark:border-orange-900 dark:bg-orange-950"
+                                ? "border-warning/40 bg-warning/10"
                                 : "bg-muted/30"}`}>
-                                <Timer className={`h-4 w-4 shrink-0 ${pending ? "text-orange-600" : "text-muted-foreground"}`} />
+                                <Timer className={`h-4 w-4 shrink-0 ${pending ? "text-warning" : "text-muted-foreground"}`} />
                                 <span className="min-w-0 truncate">
                                     <b>{f.step_name}</b>
                                     {f.part_erp_id ? <> · <span className="font-mono">{f.part_erp_id}</span></> : null}
@@ -623,7 +623,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     queued work, not work waiting on QA, not the Ship step. */}
                 <Tile className="flex flex-col justify-between">
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        <Timer className="h-3.5 w-3.5 text-blue-600" /> In progress
+                        <Timer className="h-3.5 w-3.5 text-info" /> In progress
                     </div>
                     {resumeNext ? (
                         <>
@@ -679,11 +679,11 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 {/* NOTIFICATIONS — LIVE: the in-app notification feed (awareness
                     surface). "Got it" marks the item read. */}
                 {/* self-start: an empty feed is one line, not stretched to the Shift notes beside it. */}
-                <Tile className={`md:col-span-2 border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950 ${feed.length === 0 ? "self-start" : ""}`}>
-                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <Tile className={`md:col-span-2 border-info/40 bg-info/10 ${feed.length === 0 ? "self-start" : ""}`}>
+                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-info">
                         <Megaphone className="h-3.5 w-3.5" /> Notifications
                         {feed.length > 0 && (
-                            <Badge className="bg-blue-600 text-white hover:bg-blue-600">{feed.length} new</Badge>
+                            <Badge className="bg-info text-info-foreground hover:bg-info">{feed.length} new</Badge>
                         )}
                     </div>
                     <div className="mt-2 space-y-1.5 text-sm">
@@ -696,7 +696,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                                     <b>{n.rendered_subject}</b>
                                     {n.rendered_body_text ? <span className="text-muted-foreground"> — {n.rendered_body_text}</span> : null}
                                     {n.rendered_action_url ? (
-                                        <a href={n.rendered_action_url} className="ml-1 whitespace-nowrap text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">Open</a>
+                                        <a href={n.rendered_action_url} className="ml-1 whitespace-nowrap text-info underline-offset-4 hover:underline">Open</a>
                                     ) : null}
                                 </div>
                                 <Button
@@ -714,11 +714,11 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                 {/* SHIFT NOTES — LIVE: human-authored floor handoff for this
                     operator. "Got it" acknowledges (a receipt), distinct from
                     the feed's mark-read. */}
-                <Tile className="md:col-span-2 self-start border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950">
-                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                <Tile className="md:col-span-2 self-start border-border bg-muted/40">
+                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         <StickyNote className="h-3.5 w-3.5" /> Shift notes
                         {shiftNotes.length > 0 && (
-                            <Badge className="bg-indigo-600 text-white hover:bg-indigo-600">{shiftNotes.length}</Badge>
+                            <Badge variant="secondary">{shiftNotes.length}</Badge>
                         )}
                     </div>
                     {shiftNotes.length === 0 && (failedEmpty(shiftNotesQuery)
@@ -726,8 +726,8 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         : <p className="mt-2 text-sm text-muted-foreground">No shift notes right now.</p>)}
                     {/* Must-acknowledge notes lead, called out — a compulsory action. */}
                     {mustAckNotes.length > 0 && (
-                        <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 dark:border-amber-800 dark:bg-amber-950">
-                            <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                        <div className="mt-2 rounded-md border border-warning/40 bg-warning/10 p-2">
+                            <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-warning">
                                 <AlertTriangle className="h-3 w-3" /> Must acknowledge
                             </div>
                             <div className="space-y-1.5 text-sm">{mustAckNotes.map(noteRow)}</div>
@@ -810,7 +810,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                         onClick={() => { setProblemBranch(null); setProblemOpen(true); }}
                         className="flex w-full flex-col items-center justify-center gap-2 rounded-xl p-4 transition-colors hover:bg-accent"
                     >
-                        <AlertTriangle className="h-8 w-8 text-amber-600" />
+                        <AlertTriangle className="h-8 w-8 text-warning" />
                         <span className="text-sm font-medium">Report a problem</span>
                     </button>
                 </Tile>
@@ -833,7 +833,7 @@ export function OperatorHomePage({ user }: { user: AuthUser }) {
                     <div className="space-y-1 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                         {flags.map((f) => (
                             <div key={f.id} className="flex items-center gap-2">
-                                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
+                                <AlertTriangle className="h-3 w-3 shrink-0 text-warning" />
                                 <span className="min-w-0 flex-1 truncate">
                                     <b className="text-foreground">{f.label}</b> · {f.wo} → {f.owner}
                                 </span>
@@ -985,12 +985,12 @@ function MyQuarantineBadges({ row, className = "" }: { row: WorkQueueRow; classN
     return (
         <div className={`flex flex-wrap gap-1.5 ${className}`}>
             {held > 0 && (
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-200">
+                <span className="rounded bg-warning/20 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
                     {held === 1 ? "Held" : `${held} held`} — {parts.join(", ")}
                 </span>
             )}
             {cleared > 0 && (
-                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200">
+                <span className="rounded bg-success/20 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
                     {cleared === 1 ? "Cleared by QA" : `${cleared} cleared by QA`} — complete {cleared === 1 ? "it" : "them"}
                 </span>
             )}
