@@ -10,6 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
+import { plural } from "@/lib/utils";
 import { StockItemCombobox, stockItemFields, useStockItems } from "@/components/receiving/StockItemCombobox";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { useBulkCreateLots, type LotBulkRow } from "@/hooks/useReceivingMutations";
@@ -59,6 +61,9 @@ export function ReceiveLotsBatchPage() {
     const navigate = useNavigate();
     const [rows, setRows] = useState<Row[]>([emptyRow()]);
     const [serverErrors, setServerErrors] = useState<Record<number, unknown>>({});
+    // "<row>:<field>" left once, and whether a submit was tried: errors show from then.
+    const [touched, setTouched] = useState<Set<string>>(new Set());
+    const [attempted, setAttempted] = useState(false);
     const mutation = useBulkCreateLots();
     const { downloadReport } = useReportEmail();
     const stockItems = useStockItems();
@@ -142,14 +147,14 @@ export function ReceiveLotsBatchPage() {
     }
 
     function submit() {
-        if (hasErrors) { toast.error("Fix invalid rows before submitting"); return; }
+        if (hasErrors) { setAttempted(true); toast.error("Fix the marked cells before receiving"); return; }
         setServerErrors({});
         mutation.mutate(
             { lots: rows.map(toPayload) },
             {
                 onSuccess: (data: { count?: number; created_lot_ids?: string[] }) => {
                     const ids = data?.created_lot_ids ?? [];
-                    toast.success(`Received ${data?.count ?? rows.length} lot(s)`, ids.length
+                    toast.success(`Received ${plural(data?.count ?? rows.length, "lot")}`, ids.length
                         ? { action: { label: "Print labels",
                             onClick: () => void downloadReport("material_lot_label", { lot_ids: ids, copies: 1, layout: "thermal" }) } }
                         : undefined);
@@ -196,17 +201,19 @@ export function ReceiveLotsBatchPage() {
             <CardContent>
                 <div onPaste={handlePaste} tabIndex={0} className="overflow-x-auto">
                     <Table>
+                        {/* What a receipt needs comes first (item, how many, when, where); the
+                            optional columns follow, so a scroll hides only those. */}
                         <TableHeader>
                             <TableRow>
-                                <TableHead title="Ours. Leave blank and one is assigned; the supplier's goes in Supplier Lot.">Lot #</TableHead>
                                 <TableHead>Material / part</TableHead>
-                                <TableHead>Supplier</TableHead>
                                 <TableHead>Qty</TableHead>
                                 <TableHead>Count in</TableHead>
                                 <TableHead>Unit</TableHead>
                                 <TableHead>Received</TableHead>
-                                <TableHead>Supplier Lot</TableHead>
                                 <TableHead>Location</TableHead>
+                                <TableHead>Supplier</TableHead>
+                                <TableHead title="Ours. Leave blank and one is assigned; the supplier's goes in Supplier Lot.">Lot #</TableHead>
+                                <TableHead>Supplier Lot</TableHead>
                                 <TableHead>Heat #</TableHead>
                                 <TableHead>Source</TableHead>
                                 <TableHead title="A customer's own material sent in for their job">Customer&rsquo;s own</TableHead>
@@ -215,13 +222,14 @@ export function ReceiveLotsBatchPage() {
                         </TableHeader>
                         <TableBody>
                             {rows.map((r, idx) => {
-                                const e = rowErrors(r);
+                                const all = rowErrors(r);
+                                // Shown once the field is left, or after a submit — not on a
+                                // pristine row (Qty was red before anything was typed).
+                                const e = Object.fromEntries(Object.entries(all)
+                                    .filter(([k]) => attempted || touched.has(`${idx}:${k}`))) as typeof all;
+                                const touch = (k: keyof Row) => () => setTouched((t) => new Set(t).add(`${idx}:${k}`));
                                 return (
                                     <TableRow key={idx} className={serverErrors[idx] ? "bg-destructive/10" : ""}>
-                                        <TableCell>
-                                            <Input value={r.lot_number} placeholder="Assigned" onChange={(ev) => setCell(idx, "lot_number", ev.target.value)}
-                                                className={`min-w-32 font-mono ${e.lot_number ? "border-destructive" : ""}`} />
-                                        </TableCell>
                                         <TableCell>
                                             <StockItemCombobox className="min-w-44" aria-label={`Material or part, row ${idx + 1}`}
                                                 items={stockItems} value={r.item === NONE ? null : r.item}
@@ -234,16 +242,8 @@ export function ReceiveLotsBatchPage() {
                                                 clearLabel="—" placeholder="—" />
                                         </TableCell>
                                         <TableCell>
-                                            <Select value={r.supplier} onValueChange={(v) => setCell(idx, "supplier", v)}>
-                                                <SelectTrigger className="min-w-32"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value={NONE}>—</SelectItem>
-                                                    {companies?.results?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                                                </SelectContent>
-                                            </Select>
-                                        </TableCell>
-                                        <TableCell>
                                             <Input value={r.quantity} onChange={(ev) => setCell(idx, "quantity", ev.target.value)}
+                                                onBlur={touch("quantity")} aria-invalid={!!e.quantity} aria-label={`Quantity, row ${idx + 1}`}
                                                 className={`w-20 ${e.quantity ? "border-destructive" : ""}`} />
                                         </TableCell>
                                         <TableCell>
@@ -257,13 +257,32 @@ export function ReceiveLotsBatchPage() {
                                             </Select>
                                         </TableCell>
                                         <TableCell><Input value={r.unit_of_measure} onChange={(ev) => setCell(idx, "unit_of_measure", ev.target.value)} className="w-16" /></TableCell>
-                                        <TableCell><Input type="date" value={r.received_date} onChange={(ev) => setCell(idx, "received_date", ev.target.value)} className={e.received_date ? "border-destructive" : ""} /></TableCell>
-                                        <TableCell><Input className="min-w-32 font-mono" value={r.supplier_lot_number} onChange={(ev) => setCell(idx, "supplier_lot_number", ev.target.value)} /></TableCell>
-                                        <TableCell className="min-w-44">
+                                        <TableCell>
+                                            <DatePicker value={r.received_date} className="w-36"
+                                                onChange={(v) => { setCell(idx, "received_date", v); touch("received_date")(); }}
+                                                aria-invalid={!!e.received_date} aria-label={`Received, row ${idx + 1}`} />
+                                        </TableCell>
+                                        <TableCell className="min-w-48">
                                             <LocationCombobox aria-label={`Storage location, row ${idx + 1}`} value={r.storage_location}
                                                 onChange={(v) => setCell(idx, "storage_location", v ?? "")} placeholder="Location"
                                                 selectedLabel={r.storage_location} />
                                         </TableCell>
+                                        <TableCell>
+                                            <Select value={r.supplier} onValueChange={(v) => setCell(idx, "supplier", v)}>
+                                                <SelectTrigger className="min-w-32" aria-label={`Supplier, row ${idx + 1}`}><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value={NONE}>—</SelectItem>
+                                                    {companies?.results?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Input value={r.lot_number} placeholder="Assigned" onChange={(ev) => setCell(idx, "lot_number", ev.target.value)}
+                                                aria-label={`Lot number, row ${idx + 1}`}
+                                                className={`min-w-32 font-mono ${e.lot_number ? "border-destructive" : ""}`} />
+                                        </TableCell>
+                                        <TableCell><Input className="min-w-32 font-mono" value={r.supplier_lot_number} aria-label={`Supplier lot, row ${idx + 1}`}
+                                            onChange={(ev) => setCell(idx, "supplier_lot_number", ev.target.value)} /></TableCell>
                                         <TableCell>
                                             <Input value={r.heat_number} onChange={(ev) => setCell(idx, "heat_number", ev.target.value)}
                                                 className="w-24 font-mono" aria-label={`Heat number, row ${idx + 1}`} />
@@ -287,7 +306,8 @@ export function ReceiveLotsBatchPage() {
                                             </Select>
                                         </TableCell>
                                         <TableCell>
-                                            <Button variant="ghost" size="sm" onClick={() => setRows((p) => p.filter((_, i) => i !== idx))} disabled={rows.length === 1}>✕</Button>
+                                            <Button variant="ghost" size="sm" aria-label={`Remove row ${idx + 1}`}
+                                                onClick={() => setRows((p) => p.filter((_, i) => i !== idx))} disabled={rows.length === 1}>✕</Button>
                                         </TableCell>
                                     </TableRow>
                                 );
@@ -297,8 +317,10 @@ export function ReceiveLotsBatchPage() {
                 </div>
                 <div className="mt-4 flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setRows((p) => [...p, emptyRow()])}>Add Row</Button>
-                    <Button size="sm" onClick={submit} disabled={mutation.isPending || hasErrors}>
-                        {mutation.isPending ? "Receiving..." : `Receive ${rows.length} lot${rows.length === 1 ? "" : "s"}`}
+                    {/* Not disabled on errors: a click marks what's missing instead of
+                        a dead button with no reason. */}
+                    <Button size="sm" onClick={submit} disabled={mutation.isPending}>
+                        {mutation.isPending ? "Receiving…" : `Receive ${plural(rows.length, "lot")}`}
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/production/material-lots" })}>Cancel</Button>
                 </div>
