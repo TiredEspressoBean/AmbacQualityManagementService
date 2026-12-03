@@ -385,9 +385,9 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
                     </DialogHeader>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <Label>Decision<RequiredMark /></Label>
+                            <Label htmlFor="ncr-decision">Decision<RequiredMark /></Label>
                             <Select value={type} onValueChange={(v) => v && setType(v as DispositionType)}>
-                                <SelectTrigger><SelectValue placeholder="Choose the decision" /></SelectTrigger>
+                                <SelectTrigger id="ncr-decision"><SelectValue placeholder="Choose the decision" /></SelectTrigger>
                                 <SelectContent>
                                     {decisionsFor((ncr.customer_returns ?? []).length > 0)
                                         .map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
@@ -557,9 +557,9 @@ function HeaderCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boolean; o
                         </div>
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="space-y-2">
-                                <Label>Severity</Label>
+                                <Label htmlFor="ncr-severity">Severity</Label>
                                 <Select value={severity} onValueChange={(v) => v && setSeverity(v)}>
-                                    <SelectTrigger className="w-[300px]"><SelectValue /></SelectTrigger>
+                                    <SelectTrigger id="ncr-severity" className="w-[300px]"><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                         {/* Only the severities it may still take are listed. */}
                                         {SEVERITIES.filter((s) => !decided || rank.indexOf(s.value) >= rank.indexOf(ncr.severity ?? "MINOR"))
@@ -640,8 +640,9 @@ function ContainmentCard({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boole
                                       placeholder="e.g. Segregated the run; re-checked the other bores from this setup" />
                         </div>
                         <div className="space-y-2">
-                            <Label>Performed by <span className="text-muted-foreground">(if not you)</span></Label>
+                            <Label htmlFor="ncr-performed-by">Performed by <span className="text-muted-foreground">(if not you)</span></Label>
                             <Combobox
+                                id="ncr-performed-by"
                                 value={performedBy == null ? null : String(performedBy)}
                                 onChange={(v) => setPerformedBy(v ? Number(v) : null)}
                                 options={employees.options}
@@ -737,8 +738,9 @@ function CorrectContainmentDialog({ ncr, onClose, onDone }: { ncr: Ncr; onClose:
                         <Textarea id="cc-action" value={action} onChange={(e) => setAction(e.target.value)} className="resize-none" />
                     </div>
                     <div className="space-y-2">
-                        <Label>Performed by <span className="text-muted-foreground">(if not the recorder)</span></Label>
+                        <Label htmlFor="cc-performed-by">Performed by <span className="text-muted-foreground">(if not the recorder)</span></Label>
                         <Combobox
+                            id="cc-performed-by"
                             value={performedBy == null ? null : String(performedBy)}
                             onChange={(v) => setPerformedBy(v ? Number(v) : null)}
                             options={employees.options}

@@ -126,9 +126,9 @@ export function NcrCreatePage() {
                         )}
                     </div>
                     <div className="space-y-2">
-                        <Label>Severity<RequiredMark /></Label>
+                        <Label htmlFor="ncr-new-severity">Severity<RequiredMark /></Label>
                         <Select value={severity} onValueChange={(v) => { if (v) { setSeverity(v as Severity); setSeverityChosen(true); } }}>
-                            <SelectTrigger className="w-[320px]"><SelectValue /></SelectTrigger>
+                            <SelectTrigger id="ncr-new-severity" className="w-[320px]"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {SEVERITIES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                             </SelectContent>
