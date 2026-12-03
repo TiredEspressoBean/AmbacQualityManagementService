@@ -523,7 +523,7 @@ export function StepEditorPanel({ node, onUpdate, onDelete, onClose, editable, p
             <Separator />
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5">
-                <Wrench className="h-3.5 w-3.5 text-violet-600" />
+                <Wrench className="h-3.5 w-3.5 text-flow-repair" />
                 Repairs offered here
               </Label>
               <ul className="space-y-1.5">

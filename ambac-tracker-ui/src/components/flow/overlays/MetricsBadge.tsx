@@ -56,7 +56,7 @@ export function MetricsBadge({ metrics, className, compact = true }: MetricsBadg
         <span>{metrics.throughput.toFixed(1)}/hr</span>
       </div>
       {metrics.passRate !== undefined && (
-        <div className="text-green-600">
+        <div className="text-success">
           Pass: {metrics.passRate.toFixed(0)}%
         </div>
       )}

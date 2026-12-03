@@ -565,7 +565,7 @@ export function StepSamplingEditor({ stepId, stepName, open, onOpenChange, readO
 
                         {/* Combined Rate (Primary + Escalation) */}
                         <div className="text-center">
-                          <div className="text-2xl font-bold text-amber-600">{combinedDisplay}</div>
+                          <div className="text-2xl font-bold text-warning">{combinedDisplay}</div>
                           <div className="text-xs text-muted-foreground">
                             Escalated ({primaryDisplay} + {escalationDisplay})
                           </div>
@@ -626,7 +626,7 @@ export function StepSamplingEditor({ stepId, stepName, open, onOpenChange, readO
                     </p>
                   </div>
                   {hasFallbackRules && (
-                    <Badge variant="outline" className="text-amber-600 border-amber-600">
+                    <Badge variant="warning">
                       +{escalationDisplay}
                     </Badge>
                   )}
@@ -805,7 +805,7 @@ export function StepSamplingEditor({ stepId, stepName, open, onOpenChange, readO
                   </div>
                 </div>
                 {numericChars.length === 0 && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-warning">
                     This step has no numeric measurements — add one (Measurements) before using variables sampling.
                   </p>
                 )}
@@ -964,7 +964,7 @@ export function StepSamplingEditor({ stepId, stepName, open, onOpenChange, readO
                     <Alert
                       key={idx}
                       variant={warning.type === 'error' ? 'destructive' : 'default'}
-                      className={warning.type === 'warning' ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/20' : ''}
+                      className={warning.type === 'warning' ? 'border-warning bg-warning/10' : ''}
                     >
                       <AlertTriangle className="h-4 w-4" />
                       <AlertDescription className="text-sm">

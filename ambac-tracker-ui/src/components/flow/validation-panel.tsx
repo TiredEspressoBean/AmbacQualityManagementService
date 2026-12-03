@@ -32,7 +32,7 @@ function ValidationItem({
         'w-full text-left p-2 rounded-md text-sm flex items-start gap-2 transition-colors',
         issue.nodeId && 'hover:bg-accent cursor-pointer',
         !issue.nodeId && 'cursor-default',
-        isError ? 'text-destructive' : 'text-amber-600 dark:text-amber-500'
+        isError ? 'text-destructive' : 'text-warning'
       )}
     >
       {isError ? (
@@ -58,9 +58,9 @@ export function ValidationPanel({
   // No issues - show success state
   if (totalIssues === 0) {
     return (
-      <Card className={cn('border-green-500/50 bg-green-50/50 dark:bg-green-950/20', className)}>
+      <Card className={cn('border-success/50 bg-success/5', className)}>
         <CardHeader className="py-3 px-4">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-green-700 dark:text-green-400">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-success">
             <CheckCircle2 className="h-4 w-4" />
             Process Valid
           </CardTitle>
@@ -74,7 +74,7 @@ export function ValidationPanel({
       className={cn(
         errors.length > 0
           ? 'border-destructive/50 bg-destructive/5'
-          : 'border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20',
+          : 'border-warning/50 bg-warning/5',
         className
       )}
     >
@@ -88,7 +88,7 @@ export function ValidationPanel({
           <CardTitle
             className={cn(
               'text-sm font-medium flex items-center gap-2',
-              errors.length > 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-500'
+              errors.length > 0 ? 'text-destructive' : 'text-warning'
             )}
           >
             {errors.length > 0 ? (

@@ -91,6 +91,14 @@
   /* Running (plan-vs-actual board): an op on the floor now. A hue of its own,
      apart from the on-time/early/late ladder. */
   --running: oklch(0.606 0.25 292.717);
+  /* Process-flow node kinds: a distinct hue each, so a kind reads at a glance
+     on the canvas. Used as border, a soft header tint and the icon. */
+  --flow-decision: oklch(0.666 0.179 58.318);
+  --flow-start: oklch(0.627 0.194 149.214);
+  --flow-rework: oklch(0.646 0.222 41.116);
+  --flow-timer: oklch(0.546 0.245 262.881);
+  --flow-receiving: oklch(0.511 0.262 276.966);
+  --flow-repair: oklch(0.541 0.281 293.009);
 
   /* Form elements */
   --border: var(--brand-border-light, oklch(0.92 0.004 286.32));
@@ -168,6 +176,12 @@
   --info: oklch(0.707 0.165 254.624);
   --info-foreground: oklch(0.21 0.006 285.885);
   --running: oklch(0.702 0.183 293.541);
+  --flow-decision: oklch(0.828 0.189 84.429);
+  --flow-start: oklch(0.792 0.209 151.711);
+  --flow-rework: oklch(0.75 0.183 55.934);
+  --flow-timer: oklch(0.707 0.165 254.624);
+  --flow-receiving: oklch(0.673 0.182 276.935);
+  --flow-repair: oklch(0.702 0.183 293.541);
 
   /* Calendar headcount badge - lighter on the dark cell */
   --cal-headcount-ok: oklch(0.704 0.04 256.788);
@@ -214,6 +228,12 @@
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
   --color-running: var(--running);
+  --color-flow-decision: var(--flow-decision);
+  --color-flow-start: var(--flow-start);
+  --color-flow-rework: var(--flow-rework);
+  --color-flow-timer: var(--flow-timer);
+  --color-flow-receiving: var(--flow-receiving);
+  --color-flow-repair: var(--flow-repair);
   --color-media-chrome: var(--media-chrome);
   --color-media-chrome-foreground: var(--media-chrome-foreground);
   --color-media-chrome-control: var(--media-chrome-control);

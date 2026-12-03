@@ -16,10 +16,10 @@ export function VisitCountBadge({ current, max, className }: VisitCountBadgeProp
 
   const colorClass =
     ratio < 0.5
-      ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
+      ? 'bg-success/15 text-foreground'
       : ratio < 0.8
-        ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300'
-        : 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300';
+        ? 'bg-warning/20 text-foreground'
+        : 'bg-destructive/15 text-foreground';
 
   return (
     <div

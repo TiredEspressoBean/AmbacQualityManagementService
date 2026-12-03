@@ -13,10 +13,10 @@ interface BottleneckIndicatorProps {
  * Get color class based on severity.
  */
 function getSeverityColor(severity: number): string {
-  if (severity < 0.3) return 'text-green-500';
-  if (severity < 0.6) return 'text-yellow-500';
-  if (severity < 0.8) return 'text-orange-500';
-  return 'text-red-500';
+  if (severity < 0.3) return 'text-success';
+  if (severity < 0.6) return 'text-warning';
+  // The top two tiers share a colour; the glow below (pulse at the top) splits them.
+  return 'text-destructive';
 }
 
 /**
@@ -24,9 +24,9 @@ function getSeverityColor(severity: number): string {
  */
 function getGlowClass(severity: number): string {
   if (severity < 0.3) return '';
-  if (severity < 0.6) return 'shadow-yellow-500/30 shadow-lg';
-  if (severity < 0.8) return 'shadow-orange-500/40 shadow-lg';
-  return 'shadow-red-500/50 shadow-xl animate-pulse';
+  if (severity < 0.6) return 'shadow-warning/30 shadow-lg';
+  if (severity < 0.8) return 'shadow-destructive/40 shadow-lg';
+  return 'shadow-destructive/50 shadow-xl animate-pulse';
 }
 
 /**

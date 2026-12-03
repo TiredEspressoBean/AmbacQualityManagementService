@@ -14,7 +14,7 @@ export function BaseHandle({
     <Handle
       {...props}
       className={cn(
-        "dark:border-secondary dark:bg-secondary h-[11px] w-[11px] rounded-full border border-slate-300 bg-slate-100 transition",
+        "h-[11px] w-[11px] rounded-full border border-border bg-secondary transition",
         // An 11px dot is a hard target to hit, and harder still on the shop's
         // tablets — connecting a Pass or Fail branch meant pixel-hunting. The dot
         // stays 11px so the canvas looks the same, and an invisible pseudo-element

@@ -139,11 +139,11 @@ export function StepDocumentsEditor({
     switch (normalizedStatus) {
       case 'APPROVED':
       case 'RELEASED':
-        return <Badge variant="default" className="bg-green-600">{status}</Badge>;
+        return <Badge variant="success">{status}</Badge>;
       case 'DRAFT':
         return <Badge variant="secondary">{status}</Badge>;
       case 'UNDER_REVIEW':
-        return <Badge variant="outline" className="text-amber-600 border-amber-600">{status}</Badge>;
+        return <Badge variant="warning">{status}</Badge>;
       case 'OBSOLETE':
         return <Badge variant="destructive">{status}</Badge>;
       default:

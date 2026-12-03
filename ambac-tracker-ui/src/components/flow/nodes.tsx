@@ -83,7 +83,7 @@ function LiveMetricsBadge({ data }: { data: StepNodeData }) {
   const bg = m.quarantined > 0
     ? 'bg-destructive text-destructive-foreground'
     : m.in_rework > 0
-      ? 'bg-orange-500 text-white'
+      ? 'bg-warning text-warning-foreground'
       : 'bg-primary text-primary-foreground';
   const parts: string[] = [];
   if (m.in_rework > 0) parts.push(`${m.in_rework} rework`);
@@ -139,7 +139,7 @@ function NodeOverlays({ data }: { data: StepNodeData }) {
       if (overlayData.visitedInJourney && overlayData.journeyVisits) {
         const visits = overlayData.journeyVisits.length;
         return (
-          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-500 text-white shadow-sm z-10">
+          <div className="absolute -top-2 -right-2 flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-info text-info-foreground shadow-sm z-10">
             <CheckCircle className="h-3 w-3" />
             {visits > 1 && <span>{visits}x</span>}
           </div>
@@ -151,11 +151,15 @@ function NodeOverlays({ data }: { data: StepNodeData }) {
       if (overlayData.metrics) {
         const severity = overlayData.bottleneckSeverity || 0;
         const bgColor = severity >= 0.8
-          ? 'bg-red-500'
+          ? 'bg-destructive'
           : severity >= 0.6
-            ? 'bg-orange-500'
+            ? 'bg-warning'
             : 'bg-muted';
-        const textColor = severity >= 0.6 ? 'text-white' : 'text-muted-foreground';
+        const textColor = severity >= 0.8
+          ? 'text-destructive-foreground'
+          : severity >= 0.6
+            ? 'text-warning-foreground'
+            : 'text-muted-foreground';
 
         return (
           <div className={cn(
@@ -180,12 +184,12 @@ function NodeOverlays({ data }: { data: StepNodeData }) {
         return (
           <div className="absolute -top-2 -right-2 flex items-center gap-1 z-10">
             {hasQa && (
-              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-purple-500 text-white shadow-sm">
+              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-info text-info-foreground shadow-sm" title="QA sign-off">
                 <ClipboardCheck className="h-3 w-3" />
               </div>
             )}
             {hasSampling && (
-              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-500 text-white shadow-sm">
+              <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-secondary text-secondary-foreground shadow-sm" title="Sampling">
                 <FlaskConical className="h-3 w-3" />
                 <span>{stepData?.min_sampling_rate}%</span>
               </div>
@@ -211,15 +215,15 @@ function getHighlightClass(data: StepNodeData): string {
     case 'workorder':
       return 'ring-2 ring-primary';
     case 'part-journey':
-      return 'ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30';
+      return 'ring-2 ring-info bg-info/10';
     case 'evaluation': {
       const severity = overlayData.bottleneckSeverity || 0;
-      if (severity >= 0.8) return 'ring-2 ring-red-500 shadow-red-500/30 shadow-lg';
-      if (severity >= 0.6) return 'ring-2 ring-orange-500 shadow-orange-500/20 shadow-lg';
+      if (severity >= 0.8) return 'ring-2 ring-destructive shadow-destructive/30 shadow-lg';
+      if (severity >= 0.6) return 'ring-2 ring-warning shadow-warning/20 shadow-lg';
       return '';
     }
     case 'qa-checkpoints':
-      return 'ring-2 ring-purple-500';
+      return 'ring-2 ring-info';
     default:
       return data.highlighted ? 'ring-2 ring-primary' : '';
   }
@@ -253,14 +257,14 @@ TaskNode.displayName = 'TaskNode';
 export const DecisionNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-amber-500",
+      "border-flow-decision",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
       <BaseHandle type="target" position={Position.Left} />
-      <BaseNodeHeader className="bg-amber-50 dark:bg-amber-950/30">
-        <GitBranch className="h-3 w-3 text-amber-600" />
+      <BaseNodeHeader className="bg-flow-decision/10">
+        <GitBranch className="h-3 w-3 text-flow-decision" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
       </BaseNodeHeader>
       <BaseNodeContent>
@@ -277,16 +281,16 @@ export const DecisionNode = memo(({ data }: StepNodeProps) => {
           position={Position.Right}
           id="pass"
           title="Pass"
-          labelClassName="text-xs text-green-600"
-          handleClassName="!bg-green-500 !border-green-600"
+          labelClassName="text-xs text-success"
+          handleClassName="!bg-success !border-success"
         />
         <LabeledHandle
           type="source"
           position={Position.Right}
           id="fail"
           title="Fail"
-          labelClassName="text-xs text-red-600"
-          handleClassName="!bg-red-500 !border-red-600"
+          labelClassName="text-xs text-destructive"
+          handleClassName="!bg-destructive !border-destructive"
         />
       </div>
     </BaseNode>
@@ -298,13 +302,13 @@ DecisionNode.displayName = 'DecisionNode';
 export const StartNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-green-500",
+      "border-flow-start",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
-      <BaseNodeHeader className="bg-green-50 dark:bg-green-950/30">
-        <Play className="h-3 w-3 text-green-600" />
+      <BaseNodeHeader className="bg-flow-start/10">
+        <Play className="h-3 w-3 text-flow-start" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
       </BaseNodeHeader>
       {data.description && (
@@ -324,19 +328,19 @@ StartNode.displayName = 'StartNode';
 export const ReworkNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-orange-500",
+      "border-flow-rework",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
       <BaseHandle type="target" position={Position.Left} />
-      <BaseNodeHeader className="bg-orange-50 dark:bg-orange-950/30">
-        <RefreshCw className="h-3 w-3 text-orange-600" />
+      <BaseNodeHeader className="bg-flow-rework/10">
+        <RefreshCw className="h-3 w-3 text-flow-rework" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
         {data.maxVisits && (
           // A unit's visit count only exists on a run; the process view shows the cap
           // ("?/3" read as broken data, walk 2026-12-02).
-          <span className="text-xs bg-orange-100 dark:bg-orange-900 text-orange-700 dark:text-orange-300 px-1.5 py-0.5 rounded-full font-medium"
+          <span className="text-xs bg-flow-rework/20 text-foreground px-1.5 py-0.5 rounded-full font-medium"
                 title={`At most ${data.maxVisits} visits`}>
             {data.visitNumber != null ? `${data.visitNumber}/${data.maxVisits}` : `max ${data.maxVisits}`}
           </span>
@@ -359,17 +363,17 @@ ReworkNode.displayName = 'ReworkNode';
 export const TimerNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-blue-500",
+      "border-flow-timer",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
       <BaseHandle type="target" position={Position.Left} />
-      <BaseNodeHeader className="bg-blue-50 dark:bg-blue-950/30">
-        <Clock className="h-3 w-3 text-blue-600" />
+      <BaseNodeHeader className="bg-flow-timer/10">
+        <Clock className="h-3 w-3 text-flow-timer" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
         {data.expectedDuration && (
-          <span className="text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded-full font-medium">
+          <span className="text-xs bg-flow-timer/20 text-foreground px-1.5 py-0.5 rounded-full font-medium">
             {data.expectedDuration}
           </span>
         )}
@@ -388,22 +392,24 @@ export const TimerNode = memo(({ data }: StepNodeProps) => {
 TimerNode.displayName = 'TimerNode';
 
 /** Terminal config by status */
-const terminalConfig: Record<string, { icon: typeof CheckCircle; color: string; bgClass: string; textClass: string }> = {
-  COMPLETED: { icon: CheckCircle, color: 'green', bgClass: 'bg-green-50 dark:bg-green-950/30', textClass: 'text-green-600' },
-  SHIPPED: { icon: Truck, color: 'green', bgClass: 'bg-green-50 dark:bg-green-950/30', textClass: 'text-green-600' },
-  STOCK: { icon: Package, color: 'blue', bgClass: 'bg-blue-50 dark:bg-blue-950/30', textClass: 'text-blue-600' },
-  SCRAPPED: { icon: Trash2, color: 'red', bgClass: 'bg-red-50 dark:bg-red-950/30', textClass: 'text-red-600' },
-  RETURNED: { icon: Undo2, color: 'orange', bgClass: 'bg-orange-50 dark:bg-orange-950/30', textClass: 'text-orange-600' },
-  AWAITING_PICKUP: { icon: Clock, color: 'yellow', bgClass: 'bg-yellow-50 dark:bg-yellow-950/30', textClass: 'text-yellow-600' },
-  CORE_BANKED: { icon: PackageOpen, color: 'blue', bgClass: 'bg-blue-50 dark:bg-blue-950/30', textClass: 'text-blue-600' },
-  RMA_CLOSED: { icon: CheckCircle, color: 'gray', bgClass: 'bg-gray-50 dark:bg-gray-800/30', textClass: 'text-gray-600' },
+// Full class names, not built from a colour name: Tailwind only emits classes it
+// finds whole in the source.
+const terminalConfig: Record<string, { icon: typeof CheckCircle; borderClass: string; bgClass: string; textClass: string }> = {
+  COMPLETED: { icon: CheckCircle, borderClass: 'border-success', bgClass: 'bg-success/10', textClass: 'text-success' },
+  SHIPPED: { icon: Truck, borderClass: 'border-success', bgClass: 'bg-success/10', textClass: 'text-success' },
+  STOCK: { icon: Package, borderClass: 'border-info', bgClass: 'bg-info/10', textClass: 'text-info' },
+  SCRAPPED: { icon: Trash2, borderClass: 'border-destructive', bgClass: 'bg-destructive/10', textClass: 'text-destructive' },
+  RETURNED: { icon: Undo2, borderClass: 'border-flow-rework', bgClass: 'bg-flow-rework/10', textClass: 'text-flow-rework' },
+  AWAITING_PICKUP: { icon: Clock, borderClass: 'border-warning', bgClass: 'bg-warning/10', textClass: 'text-warning' },
+  CORE_BANKED: { icon: PackageOpen, borderClass: 'border-info', bgClass: 'bg-info/10', textClass: 'text-info' },
+  RMA_CLOSED: { icon: CheckCircle, borderClass: 'border-border', bgClass: 'bg-muted', textClass: 'text-muted-foreground' },
 };
 
 /** Terminal/end state node - adapts styling based on terminal_status */
 export const TerminalNode = memo(({ data }: StepNodeProps) => {
   const config = terminalConfig[data.terminalStatus || 'COMPLETED'] || terminalConfig.COMPLETED;
   const Icon = config.icon;
-  const borderClass = `border-${config.color}-500`;
+  const borderClass = config.borderClass;
 
   return (
     <BaseNode className={cn(
@@ -435,16 +441,16 @@ TerminalNode.displayName = 'TerminalNode';
 export const ReceivingNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-indigo-500",
+      "border-flow-receiving",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
       <BaseHandle type="target" position={Position.Left} />
-      <BaseNodeHeader className="bg-indigo-50 dark:bg-indigo-950/30">
-        <ClipboardCheck className="h-3 w-3 text-indigo-600" />
+      <BaseNodeHeader className="bg-flow-receiving/10">
+        <ClipboardCheck className="h-3 w-3 text-flow-receiving" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
-        <span className="text-xs bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded-full font-medium">
+        <span className="text-xs bg-flow-receiving/20 text-foreground px-1.5 py-0.5 rounded-full font-medium">
           Receiving
         </span>
       </BaseNodeHeader>
@@ -466,16 +472,16 @@ ReceivingNode.displayName = 'ReceivingNode';
 export const RepairNode = memo(({ data }: StepNodeProps) => {
   return (
     <BaseNode className={cn(
-      "border-violet-500 border-dashed",
+      "border-flow-repair border-dashed",
       getHighlightClass(data)
     )}>
       <NodeOverlays data={data} />
       <LiveMetricsBadge data={data} />
       <BaseHandle type="target" position={Position.Left} />
-      <BaseNodeHeader className="bg-violet-50 dark:bg-violet-950/30">
-        <Wrench className="h-3 w-3 text-violet-600" />
+      <BaseNodeHeader className="bg-flow-repair/10">
+        <Wrench className="h-3 w-3 text-flow-repair" />
         <BaseNodeHeaderTitle>{data.label}</BaseNodeHeaderTitle>
-        <span className="text-xs bg-violet-100 dark:bg-violet-900 text-violet-700 dark:text-violet-300 px-1.5 py-0.5 rounded-full font-medium font-mono">
+        <span className="text-xs bg-flow-repair/20 text-foreground px-1.5 py-0.5 rounded-full font-medium font-mono">
           {data.repairCode || 'no code'}
         </span>
       </BaseNodeHeader>
