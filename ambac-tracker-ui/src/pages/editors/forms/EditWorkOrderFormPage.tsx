@@ -24,9 +24,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Calendar as CalendarIcon } from "lucide-react"
+import { ArrowLeft, Calendar as CalendarIcon } from "lucide-react"
 import { Calendar } from "@/components/ui/calendar"
-import { useParams } from "@tanstack/react-router"
+import { Link, useParams } from "@tanstack/react-router"
 
 import { useRetrieveOrders } from '@/hooks/useRetrieveOrders'
 import { useRetrieveProcesses } from '@/hooks/useRetrieveProcesses'
@@ -200,11 +200,18 @@ export default function WorkOrderFormPage() {
 
 
     return (
-        <div className="container mx-auto max-w-3xl p-6">
+        // The shared create-form shell: 768px of form, the gutter outside, a back link.
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
         <Form {...form}>
-            <h1 className="text-2xl font-bold tracking-tight mb-6">
-                {mode === "edit" ? "Edit Work Order" : "Create Work Order"}
-            </h1>
+            <div className="mb-8">
+                <Link to="/editor/work-orders"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Work orders
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit work order" : "New work order"}
+                </h1>
+            </div>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                 <div className="grid grid-cols-2 gap-4">
                     <FormField
@@ -472,7 +479,14 @@ export default function WorkOrderFormPage() {
                     )}
                 />
 
-                <Button type="submit">Submit</Button>
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" asChild>
+                        <Link to="/editor/work-orders">Cancel</Link>
+                    </Button>
+                    <Button type="submit" disabled={createWorkOrder.isPending || updateWorkOrder.isPending}>
+                        {mode === "edit" ? "Save changes" : "Create work order"}
+                    </Button>
+                </div>
             </form>
         </Form>
 
