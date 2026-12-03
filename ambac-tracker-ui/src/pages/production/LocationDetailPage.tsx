@@ -152,7 +152,7 @@ export function LocationDetailPage() {
                                         {data.lots.map((l) => (
                                             <tr key={l.id} className="border-b last:border-0">
                                                 <td className="py-2 pr-3"><Link to="/production/material-lots/$lotId" params={{ lotId: l.id }} className="font-mono hover:underline">{l.lot_number}</Link></td>
-                                                <td className="py-2 pr-3">{l.item_name || "—"}{l.owner_name && <span className="ml-1 text-xs text-info">·{l.owner_name}&rsquo;s</span>}</td>
+                                                <td className="py-2 pr-3">{l.item_name || "—"}{l.owner_name && <span className="ml-1 text-xs text-info">· {l.owner_name}&rsquo;s</span>}</td>
                                                 <td className="py-2 pr-3 text-right tabular-nums">{l.quantity_remaining} {l.unit_of_measure}</td>
                                                 <td className="py-2 pr-3"><Badge variant="outline">{l.status.replace(/_/g, " ").toLowerCase()}</Badge></td>
                                                 <td className="py-2 text-muted-foreground">{l.sublocation ?? "here"}</td>
