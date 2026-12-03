@@ -2,7 +2,7 @@
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 
 import { Combobox } from "@/components/ui/combobox";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -85,15 +85,24 @@ const required = {
 type AddNoteBody = Parameters<typeof api.api_Orders_add_note_create>[0];
 type NoteVisibility = NonNullable<AddNoteBody["visibility"]>;
 
-export default function OrderFormPage() {
-    const navigate = useNavigate();
-    const matchRoute = useMatchRoute();
-    const [companySearch, setCompanySearch] = useState("");
-    const [newNote, setNewNote] = useState("");
-    const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>("VISIBLE");
-    const [notesExpanded, setNotesExpanded] = useState(false);
-    const queryClient = useQueryClient();
+type Order = NonNullable<ReturnType<typeof useRetrieveOrder>["data"]>;
 
+/** The form's starting values: the order's own on edit, the model defaults on create. */
+function initialValues(order: Order | undefined): FormValues {
+    return {
+        name: order?.name || "",
+        customer: order?.customer ?? undefined,
+        estimated_completion: order?.estimated_completion ? parseDateOnly(order.estimated_completion) : undefined,
+        order_status: order?.order_status || DEFAULT_ORDER_STATUS,
+        current_hubspot_gate: order?.current_hubspot_gate ?? undefined,
+        current_milestone: order?.current_milestone ?? undefined,
+        company: order?.company ?? undefined,
+        archived: order?.archived || false,
+    };
+}
+
+export default function OrderFormPage() {
+    const matchRoute = useMatchRoute();
     const isEditing = !!matchRoute({ to: ordersEditFormRoute.id, fuzzy: true });
 
     let orderId: string | undefined = undefined;
@@ -102,9 +111,40 @@ export default function OrderFormPage() {
         orderId = id;
     }
 
-    const { data: order, isLoading } = useRetrieveOrder(orderId ?? "", {
+    const { data: order } = useRetrieveOrder(orderId ?? "", {
         enabled: !!orderId,
     });
+
+    // On edit, the form mounts only once the order is here, with the order's values
+    // as its defaults. Mounting first and resetting later left Company, Customer and
+    // Status blank on a loaded order (the status Select's hidden native select fired
+    // onValueChange("") during the swap), and a save from there overwrote them.
+    if (isEditing && !order) {
+        return (
+            <div className="max-w-4xl mx-auto py-10">
+                <div className="animate-pulse">
+                    <div className="h-8 bg-muted rounded mb-4"></div>
+                    <div className="h-4 bg-muted rounded mb-8"></div>
+                    <div className="h-32 bg-muted rounded"></div>
+                </div>
+            </div>
+        );
+    }
+
+    return <OrderFormBody key={orderId ?? "new"} isEditing={isEditing} orderId={orderId} order={order} />;
+}
+
+function OrderFormBody({ isEditing, orderId, order }: {
+    isEditing: boolean;
+    orderId: string | undefined;
+    order: Order | undefined;
+}) {
+    const navigate = useNavigate();
+    const [companySearch, setCompanySearch] = useState("");
+    const [newNote, setNewNote] = useState("");
+    const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>("VISIBLE");
+    const [notesExpanded, setNotesExpanded] = useState(false);
+    const queryClient = useQueryClient();
 
     const { data: milestones = [] } = useListMilestones();
     // NOTE: api_Customers_list does not support search; all customers loaded, filtered client-side
@@ -137,35 +177,12 @@ export default function OrderFormPage() {
         },
     });
 
+    // Read once at mount: a refetch (adding a note) mustn't reset edits in progress.
+    const [defaultValues] = useState(() => initialValues(order));
     const form = useForm<FormValues>({
         resolver: zodResolver(formSchema),
-        defaultValues: {
-            name: "",
-            customer: undefined,
-            estimated_completion: undefined,
-            order_status: DEFAULT_ORDER_STATUS,
-            current_hubspot_gate: undefined,
-            current_milestone: undefined,
-            company: undefined,
-            archived: false,
-        },
+        defaultValues,
     });
-
-    // Reset form when order data loads
-    useEffect(() => {
-        if (isEditing && order) {
-            form.reset({
-                name: order.name || "",
-                customer: order.customer ?? undefined,
-                estimated_completion: order.estimated_completion ? parseDateOnly(order.estimated_completion) : undefined,
-                order_status: order.order_status || DEFAULT_ORDER_STATUS,
-                current_hubspot_gate: order.current_hubspot_gate ?? undefined,
-                current_milestone: order.current_milestone ?? undefined,
-                company: order.company ?? undefined,
-                archived: order.archived || false,
-            });
-        }
-    }, [isEditing, order, form, milestones.length]);
 
     function onSubmit(values: FormValues) {
         const submitData = {
@@ -201,20 +218,6 @@ export default function OrderFormPage() {
             });
         }
     }
-
-    // Show loading state
-    if (isEditing && isLoading) {
-        return (
-            <div className="max-w-4xl mx-auto py-10">
-                <div className="animate-pulse">
-                    <div className="h-8 bg-muted rounded mb-4"></div>
-                    <div className="h-4 bg-muted rounded mb-8"></div>
-                    <div className="h-32 bg-muted rounded"></div>
-                </div>
-            </div>
-        );
-    }
-
 
     return (
         <div className="max-w-4xl mx-auto py-10">
@@ -259,7 +262,7 @@ export default function OrderFormPage() {
                                             onChange={(v) => v && form.setValue("company", v)}
                                             options={(companies?.results ?? []).map((c) => ({ value: c.id, label: c.name }))}
                                             onSearch={setCompanySearch}
-                                            selectedLabel={(order?.company_info as { name?: string } | null | undefined)?.name}
+                                            selectedLabel={order?.company_name ?? undefined}
                                             placeholder="Select company"
                                             searchPlaceholder="Search companies..."
                                             emptyText="No companies found."
@@ -287,6 +290,9 @@ export default function OrderFormPage() {
                                                 value: String(c.id), label: `${c.first_name} ${c.last_name}`,
                                                 ...(c.email ? { description: c.email } : {}),
                                             }))}
+                                            selectedLabel={order?.customer_first_name || order?.customer_last_name
+                                                ? `${order.customer_first_name ?? ""} ${order.customer_last_name ?? ""}`.trim()
+                                                : undefined}
                                             placeholder="Select customer"
                                             searchPlaceholder="Search customers..."
                                             emptyText="No customers found."
@@ -352,7 +358,8 @@ export default function OrderFormPage() {
                         render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Order Status</FormLabel>
-                                <Select onValueChange={field.onChange} value={field.value}>
+                                {/* Radix's hidden native select can report "" — never a status. */}
+                                <Select onValueChange={(v) => v && field.onChange(v)} value={field.value}>
                                     <FormControl>
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select order status" />
