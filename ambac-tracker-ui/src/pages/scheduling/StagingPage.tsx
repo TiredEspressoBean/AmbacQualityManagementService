@@ -610,12 +610,20 @@ export function StagingPage() {
           <section key={s.work_center_id} className="mb-5 space-y-2 break-inside-avoid">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               {s.name}
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                {s.jobs.length} job{s.jobs.length === 1 ? "" : "s"}
-              </Badge>
-              <span className="text-xs font-normal text-muted-foreground">
-                {s.staged_count}/{s.jobs.length} staged
-              </span>
+              {/* Counted over the jobs that have something to stage: a station of
+                  nothing-to-pick jobs read "0/6 staged", as if no work had been done. */}
+              {cards.length > 0 ? (
+                <>
+                  <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                    {plural(cards.length, "job")}
+                  </Badge>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {cards.filter((j) => j.staged_at).length}/{cards.length} staged
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs font-normal text-muted-foreground">Nothing to stage</span>
+              )}
               {s.short_count > 0 && (
                 <Badge
                   variant="outline"

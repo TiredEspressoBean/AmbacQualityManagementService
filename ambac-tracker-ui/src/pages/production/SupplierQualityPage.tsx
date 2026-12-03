@@ -127,7 +127,8 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
                     <>
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <Metric label="Lots received" value={String(sc.lots_received)} />
-                            <Metric label="Accepted" value={String(sc.lots_accepted)} tone="good" />
+                            {/* Zero accepted isn't good news: neutral, not green. */}
+                            <Metric label="Accepted" value={String(sc.lots_accepted)} tone={sc.lots_accepted > 0 ? "good" : undefined} />
                             <Metric label="Rejected" value={String(sc.lots_rejected)} tone={sc.lots_rejected > 0 ? "bad" : undefined} />
                             {/* No lot decided yet: no rate to show, and not a green 0%. */}
                             {sc.lots_accepted + sc.lots_rejected === 0
