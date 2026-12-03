@@ -172,11 +172,14 @@ class FrozenFenceTests(TenantContextMixin, TestCase):
         r1, t = self._held_task()
         ScheduledTask.objects.filter(schedule=r1).update(
             start_time=timezone.now() - timedelta(hours=3), end_time=timezone.now() - timedelta(hours=2))
+        # "Now" as the solve saw it: read after the solve, the minute could tick over
+        # while it ran (it did under --parallel 8: 14:52 vs 14:53).
+        before = timezone.now().replace(second=0, microsecond=0)
         r2 = self._solve()
         self.assertNotIn('slot_past', self._freed_codes(r2))
         t2 = r2.tasks.get(step=self.turn)
         self.assertEqual(t2.machine_id, t.machine_id)
-        self.assertGreaterEqual(t2.start_time, timezone.now().replace(second=0, microsecond=0))
+        self.assertGreaterEqual(t2.start_time, before)
 
     def test_c_passed_slots_keep_their_planned_order_on_the_machine(self):
         """Every passed slot slides to "now"; held work must still keep the order it
