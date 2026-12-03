@@ -77,6 +77,10 @@ export const notificationSchedulesKeys = {
 // Query option factories
 // =============================================================================
 
+// Shown whole, with no pager: one page well past any tenant's count (see ALL_RULES in
+// notificationRules.ts — the API's default page of 25 hid the rest).
+const ALL_SCHEDULES = 1000;
+
 export const tenantSchedulesOptions = (filters: SchedulesListFilters = {}) =>
     queryOptions({
         queryKey: notificationSchedulesKeys.list("tenant", filters),
@@ -86,7 +90,7 @@ export const tenantSchedulesOptions = (filters: SchedulesListFilters = {}) =>
                     search: filters.search,
                     provider_kind: filters.provider_kind,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_SCHEDULES,
                     offset: filters.offset,
                 },
             }) as Promise<PaginatedTenantScheduleList>,
@@ -109,7 +113,7 @@ export const customerSchedulesOptions = (filters: CustomerSchedulesListFilters =
                 queries: {
                     search: filters.search,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_SCHEDULES,
                     offset: filters.offset,
                     customer: filters.customer,
                 },
@@ -133,7 +137,7 @@ export const personalSchedulesOptions = (filters: SchedulesListFilters = {}) =>
                 queries: {
                     search: filters.search,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_SCHEDULES,
                     offset: filters.offset,
                 },
             }) as Promise<PaginatedPersonalScheduleList>,

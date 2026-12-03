@@ -83,6 +83,11 @@ export const notificationRulesKeys = {
 // Query option factories — tenant scope
 // =============================================================================
 
+// The rule lists are shown whole, with no pager: unpaged, the API's default page of 25
+// hid the rest (27 staff rules, 2 invisible to everyone — walk 2026-12-03). A tenant's
+// rules number in the tens, so one page well past that is the whole list.
+const ALL_RULES = 1000;
+
 export const tenantRulesOptions = (filters: RulesListFilters = {}) =>
     queryOptions({
         queryKey: notificationRulesKeys.list("tenant", filters),
@@ -91,7 +96,7 @@ export const tenantRulesOptions = (filters: RulesListFilters = {}) =>
                 queries: {
                     search: filters.search,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_RULES,
                     offset: filters.offset,
                 },
             }) as Promise<PaginatedTenantRuleList>,
@@ -118,7 +123,7 @@ export const customerRulesOptions = (filters: CustomerRulesListFilters = {}) =>
                 queries: {
                     search: filters.search,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_RULES,
                     offset: filters.offset,
                     customer: filters.customer,
                 },
@@ -146,7 +151,7 @@ export const personalRulesOptions = (filters: RulesListFilters = {}) =>
                 queries: {
                     search: filters.search,
                     ordering: filters.ordering,
-                    limit: filters.limit,
+                    limit: filters.limit ?? ALL_RULES,
                     offset: filters.offset,
                 },
             }) as Promise<PaginatedPersonalRuleList>,

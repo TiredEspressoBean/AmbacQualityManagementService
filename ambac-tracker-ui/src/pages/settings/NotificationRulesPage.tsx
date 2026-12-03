@@ -430,12 +430,15 @@ function ChannelsCell({ channels }: { channels: readonly string[] }) {
 
 function RowActions({
     enabled,
+    name,
     onToggle,
     onEdit,
     onDelete,
     personal = false,
 }: {
     enabled: boolean;
+    /** The rule's name, so each control says which rule it acts on. */
+    name: string;
     onToggle: (enabled: boolean) => void;
     onEdit: () => void;
     onDelete: () => void;
@@ -452,17 +455,17 @@ function RowActions({
         <>
             <TableCell>
                 <Switch checked={enabled} onCheckedChange={onToggle} disabled={!mayChange}
-                    aria-label={enabled ? "Active" : "Inactive"} />
+                    aria-label={`Active: ${name}`} />
             </TableCell>
             {/* Side by side: once table cells wrapped, the two icons stacked (89px rows). */}
             <TableCell className="whitespace-nowrap text-right">
                 {mayChange && (
-                    <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
+                    <Button size="icon" variant="ghost" aria-label={`Edit ${name}`} onClick={onEdit}>
                         <Pencil className="h-4 w-4" />
                     </Button>
                 )}
                 {mayDelete && (
-                    <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
+                    <Button size="icon" variant="ghost" aria-label={`Delete ${name}`} onClick={onDelete}>
                         <Trash2 className="h-4 w-4" />
                     </Button>
                 )}
@@ -515,6 +518,7 @@ function TenantRuleRow({
             <TableCell><ChannelsCell channels={asChannelList(rule.channels)} /></TableCell>
             <RowActions
                 enabled={rule.enabled ?? true}
+                name={rule.name || "unnamed rule"}
                 onToggle={onToggle}
                 onEdit={onEdit}
                 onDelete={onDelete}
@@ -565,6 +569,7 @@ function CustomerRuleRow({
             <TableCell><ChannelsCell channels={asChannelList(rule.channels)} /></TableCell>
             <RowActions
                 enabled={rule.enabled ?? true}
+                name={rule.name || "unnamed rule"}
                 onToggle={onToggle}
                 onEdit={onEdit}
                 onDelete={onDelete}
@@ -599,6 +604,7 @@ function PersonalRuleRow({
             <TableCell><ChannelsCell channels={asChannelList(rule.channels)} /></TableCell>
             <RowActions
                 enabled={rule.enabled ?? true}
+                name={rule.name || "unnamed rule"}
                 onToggle={onToggle}
                 onEdit={onEdit}
                 onDelete={onDelete}
@@ -837,16 +843,16 @@ function ScheduleRow({
             </TableCell>
             <TableCell>
                 <Switch checked={row.enabled ?? true} onCheckedChange={onToggle} disabled={!mayChange}
-                    aria-label={(row.enabled ?? true) ? "Active" : "Inactive"} />
+                    aria-label={`Active: ${row.name || "unnamed schedule"}`} />
             </TableCell>
             <TableCell className="whitespace-nowrap text-right">
                 {mayChange && (
-                    <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
+                    <Button size="icon" variant="ghost" aria-label={`Edit ${row.name || "unnamed schedule"}`} onClick={onEdit}>
                         <Pencil className="h-4 w-4" />
                     </Button>
                 )}
                 {mayDelete && (
-                    <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
+                    <Button size="icon" variant="ghost" aria-label={`Delete ${row.name || "unnamed schedule"}`} onClick={onDelete}>
                         <Trash2 className="h-4 w-4" />
                     </Button>
                 )}
