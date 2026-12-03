@@ -541,8 +541,10 @@ export function ModelEditorPage<T extends { id: string | number }>({
     // Get filterable fields from metadata (choice and boolean types only for now)
     const filterableFields = useMemo(() => {
         if (!metadata?.filters) return [];
+        // Archived has its own "Show archived" toggle in the toolbar; listing it as a
+        // filter too gave two controls for one thing (walk 2026-12-03).
         return Object.values(metadata.filters).filter(
-            (f) => (f.type === 'choice' || f.type === 'boolean') && f.choices
+            (f) => (f.type === 'choice' || f.type === 'boolean') && f.choices && f.name !== 'archived'
         );
     }, [metadata]);
 
