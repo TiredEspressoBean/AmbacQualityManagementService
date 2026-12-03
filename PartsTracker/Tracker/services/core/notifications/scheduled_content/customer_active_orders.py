@@ -72,7 +72,7 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
     name = "customer_active_orders"
     title = "Customer active orders"
     description = (
-        "A customer's open orders: quotes requested, pending, in progress and on hold."
+        "A customer's open orders: enquiries (RFI), pending, in progress and on hold."
     )
     param_serializer_class = _CustomerActiveOrdersParams
 
