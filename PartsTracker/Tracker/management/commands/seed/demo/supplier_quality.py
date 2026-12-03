@@ -71,7 +71,8 @@ class DemoSupplierQualitySeeder(BaseSeeder):
         def supplier(name, desc):
             c, _ = Companies.objects.update_or_create(
                 tenant=self.tenant, name=name,
-                defaults={"description": desc},
+                # Suppliers, said so (ruling 2026-12-03: no type is assumed).
+                defaults={"description": desc, "is_supplier": True, "is_customer": False},
             )
             return c
 

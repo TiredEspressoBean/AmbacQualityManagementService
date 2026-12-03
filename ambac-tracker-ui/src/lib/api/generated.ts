@@ -1908,7 +1908,7 @@ export type Company = {
    * @maxLength 50
    */
   name: string;
-  description: string;
+  description?: string | undefined;
   hubspot_api_id?:
     | /**
      * @maxLength 50
@@ -1974,10 +1974,7 @@ export type CompanyRequest = {
    * @maxLength 50
    */
   name: string;
-  /**
-   * @minLength 1
-   */
-  description: string;
+  description?: string | undefined;
   hubspot_api_id?:
     | /**
      * @maxLength 50
@@ -13921,9 +13918,6 @@ export type PatchedCompanyRequest = Partial<{
    * @maxLength 50
    */
   name: string;
-  /**
-   * @minLength 1
-   */
   description: string;
   /**
    * @maxLength 50
@@ -21190,7 +21184,7 @@ const NullEnum = z.null();
 const Company = z.object({
   id: z.string().uuid(),
   name: z.string().max(50),
-  description: z.string(),
+  description: z.string().optional(),
   hubspot_api_id: z.string().max(50).nullish(),
   default_outside_process_turnaround_days: z
     .number()
@@ -21219,7 +21213,7 @@ const PaginatedCompanyList = z.object({
 });
 const CompanyRequest = z.object({
   name: z.string().min(1).max(50),
-  description: z.string().min(1),
+  description: z.string().optional(),
   hubspot_api_id: z.string().max(50).nullish(),
   default_outside_process_turnaround_days: z
     .number()
@@ -21239,7 +21233,7 @@ const CompanyRequest = z.object({
 const PatchedCompanyRequest = z
   .object({
     name: z.string().min(1).max(50),
-    description: z.string().min(1),
+    description: z.string(),
     hubspot_api_id: z.string().max(50).nullable(),
     default_outside_process_turnaround_days: z
       .number()

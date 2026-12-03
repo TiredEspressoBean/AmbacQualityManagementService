@@ -62,7 +62,10 @@ class UserSeeder(BaseSeeder):
                 tenant=self.tenant,
                 name=name,
                 description=f"{desc} - {company_type}",
-                hubspot_api_id=f"HS_{company_type}_{len(companies):03d}"
+                hubspot_api_id=f"HS_{company_type}_{len(companies):03d}",
+                # Named, not left to the column default (ruling 2026-12-03).
+                is_customer=True,
+                is_supplier=True,
             )
             companies.append(company)
 

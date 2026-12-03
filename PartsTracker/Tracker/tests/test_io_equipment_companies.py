@@ -139,9 +139,16 @@ class CompanyImportExportTests(ImportExportTestCase):
 
     def test_a_typed_csv_creates_companies(self):
         from Tracker.models import Companies
-        body = self.import_csv("name,description\nAcme Castings,Foundry\n", mode="create")
+        body = self.import_csv("name,description,is_supplier\nAcme Castings,Foundry,TRUE\n", mode="create")
         self.assertEqual(body["summary"]["created"], 1, body)
-        self.assertEqual(Companies.objects.get(name="Acme Castings").description, "Foundry")
+        acme = Companies.objects.get(name="Acme Castings")
+        self.assertEqual(acme.description, "Foundry")
+        self.assertTrue(acme.is_supplier)
+
+    def test_a_new_row_must_say_what_the_company_is(self):
+        """No type is assumed (user ruling 2026-12-03), from a sheet as from the form."""
+        body = self.import_csv("name,description\nNobody Inc,Unknown\n", mode="create")
+        self.assert_row_errors(body, mentions="customer, a supplier or both")
 
     def test_a_row_is_matched_on_its_name_and_a_content_edit_versions(self):
         from Tracker.models import Companies

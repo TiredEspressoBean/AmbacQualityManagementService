@@ -71,6 +71,27 @@ class _Fixture(APITestCase):
 
 
 class CompanyTests(_Fixture):
+    def test_a_new_company_must_say_what_it_is_to_us(self):
+        """No type is assumed (user ruling 2026-12-03): a company sent with neither box
+        ticked, or without saying, is refused with the reason."""
+        for body in ({"name": "Nobody Inc"},
+                     {"name": "Nobody Inc", "is_customer": False, "is_supplier": False}):
+            resp = self.client.post("/api/Companies/", body, format="json")
+            self.assertEqual(resp.status_code, 400, resp.content)
+            self.assertIn("customer, a supplier or both", str(resp.json()))
+
+    def test_an_edit_may_not_leave_a_company_with_neither_type(self):
+        resp = self.client.patch(f"/api/Companies/{self.vendor.id}/", {"is_supplier": False}, format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+
+    def test_a_description_is_optional(self):
+        """A company is often just its name (user ruling 2026-12-03)."""
+        resp = self.client.post("/api/Companies/", {"name": "Brief Co", "is_customer": True, "description": ""},
+                                format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+        resp = self.client.post("/api/Companies/", {"name": "Briefer Co", "is_supplier": True}, format="json")
+        self.assertEqual(resp.status_code, 201, resp.content)
+
     def test_pickers_can_ask_for_suppliers_or_customers(self):
         sup = {c["name"] for c in self.client.get("/api/Companies/?is_supplier=true").json()["results"]}
         cus = {c["name"] for c in self.client.get("/api/Companies/?is_customer=true").json()["results"]}

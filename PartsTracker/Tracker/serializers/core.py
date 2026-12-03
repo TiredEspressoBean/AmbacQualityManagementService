@@ -333,6 +333,9 @@ class EmployeeSelectSerializer(serializers.ModelSerializer):
         fields = ('id', 'first_name', 'last_name', 'email')
 
 
+COMPANY_TYPE_REQUIRED = "Choose whether this company is a customer, a supplier or both."
+
+
 class CompanySerializer(SecureModelMixin):
     """Company serializer with secure filtering.
 
@@ -372,6 +375,23 @@ class CompanySerializer(SecureModelMixin):
     @extend_schema_field(serializers.IntegerField())
     def get_user_count(self, obj):
         return obj.users.filter(is_active=True).count()
+
+    def validate(self, attrs):
+        """A company is a customer, a supplier or both, chosen by whoever creates or
+        edits it (user ruling 2026-12-03): no type is assumed. On create both flags must
+        be sent; on an edit the result after the change must keep at least one."""
+        attrs = super().validate(attrs)
+        if self.instance is None:
+            if 'is_customer' not in attrs and 'is_supplier' not in attrs:
+                raise serializers.ValidationError({'is_customer': [COMPANY_TYPE_REQUIRED]})
+            customer = attrs.get('is_customer', False)
+            supplier = attrs.get('is_supplier', False)
+        else:
+            customer = attrs.get('is_customer', self.instance.is_customer)
+            supplier = attrs.get('is_supplier', self.instance.is_supplier)
+        if not (customer or supplier):
+            raise serializers.ValidationError({'is_customer': [COMPANY_TYPE_REQUIRED]})
+        return attrs
 
     def update(self, instance, validated_data):
         """Route content edits through `create_new_version`; let

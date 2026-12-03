@@ -478,7 +478,10 @@ def seed_own_company(tenant) -> dict:
     _, created = Companies.objects.get_or_create(
         tenant=tenant,
         name=tenant.name,
-        defaults={'description': f"{tenant.name} - own organization"},
+        # Both, named (ruling 2026-12-03: no type assumed; the own company stays both,
+        # decision 10/19).
+        defaults={'description': f"{tenant.name} - own organization",
+                  'is_customer': True, 'is_supplier': True},
     )
     return {'created': 1 if created else 0, 'skipped': 0 if created else 1}
 

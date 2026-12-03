@@ -56593,7 +56593,6 @@ components:
           readOnly: true
       required:
       - created_at
-      - description
       - id
       - name
       - updated_at
@@ -56616,7 +56615,6 @@ components:
           maxLength: 50
         description:
           type: string
-          minLength: 1
         hubspot_api_id:
           type: string
           nullable: true
@@ -56657,7 +56655,6 @@ components:
         archived:
           type: boolean
       required:
-      - description
       - name
     CompetencyLevelEnum:
       enum:
@@ -73721,7 +73718,6 @@ components:
           maxLength: 50
         description:
           type: string
-          minLength: 1
         hubspot_api_id:
           type: string
           nullable: true

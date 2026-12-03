@@ -83,8 +83,9 @@ export default function CompanyFormPage() {
             description: "",
             default_outside_process_turnaround_days: null,
             default_core_fulfilment_mode: null,
-            is_customer: true,
-            is_supplier: true,
+            // Unticked: whoever creates a company says what it is (ruling 2026-12-03).
+            is_customer: false,
+            is_supplier: false,
             address: "",
             requires_coc_on_shipment: false,
         },
@@ -102,8 +103,8 @@ export default function CompanyFormPage() {
                     company.default_outside_process_turnaround_days ?? null,
                 default_core_fulfilment_mode:
                     company.default_core_fulfilment_mode || null,
-                is_customer: company.is_customer ?? true,
-                is_supplier: company.is_supplier ?? true,
+                is_customer: company.is_customer ?? false,
+                is_supplier: company.is_supplier ?? false,
                 address: company.address ?? "",
                 requires_coc_on_shipment: company.requires_coc_on_shipment ?? false,
             });
@@ -114,6 +115,11 @@ export default function CompanyFormPage() {
     const updateCompany = useUpdateCompanies();
 
     function onSubmit(values: FormValues) {
+        // The server refuses neither too; saying so here keeps the form from round-tripping.
+        if (!values.is_customer && !values.is_supplier) {
+            form.setError("is_customer", { message: "Choose whether this company is a customer, a supplier or both." });
+            return;
+        }
         const submitData = {
             name: values.name,
             description: values.description,
@@ -122,8 +128,8 @@ export default function CompanyFormPage() {
             default_outside_process_turnaround_days:
                 values.default_outside_process_turnaround_days ?? null,
             default_core_fulfilment_mode: values.default_core_fulfilment_mode || null,
-            is_customer: values.is_customer ?? true,
-            is_supplier: values.is_supplier ?? true,
+            is_customer: values.is_customer ?? false,
+            is_supplier: values.is_supplier ?? false,
             address: values.address ?? "",
             requires_coc_on_shipment: values.requires_coc_on_shipment ?? false,
         };
@@ -236,7 +242,10 @@ export default function CompanyFormPage() {
                                         <FormDescription>Buys from us — offered on orders.</FormDescription>
                                     </div>
                                     <FormControl>
-                                        <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                                        <Switch checked={field.value ?? false} onCheckedChange={(v) => {
+                                            field.onChange(v);
+                                            form.clearErrors("is_customer");
+                                        }} />
                                     </FormControl>
                                 </FormItem>
                             )}
@@ -251,11 +260,20 @@ export default function CompanyFormPage() {
                                         <FormDescription>Sells to us — offered on receipts and qualifications.</FormDescription>
                                     </div>
                                     <FormControl>
-                                        <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                                        <Switch checked={field.value ?? false} onCheckedChange={(v) => {
+                                            field.onChange(v);
+                                            form.clearErrors("is_customer");
+                                        }} />
                                     </FormControl>
                                 </FormItem>
                             )}
                         />
+                        {/* The type rule's message, under both switches. */}
+                        {form.formState.errors.is_customer?.message && (
+                            <p className="col-span-2 text-sm text-destructive" role="alert">
+                                {form.formState.errors.is_customer.message}
+                            </p>
+                        )}
                     </div>
 
                     <FormField

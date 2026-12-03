@@ -1555,7 +1555,8 @@ class Companies(SecureModel):
     name = models.CharField(max_length=50)
     """The display name of the company or customer."""
 
-    description = models.TextField()
+    # Optional (user ruling 2026-12-03): a company is often just its name.
+    description = models.TextField(blank=True, default="")
     """A longer text description providing context or background on the company."""
 
     hubspot_api_id = models.CharField(max_length=50, null=True, blank=True)
@@ -1590,9 +1591,12 @@ class Companies(SecureModel):
     adds ceremony. So "unknown" has to be representable, and visibly so, rather than
     silently collapsing into the cheaper-looking option."""
 
-    # What the company is to us. Both default True so existing companies keep showing
-    # everywhere until someone narrows them; a company can be both (a customer who
-    # also supplies cores). Pickers ask for suppliers or customers, not "companies".
+    # What the company is to us; a company can be both (a customer who also supplies
+    # cores). Pickers ask for suppliers or customers, not "companies". Whoever creates a
+    # company chooses (user ruling 2026-12-03): the form starts unticked, the API refuses
+    # neither (CompanySerializer.validate), and the import, workbook, seed and bootstrap
+    # paths set both explicitly. The column default is kept only for rows made in code;
+    # no product path relies on it.
     is_customer = models.BooleanField(default=True, help_text="Buys from us.")
     is_supplier = models.BooleanField(default=True, help_text="Sells to us.")
     address = models.TextField(

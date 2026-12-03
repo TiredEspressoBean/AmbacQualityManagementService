@@ -24009,7 +24009,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             name: string;
-            description: string;
+            description?: string;
             hubspot_api_id?: string | null;
             /** @description Default subcontract turnaround (calendar days) when this company is a step's outside-process vendor and the step doesn't specify its own lead time. Used by the scheduler to reserve elapsed vendor time for outside-process operations. */
             default_outside_process_turnaround_days?: number | null;
@@ -24047,7 +24047,7 @@ export interface components {
          */
         CompanyRequest: {
             name: string;
-            description: string;
+            description?: string;
             hubspot_api_id?: string | null;
             /** @description Default subcontract turnaround (calendar days) when this company is a step's outside-process vendor and the step doesn't specify its own lead time. Used by the scheduler to reserve elapsed vendor time for outside-process operations. */
             default_outside_process_turnaround_days?: number | null;

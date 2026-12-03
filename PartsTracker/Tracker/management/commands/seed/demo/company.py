@@ -87,6 +87,10 @@ class DemoCompanySeeder(BaseSeeder):
             name=company_data['name'],
             defaults={
                 'description': company_data.get('description', ''),
+                # Named, not left to the column default (ruling 2026-12-03). Both, as
+                # before: the demo uses its customers as core sources too.
+                'is_customer': True,
+                'is_supplier': True,
             }
         )
 

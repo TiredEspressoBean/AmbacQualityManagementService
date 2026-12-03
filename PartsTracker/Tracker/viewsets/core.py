@@ -1043,6 +1043,28 @@ class VersionedLikeTheAPIImport(BaseCSVImportSerializer):
                             'change_description': "Imported from a spreadsheet"})
 
 
+class CompanyImport(VersionedLikeTheAPIImport):
+    """A sheet row is a company the way the API's are: a customer, a supplier or both,
+    said on the row (user ruling 2026-12-03) — a new row must name its type, and an
+    edit may not leave a company with neither."""
+
+    def _refuse_no_type(self, customer, supplier):
+        from Tracker.serializers.core import COMPANY_TYPE_REQUIRED
+        if not (customer or supplier):
+            raise serializers.ValidationError({'is_customer': COMPANY_TYPE_REQUIRED})
+
+    def create_instance(self, data):
+        if 'is_customer' not in data and 'is_supplier' not in data:
+            self._refuse_no_type(False, False)
+        self._refuse_no_type(data.get('is_customer', False), data.get('is_supplier', False))
+        return super().create_instance(data)
+
+    def update_instance(self, instance, data):
+        self._refuse_no_type(data.get('is_customer', instance.is_customer),
+                             data.get('is_supplier', instance.is_supplier))
+        return super().update_instance(instance, data)
+
+
 @extend_schema_view(list=extend_schema(parameters=[OpenApiParameter(
     name='supplying', type=bool, required=False,
     description="true: only companies that supply something (a lot, a qualification, or outside processing).")]))
@@ -1053,7 +1075,7 @@ class CompanyViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, 
     serializer_class = CompanySerializer
     # A row is matched on its name. Content edits version, as the API's do.
     csv_import_serializer = create_import_serializer_for_model(
-        Companies, lookup_fields=['id', 'name'], base=VersionedLikeTheAPIImport)
+        Companies, lookup_fields=['id', 'name'], base=CompanyImport)
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["name", "is_customer", "is_supplier"]
     search_fields = ["name"]
