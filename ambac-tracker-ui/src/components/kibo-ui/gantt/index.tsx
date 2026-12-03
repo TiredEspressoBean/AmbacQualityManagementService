@@ -617,14 +617,19 @@ export const GanttSidebarItem: FC<GanttSidebarItemProps> = ({
   );
 };
 
-export const GanttSidebarHeader: FC = () => (
+// Additive (UQMES): the column headings are the caller's; kibo's default "Issues" sat
+// over machine names on the schedule board.
+export const GanttSidebarHeader: FC<{ title?: string; aside?: string }> = ({
+  title = "Name",
+  aside = "Duration",
+}) => (
   <div
     className="sticky top-0 z-10 flex shrink-0 items-end justify-between gap-2.5 border-border/50 border-b bg-backdrop/90 p-2.5 font-medium text-muted-foreground text-xs backdrop-blur-sm"
     style={{ height: "var(--gantt-header-height)" }}
   >
     {/* <Checkbox className="shrink-0" /> */}
-    <p className="flex-1 truncate text-left">Issues</p>
-    <p className="shrink-0">Duration</p>
+    <p className="flex-1 truncate text-left">{title}</p>
+    <p className="shrink-0">{aside}</p>
   </div>
 );
 
@@ -656,11 +661,15 @@ export const GanttSidebarGroup: FC<GanttSidebarGroupProps> = ({
 export type GanttSidebarProps = {
   children: ReactNode;
   className?: string;
+  title?: string;
+  aside?: string;
 };
 
 export const GanttSidebar: FC<GanttSidebarProps> = ({
   children,
   className,
+  title,
+  aside,
 }) => (
   <div
     className={cn(
@@ -669,7 +678,7 @@ export const GanttSidebar: FC<GanttSidebarProps> = ({
     )}
     data-roadmap-ui="gantt-sidebar"
   >
-    <GanttSidebarHeader />
+    <GanttSidebarHeader title={title} aside={aside} />
     <div className="space-y-4">{children}</div>
   </div>
 );
@@ -922,7 +931,9 @@ export const GanttFeatureItemCard: FC<GanttFeatureItemCardProps> = ({
         // click opened the detail popover. It worked only once the bar was wide enough
         // to survive the padding, which is also when the label appears — so dragging
         // looked like it needed you to be zoomed in.
-        "h-full w-full rounded-md bg-background p-0 text-xs shadow-sm",
+        // @container: the label hides itself below a readable width (a CSS query, since
+        // hourly bars are sized in CSS, not JS) instead of truncating to one letter.
+        "@container h-full w-full rounded-md bg-background p-0 text-xs shadow-sm",
         className
       )}
     >
@@ -1248,7 +1259,7 @@ const GanttFeatureItemBase: FC<GanttFeatureItemProps> = ({
           >
             <GanttFeatureItemCard id={feature.id} className={cardClassName}>
               {children ?? (
-                <p className="flex-1 truncate text-xs">{feature.name}</p>
+                <p className="flex-1 truncate text-xs @max-[3rem]:hidden">{feature.name}</p>
               )}
             </GanttFeatureItemCard>
           </DndContext>
@@ -1258,13 +1269,13 @@ const GanttFeatureItemBase: FC<GanttFeatureItemProps> = ({
           // visually displace a bar that will never persist.
           <Card
             className={cn(
-              "h-full w-full rounded-md bg-background p-2 text-xs shadow-sm",
+              "@container h-full w-full rounded-md bg-background p-2 text-xs shadow-sm",
               cardClassName
             )}
           >
             <div className="flex h-full w-full items-center justify-between gap-2 text-left">
               {children ?? (
-                <p className="flex-1 truncate text-xs">{feature.name}</p>
+                <p className="flex-1 truncate text-xs @max-[3rem]:hidden">{feature.name}</p>
               )}
             </div>
           </Card>

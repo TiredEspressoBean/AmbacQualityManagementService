@@ -6,6 +6,7 @@ import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { differenceInMinutes, startOfDay } from "date-fns";
 import { formatDate, formatDateTime } from "@/lib/date-only";
+import { plural } from "@/lib/utils";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import {
@@ -1105,7 +1106,7 @@ export function SchedulingGanttPage() {
             {schedule ? (
               <>
                 {viewingDraft && (
-                  <Badge className="border-transparent bg-amber-500 text-white hover:bg-amber-500">
+                  <Badge className="border-transparent bg-warning text-warning-foreground hover:bg-warning">
                     DRAFT (what-if)
                   </Badge>
                 )}
@@ -1116,13 +1117,29 @@ export function SchedulingGanttPage() {
                     variant="destructive"
                     title={kpis.lateCauseSummary || "Late orders — re-solve for causes"}
                   >
-                    ⏰ {kpis.lateOrders} late order(s)
+                    ⏰ {plural(kpis.lateOrders, "late order")}
                   </Badge>
                 ) : (
-                  <Badge variant="outline" className="border-green-600/50 text-green-700 dark:text-green-400">
+                  <Badge variant="outline" className="border-success/50 text-success">
                     No late orders
                   </Badge>
                 )}
+                <span>{plural(schedule.task_count, "task")}</span>
+                <span>· finishes in {kpis.makespanH.toFixed(1)} h</span>
+                {kpis.uncovered > 0 && (
+                  <Badge variant="destructive" title="Operations (a work order's parts at one step, in one slot) that need an operator and have none">
+                    {plural(kpis.uncovered, "operation")} without an operator
+                  </Badge>
+                )}
+                {kpis.materialShort > 0 && (
+                  <Badge variant="destructive">▲ {kpis.materialShort} material-short</Badge>
+                )}
+                {schedule.is_stale && <Badge variant="outline">stale — re-solve</Badge>}
+                {/* The solver's own figures, for whoever tunes it: a planner reads the
+                    line above (walk 2026-12-02: raw objective values led the header). */}
+                <details className="text-xs">
+                  <summary className="cursor-pointer select-none hover:text-foreground">Solver details</summary>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span
                   title="Priority-weighted lateness (Σ part late-minutes × the WO's priority penalty). Not a monetary value — the solver has no fiscal data."
                 >
@@ -1157,8 +1174,6 @@ export function SchedulingGanttPage() {
                       ? ` · within ${(schedule.relative_gap * 100).toFixed(schedule.relative_gap < 0.01 ? 1 : 0)}%`
                       : ""}
                 </Badge>
-                <span>{schedule.task_count} tasks</span>
-                <span>· makespan {kpis.makespanH.toFixed(1)} h</span>
                 <span
                   title={
                     schedule.operator_solve_ms > 0
@@ -1174,15 +1189,8 @@ export function SchedulingGanttPage() {
                     </span>
                   )}
                 </span>
-                {kpis.uncovered > 0 && (
-                  <Badge variant="destructive" title="Operations (a work order's parts at one step, in one slot) that need an operator and have none">
-                    {kpis.uncovered} operation{kpis.uncovered === 1 ? "" : "s"} without an operator
-                  </Badge>
-                )}
-                {kpis.materialShort > 0 && (
-                  <Badge variant="destructive">▲ {kpis.materialShort} material-short</Badge>
-                )}
-                {schedule.is_stale && <Badge variant="outline">stale — re-solve</Badge>}
+                  </div>
+                </details>
               </>
             ) : (
               <span>No active schedule yet — run Solve.</span>
@@ -1199,7 +1207,9 @@ export function SchedulingGanttPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search WO / part / step / machine / operator…"
+              // Short enough to show whole when the row squeezes; the full list on hover.
+              placeholder="Search the board…"
+              title="Search by work order, part, step, machine or operator"
               className="h-8 w-full min-w-0 pl-8"
             />
           </div>
@@ -1381,8 +1391,10 @@ export function SchedulingGanttPage() {
               slot and "New work order" moves inside it. Under auto there is no queue
               (everything open is already schedulable), so the create button stands. */}
           {canPlanWo && (manualRelease ? (
+            // Outline: Solve is the board's one primary action (walk 2026-12-02); the
+            // queue count badge carries the "something waiting" signal.
             <Button
-              variant={releaseQueueCount > 0 ? "default" : "outline"}
+              variant="outline"
               size="sm"
               className="h-9"
               title="Release work orders onto the schedule"
@@ -1705,7 +1717,7 @@ export function SchedulingGanttPage() {
           boundEnd={horizonEnd!}
           className="min-h-0 flex-1 rounded-lg border"
         >
-          <GanttSidebar>
+          <GanttSidebar title="Machine" aside="Load">
             {groups.map((g) => {
               const isExpanded = expanded.has(g.machine);
               return (
