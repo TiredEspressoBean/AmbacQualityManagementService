@@ -77,8 +77,9 @@ const portalPages: Page[] = [
 
 // Production - MES / shop floor (staff only, collapsible)
 const productionPages = [
-    { name: "Work Orders", url: "/production/work-orders", icon: Factory },
-    { name: "WO Control Center", url: "/workorders", icon: LayoutDashboard },
+    // Sentence case throughout the sidebar, as Scheduling already was (walk 2026-12-03).
+    { name: "Work orders", url: "/production/work-orders", icon: Factory },
+    { name: "WO control center", url: "/workorders", icon: LayoutDashboard },
     { name: "Processes", url: "/editor/processes", icon: Workflow },
 ]
 
@@ -100,27 +101,27 @@ const schedulingPages = [
 // Inspection" entries (lots are one lifecycle; the inspection queue is its
 // "Awaiting inspection" lens).
 const inventoryPages = [
-    { name: "Incoming Inspection", url: "/production/incoming", icon: PackageSearch },
-    { name: "Outside Processing", url: "/production/outside-processing", icon: Truck },
+    { name: "Incoming inspection", url: "/production/incoming", icon: PackageSearch },
+    { name: "Outside processing", url: "/production/outside-processing", icon: Truck },
     { name: "Materials", url: "/production/material-lots", icon: Package },
     // Counting stock is an inventory operation, so it sits with Materials (2026-11-04);
     // the badge (what's due under each item's count class) is added below.
-    { name: "Cycle Counts", url: "/production/cycle-counts", icon: ListChecks },
-    { name: "Receiving Metrics", url: "/production/receiving-metrics", icon: BarChart3 },
+    { name: "Cycle counts", url: "/production/cycle-counts", icon: ListChecks },
+    { name: "Receiving metrics", url: "/production/receiving-metrics", icon: BarChart3 },
     { name: "Shipping", url: "/production/shipments", icon: Send },
     { name: "Locations", url: "/production/locations", icon: MapPin },
-    { name: "Receiving Inspection Plans", url: "/production/receiving-plans", icon: ClipboardCheck },
-    { name: "Supplier Quality", url: "/production/supplier-quality", icon: ShieldCheck },
-    { name: "Approved Suppliers", url: "/production/supplier-qualifications", icon: BadgeCheck },
-    { name: "Part Approvals", url: "/production/part-approvals", icon: FileCheck },
+    { name: "Receiving inspection plans", url: "/production/receiving-plans", icon: ClipboardCheck },
+    { name: "Supplier quality", url: "/production/supplier-quality", icon: ShieldCheck },
+    { name: "Approved suppliers", url: "/production/supplier-qualifications", icon: BadgeCheck },
+    { name: "Part approvals", url: "/production/part-approvals", icon: FileCheck },
 ]
 
 // Reman - Remanufacturing operations (staff only, collapsible)
 const remanPages = [
     { name: "Dashboard", url: "/reman", icon: Recycle },
     { name: "Cores", url: "/reman/cores", icon: Package },
-    { name: "Core Lots", url: "/reman/core-lots", icon: Boxes },
-    { name: "Ready to Rebuild", url: "/reman/rebuild-queue", icon: Hammer },
+    { name: "Core lots", url: "/reman/core-lots", icon: Boxes },
+    { name: "Ready to rebuild", url: "/reman/rebuild-queue", icon: Hammer },
     { name: "Components", url: "/reman/components", icon: Wrench },
 ]
 
@@ -128,21 +129,21 @@ const remanPages = [
 const qualityPages = [
     { name: "Dashboard", url: "/quality", icon: ShieldCheck },
     { name: "NCRs", url: "/quality/ncrs", icon: FileWarning },
-    { name: "Customer Returns", url: "/quality/returns", icon: Undo2 },
+    { name: "Customer returns", url: "/quality/returns", icon: Undo2 },
     { name: "CAPAs", url: "/quality/capas", icon: ClipboardList },
-    { name: "Inspection Records", url: "/editor/quality-reports", icon: ClipboardCheck },
-    { name: "Change Control", url: "/quality/change-control", icon: FileSignature },
-    { name: "Quarantined Parts", url: "/production/dispositions", icon: PackageSearch },
+    { name: "Inspection records", url: "/editor/quality-reports", icon: ClipboardCheck },
+    { name: "Change control", url: "/quality/change-control", icon: FileSignature },
+    { name: "Quarantined parts", url: "/production/dispositions", icon: PackageSearch },
     { name: "Training", url: "/quality/training", icon: GraduationCap },
     { name: "Calibrations", url: "/quality/calibrations", icon: Gauge },
-    { name: "Heat Map", url: "/heatmap", icon: Flame },
+    { name: "Heat map", url: "/heatmap", icon: Flame },
 ]
 
 // Tools - standalone links (no section header)
 const toolsPages = [
     { name: "Documents", url: "/documents", icon: Files },
     { name: "Analytics", url: "/analysis", icon: LineChart },
-    { name: "AI Chat", url: "/ai-chat", icon: Bot },
+    { name: "AI chat", url: "/ai-chat", icon: Bot },
 ]
 
 // Admin - Configuration/CRUD (collapsible). Items are individually
@@ -199,15 +200,15 @@ export function AppSidebar({
     const adminPages = useMemo(() => [
         ...(isUserAdmin ? [
             { name: "Settings", url: "/settings", icon: Settings },
-            { name: "User Management", url: "/admin/users", icon: Users },
+            { name: "User management", url: "/admin/users", icon: Users },
         ] : []),
         // Data Management lists each table the user can view, so it shows to anyone who
         // can view one — a Production Manager maintaining work centers or step timings
         // needs it without holding user-admin perms.
         ...(isPlatformStaff || hasAny(...DATA_MANAGEMENT_VIEW_PERMS)
-            ? [{ name: "Data Management", url: "/Edit", icon: Database }] : []),
+            ? [{ name: "Data management", url: "/Edit", icon: Database }] : []),
         ...(isPlatformStaff || hasAny('view_auditlog')
-            ? [{ name: "Audit Log", url: "/admin/audit-log", icon: History }] : []),
+            ? [{ name: "Audit log", url: "/admin/audit-log", icon: History }] : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- hasAny is stable per permission load
     ], [isUserAdmin, isPlatformStaff, permissionsLoading])
     const showAdmin = adminPages.length > 0
