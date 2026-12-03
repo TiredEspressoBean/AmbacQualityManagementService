@@ -1,5 +1,6 @@
 "use client";
 import { LocationCombobox } from "@/components/locations/LocationCombobox";
+import { enumLabel } from "@/lib/date-only";
 
 import { Combobox } from "@/components/ui/combobox";
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
@@ -365,7 +366,7 @@ export default function EquipmentFormPage() {
                                     <SelectContent>
                                         {EQUIPMENT_STATUS_OPTIONS.map((status) => (
                                             <SelectItem key={status} value={status}>
-                                                {status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                                                {enumLabel(status)}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
