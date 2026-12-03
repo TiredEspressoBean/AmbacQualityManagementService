@@ -119,11 +119,14 @@ export function DocumentUploader({
                         render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Classification</FormLabel>
-                                <FormControl>
+                                {/* FormControl on the trigger: Select's root renders no element,
+                                    so the label's id/htmlFor never reached the combobox. */}
                                     <Select onValueChange={field.onChange} value={field.value}>
+                                        <FormControl>
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select classification" />
                                         </SelectTrigger>
+                                        </FormControl>
                                         <SelectContent>
                                             {schemas.ClassificationEnum.options.map((level) => (
                                                 <SelectItem key={level} value={level}>
@@ -132,7 +135,6 @@ export function DocumentUploader({
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                </FormControl>
                                 <FormMessage />
                             </FormItem>
                         )}

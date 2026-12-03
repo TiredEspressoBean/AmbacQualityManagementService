@@ -591,11 +591,12 @@ export function PartQualityForm({ part, onClose }: { part: any; onClose?: () => 
                         render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Classification</FormLabel>
-                                <FormControl>
                                     <Select onValueChange={field.onChange} value={field.value}>
+                                        <FormControl>
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select classification" />
                                         </SelectTrigger>
+                                        </FormControl>
                                         <SelectContent>
                                             {schemas.ClassificationEnum.options.map((level) => (
                                                 <SelectItem key={level} value={level}>
@@ -604,7 +605,6 @@ export function PartQualityForm({ part, onClose }: { part: any; onClose?: () => 
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                </FormControl>
                                 <FormMessage />
                             </FormItem>
                         )}
