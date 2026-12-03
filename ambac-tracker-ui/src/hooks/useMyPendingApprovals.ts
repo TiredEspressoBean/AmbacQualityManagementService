@@ -1,5 +1,6 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 
 export interface PendingApproval {
     id: string;
@@ -41,7 +42,9 @@ export const myPendingApprovalsOptions = () => queryOptions({
     queryKey: ["approvals", "my-pending"] as const,
     queryFn: async (): Promise<PendingApproval[]> => {
         // eslint-disable-next-line local/no-double-cast-via-unknown -- api_ApprovalRequests_my_pending_list returns a custom action response not typed in the schema
-        const response = await api.api_ApprovalRequests_my_pending_list() as unknown as MyPendingResponse;
+        // Read whole: callers count this list (badges, "View all N"), and its default
+        // page of 25 made them stop at 25 (audit 2026-12-03).
+        const response = await api.api_ApprovalRequests_my_pending_list({ queries: { limit: CATALOG_LIMIT } }) as unknown as MyPendingResponse;
         // Normalize response: return array whether paginated or not
         return Array.isArray(response) ? response : response.results;
     },

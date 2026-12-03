@@ -1,5 +1,6 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { useContentTypeMapping } from "./useContentTypes";
 
 /** A row from the approvals list, narrowed to the fields this surface renders.
@@ -18,7 +19,8 @@ export const documentsPendingApprovalOptions = (documentsContentTypeId: number |
     queryFn: async () => {
         // The response is typed (PaginatedApprovalRequestList) -- the cast that
         // used to be here claimed otherwise, and hid the mismatch below.
-        const response = await api.api_ApprovalRequests_my_pending_list();
+        // Read whole: filtered to documents below, so a first page of 25 could hide them.
+        const response = await api.api_ApprovalRequests_my_pending_list({ queries: { limit: CATALOG_LIMIT } });
 
         // Numeric comparison: content_type is an integer pk on both sides.
         return response.results.filter(

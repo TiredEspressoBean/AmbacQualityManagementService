@@ -1198,7 +1198,7 @@ function OverdueCalibrationsBlock() {
                 <CardTitle className="flex items-center gap-2 text-base">
                     <Gauge className="h-4 w-4 text-muted-foreground" />
                     Overdue calibrations
-                    <Badge variant="destructive" className="ml-1">{rows.length}</Badge>
+                    <Badge variant="destructive" className="ml-1">{countRows(data)}</Badge>
                     <Link to="/quality/calibrations" className="ml-auto">
                         <Button size="sm" variant="ghost">All <ArrowRight className="ml-1 h-4 w-4" /></Button>
                     </Link>

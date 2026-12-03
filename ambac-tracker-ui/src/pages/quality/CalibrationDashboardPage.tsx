@@ -28,6 +28,12 @@ export function CalibrationDashboardPage() {
 
     const dueSoon = dueSoonData?.results ?? dueSoonData ?? []
     const overdue = overdueData?.results ?? overdueData ?? []
+    // Totals from the response's count: the lists are a page, so their length stopped
+    // at 25 (audit 2026-12-03). `failed` is filtered here after fetching, so it keeps length.
+    const totalOf = (d: unknown, list: unknown) =>
+        (d as { count?: number } | undefined)?.count ?? (Array.isArray(list) ? list.length : 0)
+    const dueSoonTotal = totalOf(dueSoonData, dueSoon)
+    const overdueTotal = totalOf(overdueData, overdue)
     const failed = (failedData?.results ?? []).filter((r) => r.status !== "SUPERSEDED")
 
     return (
@@ -196,9 +202,9 @@ export function CalibrationDashboardPage() {
                                 </CardTitle>
                                 <CardDescription>Equipment needing immediate attention</CardDescription>
                             </div>
-                            {Array.isArray(overdue) && overdue.length > 0 && (
+                            {overdueTotal > 0 && (
                                 <Badge variant="destructive">
-                                    {overdue.length}
+                                    {overdueTotal}
                                 </Badge>
                             )}
                         </div>
@@ -236,13 +242,13 @@ export function CalibrationDashboardPage() {
                                         </div>
                                     </Link>
                                 ))}
-                                {overdue.length > 5 && (
+                                {overdueTotal > 5 && (
                                     <Link
                                         to="/quality/calibrations/records"
                                         search={{ status: 'overdue' }}
                                         className="block text-xs text-destructive text-center pt-2 hover:underline"
                                     >
-                                        +{overdue.length - 5} more overdue
+                                        +{overdueTotal - 5} more overdue
                                     </Link>
                                 )}
                             </div>
@@ -260,9 +266,9 @@ export function CalibrationDashboardPage() {
                                 </CardTitle>
                                 <CardDescription>Calibrations due within 30 days</CardDescription>
                             </div>
-                            {Array.isArray(dueSoon) && dueSoon.length > 0 && (
+                            {dueSoonTotal > 0 && (
                                 <Badge variant="secondary" className="bg-warning/15 text-foreground">
-                                    {dueSoon.length}
+                                    {dueSoonTotal}
                                 </Badge>
                             )}
                         </div>
@@ -300,13 +306,13 @@ export function CalibrationDashboardPage() {
                                         </div>
                                     </Link>
                                 ))}
-                                {dueSoon.length > 5 && (
+                                {dueSoonTotal > 5 && (
                                     <Link
                                         to="/quality/calibrations/records"
                                         search={{ status: 'due_soon' }}
                                         className="block text-xs text-muted-foreground text-center pt-2 hover:underline"
                                     >
-                                        +{dueSoon.length - 5} more due soon
+                                        +{dueSoonTotal - 5} more due soon
                                     </Link>
                                 )}
                             </div>

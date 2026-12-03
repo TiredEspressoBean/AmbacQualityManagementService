@@ -32,6 +32,12 @@ export function TrainingDashboardPage() {
 
     const expiringSoon = expiringData?.results ?? expiringData ?? []
     const myTraining = myTrainingData?.results ?? myTrainingData ?? []
+    // Totals from the response's count: the lists are a page, so their length stopped
+    // at 25 and "+N more" under-said it (audit 2026-12-03).
+    const totalOf = (d: unknown, list: unknown) =>
+        (d as { count?: number } | undefined)?.count ?? (Array.isArray(list) ? list.length : 0)
+    const expiringTotal = totalOf(expiringData, expiringSoon)
+    const myTrainingTotal = totalOf(myTrainingData, myTraining)
 
     return (
         <div className="container mx-auto p-6">
@@ -186,9 +192,9 @@ export function TrainingDashboardPage() {
                                 </CardTitle>
                                 <CardDescription>Training expiring within 30 days</CardDescription>
                             </div>
-                            {Array.isArray(expiringSoon) && expiringSoon.length > 0 && (
+                            {expiringTotal > 0 && (
                                 <Badge variant="secondary" className="bg-warning/15 text-foreground">
-                                    {expiringSoon.length}
+                                    {expiringTotal}
                                 </Badge>
                             )}
                         </div>
@@ -227,13 +233,13 @@ export function TrainingDashboardPage() {
                                         </div>
                                     </div>
                                 ))}
-                                {expiringSoon.length > 5 && (
+                                {expiringTotal > 5 && (
                                     <Link
                                         to="/quality/training/records"
                                         search={{ status: 'expiring_soon' }}
                                         className="block text-xs text-muted-foreground text-center pt-2 hover:underline"
                                     >
-                                        +{expiringSoon.length - 5} more expiring
+                                        +{expiringTotal - 5} more expiring
                                     </Link>
                                 )}
                             </div>
@@ -286,9 +292,9 @@ export function TrainingDashboardPage() {
                                         </div>
                                     </div>
                                 ))}
-                                {myTraining.length > 5 && (
+                                {myTrainingTotal > 5 && (
                                     <p className="text-xs text-muted-foreground text-center pt-2">
-                                        +{myTraining.length - 5} more records
+                                        +{myTrainingTotal - 5} more records
                                     </p>
                                 )}
                             </div>

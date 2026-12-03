@@ -1,5 +1,6 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 
 export interface TaskDocument {
     id: string;
@@ -57,7 +58,9 @@ export const myCapaTasksOptions = () => queryOptions({
     queryKey: ["capa-my-tasks"] as const,
     queryFn: async (): Promise<CapaTask[]> => {
         // eslint-disable-next-line local/no-double-cast-via-unknown -- api_CapaTasks_my_tasks_list returns a custom action response not captured in the schema
-        const response = await api.api_CapaTasks_my_tasks_list() as unknown as MyTasksResponse;
+        // Read whole: callers count this list (badges, "+N more"), and its default page
+        // of 25 made them stop at 25 (audit 2026-12-03).
+        const response = await api.api_CapaTasks_my_tasks_list({ queries: { limit: CATALOG_LIMIT } }) as unknown as MyTasksResponse;
         // Normalize response: return array whether paginated or not
         return Array.isArray(response) ? response : response.results;
     },
