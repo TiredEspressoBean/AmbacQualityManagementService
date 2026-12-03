@@ -294,7 +294,7 @@ export function ReceiveLotsBatchPage() {
                                                 </SelectContent>
                                             </Select>
                                         </TableCell>
-                                        <TableCell><Input value={r.unit_of_measure} onChange={(ev) => setCell(idx, "unit_of_measure", ev.target.value)} className="w-16" /></TableCell>
+                                        <TableCell><Input value={r.unit_of_measure} aria-label={`Unit, row ${idx + 1}`} onChange={(ev) => setCell(idx, "unit_of_measure", ev.target.value)} className="w-16" /></TableCell>
                                         <TableCell>
                                             <DatePicker value={r.received_date} className="w-36"
                                                 onChange={(v) => { setCell(idx, "received_date", v); touch("received_date")(); }}
