@@ -50,6 +50,8 @@ import {
     type TenantSchedule,
 } from "@/hooks/notificationSchedules";
 import { useNotificationEventCatalog } from "@/lib/notifications/eventCatalog";
+import { getPayloadFields } from "@/lib/notifications/payloadSchemas";
+import { parseCelToRoot, rootToEnglish } from "@/lib/notifications/simpleConditions";
 
 type Scope = "tenant" | "customer" | "personal";
 
@@ -385,8 +387,22 @@ function EventCell({ eventCode }: { eventCode: string | undefined }) {
     return <Badge variant="outline">{event?.label ?? eventCode ?? "—"}</Badge>;
 }
 
-function ConditionsCell({ source }: { source: string | undefined }) {
+function ConditionsCell({ source, eventCode }: { source: string | undefined; eventCode?: string }) {
     if (!source) return <span className="text-xs text-muted-foreground">always</span>;
+    // A condition the simple builder can read is said in words ("Gate equals equipment
+    // down and Cause equals calibration"), the expression on hover; only an Advanced
+    // one shows as code (T2, walk 2026-12-02).
+    const fields = eventCode ? getPayloadFields(eventCode) : [];
+    const root = fields.length ? parseCelToRoot(source, fields) : null;
+    if (root && root.children.length) {
+        return (
+            <span className="text-xs" title={source}>
+                {rootToEnglish(root, fields).map((p, i) => (
+                    <span key={i} className={p.emphasis ? "font-medium" : undefined}>{p.text}</span>
+                ))}
+            </span>
+        );
+    }
     return (
         <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono break-all">
             {source}
@@ -462,9 +478,10 @@ function TenantRuleRow({
                 </button>
             </TableCell>
             <TableCell><EventCell eventCode={rule.event_code} /></TableCell>
-            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} /></TableCell>
+            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} eventCode={rule.event_code} /></TableCell>
             <TableCell className="max-w-[200px]">
                 <RecipientSummary
+                    strategy={(rule as { recipient_strategy?: string }).recipient_strategy}
                     userCount={rule.recipient_users?.length ?? 0}
                     groupIds={rule.recipient_groups ?? []}
                     groupNameById={groupNameById}
@@ -511,9 +528,10 @@ function CustomerRuleRow({
                 )}
             </TableCell>
             <TableCell><EventCell eventCode={rule.event_code} /></TableCell>
-            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} /></TableCell>
+            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} eventCode={rule.event_code} /></TableCell>
             <TableCell className="max-w-[200px]">
                 <RecipientSummary
+                    strategy={(rule as { recipient_strategy?: string }).recipient_strategy}
                     userCount={rule.recipient_users?.length ?? 0}
                     groupIds={rule.recipient_groups ?? []}
                     groupNameById={groupNameById}
@@ -550,7 +568,7 @@ function PersonalRuleRow({
                 </button>
             </TableCell>
             <TableCell><EventCell eventCode={rule.event_code} /></TableCell>
-            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} /></TableCell>
+            <TableCell className="max-w-[280px]"><ConditionsCell source={rule.conditions_source} eventCode={rule.event_code} /></TableCell>
             <TableCell className="max-w-[200px]">
                 <span className="text-xs text-muted-foreground">rule owner</span>
             </TableCell>
@@ -566,17 +584,23 @@ function PersonalRuleRow({
 }
 
 function RecipientSummary({
+    strategy,
     userCount,
     groupIds,
     groupNameById,
     externalCount,
 }: {
+    /** static / from_payload / union: who the rule sends to besides the picked ones. */
+    strategy?: string;
     userCount: number;
     groupIds: readonly string[];
     groupNameById: Map<string, string>;
     externalCount: number;
 }) {
-    const parts: string[] = [];
+    // A rule for the event's own people (the approver, the CAPA owner) read "none", as
+    // if nobody got it (walk 2026-12-03).
+    const toEventPeople = strategy === "from_payload" || strategy === "union";
+    const parts: string[] = toEventPeople ? ["The people it's about"] : [];
     if (groupIds.length) {
         const names = groupIds
             .map((id) => groupNameById.get(String(id)))
@@ -622,7 +646,7 @@ function TenantSchedulesCard({ onEdit }: { onEdit: (id: string) => void }) {
     return (
         <ScheduleScopeCard
             title="Tenant-wide schedules"
-            description="Recurring deliveries fired across the whole tenant. Recipients are internal users/groups."
+            description="Recurring deliveries across the organization. Goes to staff."
         >
             {renderScheduleTable({
                 isLoading,
