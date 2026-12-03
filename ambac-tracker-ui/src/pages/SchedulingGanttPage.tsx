@@ -8,7 +8,7 @@ import { differenceInMinutes, startOfDay } from "date-fns";
 import { formatDate, formatDateTime } from "@/lib/date-only";
 import { plural } from "@/lib/utils";
 import { toast } from "sonner";
-import { AlarmClock, AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { AlarmClock, AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Truck, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import {
   GanttProvider,
   GanttSidebar,
@@ -1643,7 +1643,7 @@ export function SchedulingGanttPage() {
             <span>= planner lock</span>
           </span>
           <span className="flex items-center gap-1" title="The task is scheduled to finish after its due date.">
-            <span className="font-medium text-foreground">⏰ Late</span>
+            <span className="inline-flex items-center gap-1 font-medium text-foreground"><AlarmClock className="h-3 w-3" /> Late</span>
           </span>
           <span className="flex items-center gap-1" title="A purchased component this op consumes is short on hand with no known incoming receipt date.">
             <span className="font-medium text-foreground">▲ Material short</span>
@@ -1760,7 +1760,7 @@ export function SchedulingGanttPage() {
                         className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal"
                         title={`${g.ospTasks} part-op(s) at an outside vendor — elapsed turnaround, not shop capacity`}
                       >
-                        🚚 at vendor
+                        <Truck className="mr-1 inline h-3 w-3" />at vendor
                       </span>
                     ) : (
                       loadBar(g.loadMinutes)
@@ -1833,7 +1833,7 @@ export function SchedulingGanttPage() {
                     {detailTask.part_erp ?? detailTask.core_number ?? "Task"} ·{" "}
                     {detailTask.step_name}
                   </span>
-                  {detailTask.is_late && <Badge variant="destructive">⏰ Late</Badge>}
+                  {detailTask.is_late && <Badge variant="destructive"><AlarmClock className="h-3 w-3" /> Late</Badge>}
                 </DialogTitle>
               </DialogHeader>
               <dl className="grid grid-cols-[7rem_1fr] gap-y-1.5 text-sm">
@@ -1902,7 +1902,7 @@ export function SchedulingGanttPage() {
                 <dt className="text-muted-foreground" title="Planner lock — independent of the solver fence zone.">Planner pin</dt>
                 <dd>{detailTask.is_pinned ? "📌 Pinned" : "Not pinned"}</dd>
                 <dt className="text-muted-foreground" title="Purchased-component availability for this operation (buy-side).">Material</dt>
-                <dd className={detailTask.material_shortage ? "text-red-600 dark:text-red-400" : undefined}>
+                <dd className={detailTask.material_shortage ? "text-destructive" : undefined}>
                   {detailTask.material_detail
                     ? `${detailTask.material_shortage ? "▲ " : "⏳ "}${detailTask.material_detail}`
                     : "OK"}
@@ -1973,7 +1973,7 @@ export function SchedulingGanttPage() {
                     {detailBatch.work_order ?? "Work order"} · {detailBatch.step_name}
                   </span>
                   <Badge variant="secondary">{detailBatch.count} parts</Badge>
-                  {detailBatch.anyLate && <Badge variant="destructive">⏰ Late</Badge>}
+                  {detailBatch.anyLate && <Badge variant="destructive"><AlarmClock className="h-3 w-3" /> Late</Badge>}
                 </DialogTitle>
               </DialogHeader>
               <dl className="grid grid-cols-[7rem_1fr] gap-y-1.5 text-sm">
