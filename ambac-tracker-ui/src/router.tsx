@@ -211,8 +211,10 @@ export const ordersEditFormRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/OrderFormPage")),
 })
 
+// Data Management, on the URL convention (/{domain}/{kebab}); the legacy "/Edit"
+// redirects here so bookmarks and the help pages keep working.
 const editLandingPageRoute = createRoute({
-    getParentRoute: () => rootRoute, path: "/Edit",
+    getParentRoute: () => rootRoute, path: "/admin/data-management",
     component: lazyRouteComponent(() => import("./pages/EditLandingPage")),
 })
 
@@ -1636,6 +1638,7 @@ const legacyRedirectRoutes = [
     legacyRedirect("/StepForm/edit/$id", (p) => `/editor/steps/${p.id}/edit`),
     legacyRedirect("/EquipmentTypeForm/create", () => "/editor/equipment-types/new"),
     legacyRedirect("/EquipmentTypeForm/edit/$id", (p) => `/editor/equipment-types/${p.id}/edit`),
+    legacyRedirect("/Edit", () => "/admin/data-management"),
     legacyRedirect("/EquipmentForm/create", () => "/editor/equipment/new"),
     legacyRedirect("/EquipmentForm/edit/$id", (p) => `/editor/equipment/${p.id}/edit`),
     legacyRedirect("/ErrorTypeForm/create", () => "/editor/error-types/new"),

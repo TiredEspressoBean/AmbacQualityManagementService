@@ -206,7 +206,7 @@ export function AppSidebar({
         // can view one — a Production Manager maintaining work centers or step timings
         // needs it without holding user-admin perms.
         ...(isPlatformStaff || hasAny(...DATA_MANAGEMENT_VIEW_PERMS)
-            ? [{ name: "Data management", url: "/Edit", icon: Database }] : []),
+            ? [{ name: "Data management", url: "/admin/data-management", icon: Database }] : []),
         ...(isPlatformStaff || hasAny('view_auditlog')
             ? [{ name: "Audit log", url: "/admin/audit-log", icon: History }] : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- hasAny is stable per permission load

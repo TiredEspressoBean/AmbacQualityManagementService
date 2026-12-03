@@ -301,7 +301,7 @@ export function MilestonesEditorPage() {
         <div className="container mx-auto p-6 max-w-3xl">
             {/* Header */}
             <div className="mb-6">
-                <Link to="/Edit" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
+                <Link to="/admin/data-management"className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
                     <ArrowLeft className="h-4 w-4 mr-1" />
                     Back to Data Management
                 </Link>

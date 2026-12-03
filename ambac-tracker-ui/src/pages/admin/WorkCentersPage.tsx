@@ -186,7 +186,7 @@ export default function WorkCentersPage() {
 
     return (
         <div className="mx-auto max-w-6xl space-y-4 p-4">
-            <Link to="/Edit" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+            <Link to="/admin/data-management"className="text-sm text-muted-foreground hover:text-foreground hover:underline">
                 Data Management
             </Link>
             <div className="flex items-center gap-3">

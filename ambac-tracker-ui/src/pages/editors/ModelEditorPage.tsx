@@ -493,7 +493,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
 
     // A table listed in Data Management links back to it.
     const inDataManagement = !!apiEndpoint && ALL_TABLES.some((t) => t.endpoint === apiEndpoint);
-    const backLink = parentLink ?? (inDataManagement ? { label: "Data Management", to: "/Edit" } : null);
+    const backLink = parentLink ?? (inDataManagement ? { label: "Data Management", to: "/admin/data-management" } : null);
     const canRestore = allows(metadata?.permissions?.change);
     const [restoring, setRestoring] = useState<string | number | null>(null);
     const restore = async (item: T) => {

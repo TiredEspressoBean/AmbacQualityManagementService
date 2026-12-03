@@ -53,7 +53,7 @@ export function RecordArchiveCard({ endpoint, id, model, listPath, thingName }: 
             // Leave first: invalidating while this page is still mounted refetched its
             // queries for the archived record — each a 404 toast (Session walk 2026-11-16).
             // Once it's gone they're inactive, and only the list's queries refetch.
-            await navigate({ to: listPath ?? table?.list ?? "/Edit" });
+            await navigate({ to: listPath ?? table?.list ?? "/admin/data-management" });
             void queryClient.invalidateQueries();
         } catch (e) {
             const body = apiErrorBody(e);

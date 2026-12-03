@@ -164,7 +164,7 @@ export default function MasterWorkbookPage() {
     return (
         <div className="space-y-6 px-8 py-7">
             <div className="space-y-1.5">
-                <Link to="/Edit" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                <Link to="/admin/data-management"className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                     <ArrowLeft className="h-3.5 w-3.5" /> Data Management
                 </Link>
                 <h1 className="text-3xl font-bold tracking-tight">Master workbook</h1>

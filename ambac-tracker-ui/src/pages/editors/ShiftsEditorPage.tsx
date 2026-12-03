@@ -8,7 +8,7 @@ export function ShiftsEditorPage() {
     return (
         <div className="mx-auto max-w-4xl space-y-6 p-6">
             <div>
-                <Link to="/Edit" className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                <Link to="/admin/data-management"className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
                     <ArrowLeft className="mr-1 h-4 w-4" />
                     Data Management
                 </Link>
