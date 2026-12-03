@@ -2048,9 +2048,11 @@ export const GanttToday: FC<GanttTodayProps> = ({ className }) => {
         transform: markerTransform(date, gantt.range, offset, innerOffset),
       }}
     >
+      {/* Additive (UQMES): pinned just under the header, not on its top row, where it
+          covered the sticky month label ("Dec 2026") whenever now was near the left edge. */}
       <div
         className={cn(
-          "group pointer-events-auto sticky top-0 flex select-auto flex-col flex-nowrap items-center justify-center whitespace-nowrap rounded-b-md bg-card px-2 py-1 text-foreground text-xs",
+          "group pointer-events-auto sticky top-[var(--gantt-header-height)] flex select-auto flex-col flex-nowrap items-center justify-center whitespace-nowrap rounded-b-md bg-card px-2 py-1 text-foreground text-xs",
           className
         )}
       >

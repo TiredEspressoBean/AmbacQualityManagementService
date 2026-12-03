@@ -80,7 +80,12 @@ const FENCE = {
 
 const ZOOM_MIN = 30;
 const ZOOM_MAX = 1500;
+const ZOOM_DEFAULT = 220;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
+// The buttons step along a fixed ladder, so in and out retrace each other and the
+// default is always one of the stops (multiplying a rounded value drifted: 30% → 5 in
+// → 5 more landed on 230%, never back on 220%). Wheel/pinch zoom stays continuous.
+const ZOOM_STEPS = [30, 40, 55, 75, 100, 130, 170, 220, 300, 400, 550, 750, 1000, 1500];
 
 /** Stable key for the unit (part or core) a task belongs to — one job's route. */
 const unitKey = (t: { part_erp: string | null; core_number: string | null }) =>
@@ -464,12 +469,20 @@ export function SchedulingGanttPage() {
     setPlanVsActual(false);
   };
   const nudgeZoom = useCallback(
-    (factor: number) => {
-      targetZoom.current = clampZoom(targetZoom.current * factor);
+    (direction: 1 | -1) => {
+      const cur = targetZoom.current;
+      const next = direction > 0
+        ? ZOOM_STEPS.find((s) => s > cur + 0.5) ?? ZOOM_MAX
+        : [...ZOOM_STEPS].reverse().find((s) => s < cur - 0.5) ?? ZOOM_MIN;
+      targetZoom.current = clampZoom(next);
       tweenZoom();
     },
     [tweenZoom]
   );
+  const resetZoom = useCallback(() => {
+    targetZoom.current = ZOOM_DEFAULT;
+    tweenZoom();
+  }, [tweenZoom]);
   useEffect(() => {
     const el = pageRef.current;
     if (!el) return;
@@ -1349,11 +1362,16 @@ export function SchedulingGanttPage() {
             </div>
           )}
           <div className="mr-1 flex items-center gap-1 rounded-md border px-1" title="Ctrl/⌘ + scroll, or pinch, to zoom">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => nudgeZoom(0.8)}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Zoom out" onClick={() => nudgeZoom(-1)}>
               <ZoomOut className="h-4 w-4" />
             </Button>
-            <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">{zoom}%</span>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => nudgeZoom(1.25)}>
+            {/* The level doubles as the reset: click it to return to the default. */}
+            <button type="button" className="w-12 rounded text-center text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label={`Zoom ${zoom}%. Reset to ${ZOOM_DEFAULT}%`} title={`Reset zoom to ${ZOOM_DEFAULT}%`}
+              onClick={resetZoom}>
+              {zoom}%
+            </button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Zoom in" onClick={() => nudgeZoom(1)}>
               <ZoomIn className="h-4 w-4" />
             </Button>
           </div>
