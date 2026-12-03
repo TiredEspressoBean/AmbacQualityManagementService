@@ -395,7 +395,10 @@ export function OrganizationSettingsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isLoading ? (
+                    {/* On the data, not the loading flag: fields mounted before the
+                        settings arrived went uncontrolled → controlled, and a Radix
+                        Select can blank its value on that switch. */}
+                    {!settings ? (
                         <div className="space-y-4">
                             <Skeleton className="h-10 w-full" />
                             <Skeleton className="h-10 w-full" />
@@ -499,7 +502,10 @@ export function OrganizationSettingsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isLoading ? (
+                    {/* On the data, not the loading flag: fields mounted before the
+                        settings arrived went uncontrolled → controlled, and a Radix
+                        Select can blank its value on that switch. */}
+                    {!settings ? (
                         <div className="space-y-4">
                             <Skeleton className="h-10 w-full" />
                             <Skeleton className="h-10 w-full" />
@@ -607,7 +613,7 @@ export function OrganizationSettingsPage() {
                                         <FormItem>
                                             <FormLabel>Receiving grace (days)</FormLabel>
                                             <FormControl>
-                                                <Input className="w-32" type="number" min={0} {...field} />
+                                                <Input className="w-32" type="number" min={0} max={365} {...field} />
                                             </FormControl>
                                             <FormDescription>
                                                 How long a received lot may wait — on hold, or for inspection —
@@ -715,7 +721,7 @@ export function OrganizationSettingsPage() {
                 (and the logo / SSO buttons in them) aren't inside it. */}
             <form id="org-settings-form" onSubmit={form.handleSubmit(onSubmit)}
                 className="mt-6 flex justify-end">
-                <Button type="submit" disabled={updateSettings.isPending || isLoading}>
+                <Button type="submit" disabled={updateSettings.isPending || !settings}>
                     {updateSettings.isPending && (
                         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                     )}
