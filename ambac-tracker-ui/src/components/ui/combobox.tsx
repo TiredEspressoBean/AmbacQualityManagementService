@@ -65,6 +65,10 @@ export interface ComboboxProps
     action?: { label: (query: string) => string; onSelect: (query: string) => void; icon?: React.ReactNode };
     /** Told when the list opens or closes — for a list that only loads while open. */
     onOpenChange?: (open: boolean) => void;
+    /** For a server-searched list: how many records match in all (the response's
+     *  `count`). When the options are fewer, the list says so — "Showing 25 of 45 —
+     *  type to search" — rather than look complete. */
+    totalCount?: number;
 }
 
 /** Options in heading order (first appearance), unheaded ones first. */
@@ -81,7 +85,7 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(funct
     {
         value, onChange, options, placeholder = "Select…", searchPlaceholder = "Search…",
         emptyText = "No matches.", onSearch, loading = false, clearLabel, selectedLabel,
-        contentClassName, className, disabled, allowCreate = false, action, onOpenChange, ...buttonProps
+        contentClassName, className, disabled, allowCreate = false, action, onOpenChange, totalCount, ...buttonProps
     },
     ref,
 ) {
@@ -177,6 +181,12 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(funct
                             ))}
                             </CommandGroup>
                         ))}
+                        {!loading && totalCount !== undefined && totalCount > options.length && (
+                            <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
+                                Showing {options.length} of {totalCount}
+                                {onSearch ? " — type to search" : ""}
+                            </p>
+                        )}
                         {action && (
                             <CommandGroup heading="Actions">
                                 <CommandItem value="__action__" onSelect={() => { setOpen(false); action.onSelect(typed); }}>

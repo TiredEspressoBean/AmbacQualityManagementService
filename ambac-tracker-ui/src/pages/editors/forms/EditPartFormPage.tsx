@@ -18,6 +18,7 @@ import {useRetrievePartTypes} from "@/hooks/useRetrievePartTypes.ts";
 import {useRetrieveWorkOrders} from "@/hooks/useRetrieveWorkOrders.ts";
 import {useRetrieveProcesses} from "@/hooks/useRetrieveProcesses.ts";
 import {useRetrieveSteps} from "@/hooks/useRetrieveSteps.ts";
+import {CATALOG_LIMIT} from "@/lib/api/list-limits";
 import {schemas} from "@/lib/api/generated.ts";
 import type {Schema} from "@/lib/api/types";
 import {useRetrievePart, useCreatePart, useUpdatePart} from "@/hooks/parts";
@@ -118,6 +119,9 @@ export default function PartFormPage() {
     const {data: steps} = useRetrieveSteps({
         part_type: selectedPartType,
         ...(selectedProcess ? { process: selectedProcess } : {}),
+        // Whole: the step picker filters locally, so a step past the first page of 25
+        // couldn't be found by typing either.
+        limit: CATALOG_LIMIT,
     })
     
     // Auto-select process when editing and we have part data
@@ -246,6 +250,7 @@ export default function PartFormPage() {
                                         keywords: [o.customer_first_name ?? "", o.customer_last_name ?? ""],
                                     }))}
                                     onSearch={setSearch}
+                                    totalCount={orders?.count}
                                     selectedLabel={selectedOrder?.name}
                                     placeholder="Select an order"
                                     searchPlaceholder="Search orders..."
@@ -337,6 +342,7 @@ export default function PartFormPage() {
                                         onChange={(v) => v && form.setValue("work_order", v)}
                                         options={(workOrders?.results ?? []).map((wo) => ({ value: wo.id, label: wo.ERP_id }))}
                                         onSearch={setWorkOrderSearch}
+                                        totalCount={workOrders?.count}
                                         placeholder="Select a work order"
                                         searchPlaceholder="Search work orders..."
                                         emptyText="No work orders found."
