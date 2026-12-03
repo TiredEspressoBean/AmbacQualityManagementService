@@ -1805,13 +1805,14 @@ export const GanttProvider: FC<GanttProviderProps> = ({
     <GanttZoomContext.Provider value={zoom}>
       <div
         className={cn(
-          "gantt relative isolate grid h-full w-full flex-none select-none overflow-auto rounded-sm bg-secondary",
+          "gantt relative isolate grid h-full w-full flex-none select-none overflow-auto rounded-sm bg-secondary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
           range,
           className
         )}
         ref={scrollRef}
         // Focusable so the arrow keys and PageUp/PageDown scroll the chart.
         tabIndex={0}
+        role="region"
         aria-label="Schedule timeline"
         style={{
           ...cssVariables,

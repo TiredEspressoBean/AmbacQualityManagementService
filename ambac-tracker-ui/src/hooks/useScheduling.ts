@@ -1,6 +1,6 @@
 // Hooks for the CP-SAT scheduling API (solve / dispatch / read / pin).
 import { useEffect, useRef, useState } from "react";
-import { queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api/generated";
 import { underRoot } from "@/lib/query-filters";
@@ -43,6 +43,10 @@ export const scheduledTasksOptions = (scheduleId?: string) =>
   queryOptions({
     queryKey: ["scheduled-tasks", scheduleId],
     enabled: !!scheduleId,
+    // A finished solve gives a new schedule id, so a new key. Without this the query
+    // went back to loading, the board swapped to "Loading tasks…" and remounted the
+    // Gantt: a planner mid-scroll was thrown back to the top and lost focus.
+    placeholderData: keepPreviousData,
     queryFn: () =>
       // Fetch the whole schedule (default page size is 25) so every machine/operator
       // lane is populated, not just the earliest 25 tasks.
