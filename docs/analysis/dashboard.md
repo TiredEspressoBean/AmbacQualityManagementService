@@ -27,7 +27,7 @@ to the attention list.
 
 | KPI | Description | Opens |
 |-----|-------------|-------|
-| **First Pass Yield** | Percentage passing first time over the last 7 days, against a **95%** target. Planned repairs are left out, and their share is shown as *needed repair* | SPC |
+| **First Pass Yield** | Passed ÷ decided (passed + failed) over the last 7 days, against a **95%** target. Pending results and planned repairs are left out; the repairs' share is shown as *needed repair*. The arrow compares this week with last, in percentage points (*pts*), counting every result; with fewer than 10 decided results in either week it shows no trend | SPC |
 | **Scrap Rate** | Percentage of parts scrapped | NCR Analysis |
 | **Rework Rate** | Percentage of parts reworked | NCR Analysis |
 | **Open Issues** | Open NCRs plus parts in quarantine | Dispositions |

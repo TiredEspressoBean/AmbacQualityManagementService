@@ -226,7 +226,7 @@ other records are written.
 In the part types list, click **View** on a row. The detail page carries a
 **Quality Overview** panel, which rolls up every part of that type:
 
-- **First Pass Yield** across all inspections, with passed, failed and pending counts
+- **First Pass Yield** — passed ÷ decided across all inspections, with passed, failed and pending counts; pending results and planned repairs don't count until decided
 - **Parts** — how many parts of this type exist
 - **Open dispositions** and **Open CAPAs**
 - **FPY Trend (30 days)** — daily first-pass yield over the last month
