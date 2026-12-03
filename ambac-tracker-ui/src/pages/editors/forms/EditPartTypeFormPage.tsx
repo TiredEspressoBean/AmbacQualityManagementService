@@ -3,7 +3,7 @@ import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCar
 import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCard";
 import {useEffect, useState} from "react";
 import {toast} from "sonner";
-import {Plus, Pencil, Trash2} from "lucide-react";
+import {ArrowLeft, Plus, Pencil, Trash2} from "lucide-react";
 import {useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import {z} from "zod";
@@ -23,7 +23,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import {useNavigate, useParams} from "@tanstack/react-router";
+import {Link, useNavigate, useParams} from "@tanstack/react-router";
 
 import {useRetrievePartType} from "@/hooks/useRetrievePartType";
 import {useCreatePartType} from "@/hooks/useCreatePartType";
@@ -216,9 +216,17 @@ export default function PartTypeFormPage() {
         }
     }
 
-    return (<div>
+    return (<div className="px-6">
+        {/* A back link and a title: the create page had neither (A4). */}
+        <div className="mx-auto max-w-3xl pt-10">
+            <Link to="/editor/part-types"
+                className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="mr-1 h-4 w-4" /> Part types
+            </Link>
+            <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit part type" : "New part type"}</h1>
+        </div>
         <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-8">
                 <FormField
                     control={form.control}
                     name="name"
@@ -504,9 +512,14 @@ export default function PartTypeFormPage() {
                     />
                 </div>
 
-                <Button type="submit" disabled={createPartType.isPending || updatePartType.isPending}>
-                    {mode === "edit" ? updatePartType.isPending ? "Saving..." : "Save Changes" : createPartType.isPending ? "Creating..." : "Create Part Type"}
-                </Button>
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" asChild>
+                        <Link to="/editor/part-types">Cancel</Link>
+                    </Button>
+                    <Button type="submit" disabled={createPartType.isPending || updatePartType.isPending}>
+                        {mode === "edit" ? updatePartType.isPending ? "Saving…" : "Save changes" : createPartType.isPending ? "Creating…" : "Create part type"}
+                    </Button>
+                </div>
             </form>
         </Form>
         {mode === "edit" && partTypeId && (
