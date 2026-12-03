@@ -2009,6 +2009,96 @@ export function WorkOrderControlPage() {
                         </div>
                     </div>
 
+                    {/* Docked over the table it acts on, and sticky as the list scrolls; a
+                        floating bar at the page bottom covered the last rows. */}
+                    {selected.size > 0 && (
+                        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-background p-2 shadow-sm">
+                            <div className="mr-2 whitespace-nowrap border-r pr-2 text-sm font-medium">{selected.size} selected</div>
+                            <Button size="sm" variant="outline" onClick={() => setRewindIds(Array.from(selected))}>
+                                <ChevronLeft className="mr-1 h-4 w-4" />
+                                Previous step
+                            </Button>
+                            {canForceAdvance && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    // A warning, not destructive: Scrap is the bar's one red action.
+                                    className="border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
+                                    onClick={() => applyToSelected({ kind: "advance" })}
+                                    title="Force advance — emergency only. Default flow advances on captured work."
+                                >
+                                    Force advance
+                                    <ChevronRight className="ml-1 h-4 w-4" />
+                                </Button>
+                            )}
+                            {mayHoldPart && (
+                                <Button size="sm" variant="outline" onClick={() => setPartAction("hold")}>
+                                    <PauseCircle className="mr-1 h-4 w-4" />
+                                    Hold…
+                                </Button>
+                            )}
+                            {mayClearHold && (
+                                <Button size="sm" variant="outline" onClick={() => setPartAction("release")}>
+                                    Release…
+                                </Button>
+                            )}
+                            {mayCorrectStatus && (
+                                <Button size="sm" variant="outline" onClick={() => { setCorrectTarget(""); setPartAction("correct"); }}>
+                                    Correct status…
+                                </Button>
+                            )}
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    setReworkDialogIds(Array.from(selected));
+                                    setReworkTargetStep(null);
+                                    setReworkDialogOpen(true);
+                                }}
+                            >
+                                <Undo2 className="mr-1 h-4 w-4" />
+                                Rework
+                            </Button>
+                            {/* One nonconformance over the chosen parts: each held, with its
+                                own decision under the NCR. */}
+                            {mayRaiseNcr && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => navigate({
+                                        to: "/quality/ncrs/new",
+                                        // Cancel comes back here.
+                                        search: { parts: Array.from(selected).join(","), from: `/workorder/${workOrderId}/control` },
+                                    })}
+                                >
+                                    <FileWarning className="mr-1 h-4 w-4" />
+                                    Raise NCR…
+                                </Button>
+                            )}
+                            {mayScrap && (
+                                <Button size="sm" variant="destructive" onClick={() => {
+                                    setScrapIds(Array.from(selected));
+                                    setScrapReason("");
+                                    setScrapDialogOpen(true);
+                                }}>
+                                    <XCircle className="mr-1 h-4 w-4" />
+                                    Scrap…
+                                </Button>
+                            )}
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => enterSplitMode("OPERATION")}
+                            >
+                                <Split className="mr-1 h-4 w-4" />
+                                Split selection…
+                            </Button>
+                            <Button size="icon" variant="ghost" className="ml-auto" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
+                                <X className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    )}
+
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -2218,100 +2308,6 @@ export function WorkOrderControlPage() {
                     </Table>
                 </CardContent>
             </Card>
-
-            {/* Sticky to the bottom of the page's own scroll area, centred in the page
-                column: it can't spill over the sidebar, and it stays under dialogs. */}
-            {selected.size > 0 && (
-                <div className="pointer-events-none sticky bottom-6 z-20 flex justify-center">
-                    <Card className="pointer-events-auto max-w-full border-primary shadow-lg">
-                        <CardContent className="flex flex-wrap items-center justify-center gap-2 p-3">
-                            <div className="mr-2 whitespace-nowrap border-r pr-2 text-sm font-medium">{selected.size} selected</div>
-                            <Button size="sm" variant="outline" onClick={() => setRewindIds(Array.from(selected))}>
-                                <ChevronLeft className="mr-1 h-4 w-4" />
-                                Previous step
-                            </Button>
-                            {canForceAdvance && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    // A warning, not destructive: Scrap is the bar's one red action.
-                                    className="border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
-                                    onClick={() => applyToSelected({ kind: "advance" })}
-                                    title="Force advance — emergency only. Default flow advances on captured work."
-                                >
-                                    Force advance
-                                    <ChevronRight className="ml-1 h-4 w-4" />
-                                </Button>
-                            )}
-                            {mayHoldPart && (
-                                <Button size="sm" variant="outline" onClick={() => setPartAction("hold")}>
-                                    <PauseCircle className="mr-1 h-4 w-4" />
-                                    Hold…
-                                </Button>
-                            )}
-                            {mayClearHold && (
-                                <Button size="sm" variant="outline" onClick={() => setPartAction("release")}>
-                                    Release…
-                                </Button>
-                            )}
-                            {mayCorrectStatus && (
-                                <Button size="sm" variant="outline" onClick={() => { setCorrectTarget(""); setPartAction("correct"); }}>
-                                    Correct status…
-                                </Button>
-                            )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setReworkDialogIds(Array.from(selected));
-                                    setReworkTargetStep(null);
-                                    setReworkDialogOpen(true);
-                                }}
-                            >
-                                <Undo2 className="mr-1 h-4 w-4" />
-                                Rework
-                            </Button>
-                            {/* One nonconformance over the chosen parts: each held, with its
-                                own decision under the NCR. */}
-                            {mayRaiseNcr && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => navigate({
-                                        to: "/quality/ncrs/new",
-                                        // Cancel comes back here.
-                                        search: { parts: Array.from(selected).join(","), from: `/workorder/${workOrderId}/control` },
-                                    })}
-                                >
-                                    <FileWarning className="mr-1 h-4 w-4" />
-                                    Raise NCR…
-                                </Button>
-                            )}
-                            {mayScrap && (
-                                <Button size="sm" variant="destructive" onClick={() => {
-                                    setScrapIds(Array.from(selected));
-                                    setScrapReason("");
-                                    setScrapDialogOpen(true);
-                                }}>
-                                    <XCircle className="mr-1 h-4 w-4" />
-                                    Scrap…
-                                </Button>
-                            )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => enterSplitMode("OPERATION")}
-                            >
-                                <Split className="mr-1 h-4 w-4" />
-                                Split selection…
-                            </Button>
-                            <Button size="icon" variant="ghost" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
-                                <X className="h-4 w-4" />
-                            </Button>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
 
             {/* Secondary surface, below the working table. Outside processing is a
                 shipping/materials job — not a QA-lead action — so it sits here
