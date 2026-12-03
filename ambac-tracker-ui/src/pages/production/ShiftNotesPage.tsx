@@ -164,7 +164,7 @@ export default function ShiftNotesPage() {
                                         <Link
                                             to="/workorder/$workOrderId"
                                             params={{ workOrderId: n.work_order }}
-                                            className="font-mono text-primary underline underline-offset-2"
+                                            className="font-mono link"
                                         >
                                             {n.work_order_erp_id}
                                         </Link>

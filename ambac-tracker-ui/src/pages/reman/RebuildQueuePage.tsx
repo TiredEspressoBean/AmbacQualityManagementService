@@ -99,7 +99,8 @@ export function RebuildQueuePage() {
                                                 <TableCell className="font-mono text-sm font-medium">
                                                     {core.core_number}
                                                     {(core.rebuild_decisions_open ?? 0) > 0 ? (
-                                                        <Badge variant="outline" className="ml-2 font-sans">
+                                                        // An open decision, as a pending finding is: the same tone.
+                                                        <Badge variant="warning" className="ml-2 font-sans">
                                                             {core.rebuild_decisions_open} slot{core.rebuild_decisions_open === 1 ? "" : "s"} to decide
                                                         </Badge>
                                                     ) : core.rebuild_decisions_open === 0 ? (

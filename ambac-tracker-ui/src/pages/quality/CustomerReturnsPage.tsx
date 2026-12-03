@@ -69,7 +69,7 @@ export function CustomerReturnsPage() {
                                     <tr key={String(r.id)} className="border-b last:border-0">
                                         <td className="py-2">
                                             <Link to="/quality/returns/$returnId" params={{ returnId: String(r.id) }}
-                                                  className="font-mono text-primary underline-offset-2 hover:underline">
+                                                  className="font-mono link">
                                                 {r.return_number}
                                             </Link>
                                             {r.customer_reference && (
@@ -88,7 +88,7 @@ export function CustomerReturnsPage() {
                                         </td>
                                         <td className="py-2">
                                             <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(r.ncr) }}
-                                                  className="font-mono text-primary underline-offset-2 hover:underline">
+                                                  className="font-mono link">
                                                 {r.ncr_number}
                                             </Link>
                                         </td>

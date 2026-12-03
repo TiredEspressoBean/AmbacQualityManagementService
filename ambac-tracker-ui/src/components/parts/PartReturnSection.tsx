@@ -47,12 +47,12 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
                 <p key={String(r.id)} className="rounded-md border bg-muted/30 p-3 text-sm">
                     Returned by the customer on{" "}
                     <Link to="/quality/returns/$returnId" params={{ returnId: String(r.id) }}
-                          className="font-mono text-primary underline-offset-2 hover:underline">
+                          className="font-mono link">
                         {r.return_number}
                     </Link>
                     . This row stays as it shipped; the work, and its life tracking, moved to the{" "}
                     <Link to="/details/$model/$id" params={{ model: "Parts", id: String(r.returned_part) }}
-                          className="text-primary underline-offset-2 hover:underline">
+                          className="link">
                         returned unit
                     </Link>.
                 </p>
@@ -61,12 +61,12 @@ export function PartReturnSection({ partId, partStatus, partTypeId }: {
                 <p className="rounded-md border bg-muted/30 p-3 text-sm">
                     A customer return —{" "}
                     <Link to="/quality/returns/$returnId" params={{ returnId: String(asReturned.id) }}
-                          className="font-mono text-primary underline-offset-2 hover:underline">
+                          className="font-mono link">
                         {asReturned.return_number}
                     </Link>
                     , returned from{" "}
                     <Link to="/details/$model/$id" params={{ model: "Parts", id: String(asReturned.original_part) }}
-                          className="text-primary underline-offset-2 hover:underline">
+                          className="link">
                         the unit as it shipped
                     </Link>
                     {asReturned.original_shipment_number ? ` (${asReturned.original_shipment_number})` : ""}.

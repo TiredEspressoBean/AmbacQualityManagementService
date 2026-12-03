@@ -407,7 +407,7 @@ export function StartWorkDialog({ workOrderId, blockedReason, initialPartId }: S
                                         aria-label={`Select all in ${stepName}`}
                                     />
                                     <span>{stepName}</span>
-                                    <span className="text-[10px] opacity-60">
+                                    <span className="text-[10px] text-muted-foreground">
                                         ({selectedInStep.length} / {parts.length})
                                     </span>
                                     {stepBlocked && (

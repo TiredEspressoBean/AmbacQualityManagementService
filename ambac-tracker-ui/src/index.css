@@ -265,6 +265,14 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* An inline text link: always underlined. In dark mode text-primary is near-white, so a
+   link underlined only on hover read as body text (walk 2026-12-03). */
+@utility link {
+  color: var(--color-primary);
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
