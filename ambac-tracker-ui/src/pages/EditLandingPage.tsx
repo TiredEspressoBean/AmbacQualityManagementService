@@ -54,8 +54,10 @@ function TableRow({ table, count, canAdd, child, invalidate }: {
     return (
         <div className="flex min-h-10 items-center gap-2.5 border-t px-3 py-1.5 text-sm first:border-t-0 hover:bg-muted/40">
             {/* Names wrap rather than truncate: the count and actions left "Ste…". */}
+            {/* The child arrow stays beside the first line of a wrapped name. */}
+            <div className="flex min-w-0 flex-1 items-start gap-1.5">
+                {child && <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                {child && <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 {table.list ? (
                     <Link to={table.list} className="break-words font-medium hover:underline">{table.name}</Link>
                 ) : (
@@ -68,6 +70,7 @@ function TableRow({ table, count, canAdd, child, invalidate }: {
                 {table.editedOn && (
                     <span className="hidden truncate text-xs text-muted-foreground xl:inline">on {table.editedOn}</span>
                 )}
+            </div>
             </div>
             {ownPage ? (
                 <span className="w-[10.25rem] shrink-0 text-right text-xs text-muted-foreground">Edited on its page</span>
@@ -168,7 +171,9 @@ export default function EditLandingPage() {
                 last.n += 1;
                 continue;
             }
-            rows.push({ e, n: 1, table: nameOf(e.content_type_name) });
+            // The DM table's own name where it is one; else the model's verbose name.
+            const dm = names.get(String(e.content_type_name ?? "").toLowerCase());
+            rows.push({ e, n: 1, table: dm ?? (e.content_type_label || nameOf(e.content_type_name)) });
         }
         return rows.slice(0, 8);
     }, [recent]);
@@ -269,7 +274,7 @@ export default function EditLandingPage() {
                                         {ACTION_LABEL[e.action] ?? "Changed"}
                                     </span>
                                     <span className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="truncate text-sm font-medium" title={e.object_repr}>
+                                        <span className="line-clamp-2 break-words text-sm font-medium" title={e.object_repr}>
                                             {n > 1 ? `${n} changes to ${e.object_repr}` : e.object_repr}
                                         </span>
                                         <span className="truncate text-xs text-muted-foreground">

@@ -2058,7 +2058,8 @@ class ContentTypeViewSet(ReadOnlyModelViewSet):
 
 
 class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = LogEntry.objects.all()
+    # The content type is read per row (its model name and label): joined, not fetched.
+    queryset = LogEntry.objects.select_related('content_type')
     serializer_class = AuditLogSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["actor", "content_type", "object_pk", "action"]

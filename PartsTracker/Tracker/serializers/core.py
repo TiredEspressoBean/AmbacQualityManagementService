@@ -745,6 +745,9 @@ class RecordEditSerializer(serializers.ModelSerializer):
 class AuditLogSerializer(serializers.ModelSerializer):
     """Enhanced audit log serializer"""
     content_type_name = serializers.CharField(source='content_type.model', read_only=True)
+    # The model in words ("Step execution", not "stepexecution"): what a list of
+    # changes names a row's kind by (walk 2026-12-03).
+    content_type_label = serializers.SerializerMethodField()
     actor_info = serializers.SerializerMethodField()
     # `changes` as words: foreign keys named ("Released By: Jennifer Walsh", not 187),
     # m2m changes as verbs, empty values dropped (services/core/audit_display).
@@ -754,9 +757,17 @@ class AuditLogSerializer(serializers.ModelSerializer):
         model = LogEntry
         list_serializer_class = _AuditLogListSerializer
         fields = (
-            'id', 'object_pk', 'object_repr', 'content_type', 'content_type_name', 'actor', 'actor_info', 'remote_addr',
-            'timestamp', 'action', 'changes', 'changes_display')
-        read_only_fields = ('id', 'timestamp', 'content_type_name', 'actor_info', 'changes_display')
+            'id', 'object_pk', 'object_repr', 'content_type', 'content_type_name', 'content_type_label',
+            'actor', 'actor_info', 'remote_addr', 'timestamp', 'action', 'changes', 'changes_display')
+        read_only_fields = ('id', 'timestamp', 'content_type_name', 'content_type_label', 'actor_info',
+                            'changes_display')
+
+    def get_content_type_label(self, obj) -> str:
+        """The model's verbose name, capitalised; the raw model name if the model is gone."""
+        model = obj.content_type.model_class() if obj.content_type_id else None
+        if model is None:
+            return obj.content_type.model if obj.content_type_id else ''
+        return str(model._meta.verbose_name).capitalize()
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

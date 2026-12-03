@@ -666,6 +666,10 @@ export type AuditLog = {
   object_repr: string;
   content_type: number;
   content_type_name: string;
+  /**
+   * The model's verbose name, capitalised; the raw model name if the model is gone.
+   */
+  content_type_label: string;
   actor?: (number | null) | undefined;
   actor_info: UserSelect;
   remote_addr?: (string | null) | undefined;
@@ -29386,6 +29390,7 @@ const AuditLog = z.object({
   object_repr: z.string(),
   content_type: z.number().int(),
   content_type_name: z.string(),
+  content_type_label: z.string(),
   actor: z.number().int().nullish(),
   actor_info: UserSelect.nullable(),
   remote_addr: z.string().nullish(),

@@ -122,8 +122,10 @@ function ActionBadge({ action }: { action: number }) {
 // Render the object cell with optional link
 function ObjectCell({ entry }: { entry: any }) {
     const link = getObjectLink(entry);
-    const display = entry.content_type_name
-        ? `${entry.content_type_name}: ${entry.object_repr}`
+    // The model in words ("Step execution"), from the API's label.
+    const kind = entry.content_type_label || entry.content_type_name;
+    const display = kind
+        ? `${kind}: ${entry.object_repr}`
         : entry.object_repr ?? `#${entry.object_pk}`;
 
     if (link && entry.action !== 2) {
@@ -162,15 +164,12 @@ export function AuditLogViewerPage() {
                 col({
                     header: "Time",
                     priority: 1,
+                    // One line, the exact time on hover: two stacked lines in a narrow
+                    // column wrapped to seven (walk 2026-12-03).
                     renderCell: (entry) => (
-                        <div className="flex flex-col">
-                            <span className="text-sm">
-                                {formatDistanceToNow(new Date(entry.timestamp), { addSuffix: true })}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                                {formatDateTime(entry.timestamp)}
-                            </span>
-                        </div>
+                        <span className="whitespace-nowrap text-sm" title={formatDateTime(entry.timestamp)}>
+                            {formatDistanceToNow(new Date(entry.timestamp), { addSuffix: true })}
+                        </span>
                     ),
                 }),
                 col({
@@ -235,9 +234,9 @@ function renderChanges(
             {filtered.slice(0, 4).map(([field, [oldVal, newVal]]) => (
                 <div key={field} className="flex flex-wrap gap-1">
                     <span className="font-medium">{formatFieldName(field)}:</span>
-                    <span className="text-red-600 dark:text-red-400 line-through">{formatValue(oldVal)}</span>
+                    <span className="text-destructive line-through">{formatValue(oldVal)}</span>
                     <span className="text-muted-foreground">→</span>
-                    <span className="text-green-600 dark:text-green-400">{formatValue(newVal)}</span>
+                    <span className="text-success">{formatValue(newVal)}</span>
                 </div>
             ))}
             {filtered.length > 4 && (

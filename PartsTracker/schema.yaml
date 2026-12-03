@@ -54069,6 +54069,11 @@ components:
         content_type_name:
           type: string
           readOnly: true
+        content_type_label:
+          type: string
+          description: The model's verbose name, capitalised; the raw model name if
+            the model is gone.
+          readOnly: true
         actor:
           type: integer
           nullable: true
@@ -54103,6 +54108,7 @@ components:
       - actor_info
       - changes_display
       - content_type
+      - content_type_label
       - content_type_name
       - id
       - object_pk

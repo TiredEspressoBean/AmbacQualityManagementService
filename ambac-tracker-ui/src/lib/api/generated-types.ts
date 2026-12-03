@@ -22844,6 +22844,8 @@ export interface components {
             object_repr: string;
             content_type: number;
             readonly content_type_name: string;
+            /** @description The model's verbose name, capitalised; the raw model name if the model is gone. */
+            readonly content_type_label: string;
             actor?: number | null;
             readonly actor_info: components["schemas"]["UserSelect"] | null;
             /** Remote address */

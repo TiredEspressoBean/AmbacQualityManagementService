@@ -1506,9 +1506,9 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                     <div key={field} className="text-sm border-l-2 border-muted pl-3 py-1">
                                         <div className="font-medium text-foreground">{formatFieldName(field)}</div>
                                         <div className="flex flex-wrap gap-2 mt-1">
-                                            <span className="text-red-600 dark:text-red-400 line-through">{formatValue(oldVal)}</span>
+                                            <span className="text-destructive line-through">{formatValue(oldVal)}</span>
                                             <span className="text-muted-foreground">→</span>
-                                            <span className="text-green-600 dark:text-green-400">{formatValue(newVal)}</span>
+                                            <span className="text-success">{formatValue(newVal)}</span>
                                         </div>
                                     </div>
                                 ))}
