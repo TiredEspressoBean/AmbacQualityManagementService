@@ -268,9 +268,15 @@ export function OrganizationSettingsPage() {
     }
 
     const currentLogoUrl = logoPreview || settings?.logo_url;
+    const ssoCard = (
+        <SsoDomainsCard isLoading={isLoading} allowedDomains={allowedDomains} newDomain={newDomain}
+            setNewDomain={setNewDomain} handleAddDomain={handleAddDomain} handleRemoveDomain={handleRemoveDomain}
+            domainsChanged={domainsChanged} handleSaveDomains={handleSaveDomains} saving={updateSettings.isPending} />
+    );
 
     return (
-        <div className="container mx-auto p-6 max-w-2xl">
+        // Two columns at laptop width: one narrow column ran ~2,900px tall (walk 12/02).
+        <div className="container mx-auto p-6 max-w-6xl">
             {/* Header */}
             <div className="mb-6">
                 <Link to="/settings" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
@@ -290,13 +296,14 @@ export function OrganizationSettingsPage() {
                 </div>
             </div>
 
-            {/* Demo-tenant-only tools: regenerate fixture data on demand.
-                The card hides on every other tenant; the backend separately
-                refuses to run on any slug !== 'demo'. */}
-            <DemoToolsSection />
-
+            {/* One form across both columns: the fields register with the provider, and
+                Save submits the form by id, so the identity and operations cards can sit
+                apart without nesting every card in a <form>. */}
+            <Form {...form}>
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-6">
             {/* Quick links to related admin surfaces */}
-            <Card className="mb-6">
+            <Card>
                 <CardHeader>
                     <CardTitle className="text-lg">Manage Users</CardTitle>
                     <CardDescription>
@@ -314,7 +321,7 @@ export function OrganizationSettingsPage() {
             </Card>
 
             {/* Logo Section */}
-            <Card className="mb-6">
+            <Card>
                 <CardHeader>
                     <CardTitle className="text-lg">Organization Logo</CardTitle>
                     <CardDescription>
@@ -352,6 +359,7 @@ export function OrganizationSettingsPage() {
                                 className="hidden"
                             />
                             <Button
+                                type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => fileInputRef.current?.click()}
@@ -362,6 +370,7 @@ export function OrganizationSettingsPage() {
                             </Button>
                             {settings?.logo_url && (
                                 <Button
+                                    type="button"
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleLogoDelete}
@@ -377,10 +386,10 @@ export function OrganizationSettingsPage() {
                 </CardContent>
             </Card>
 
-            {/* Form */}
+            {/* Who the organization is: what reports and documents print. */}
             <Card>
                 <CardHeader>
-                    <CardTitle className="text-lg">Organization Details</CardTitle>
+                    <CardTitle className="text-lg">Organization details</CardTitle>
                     <CardDescription>
                         This information may be displayed on reports and documents.
                     </CardDescription>
@@ -394,8 +403,7 @@ export function OrganizationSettingsPage() {
                             <Skeleton className="h-20 w-full" />
                         </div>
                     ) : (
-                        <Form {...form}>
-                            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                            <div className="space-y-6">
                                 <FormField
                                     control={form.control}
                                     name="name"
@@ -474,7 +482,31 @@ export function OrganizationSettingsPage() {
                                         </FormItem>
                                     )}
                                 />
+                            </div>
+                    )}
+                </CardContent>
+            </Card>
+            {ssoCard}
+            </div>
 
+            {/* How the shop runs: settings that change behaviour, apart from the
+                letterhead details beside them. */}
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg">Operations</CardTitle>
+                    <CardDescription>
+                        How the shop runs: its clock, change control, receiving, cycle counting and sign-in.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {isLoading ? (
+                        <div className="space-y-4">
+                            <Skeleton className="h-10 w-full" />
+                            <Skeleton className="h-10 w-full" />
+                            <Skeleton className="h-20 w-full" />
+                        </div>
+                    ) : (
+                            <div className="space-y-6">
                                 <FormField
                                     control={form.control}
                                     name="default_timezone"
@@ -602,14 +634,15 @@ export function OrganizationSettingsPage() {
                                         <span className="text-xs font-medium text-muted-foreground">A</span>
                                         <span className="text-xs font-medium text-muted-foreground">B</span>
                                         <span className="text-xs font-medium text-muted-foreground">C</span>
-                                        <span className="text-xs">Count every (days)</span>
+                                        {/* The form's label size, not a step smaller. */}
+                                        <span className="text-sm">Count every (days)</span>
                                         {(["A", "B", "C"] as const).map((c) => (
                                             <FormField key={`i${c}`} control={form.control} name={`cc_interval_${c}` as const}
                                                 render={({ field }) => (
                                                     <FormItem><FormControl><Input inputMode="numeric" aria-label={`Class ${c} interval in days`} {...field} /></FormControl><FormMessage /></FormItem>
                                                 )} />
                                         ))}
-                                        <span className="text-xs">Tolerance (%)</span>
+                                        <span className="text-sm">Tolerance (%)</span>
                                         {(["A", "B", "C"] as const).map((c) => (
                                             <FormField key={`t${c}`} control={form.control} name={`cc_tolerance_${c}` as const}
                                                 render={({ field }) => (
@@ -620,7 +653,7 @@ export function OrganizationSettingsPage() {
                                     <FormField control={form.control} name="cc_tolerance_units"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel className="text-xs">At least (units)</FormLabel>
+                                                <FormLabel>At least (units)</FormLabel>
                                                 <FormControl><Input className="w-32" inputMode="decimal" {...field} /></FormControl>
                                                 <FormDescription>
                                                     A difference this small is always within tolerance — so a bin of
@@ -673,22 +706,39 @@ export function OrganizationSettingsPage() {
                                     )}
                                 />
 
-                                <div className="flex justify-end pt-4">
-                                    <Button type="submit" disabled={updateSettings.isPending}>
-                                        {updateSettings.isPending && (
-                                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                        )}
-                                        Save Changes
-                                    </Button>
-                                </div>
-                            </form>
-                        </Form>
+                            </div>
                     )}
                 </CardContent>
             </Card>
+            </div>
+            {/* Saves both cards' fields; the form wraps only the button so the cards
+                (and the logo / SSO buttons in them) aren't inside it. */}
+            <form id="org-settings-form" onSubmit={form.handleSubmit(onSubmit)}
+                className="mt-6 flex justify-end">
+                <Button type="submit" disabled={updateSettings.isPending || isLoading}>
+                    {updateSettings.isPending && (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    )}
+                    Save changes
+                </Button>
+            </form>
+            </Form>
 
-            {/* SSO Allowed Domains */}
-            <Card className="mt-6">
+            {/* Danger zone, last: wiping the demo data sat first on the page. */}
+            <DemoToolsSection />
+        </div>
+    );
+}
+
+/** SSO allowed domains: saved on their own, outside the settings form. */
+function SsoDomainsCard({ isLoading, allowedDomains, newDomain, setNewDomain, handleAddDomain,
+    handleRemoveDomain, domainsChanged, handleSaveDomains, saving }: {
+    isLoading: boolean; allowedDomains: string[]; newDomain: string; setNewDomain: (v: string) => void;
+    handleAddDomain: () => void; handleRemoveDomain: (d: string) => void; domainsChanged: boolean;
+    handleSaveDomains: () => void; saving: boolean;
+}) {
+    return (
+            <Card>
                 <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
                         <Globe className="h-5 w-5" />
@@ -756,13 +806,14 @@ export function OrganizationSettingsPage() {
                             {domainsChanged && (
                                 <div className="flex justify-end pt-2">
                                     <Button
+                                        type="button"
                                         onClick={handleSaveDomains}
-                                        disabled={updateSettings.isPending}
+                                        disabled={saving}
                                     >
-                                        {updateSettings.isPending && (
+                                        {saving && (
                                             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                                         )}
-                                        Save Domain Changes
+                                        Save domain changes
                                     </Button>
                                 </div>
                             )}
@@ -770,7 +821,6 @@ export function OrganizationSettingsPage() {
                     )}
                 </CardContent>
             </Card>
-        </div>
     );
 }
 

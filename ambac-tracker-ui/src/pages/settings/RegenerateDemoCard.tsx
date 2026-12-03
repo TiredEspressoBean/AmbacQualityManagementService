@@ -94,11 +94,13 @@ export function RegenerateDemoCard() {
 
     return (
         <>
-            <Card className="mb-6 border-destructive/30">
+            {/* The page's danger zone: last on the page, after everything routine. */}
+            <h2 className="mt-10 mb-3 text-sm font-semibold uppercase tracking-wider text-destructive">Danger zone</h2>
+            <Card className="border-destructive/30">
                 <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2 text-destructive">
                         <RefreshCw className="h-5 w-5" />
-                        Regenerate Demo Data
+                        Regenerate demo data
                     </CardTitle>
                     <CardDescription>
                         Wipe all data in the demo tenant and reseed it from the documented
@@ -112,10 +114,8 @@ export function RegenerateDemoCard() {
                         <div className="text-muted-foreground">
                             <strong className="text-destructive">Destructive.</strong>{" "}
                             All work orders, parts, quality reports, training records,
-                            and user data in this tenant will be deleted and replaced
-                            with the seed fixture. The endpoint refuses to run on any
-                            tenant other than{" "}
-                            <code className="font-mono text-xs">{DEMO_SLUG}</code>.
+                            and user data in this organization will be deleted and replaced
+                            with the demo data. Only available on the demo organization.
                         </div>
                     </div>
                     <Button
