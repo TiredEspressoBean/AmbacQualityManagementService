@@ -13,8 +13,8 @@
  * endpoint to fetch from. The list page stamps it when navigating to edit.
  */
 import { LoadFailed } from "@/components/common/LoadFailed";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FlaskConical, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -214,7 +214,35 @@ function EditorBody({
         [mode, root, fields],
     );
 
-    const close = () => navigate({ to: "/settings/notification-rules" });
+    // Leaving with edits asks first (walk 2026-12-03). The condition is compared as
+    // the tree in simple mode — the text is regenerated from it on mount, so a text
+    // comparison read every opened rule as edited.
+    const initialRoot = useRef(root);
+    const strip = (d: RuleDraft) => JSON.stringify({ ...d, conditionsSource: "" });
+    const conditionEdited = mode === "simple"
+        ? !initialParse || JSON.stringify(root) !== JSON.stringify(initialRoot.current)
+        : draft.conditionsSource !== initialDraft.conditionsSource;
+    const edited = strip(draft) !== strip(initialDraft) || conditionEdited;
+    // Save, delete and Cancel all leave through close(): they've settled the edit.
+    const leaving = useRef(false);
+    useBlocker({
+        shouldBlockFn: async () => {
+            if (!edited || leaving.current) return false;
+            return !(await confirmAction({
+                title: "Discard unsaved changes?",
+                description: "You have unsaved changes to this rule. Leave this page and discard them?",
+                confirmLabel: "Leave and discard",
+                cancelLabel: "Stay",
+                destructive: true,
+            }));
+        },
+        enableBeforeUnload: () => edited && !leaving.current,
+    });
+
+    const close = () => {
+        leaving.current = true;
+        navigate({ to: "/settings/notification-rules" });
+    };
 
     // Scope-aware save/delete dispatch.
     const createTenant = useCreateTenantRule();

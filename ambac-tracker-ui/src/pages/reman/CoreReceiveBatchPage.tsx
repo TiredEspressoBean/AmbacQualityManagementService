@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowLeft, ClipboardPaste, Package, Plus, Trash2 } from "lucide-react";
 
@@ -226,6 +226,25 @@ export function CoreReceiveBatchPage() {
     const [rows, setRows] = useState<Row[]>([emptyRow()]);
     const [serverErrors, setServerErrors] = useState<Record<number, unknown>>({});
 
+    // A typed or pasted batch was dropped without a word on the back arrow (walk
+    // 2026-12-03): ask first, as the substep editor does. Not after a successful
+    // receive, which navigates on its own.
+    const received = useRef(false);
+    const hasEntries = rows.some(rowHasContent);
+    useBlocker({
+        shouldBlockFn: async () => {
+            if (!hasEntries || received.current) return false;
+            return !(await confirmAction({
+                title: "Discard this batch?",
+                description: "The rows you've entered haven't been received. Leave this page and discard them?",
+                confirmLabel: "Leave and discard",
+                cancelLabel: "Stay",
+                destructive: true,
+            }));
+        },
+        enableBeforeUnload: () => hasEntries && !received.current,
+    });
+
     const { data: partTypesData } = useRetrievePartTypes({ limit: 200 });
     const partTypes = useMemo(
         () => (partTypesData?.results ?? []) as Array<{ id: string; name: string }>,
@@ -426,6 +445,7 @@ export function CoreReceiveBatchPage() {
                 onSuccess: (data) => {
                     const count = (data as { count?: number })?.count ?? payload.length;
                     toast.success(`Received ${count} core${count === 1 ? "" : "s"}`);
+                    received.current = true; // saved: the leave guard stands down
                     const today = todayLocal();
                     navigate({
                         to: "/reman/cores",
