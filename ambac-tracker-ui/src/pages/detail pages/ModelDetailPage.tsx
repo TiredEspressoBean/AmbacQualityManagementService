@@ -215,7 +215,9 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
     return (
         <div className="container mx-auto p-6">
         <ResizablePanelGroup direction="horizontal" className="w-full max-w-[1600px] mx-auto rounded-lg border" style={{ height: 'calc(100vh - 8rem)' }}>
-            <ResizablePanel defaultSize={34} minSize={20}>
+            {/* The whole width when there's no side panel: 34 alone isn't a layout that
+                sums to 100 ("Invalid layout total size: 34%"). */}
+            <ResizablePanel id="detail-fields" order={1} defaultSize={RendererSidebarComponent ? 34 : 100} minSize={20}>
                 <div className="h-full overflow-auto">
                     {/* Sticky header */}
                     <div className="sticky top-0 z-10 bg-background border-b px-6 py-4">
@@ -365,7 +367,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
             {RendererSidebarComponent && <ResizableHandle />}
 
             {RendererSidebarComponent && (
-                <ResizablePanel defaultSize={66} minSize={30}>
+                <ResizablePanel id="detail-sidebar" order={2} defaultSize={66} minSize={30}>
                     <div className="h-full overflow-y-auto p-6 bg-muted/5">
                     <RendererSidebarComponent
                         modelType={modelType}

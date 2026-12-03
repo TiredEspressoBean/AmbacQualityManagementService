@@ -402,7 +402,11 @@ export function SchedulingCalendarPage() {
       const ratio = avail / total;
       map.set(k, {
         avail, total, out: outN,
-        status: ratio >= 1 ? "HEADCOUNT_OK" : ratio >= 0.8 ? "HEADCOUNT_LOW" : "HEADCOUNT_CRIT",
+        // Short: one person out, or still at 80%+ on a big crew. A flat 80% cut made
+        // one out of a crew under 5 read "Very short" — Short was unreachable for
+        // small crews (walk 2026-12-03).
+        status: ratio >= 1 ? "HEADCOUNT_OK"
+          : (outN <= 1 || ratio >= 0.8) ? "HEADCOUNT_LOW" : "HEADCOUNT_CRIT",
       });
     }
     return map;

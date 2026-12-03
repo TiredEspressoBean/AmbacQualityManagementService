@@ -314,7 +314,7 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
                                 <th className="w-8 py-2" />
                                 <th className="py-2 pr-3 font-medium">Their material · lot</th>
                                 <th className="py-2 pr-3 text-right font-medium">Here</th>
-                                <th className="py-2 font-medium">Location</th>
+                                <th className="py-2 pl-4 font-medium">Location</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -323,7 +323,7 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
                                     <td className="py-2"><Checkbox checked={pickedLots.has(l.id)} onCheckedChange={() => toggleLot(l.id)} aria-label={`Ship lot ${l.lot_number}`} /></td>
                                     <td className="py-2 pr-3">{l.item_name || "—"} <span className="font-mono text-xs text-muted-foreground">· {l.lot_number}</span></td>
                                     <td className="py-2 pr-3 text-right tabular-nums">{l.quantity_remaining} {l.unit_of_measure}</td>
-                                    <td className="py-2">{l.storage_location || "—"}</td>
+                                    <td className="py-2 pl-4">{l.storage_location || "—"}</td>
                                 </tr>
                             ))}
                         </tbody>

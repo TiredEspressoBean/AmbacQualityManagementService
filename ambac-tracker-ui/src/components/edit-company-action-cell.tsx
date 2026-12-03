@@ -10,7 +10,7 @@ import {
     AlertDialogAction
 } from "@/components/ui/alert-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Pencil, Delete } from "lucide-react";
+import { Archive, Pencil } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useDeleteCompany } from "@/hooks/useDeleteCompany.ts";
@@ -18,9 +18,13 @@ import { toast } from "sonner";
 
 type Props = {
     companyId: string;
+    companyName?: string;
 };
 
-export function EditCompanyActionsCell({ companyId }: Props) {
+// "Archive", not "Delete": the API archives (restorable from Data Management), and the
+// red x-tag icon read as erase (D7, walk 2026-12-02).
+export function EditCompanyActionsCell({ companyId, companyName }: Props) {
+    const label = companyName || "this company";
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const deleteCompany = useDeleteCompany();
@@ -36,11 +40,11 @@ export function EditCompanyActionsCell({ companyId }: Props) {
         deleteCompany.mutate(companyId, {
             onSuccess: () => {
                 setOpen(false);
-                toast.success(`Company #${companyId} deleted successfully.`);
+                toast.success(`${companyName || "Company"} archived.`);
             },
             onError: (error) => {
-                console.error("Failed to delete company:", error);
-                toast.error("Failed to delete company.");
+                console.error("Failed to archive company:", error);
+                toast.error("Couldn't archive the company.");
             },
         });
     };
@@ -51,7 +55,8 @@ export function EditCompanyActionsCell({ companyId }: Props) {
                 variant="ghost"
                 size="icon"
                 onClick={handleEditCompany}
-                title="Edit Company"
+                title={`Edit ${label}`}
+                aria-label={`Edit ${label}`}
             >
                 <Pencil className="h-4 w-4" />
             </Button>
@@ -60,29 +65,26 @@ export function EditCompanyActionsCell({ companyId }: Props) {
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="text-destructive"
-                        title="Delete Company"
+                        title={`Archive ${label}`}
+                        aria-label={`Archive ${label}`}
                     >
-                        <Delete className="h-4 w-4" />
+                        <Archive className="h-4 w-4" />
                     </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            Delete Company #{companyId}?
+                            Archive {label}?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
-                            The company will be removed from the system.
+                            It leaves the lists and pickers, but nothing is erased: its history is kept, and
+                            &ldquo;Show archived&rdquo; on the list can restore it.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={handleDelete}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            Confirm Delete
+                        <AlertDialogAction onClick={handleDelete}>
+                            Archive
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

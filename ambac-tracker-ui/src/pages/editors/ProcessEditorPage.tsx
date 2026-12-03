@@ -77,6 +77,9 @@ export function ProcessEditorPage() {
                 title="Processes"
                 modelName="Processes"
                 showDetailsLink={true}
+                // A process's real page is its flow; the generic /details page showed
+                // raw UUIDs (A5, walk 2026-12-02).
+                generateDetailLink={(p) => `/process-flow?id=${p.id}`}
                 useList={useProcessList}
                 columns={[
                     col({ header: "Name", renderCell: (p) => p.name, priority: 1 }),

@@ -936,8 +936,11 @@ export function ModelEditorPage<T extends { id: string | number }>({
                                         <SafeDetailLink item={item} />
                                     </TableCell>
                                 )}
+                                {/* [&>div]:justify-end: a page's own action cell is often a
+                                    flex row, which text-right doesn't move (Companies' icons
+                                    sat mid-table under a right-aligned header). */}
                                 {renderActions && (
-                                    <TableCell className={cn(STICKY_BODY_CELL, "text-right space-x-2")}>
+                                    <TableCell className={cn(STICKY_BODY_CELL, "text-right space-x-2 [&>div]:justify-end")}>
                                         {isArchived(item) ? (
                                             canRestore && (
                                                 <Button variant="ghost" size="sm" disabled={restoring === item.id}
