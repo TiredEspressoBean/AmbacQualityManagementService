@@ -39512,6 +39512,7 @@ export interface components {
              */
             step: string;
             readonly step_name: string;
+            readonly process_names: string[];
             /**
              * Format: double
              * @description Internal (machine-stopped) setup / changeover minutes.

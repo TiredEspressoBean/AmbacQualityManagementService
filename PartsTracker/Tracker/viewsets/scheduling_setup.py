@@ -73,7 +73,9 @@ class StepTimingViewSet(ReviveOnCreateMixin, TenantScopedMixin, ListMetadataMixi
                         CSVImportMixin, DataExportMixin, viewsets.ModelViewSet):
     """CRUD for step standard times — what the solver and RCCP size every operation
     from. One row per step (the step is the key)."""
-    queryset = StepTiming.unscoped.all().select_related('step')
+    # process_names reads the step's process memberships: prefetched, one query.
+    queryset = StepTiming.unscoped.all().select_related('step').prefetch_related(
+        'step__process_memberships__process')
     serializer_class = StepTimingRecordSerializer
     # The step is a one-to-one, so it is the natural key: a row names its step as
     # `Process > Step` (or by ID) and updates that step's timing. A one-part tuple, so

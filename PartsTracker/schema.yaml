@@ -87232,6 +87232,11 @@ components:
         step_name:
           type: string
           readOnly: true
+        process_names:
+          type: array
+          items:
+            type: string
+          readOnly: true
         setup_minutes:
           type: number
           format: double
@@ -87274,6 +87279,7 @@ components:
           type: boolean
       required:
       - id
+      - process_names
       - step
       - step_name
     StepTimingRecordRequest:

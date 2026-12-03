@@ -11182,6 +11182,7 @@ export type StepTimingRecord = {
    */
   step: string;
   step_name: string;
+  process_names: Array<string>;
   setup_minutes?: /**
    * Internal (machine-stopped) setup / changeover minutes.
    *
@@ -27689,6 +27690,7 @@ const StepTimingRecord = z.object({
   id: z.string().uuid(),
   step: z.string().uuid(),
   step_name: z.string(),
+  process_names: z.array(z.string()),
   setup_minutes: z.number().gte(0).optional(),
   cycle_time_minutes: z.number().gte(0).optional(),
   load_unload_per_piece: z.number().gte(0).optional(),

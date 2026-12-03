@@ -83,11 +83,20 @@ export function StepTimingsPage() {
                 </p>
             }
             columns={[
-                col({ header: "Step", priority: 1, renderCell: (t) => <span className="font-medium">{t.step_name}</span> }),
+                // The process under the step: two "Assembly" rows from different processes
+                // were otherwise indistinguishable (D1, walk 2026-12-02).
+                col({ header: "Step", priority: 1, renderCell: (t) => (
+                    <div>
+                        <span className="font-medium">{t.step_name}</span>
+                        {(t.process_names?.length ?? 0) > 0 && (
+                            <div className="text-xs text-muted-foreground">{t.process_names!.join(", ")}</div>
+                        )}
+                    </div>
+                ) }),
                 col({ header: "Setup", priority: 1, renderCell: (t) => <TimingCell authored={t.setup_minutes} m={measured.get(t.step)} aspect="setup" /> }),
                 col({ header: "Cycle / piece", priority: 1, renderCell: (t) => <TimingCell authored={t.cycle_time_minutes} m={measured.get(t.step)} aspect="cycle" /> }),
                 col({ header: "Load / unload / piece", priority: 2, renderCell: (t) => mins(t.load_unload_per_piece) }),
-                col({ header: "External setup", priority: 3, renderCell: (t) => mins(t.external_setup_minutes) }),
+                col({ header: "External setup", priority: 4, renderCell: (t) => mins(t.external_setup_minutes) }),
                 col({
                     header: "Measured",
                     priority: 2,
@@ -97,11 +106,13 @@ export function StepTimingsPage() {
                         </Button>
                     ) : null,
                 }),
+                // Always shown and never squeezed to a sliver: it's what the page's
+                // filter is about. External setup gives way first.
                 col({
                     header: "Attention",
-                    priority: 2,
+                    priority: 1,
                     renderCell: (t) => (
-                        <Badge variant="secondary">{ATTENTION_LABEL[t.attention_type ?? "full"] ?? t.attention_type}</Badge>
+                        <Badge variant="secondary" className="whitespace-nowrap">{ATTENTION_LABEL[t.attention_type ?? "full"] ?? t.attention_type}</Badge>
                     ),
                 }),
             ]}

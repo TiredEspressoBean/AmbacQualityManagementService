@@ -24,13 +24,21 @@ from Tracker.serializers.core import SecureModelMixin
 class StepTimingRecordSerializer(SecureModelMixin):
     """One step's standard times — setup, cycle, load/unload, attention, SMED setup."""
     step_name = serializers.CharField(source='step.name', read_only=True)
+    process_names = serializers.SerializerMethodField()
 
     class Meta:
         model = StepTiming
-        fields = ('id', 'step', 'step_name', 'setup_minutes', 'cycle_time_minutes',
+        fields = ('id', 'step', 'step_name', 'process_names', 'setup_minutes', 'cycle_time_minutes',
                   'load_unload_per_piece', 'attention_type', 'external_setup_minutes',
                   'first_piece_buyoff_minutes', 'archived')
-        read_only_fields = ('id', 'step_name')
+        read_only_fields = ('id', 'step_name', 'process_names')
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_process_names(self, obj) -> list[str]:
+        """The processes this step is in, by name, so two "Assembly" rows can be told
+        apart. Distinct names: a step is shared across a process's versions. Reads the
+        viewset's prefetch."""
+        return sorted({m.process.name for m in obj.step.process_memberships.all()})
 
 
 TIMING_SOURCES = ['authored', 'measured', 'expected', 'none']
