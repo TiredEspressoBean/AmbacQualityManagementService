@@ -489,9 +489,9 @@ export function GroupDetailPage() {
                             <div className="grid grid-cols-2 gap-4">
                                 {/* Granted Permissions */}
                                 <div className="border rounded-lg">
-                                    <div className="bg-green-500/10 border-b px-4 py-2 flex items-center gap-2">
-                                        <ShieldPlus className="h-4 w-4 text-green-600" />
-                                        <span className="font-medium text-green-700 dark:text-green-400">
+                                    <div className="bg-success/10 border-b px-4 py-2 flex items-center gap-2">
+                                        <ShieldPlus className="h-4 w-4 text-success" />
+                                        <span className="font-medium text-success">
                                             Granted ({filteredGrantedPermissions.length})
                                         </span>
                                     </div>
@@ -507,7 +507,7 @@ export function GroupDetailPage() {
                                                         key={perm.codename}
                                                         onClick={() => revokePermission(perm.codename)}
                                                         disabled={setPermissionsMutation.isPending}
-                                                        className="w-full text-left px-4 py-2 hover:bg-red-500/10 transition-colors disabled:opacity-50 group"
+                                                        className="w-full text-left px-4 py-2 hover:bg-destructive/10 transition-colors disabled:opacity-50 group"
                                                     >
                                                         <div className="flex items-center justify-between">
                                                             <div>
@@ -522,7 +522,7 @@ export function GroupDetailPage() {
                                                                     )}
                                                                 </div>
                                                             </div>
-                                                            <ShieldMinus className="h-4 w-4 text-red-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                                            <ShieldMinus className="h-4 w-4 text-destructive opacity-0 group-hover:opacity-100 transition-opacity" />
                                                         </div>
                                                     </button>
                                                 ))}
@@ -551,7 +551,7 @@ export function GroupDetailPage() {
                                                         key={perm.codename}
                                                         onClick={() => grantPermission(perm.codename)}
                                                         disabled={addPermissionsMutation.isPending}
-                                                        className="w-full text-left px-4 py-2 hover:bg-green-500/10 transition-colors disabled:opacity-50 group"
+                                                        className="w-full text-left px-4 py-2 hover:bg-success/10 transition-colors disabled:opacity-50 group"
                                                     >
                                                         <div className="flex items-center justify-between">
                                                             <div>
@@ -566,7 +566,7 @@ export function GroupDetailPage() {
                                                                     )}
                                                                 </div>
                                                             </div>
-                                                            <ShieldPlus className="h-4 w-4 text-green-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                                            <ShieldPlus className="h-4 w-4 text-success opacity-0 group-hover:opacity-100 transition-opacity" />
                                                         </div>
                                                     </button>
                                                 ))}

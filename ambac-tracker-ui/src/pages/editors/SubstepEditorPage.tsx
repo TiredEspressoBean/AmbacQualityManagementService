@@ -681,12 +681,12 @@ export function SubstepEditorPage() {
                         {hasUnsavedChanges && (
                             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                                 {unsavedCount > 0 && (
-                                    <Badge variant="outline" className="border-amber-500/60 text-[10px] text-amber-600">
+                                    <Badge variant="warning" className="text-[10px]">
                                         {unsavedCount} edit{unsavedCount === 1 ? "" : "s"}
                                     </Badge>
                                 )}
                                 {hasPendingOrder && (
-                                    <Badge variant="outline" className="border-amber-500/60 text-[10px] text-amber-600">
+                                    <Badge variant="warning" className="text-[10px]">
                                         Order changed
                                     </Badge>
                                 )}
@@ -989,7 +989,7 @@ function SubstepRow({
                     </Badge>
                 )}
                 {hasPending && !isPendingDelete && (
-                    <Badge variant="outline" className="border-amber-500/60 text-[10px] text-amber-600">
+                    <Badge variant="warning" className="text-[10px]">
                         Unsaved
                     </Badge>
                 )}
@@ -1009,7 +1009,7 @@ function SubstepRow({
                     </Badge>
                 )}
                 {displayInspection && (
-                    <Badge variant="default" className="bg-amber-600 text-[10px] text-white">
+                    <Badge className="bg-warning text-[10px] text-warning-foreground">
                         <FlaskConical className="mr-1 h-3 w-3" /> Inspection
                     </Badge>
                 )}
@@ -1343,7 +1343,7 @@ function SubstepExpandedBody({
                         isPendingDelete
                             ? "text-destructive"
                             : hasPending
-                              ? "text-amber-600"
+                              ? "text-warning"
                               : "text-muted-foreground"
                     }
                 >
@@ -1393,11 +1393,11 @@ function PendingCreateRow({
     const annotatorPresent = bodyHasAnnotator(draft.body_blocks);
     const effectiveInspection = draft.is_inspection_point || annotatorPresent;
     return (
-        <div className="rounded-md border border-dashed border-emerald-500/50 bg-emerald-500/5">
+        <div className="rounded-md border border-dashed border-success/50 bg-success/5">
             <button
                 type="button"
                 onClick={onToggle}
-                className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-emerald-500/10"
+                className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-success/10"
             >
                 <GripVertical className="h-4 w-4 shrink-0 cursor-not-allowed text-muted-foreground/40" />
                 <span className="w-6 shrink-0 text-sm font-medium text-muted-foreground tabular-nums">
@@ -1408,7 +1408,7 @@ function PendingCreateRow({
                         <span className="text-muted-foreground italic">Untitled</span>
                     )}
                 </span>
-                <Badge variant="outline" className="border-emerald-500/60 text-[10px] text-emerald-700">
+                <Badge variant="success" className="text-[10px]">
                     New — unsaved
                 </Badge>
                 {!draft.is_optional && (
@@ -1427,7 +1427,7 @@ function PendingCreateRow({
                     </Badge>
                 )}
                 {effectiveInspection && (
-                    <Badge variant="default" className="bg-amber-600 text-[10px] text-white">
+                    <Badge className="bg-warning text-[10px] text-warning-foreground">
                         <FlaskConical className="mr-1 h-3 w-3" /> Inspection
                     </Badge>
                 )}
@@ -1535,7 +1535,7 @@ function PendingCreateRow({
                     />
 
                     <div className="flex items-center justify-end rounded-md border bg-background px-2 py-1 text-xs">
-                        <span className="text-emerald-700">
+                        <span className="text-success">
                             New — will be created on Save draft
                         </span>
                     </div>

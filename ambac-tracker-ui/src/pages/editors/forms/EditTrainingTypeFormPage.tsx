@@ -237,7 +237,7 @@ export default function EditTrainingTypeFormPage() {
                         )}
                     />
                     {form.watch("completion_only") && workRequirements > 0 && (
-                        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+                        <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">
                             {workRequirements} step, process or equipment requirement{workRequirements === 1 ? "" : "s"} ask
                             {workRequirements === 1 ? "s" : ""} for this training. Any in-date record will satisfy the
                             steps that require it, whatever its level.

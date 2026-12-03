@@ -60,7 +60,7 @@ export function ErrorTypeEditorPage() {
                     header: "3D Annotation",
                     renderCell: (error) =>
                         error.requires_3d_annotation ? (
-                            <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                            <Badge variant="info">
                                 <Box className="h-3 w-3 mr-1" />
                                 Required
                             </Badge>

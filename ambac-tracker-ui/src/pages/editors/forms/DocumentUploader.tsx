@@ -148,7 +148,7 @@ export function DocumentUploader({
                 </form>
             </Form>
             {isSuccess && (
-                <p className="text-green-600 text-sm">Upload successful!</p>
+                <p className="text-success text-sm">Upload successful!</p>
             )}
         </div>
     );

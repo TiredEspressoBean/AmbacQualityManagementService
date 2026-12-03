@@ -181,9 +181,9 @@ export default function ThreeDModelFormPage() {
         return (
             <div className="max-w-3xl mx-auto py-10">
                 <div className="animate-pulse">
-                    <div className="h-8 bg-gray-200 rounded mb-4"></div>
-                    <div className="h-4 bg-gray-200 rounded mb-8"></div>
-                    <div className="h-32 bg-gray-200 rounded"></div>
+                    <div className="h-8 bg-muted rounded mb-4"></div>
+                    <div className="h-4 bg-muted rounded mb-8"></div>
+                    <div className="h-32 bg-muted rounded"></div>
                 </div>
             </div>
         );
@@ -258,14 +258,14 @@ export default function ThreeDModelFormPage() {
                                     >
                                         <FileInput
                                             id="fileInput"
-                                            className="outline-dashed outline-1 outline-slate-500"
+                                            className="rounded-lg border-2 border-dashed border-muted-foreground"
                                         >
                                             <div className="flex items-center justify-center flex-col p-8 w-full">
-                                                <CloudUpload className="text-gray-500 w-10 h-10"/>
-                                                <p className="mb-1 text-sm text-gray-500 dark:text-gray-400">
+                                                <CloudUpload className="text-muted-foreground w-10 h-10"/>
+                                                <p className="mb-1 text-sm text-muted-foreground">
                                                     <span className="font-semibold">Click to upload</span> or drag and drop
                                                 </p>
-                                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                <p className="text-xs text-muted-foreground">
                                                     STEP, IGES, STL, OBJ, PLY, GLB or glTF, up to 50MB
                                                 </p>
                                             </div>

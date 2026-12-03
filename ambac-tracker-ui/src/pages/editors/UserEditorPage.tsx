@@ -5,6 +5,7 @@ import { EditUserActionsCell } from "@/components/edit-user-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
 import { formatDate } from "@/lib/date-only";
+import { Badge } from "@/components/ui/badge";
 
 const col = createColumnHelper<Schema<"User">>();
 
@@ -70,13 +71,9 @@ export function UserEditorPage() {
                 col({
                     header: "Type",
                     renderCell: (user) => (
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                            user.user_type === 'PORTAL'
-                                ? 'bg-purple-100 text-purple-800'
-                                : 'bg-gray-100 text-gray-800'
-                        }`}>
+                        <Badge variant={user.user_type === 'PORTAL' ? 'info' : 'muted'}>
                             {user.user_type_display || user.user_type || 'Internal'}
-                        </span>
+                        </Badge>
                     ),
                     priority: 2
                 }),
@@ -87,24 +84,16 @@ export function UserEditorPage() {
                             {/* Access to THIS organisation: removing a user suspends their
                                 membership here, which the global is_active doesn't show. */}
                             {user.is_active && user.tenant_membership_status !== "SUSPENDED" ? (
-                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                    Active
-                                </span>
+                                <Badge variant="success">Active</Badge>
                             ) : user.is_active ? (
-                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                                <Badge variant="warning"
                                     title="Access to this organisation removed; their records are kept. Reactivate from User Management.">
                                     Access removed
-                                </span>
+                                </Badge>
                             ) : (
-                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                    Inactive
-                                </span>
+                                <Badge variant="danger">Inactive</Badge>
                             )}
-                            {user.is_staff && (
-                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                    Platform Staff
-                                </span>
-                            )}
+                            {user.is_staff && <Badge variant="info">Platform Staff</Badge>}
                         </div>
                     ),
                     priority: 1

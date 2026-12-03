@@ -200,9 +200,9 @@ export default function EquipmentFormPage() {
         return (
             <div className="max-w-3xl mx-auto py-10">
                 <div className="animate-pulse">
-                    <div className="h-8 bg-gray-200 rounded mb-4"></div>
-                    <div className="h-4 bg-gray-200 rounded mb-8"></div>
-                    <div className="h-32 bg-gray-200 rounded"></div>
+                    <div className="h-8 bg-muted rounded mb-4"></div>
+                    <div className="h-4 bg-muted rounded mb-8"></div>
+                    <div className="h-32 bg-muted rounded"></div>
                 </div>
             </div>
         );
