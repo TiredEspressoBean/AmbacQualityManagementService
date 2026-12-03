@@ -23,18 +23,11 @@ import { WorkOrderMaterialsPanel } from "@/components/workorder/WorkOrderMateria
 import { WorkOrderLaborPanel } from "@/components/workorder/WorkOrderLaborPanel";
 import { WorkOrderDocuments } from "@/components/reports/WorkOrderDocuments";
 import { StatusBadge } from "@/components/flow/overlays/StatusBadge";
-import { cn } from "@/lib/utils";
 import { api, type WorkOrderStatusEnum } from "@/lib/api/generated";
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { todayLocal } from "@/lib/date-only";
 
-const PRIORITY_LABELS: Record<number, { label: string; className: string }> = {
-    1: { label: "Urgent", className: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300" },
-    2: { label: "High", className: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300" },
-    3: { label: "Normal", className: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300" },
-    4: { label: "Low", className: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300" },
-};
 
 export function WorkOrderDetailPage() {
     // `?start=<part>` (a scanned part serial) opens Start Work with that part ticked.
@@ -121,7 +114,6 @@ export function WorkOrderDetailPage() {
 
     const currentStatus = (workOrder.workorder_status || "PENDING") as WorkOrderStatusEnum;
     const priority = workOrder.priority || 3;
-    const priorityConfig = PRIORITY_LABELS[priority] || PRIORITY_LABELS[3];
 
     const tabs = (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
@@ -208,9 +200,8 @@ export function WorkOrderDetailPage() {
                                 run={(reason) => api.api_WorkOrders_reopen_create({ reason }, { params: { id: workOrderId } })}
                             />
                         )}
-                        <Badge className={cn("text-xs", priorityConfig.className)}>
-                            {priorityConfig.label}
-                        </Badge>
+                        {/* The shared status badge's priority tones (1 Urgent … 4 Low). */}
+                        <StatusBadge status={String(priority)} showIcon={false} />
                         {isOverdue && currentStatus !== "COMPLETED" && currentStatus !== "CANCELLED" && (
                             <Badge variant="destructive" className="text-xs flex items-center gap-1">
                                 <AlertTriangle className="h-3 w-3" />

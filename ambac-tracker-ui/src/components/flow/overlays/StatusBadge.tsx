@@ -1,92 +1,17 @@
-import { cn } from '@/lib/utils';
-import {
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  PlayCircle,
-  PauseCircle,
-} from 'lucide-react';
-
-type StatusType =
-  | 'PENDING'
-  | 'IN_PROGRESS'
-  | 'COMPLETED'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'ON_HOLD'
-  | 'CANCELLED';
+import { StatusBadge as AppStatusBadge } from '@/components/ui/status-badge';
 
 interface StatusBadgeProps {
-  status: StatusType | string;
+  status: string;
   className?: string;
   showIcon?: boolean;
 }
 
-const statusConfig: Record<
-  StatusType,
-  { icon: typeof Clock; colorClass: string; label: string }
-> = {
-  PENDING: {
-    icon: Clock,
-    colorClass: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-    label: 'Pending',
-  },
-  IN_PROGRESS: {
-    icon: PlayCircle,
-    colorClass: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
-    label: 'In Progress',
-  },
-  COMPLETED: {
-    icon: CheckCircle,
-    colorClass: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
-    label: 'Completed',
-  },
-  APPROVED: {
-    icon: CheckCircle,
-    colorClass: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
-    label: 'Approved',
-  },
-  REJECTED: {
-    icon: XCircle,
-    colorClass: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
-    label: 'Rejected',
-  },
-  ON_HOLD: {
-    icon: PauseCircle,
-    colorClass: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300',
-    label: 'On Hold',
-  },
-  CANCELLED: {
-    icon: AlertCircle,
-    colorClass: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
-    label: 'Cancelled',
-  },
-};
-
 /**
- * Generic status badge for flow nodes.
- * Used for CAPA, approval, and other workflow states.
+ * Status badge for flow nodes and the work order header: the app's one StatusBadge
+ * (Badge tone variants on theme tokens). It kept its own palette map with dark:
+ * variants, so the same status read two ways (walk 2026-12-03); the import path stays
+ * for its callers.
  */
 export function StatusBadge({ status, className, showIcon = true }: StatusBadgeProps) {
-  const config = statusConfig[status as StatusType] || {
-    icon: AlertCircle,
-    colorClass: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-    label: status,
-  };
-
-  const Icon = config.icon;
-
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium',
-        config.colorClass,
-        className
-      )}
-    >
-      {showIcon && <Icon className="h-3 w-3" />}
-      <span>{config.label}</span>
-    </div>
-  );
+  return <AppStatusBadge status={status} className={className} showIcon={showIcon} size="sm" />;
 }

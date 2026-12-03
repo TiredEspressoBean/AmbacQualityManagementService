@@ -232,7 +232,8 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     // ═══════════════════════════════════════════════════════════════
     CRITICAL: { icon: AlertTriangle, colorClass: COLORS.danger, label: "Critical" },
     MAJOR: { icon: AlertTriangle, colorClass: COLORS.orange, label: "Major" },
-    MINOR: { icon: CircleDot, colorClass: COLORS.warning, label: "Minor" },
+    // A step below Major, which is warning: the two read alike once orange folded in.
+    MINOR: { icon: CircleDot, colorClass: COLORS.info, label: "Minor" },
 
     // ═══════════════════════════════════════════════════════════════
     // PRIORITY LEVELS
@@ -354,8 +355,11 @@ export function StatusBadge({
     const iconSize = size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5";
 
     return (
+        // data-nowrap: a status is short and reads as one word; the table's badge-wrap
+        // rule split "Under Review" over two lines.
         <Badge
             variant={config.colorClass}
+            data-nowrap
             className={cn(
                 "inline-flex items-center font-medium",
                 sizeClasses,

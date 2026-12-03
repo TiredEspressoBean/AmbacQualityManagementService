@@ -18,10 +18,11 @@ import { useWorkOrderMaterialRequirements } from "@/hooks/useScheduling";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/date-only";
 
-const STATUS: Record<string, { label: string; className: string }> = {
-  ok: { label: "On hand", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" },
-  building: { label: "Building", className: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300" },
-  short: { label: "Short", className: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300" },
+// Badge tone variants (theme tokens), like every other status in the app.
+const STATUS: Record<string, { label: string; variant: "success" | "info" | "danger" }> = {
+  ok: { label: "On hand", variant: "success" },
+  building: { label: "Building", variant: "info" },
+  short: { label: "Short", variant: "danger" },
 };
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
@@ -141,9 +142,7 @@ export function WorkOrderMaterialsPanel({ workOrderId }: { workOrderId: string }
                     )}
                   </TableCell>
                   <TableCell>
-                    <span className={cn("rounded px-2 py-0.5 text-xs font-medium", s.className)}>
-                      {s.label}
-                    </span>
+                    <Badge variant={s.variant} data-nowrap>{s.label}</Badge>
                   </TableCell>
                 </TableRow>
               );

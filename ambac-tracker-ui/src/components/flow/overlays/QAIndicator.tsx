@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { badgeVariants } from '@/components/ui/badge';
 import { ClipboardCheck, FlaskConical } from 'lucide-react';
 
 interface QAIndicatorProps {
@@ -19,7 +20,8 @@ export function QAIndicator({ qaRequired, samplingRate, className }: QAIndicator
     <div className={cn('flex items-center gap-1', className)}>
       {qaRequired && (
         <div
-          className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300"
+          // Badge tone variants (theme tokens), as every status chip.
+          className={cn(badgeVariants({ variant: "info" }), "gap-0.5 px-1.5")}
           title="QA Signoff Required"
         >
           <ClipboardCheck className="h-3 w-3" />
@@ -28,7 +30,7 @@ export function QAIndicator({ qaRequired, samplingRate, className }: QAIndicator
       )}
       {samplingRate !== undefined && samplingRate > 0 && (
         <div
-          className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
+          className={cn(badgeVariants({ variant: "info" }), "gap-0.5 px-1.5")}
           title={`${samplingRate}% Sampling`}
         >
           <FlaskConical className="h-3 w-3" />

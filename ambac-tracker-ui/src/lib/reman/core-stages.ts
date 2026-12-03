@@ -60,29 +60,30 @@ export function isScrappable(stage: string | null | undefined): boolean {
     return !!stage && SCRAPPABLE_STAGES.has(stage);
 }
 
-type Variant = "default" | "secondary" | "outline" | "destructive";
+type Variant = "success" | "warning" | "info" | "danger" | "muted";
 
-/** Badge tone. Loud for what needs someone (a decision outstanding, declined, scrapped),
- *  solid for work under way, quiet for endings. Declined is outline in the warning tone
- *  (coreStageClassName), so it doesn't read as scrapped. */
+/** Badge tone: the soft tone variants every status uses (walk 2026-12-03: core stages
+ *  were solid variants beside tinted statuses, two looks for one idea). Danger for
+ *  scrapped, warning for what waits on someone (a decision outstanding, declined),
+ *  info for work under way, success when rebuilt, muted for the rest. */
 export function coreStageVariant(stage: string | null | undefined): Variant {
     switch (stage) {
         case "SCRAPPED":
-            return "destructive";
+            return "danger";
         case "DECLINED":
-        case "DISASSEMBLED":
         case "AWAITING_AUTHORISATION":
-            return "outline";
+            return "warning";
         case "IN_DISASSEMBLY":
         case "IN_REBUILD":
+            return "info";
         case "REBUILT":
-            return "default";
+            return "success";
         default:
-            return "secondary";
+            return "muted";
     }
 }
 
-/** Extra badge classes for a stage whose tone the variants don't carry. */
-export function coreStageClassName(stage: string | null | undefined): string | undefined {
-    return stage === "DECLINED" ? "border-warning/40 bg-warning/10 text-warning" : undefined;
+/** Extra badge classes for a stage; the tone variants now carry every stage. */
+export function coreStageClassName(_stage: string | null | undefined): string | undefined {
+    return undefined;
 }

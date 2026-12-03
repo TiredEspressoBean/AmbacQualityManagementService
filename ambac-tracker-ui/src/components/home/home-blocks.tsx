@@ -224,9 +224,10 @@ export function ScanBox({
 // WorkOrderPriority is IntegerChoices: 1=Urgent, 2=High, 3=Normal, 4=Low
 // (lower number = higher priority — the number IS the sort rank).
 const PRIORITY_LABEL: Record<number, string> = { 1: "urgent", 2: "high", 3: "normal", 4: "low" };
-const PRIORITY_TONE: Record<number, string> = {
-    1: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-    2: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+// Badge tone variants (theme tokens), not palette pastels.
+const PRIORITY_TONE: Record<number, "danger" | "warning"> = {
+    1: "danger",
+    2: "warning",
 };
 
 type QueueWo = {
@@ -312,7 +313,7 @@ function WorkOrderQueue({ variant }: { variant: "operator" | "lead" }) {
                                 <div className="flex items-center gap-2">
                                     <span className="truncate font-mono text-sm font-medium">{w.ERP_id ?? w.id}</span>
                                     {w.priority != null && PRIORITY_TONE[w.priority] && (
-                                        <Badge className={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
+                                        <Badge variant={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
                                     )}
                                 </div>
                                 <div className="truncate text-xs text-muted-foreground">
@@ -360,7 +361,7 @@ function InspectionQueueBlock() {
                     Inspection queue
                     <Badge variant="secondary" className="ml-1">{actionable.length}</Badge>
                     {held > 0 && (
-                        <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300">
+                        <Badge variant="warning">
                             {held} held
                         </Badge>
                     )}
@@ -778,10 +779,12 @@ const PCR_TERMINAL = new Set(["APPROVED", "REJECTED", "CANCELLED"]);
 const PCO_TERMINAL = new Set(["IMPLEMENTED", "CANCELLED"]);
 const PCN_TERMINAL = new Set(["CLOSED"]);
 
-const KIND_TONE: Record<string, string> = {
-    PCR: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-    PCO: "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-300",
-    PCN: "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300",
+// The change's kind as a neutral tag: request, order and notice are stages of one
+// change, not good or bad news (palette pastels had no theme meaning).
+const KIND_TONE: Record<string, "info" | "muted" | "outline"> = {
+    PCR: "info",
+    PCO: "muted",
+    PCN: "outline",
 };
 
 type ChangeItem = { id: string; kind: "PCR" | "PCO" | "PCN"; number: string; label: string; status: string };
@@ -790,7 +793,7 @@ function ChangeItemRow({ item }: { item: ChangeItem }) {
     const cls = "flex items-center gap-2 rounded-md border p-2.5 transition-colors hover:bg-accent";
     const inner = (
         <>
-            <Badge className={`shrink-0 ${KIND_TONE[item.kind]}`}>{item.kind}</Badge>
+            <Badge variant={KIND_TONE[item.kind]} className="shrink-0">{item.kind}</Badge>
             <div className="min-w-0 flex-1 truncate text-sm">
                 <span className="font-mono">{item.number}</span>
                 {item.label ? <span className="text-muted-foreground"> · {item.label}</span> : null}
@@ -1002,7 +1005,7 @@ function JobsGoingLateBlock() {
                                 <div className="flex items-center gap-2">
                                     <span className="truncate font-mono text-sm font-medium">{w.ERP_id ?? w.id}</span>
                                     {w.priority != null && PRIORITY_TONE[w.priority] && (
-                                        <Badge className={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
+                                        <Badge variant={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
                                     )}
                                 </div>
                                 <div className="truncate text-xs text-muted-foreground">
@@ -1049,7 +1052,7 @@ function ShiftLeadHeroBlock() {
                     title="Biggest fire"
                     extra={
                         top.priority != null && PRIORITY_TONE[top.priority] ? (
-                            <Badge className={PRIORITY_TONE[top.priority]}>{PRIORITY_LABEL[top.priority]}</Badge>
+                            <Badge variant={PRIORITY_TONE[top.priority]}>{PRIORITY_LABEL[top.priority]}</Badge>
                         ) : undefined
                     }
                     action={
@@ -1107,7 +1110,7 @@ function WosOnHoldBlock() {
                             <div className="flex items-center gap-2">
                                 <span className="truncate font-mono text-sm font-medium">{w.ERP_id ?? w.id}</span>
                                 {w.priority != null && PRIORITY_TONE[w.priority] && (
-                                    <Badge className={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
+                                    <Badge variant={PRIORITY_TONE[w.priority]}>{PRIORITY_LABEL[w.priority]}</Badge>
                                 )}
                             </div>
                             <div className="truncate text-xs text-muted-foreground">
