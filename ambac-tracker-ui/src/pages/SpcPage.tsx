@@ -1670,10 +1670,10 @@ Specification Limits:
                                         const sigma = (controlLimits.xBarUCL - controlLimits.xBarCL) / 3;
                                         return (
                                             <>
-                                                <ReferenceLine y={controlLimits.xBarCL + 2 * sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={controlLimits.xBarCL + sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={controlLimits.xBarCL - sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={controlLimits.xBarCL - 2 * sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={controlLimits.xBarCL + 2 * sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={controlLimits.xBarCL + sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={controlLimits.xBarCL - sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={controlLimits.xBarCL - 2 * sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
                                             </>
                                         );
                                     })()}
@@ -1838,10 +1838,10 @@ Specification Limits:
                                         const sigma = (imrControlLimits.individualUCL - imrControlLimits.individualCL) / 3;
                                         return (
                                             <>
-                                                <ReferenceLine y={imrControlLimits.individualCL + 2 * sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={imrControlLimits.individualCL + sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={imrControlLimits.individualCL - sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
-                                                <ReferenceLine y={imrControlLimits.individualCL - 2 * sigma} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={imrControlLimits.individualCL + 2 * sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={imrControlLimits.individualCL + sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={imrControlLimits.individualCL - sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
+                                                <ReferenceLine y={imrControlLimits.individualCL - 2 * sigma} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="2 4" strokeOpacity={0.5} />
                                             </>
                                         );
                                     })()}

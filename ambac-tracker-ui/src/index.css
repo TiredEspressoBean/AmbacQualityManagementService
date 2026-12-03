@@ -179,8 +179,9 @@
   --input: oklch(1 0 0 / 15%);
   --ring: var(--brand-ring-dark, oklch(0.552 0.016 285.938));
 
-  /* Charts */
-  --chart-1: oklch(0.488 0.243 264.376);
+  /* Charts. chart-1 is lighter than the shadcn default (0.488), which was
+     2.6:1 on the dark card; series lines need 3:1. */
+  --chart-1: oklch(0.62 0.2 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);

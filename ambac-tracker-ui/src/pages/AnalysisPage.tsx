@@ -206,9 +206,10 @@ function AttentionItem({
 }) {
     const styles = {
         critical: "bg-destructive/10 border-destructive/30 text-destructive",
+        // Same ladder as the home attention items: one step down per tier.
         high: "bg-warning/10 border-warning/30 text-warning",
-        medium: "bg-warning/10 border-warning/30 text-warning",
-        low: "bg-info/10 border-info/30 text-info",
+        medium: "bg-info/10 border-info/30 text-info",
+        low: "bg-muted border-border text-muted-foreground",
     };
 
     return (
