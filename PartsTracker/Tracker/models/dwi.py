@@ -457,6 +457,8 @@ class BatchExecution(SecureModel):
     # same shape and rule as StepExecution.capture_draft: saved as the operator
     # works, so a half-entered load survives walking away. Nothing official; "Confirm
     # for batch" commits a substep and removes it from here.
+    # Autosaved in-progress answers, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'capture_draft'})
     capture_draft = models.JSONField(
         default=dict, blank=True,
         help_text="Uncommitted batch substep captures, saved as the operator works.",

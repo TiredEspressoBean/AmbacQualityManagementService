@@ -700,6 +700,8 @@ class SamplingTriggerState(SecureModel):
     triggered_by = models.ForeignKey('Tracker.QualityReports', null=True, blank=True, on_delete=models.SET_NULL)
     triggered_at = models.DateTimeField(auto_now_add=True)
 
+    # Counters, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'success_count', 'fail_count'})
     success_count = models.PositiveIntegerField(default=0)
     fail_count = models.PositiveIntegerField(default=0)
 

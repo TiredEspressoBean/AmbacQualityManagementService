@@ -350,6 +350,8 @@ class OptimizationConfig(SecureModel):
     # invisible to everyone else: a second planner saw a stale board with no explanation
     # of why it wasn't changing. Kept here because OptimizationConfig is already
     # per-tenant and already polled by the board.
+    # The in-flight run marker, not a settings change (SecureModel.save).
+    _updated_at_ignores = frozenset({'active_run_task_id', 'active_run_kind', 'active_run_started_at'})
     active_run_task_id = models.CharField(
         max_length=64, blank=True, default='',
         help_text="Celery id of the solve/dispatch currently in flight, or blank.",
@@ -575,6 +577,8 @@ class ScheduleResult(SecureModel):
                   "are reported in Not scheduled.",
     )
     is_stale = models.BooleanField(default=False, db_index=True)
+    # A cache flag, not an edit of the schedule (SecureModel.save).
+    _updated_at_ignores = frozenset({'is_stale'})
     is_active = models.BooleanField(default=False, db_index=True)
     is_draft = models.BooleanField(
         default=False, db_index=True,

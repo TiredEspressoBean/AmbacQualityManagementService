@@ -649,6 +649,10 @@ AUDITLOG_EXCLUDE_TRACKING_FIELDS = (
     "api_key", "oauth_refresh_token", "webhook_secret",  # integrations IntegrationConfig
     "token",                                            # UserInvitation link token
     "unsubscribe_token",                                # notification unsubscribe link
+    # Not a credential: the save timestamp. Every update_fields save now writes it
+    # (SecureModel.save), so a save that changed nothing else would log an entry
+    # whose only change is the timestamp; excluded, it logs none.
+    "updated_at",
 )
 
 # Password reset URL configuration

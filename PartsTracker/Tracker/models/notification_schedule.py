@@ -236,6 +236,8 @@ class NotificationSchedule(SecureModel):
     )
 
     # ---- Beat coordination ---------------------------------------------
+    # Run bookkeeping, not an edit of the schedule (SecureModel.save).
+    _updated_at_ignores = frozenset({'last_fired_at'})
     last_fired_at = models.DateTimeField(
         null=True,
         blank=True,

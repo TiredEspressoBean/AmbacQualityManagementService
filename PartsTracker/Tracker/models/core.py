@@ -1164,6 +1164,9 @@ class SecureModel(models.Model):
     # staff). Semantically: "I know what I'm doing, show me everything."
     all_tenants = UnscopedSecureManager()
 
+    # Fields whose save isn't an edit of the record; see save().
+    _updated_at_ignores: frozenset = frozenset()
+
     class Meta:
         abstract = True
         # Both base and default managers point at `unscoped` so Django
@@ -1193,12 +1196,24 @@ class SecureModel(models.Model):
         Explicit `tenant=` (or `tenant_id=`) at construction always wins —
         this only fills in the gap when neither was provided and a tenant
         ContextVar is active.
+
+        A save with `update_fields` also writes `updated_at`. auto_now only
+        reaches the database when the field is in the list, so without this a
+        targeted save (a status change, an archive) left "Last updated"
+        unchanged. Bookkeeping fields a model lists in `_updated_at_ignores`
+        (counters, last-run markers, caches, drafts) don't count as an edit: a
+        save of only those leaves the timestamp alone.
         """
         if self._state.adding and self.tenant_id is None:
             from Tracker.utils.tenant_context import current_tenant_var
             tenant_id = current_tenant_var.get()
             if tenant_id is not None:
                 self.tenant_id = tenant_id
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            fields = set(update_fields)
+            if fields and 'updated_at' not in fields and not fields <= self._updated_at_ignores:
+                kwargs['update_fields'] = [*update_fields, 'updated_at']
         super().save(*args, **kwargs)
 
     def delete(self, using=None, keep_parents=False):
@@ -3286,6 +3301,8 @@ class Documents(SecureModel):
     )
     """Brief explanation of why this document is export controlled."""
 
+    # Set by the embedding task, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'ai_readable'})
     ai_readable = models.BooleanField(default=False)
 
     is_image = models.BooleanField(default=False)

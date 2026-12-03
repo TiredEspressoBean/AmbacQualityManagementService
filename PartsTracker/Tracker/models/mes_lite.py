@@ -1654,6 +1654,8 @@ class StepExecution(SecureModel):
     # where they left off. A draft carries no quality consequences — completions,
     # measurements and reports are written by submit_substep at "Complete step", which
     # removes each substep from the draft as it commits it.
+    # Autosaved in-progress answers, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'capture_draft'})
     capture_draft = models.JSONField(
         default=dict, blank=True,
         help_text="Uncommitted substep captures, saved between substeps for resume.",

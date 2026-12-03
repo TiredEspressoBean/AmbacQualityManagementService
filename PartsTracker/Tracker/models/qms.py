@@ -436,6 +436,8 @@ class QualityReports(SecureModel):
     )
     """Defect types with counts, location, and severity via QualityReportDefect."""
 
+    # A back-link filled in after the report exists, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'sampling_audit_log'})
     sampling_audit_log = models.ForeignKey('Tracker.SamplingAuditLog', null=True, blank=True, on_delete=models.SET_NULL,
                                            help_text="Links to the sampling decision that triggered this inspection")
     """Link to the sampling audit log that triggered this quality report."""
@@ -2365,6 +2367,8 @@ class ThreeDModel(SecureModel):
         default=ModelProcessingStatus.PENDING,
         help_text="Current processing state"
     )
+    # Background conversion state, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'processing_status', 'processing_error'})
     processing_error = models.TextField(
         blank=True,
         help_text="Error message if processing failed"
@@ -2556,6 +2560,8 @@ class GeneratedReport(SecureModel):
         help_text="Email address the report was sent to"
     )
     emailed_at = models.DateTimeField(null=True, blank=True)
+    # A sent marker, not an edit (SecureModel.save).
+    _updated_at_ignores = frozenset({'emailed_to', 'emailed_at'})
 
     # Status tracking
     status = models.CharField(
