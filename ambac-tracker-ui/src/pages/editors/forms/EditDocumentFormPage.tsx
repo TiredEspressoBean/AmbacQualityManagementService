@@ -455,7 +455,7 @@ export default function DocumentFormPage() {
                                         >
                                             <FileInput
                                                 id="fileInput"
-                                                className="rounded-lg border border-dashed border-muted-foreground/60"
+                                                className="rounded-lg border-2 border-dashed border-muted-foreground"
                                             >
                                                 <div className="flex items-center justify-center flex-col p-8 w-full">
                                                     <CloudUpload className="text-muted-foreground w-10 h-10" />

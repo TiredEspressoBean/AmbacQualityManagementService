@@ -90,7 +90,8 @@ export function DocumentUploader({
     }
 
     return (
-        <div className={compact ? "space-y-2" : "space-y-4"}>
+        // With no title the page's own heading sits right above: keep the gap the h4 gave.
+        <div className={compact ? "space-y-2" : title ? "space-y-4" : "mt-4 space-y-4"}>
             {/* title="" when the page already heads the section ("Attach Documents"). */}
             {!compact && title && <h4 className="font-medium">{title}</h4>}
             <Form {...form}>
