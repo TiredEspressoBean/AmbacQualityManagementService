@@ -86,9 +86,10 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
         // ("Scope declined — to be returned unrepaired", "Held | Unqualified
         // supplier") may wrap within 12rem rather than widen its column and squeeze
         // the names beside it to three lines. A cell that must not wrap says
-        // whitespace-nowrap.
+        // whitespace-nowrap; a short badge that must stay on one line ("Full
+        // attention") carries data-nowrap, which this rule would otherwise outrank.
         "p-2 align-middle [&_.font-mono]:whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
-        "[&_[data-slot=badge]]:max-w-48 [&_[data-slot=badge]]:whitespace-normal [&_[data-slot=badge]]:text-left",
+        "[&_[data-slot=badge]:not([data-nowrap])]:max-w-48 [&_[data-slot=badge]:not([data-nowrap])]:whitespace-normal [&_[data-slot=badge]:not([data-nowrap])]:text-left",
         className
       )}
       {...props}

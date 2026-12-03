@@ -112,7 +112,7 @@ export function StepTimingsPage() {
                     header: "Attention",
                     priority: 1,
                     renderCell: (t) => (
-                        <Badge variant="secondary" className="whitespace-nowrap">{ATTENTION_LABEL[t.attention_type ?? "full"] ?? t.attention_type}</Badge>
+                        <Badge variant="secondary" data-nowrap className="whitespace-nowrap">{ATTENTION_LABEL[t.attention_type ?? "full"] ?? t.attention_type}</Badge>
                     ),
                 }),
             ]}
