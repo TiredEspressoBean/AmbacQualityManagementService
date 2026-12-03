@@ -90,22 +90,22 @@ function calculateTrend(data: FpyPoint[]): { direction: "up" | "down" | "flat"; 
 function StatusBanner({ status, message, itemCount }: { status: OverallStatus; message: string; itemCount: number }) {
     const config = {
         good: {
-            bg: "bg-green-500/10 border-green-500/30",
+            bg: "bg-success/10 border-success/30",
             icon: CheckCircle2,
-            iconColor: "text-green-600",
-            textColor: "text-green-700",
+            iconColor: "text-success",
+            textColor: "text-success",
         },
         warning: {
-            bg: "bg-amber-500/10 border-amber-500/30",
+            bg: "bg-warning/10 border-warning/30",
             icon: AlertTriangle,
-            iconColor: "text-amber-600",
-            textColor: "text-amber-700",
+            iconColor: "text-warning",
+            textColor: "text-warning",
         },
         critical: {
-            bg: "bg-red-500/10 border-red-500/30",
+            bg: "bg-destructive/10 border-destructive/30",
             icon: AlertCircle,
-            iconColor: "text-red-600",
-            textColor: "text-red-700",
+            iconColor: "text-destructive",
+            textColor: "text-destructive",
         },
     };
 
@@ -142,16 +142,16 @@ interface MetricCardProps {
 
 function MetricCard({ label, value, subtext, trend, status = "neutral", link }: MetricCardProps) {
     const statusStyles = {
-        good: "border-green-500/40 bg-green-500/5",
-        warning: "border-amber-500/40 bg-amber-500/5",
-        critical: "border-red-500/40 bg-red-500/5",
+        good: "border-success/40 bg-success/5",
+        warning: "border-warning/40 bg-warning/5",
+        critical: "border-destructive/40 bg-destructive/5",
         neutral: "border-muted/40",
     };
 
     const valueStyles = {
-        good: "text-green-600",
-        warning: "text-amber-600",
-        critical: "text-red-600",
+        good: "text-success",
+        warning: "text-warning",
+        critical: "text-destructive",
         neutral: "text-foreground",
     };
 
@@ -175,7 +175,7 @@ function MetricCard({ label, value, subtext, trend, status = "neutral", link }: 
                     {trend && trend.direction !== "flat" && (
                         <span className={cn(
                             "flex items-center text-xs font-medium",
-                            trendIsGood ? "text-green-600" : "text-red-600"
+                            trendIsGood ? "text-success" : "text-destructive"
                         )}>
                             <TrendIcon className="h-3 w-3 mr-0.5" />
                             {trend.change}%
@@ -205,10 +205,10 @@ function AttentionItem({
     link: string;
 }) {
     const styles = {
-        critical: "bg-red-500/10 border-red-500/30 text-red-700",
-        high: "bg-amber-500/10 border-amber-500/30 text-amber-700",
-        medium: "bg-yellow-500/10 border-yellow-500/30 text-yellow-700",
-        low: "bg-blue-500/10 border-blue-500/30 text-blue-700",
+        critical: "bg-destructive/10 border-destructive/30 text-destructive",
+        high: "bg-warning/10 border-warning/30 text-warning",
+        medium: "bg-warning/10 border-warning/30 text-warning",
+        low: "bg-info/10 border-info/30 text-info",
     };
 
     return (
@@ -442,9 +442,9 @@ export default function AnalysisPage() {
                     <CardHeader className="pb-2">
                         <CardTitle className="text-base flex items-center gap-2">
                             {attentionItems.length > 0 ? (
-                                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                                <AlertTriangle className="h-4 w-4 text-warning" />
                             ) : (
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                             )}
                             Needs Attention
                         </CardTitle>
@@ -462,8 +462,8 @@ export default function AnalysisPage() {
                             ))
                         ) : (
                             <div className="text-center py-6">
-                                <CheckCircle2 className="h-10 w-10 text-green-500 mx-auto mb-2" />
-                                <p className="font-medium text-green-700">All Clear</p>
+                                <CheckCircle2 className="h-10 w-10 text-success mx-auto mb-2" />
+                                <p className="font-medium text-success">All Clear</p>
                                 <p className="text-xs text-muted-foreground">No urgent issues</p>
                             </div>
                         )}
@@ -520,7 +520,7 @@ export default function AnalysisPage() {
                     ) : (
                         <div className="h-[140px] flex items-center justify-center text-muted-foreground">
                             <div className="text-center">
-                                <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-2" />
+                                <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2" />
                                 <p className="text-sm">No defects recorded</p>
                             </div>
                         </div>

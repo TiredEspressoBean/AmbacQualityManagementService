@@ -559,7 +559,7 @@ export function DwiSpikePage() {
     return (
         <OperatorResponseContext.Provider value={responseContextValue}>
             <div className="flex h-[calc(100vh-1px)] flex-col bg-background">
-                <div className="flex shrink-0 items-center gap-2 border-b bg-amber-50/60 px-6 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="flex shrink-0 items-center gap-2 border-b bg-warning/10 px-6 py-1.5 text-xs text-foreground">
                     <FlaskConical className="h-3.5 w-3.5" />
                     <span>
                         <span className="font-mono font-semibold">/dwi-spike</span> — throwaway

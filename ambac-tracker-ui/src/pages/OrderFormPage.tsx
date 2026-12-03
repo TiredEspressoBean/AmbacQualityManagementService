@@ -207,9 +207,9 @@ export default function OrderFormPage() {
         return (
             <div className="max-w-4xl mx-auto py-10">
                 <div className="animate-pulse">
-                    <div className="h-8 bg-gray-200 rounded mb-4"></div>
-                    <div className="h-4 bg-gray-200 rounded mb-8"></div>
-                    <div className="h-32 bg-gray-200 rounded"></div>
+                    <div className="h-8 bg-muted rounded mb-4"></div>
+                    <div className="h-4 bg-muted rounded mb-8"></div>
+                    <div className="h-32 bg-muted rounded"></div>
                 </div>
             </div>
         );
@@ -523,7 +523,7 @@ export default function OrderFormPage() {
                                                         <span>•</span>
                                                         <span>{note.timestamp ? formatDistanceToNow(new Date(note.timestamp), { addSuffix: true }) : ""}</span>
                                                         {note.visibility === "internal" && (
-                                                            <span className="text-orange-500 flex items-center gap-1">
+                                                            <span className="text-warning flex items-center gap-1">
                                                                 <EyeOff className="h-3 w-3" /> Internal
                                                             </span>
                                                         )}

@@ -231,15 +231,15 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { className?: strin
 
 const urgencyConfig: Record<UrgencyLevel, { label: string; icon: IconComponent; className: string }> = {
     overdue: { label: "Overdue", icon: AlertTriangle, className: "text-destructive" },
-    due_today: { label: "Due Today", icon: Clock, className: "text-amber-600" },
-    due_this_week: { label: "This Week", icon: CalendarDays, className: "text-blue-600" },
+    due_today: { label: "Due Today", icon: Clock, className: "text-warning" },
+    due_this_week: { label: "This Week", icon: CalendarDays, className: "text-info" },
     upcoming: { label: "Upcoming", icon: Calendar, className: "text-muted-foreground" },
 };
 
 const typeConfig: Record<InboxItemType, { icon: IconComponent; bgColor: string; iconColor: string }> = {
     capa_task: { icon: ClipboardList, bgColor: "bg-primary/10", iconColor: "text-primary" },
-    approval: { icon: FileSignature, bgColor: "bg-amber-100 dark:bg-amber-900/30", iconColor: "text-amber-700 dark:text-amber-400" },
-    disposition: { icon: PackageSearch, bgColor: "bg-red-100 dark:bg-red-900/30", iconColor: "text-red-700 dark:text-red-400" },
+    approval: { icon: FileSignature, bgColor: "bg-warning/15", iconColor: "text-warning" },
+    disposition: { icon: PackageSearch, bgColor: "bg-destructive/15", iconColor: "text-destructive" },
     attention: { icon: Bell, bgColor: "bg-muted", iconColor: "text-muted-foreground" },
 };
 
@@ -324,7 +324,7 @@ function CompleteTaskModal({
                     <DialogDescription>
                         Mark this task as complete and add any notes about what was done.
                         {requiresSignature && (
-                            <span className="block mt-1 text-amber-600">
+                            <span className="block mt-1 text-warning">
                                 This task requires signature verification.
                             </span>
                         )}
@@ -523,12 +523,12 @@ function InboxItemCard({ item }: { item: InboxItem }) {
                             <span>from {item.requestedBy}</span>
                         )}
                         <Badge
-                            variant="secondary"
-                            className={cn(
-                                "text-xs",
-                                item.status === "IN_PROGRESS" && "bg-blue-100 text-blue-800",
-                                item.status === "PENDING" && "bg-yellow-100 text-yellow-800",
-                            )}
+                            variant={
+                                item.status === "IN_PROGRESS" ? "info"
+                                    : item.status === "PENDING" ? "warning"
+                                    : "secondary"
+                            }
+                            className="text-xs"
                         >
                             {item.statusDisplay}
                         </Badge>

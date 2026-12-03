@@ -62,7 +62,7 @@ export default function TrackerPage() {
 
     if (isLoading) return <div className="container mx-auto p-6"><Skeleton className="h-32 w-full" /></div>
     if (error) {
-        return <div className="container mx-auto p-6"><p className="text-red-500">Error loading orders</p></div>
+        return <div className="container mx-auto p-6"><p className="text-destructive">Error loading orders</p></div>
     }
 
     // Flatten all pages of data

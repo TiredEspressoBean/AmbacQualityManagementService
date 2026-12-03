@@ -1261,8 +1261,8 @@ function HeatMapViewerContent({
                         partial picture pass for the whole one. */}
                     {(annotationsData?.count ?? 0) > filteredAnnotations.length && (
                         <div className="absolute top-4 left-1/2 z-10 -translate-x-1/2">
-                            <div className="flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-50/95 px-3 py-2 text-xs shadow dark:bg-amber-950/80">
-                                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                            <div className="flex items-center gap-2 rounded-lg border border-warning/50 bg-popover/95 px-3 py-2 text-xs shadow">
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
                                 Showing the newest {filteredAnnotations.length} of {annotationsData?.count} annotations — narrow the date range or filters to see the rest.
                             </div>
                         </div>

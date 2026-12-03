@@ -896,7 +896,7 @@ export default function SpcPage() {
     // An index that can't be judged reads "—", not a number that looks like a verdict.
     const idx = (v: number) => (capabilityJudgeable ? v.toFixed(2) : "—");
     const idxTone = (v: number) => (!capabilityJudgeable ? "text-muted-foreground"
-        : v >= 1.33 ? "text-green-600" : v >= 1.0 ? "text-yellow-600" : "text-destructive");
+        : v >= 1.33 ? "text-success" : v >= 1.0 ? "text-warning" : "text-destructive");
     const hasOutOfControl = activeOutOfControl.length > 0;
 
     // Get violations for selected point (X-bar/R mode)
@@ -1031,15 +1031,15 @@ Specification Limits:
                             <h3 className="font-semibold text-base mb-2">Reading the Charts</h3>
                             <div className="space-y-3 text-sm text-muted-foreground">
                                 <div className="flex gap-3">
-                                    <div className="w-3 h-3 rounded-full bg-green-500 mt-1 shrink-0" />
+                                    <div className="w-3 h-3 rounded-full bg-success mt-1 shrink-0" />
                                     <p><strong>Green zone:</strong> Points between the control limits (UCL/LCL) are normal variation. Your process is stable.</p>
                                 </div>
                                 <div className="flex gap-3">
-                                    <div className="w-3 h-3 rounded-full bg-red-500 mt-1 shrink-0" />
+                                    <div className="w-3 h-3 rounded-full bg-destructive mt-1 shrink-0" />
                                     <p><strong>Red points:</strong> These violate run rules and need investigation. Something may have changed in your process.</p>
                                 </div>
                                 <div className="flex gap-3">
-                                    <div className="w-3 h-3 rounded-full bg-purple-500 mt-1 shrink-0" />
+                                    <div className="w-3 h-3 rounded-full bg-info mt-1 shrink-0" />
                                     <p><strong>Spec limits (USL/LSL):</strong> The dashed purple lines show customer requirements. Points should stay well inside these.</p>
                                 </div>
                             </div>
@@ -1236,7 +1236,7 @@ Specification Limits:
                         <>
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <Badge variant="default" className="bg-blue-600 text-[10px] cursor-help">
+                                    <Badge variant="info" className="text-[10px] cursor-help">
                                         <Lock className="h-3 w-3 mr-1" />
                                         Monitoring Mode
                                     </Badge>
@@ -1506,13 +1506,13 @@ Specification Limits:
                             <CardHeader className="pb-1 flex flex-row items-center justify-between space-y-0">
                                 <CardTitle className="text-xs font-medium text-muted-foreground">Cpk</CardTitle>
                                 {isProcessCapable ? (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                    <CheckCircle className="h-4 w-4 text-success" />
                                 ) : (
-                                    <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                                    <AlertTriangle className="h-4 w-4 text-warning" />
                                 )}
                             </CardHeader>
                             <CardContent className="pt-0">
-                                <div className={`text-2xl font-bold ${!capabilityJudgeable ? "text-muted-foreground" : isProcessCapable ? "text-green-600" : "text-yellow-600"}`}>
+                                <div className={`text-2xl font-bold ${!capabilityJudgeable ? "text-muted-foreground" : isProcessCapable ? "text-success" : "text-warning"}`}>
                                     {idx(capability.cpk)}
                                 </div>
                                 {/* Why there's no figure, in the server's words ("need at least
@@ -1566,11 +1566,11 @@ Specification Limits:
                                 {hasOutOfControl ? (
                                     <AlertTriangle className="h-4 w-4 text-destructive" />
                                 ) : (
-                                    <CheckCircle className="h-4 w-4 text-green-500" />
+                                    <CheckCircle className="h-4 w-4 text-success" />
                                 )}
                             </CardHeader>
                             <CardContent className="pt-0">
-                                <div className={`text-2xl font-bold ${hasOutOfControl ? "text-destructive" : "text-green-600"}`}>
+                                <div className={`text-2xl font-bold ${hasOutOfControl ? "text-destructive" : "text-success"}`}>
                                     {activeOutOfControl.length}
                                 </div>
                                 <p className="text-xs text-muted-foreground">Points flagged</p>
@@ -2253,7 +2253,7 @@ Specification Limits:
                                     {selectedIMRPoint.value > usl || selectedIMRPoint.value < lsl ? (
                                         <Badge variant="destructive">Out of Spec</Badge>
                                     ) : (
-                                        <Badge variant="outline" className="text-green-600 border-green-600">Within Spec</Badge>
+                                        <Badge variant="success">Within spec</Badge>
                                     )}
                                 </div>
                                 <div className="mt-2 text-xs text-muted-foreground text-center">

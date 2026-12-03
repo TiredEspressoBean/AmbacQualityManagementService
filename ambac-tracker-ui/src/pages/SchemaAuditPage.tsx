@@ -105,7 +105,7 @@ export function SchemaAuditPage() {
     if (error) {
         return (
             <div className="p-6">
-                <h1 className="text-2xl font-bold text-red-600">Error loading metadata</h1>
+                <h1 className="text-2xl font-bold text-destructive">Error loading metadata</h1>
                 <p>{error instanceof Error ? error.message : "Unknown error"}</p>
             </div>
         );
@@ -135,7 +135,7 @@ export function SchemaAuditPage() {
                 <Card className="flex-1">
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-2">
-                            <CheckCircle2 className="h-5 w-5 text-green-600" />
+                            <CheckCircle2 className="h-5 w-5 text-success" />
                             <span className="text-2xl font-bold">{healthy.length}</span>
                             <span className="text-muted-foreground">Healthy</span>
                         </div>
@@ -144,7 +144,7 @@ export function SchemaAuditPage() {
                 <Card className="flex-1">
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-2">
-                            <AlertTriangle className="h-5 w-5 text-yellow-600" />
+                            <AlertTriangle className="h-5 w-5 text-warning" />
                             <span className="text-2xl font-bold">{warnings.length}</span>
                             <span className="text-muted-foreground">Warnings</span>
                         </div>
@@ -153,7 +153,7 @@ export function SchemaAuditPage() {
                 <Card className="flex-1">
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-2">
-                            <XCircle className="h-5 w-5 text-blue-600" />
+                            <XCircle className="h-5 w-5 text-info" />
                             <span className="text-2xl font-bold">{infos.length}</span>
                             <span className="text-muted-foreground">Info</span>
                         </div>
@@ -172,9 +172,9 @@ export function SchemaAuditPage() {
                             {issues.map((issue, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
                                     {issue.type === "warning" ? (
-                                        <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5" />
+                                        <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
                                     ) : (
-                                        <XCircle className="h-5 w-5 text-blue-600 mt-0.5" />
+                                        <XCircle className="h-5 w-5 text-info mt-0.5" />
                                     )}
                                     <div>
                                         <div className="font-medium">{issue.model}</div>
@@ -195,7 +195,7 @@ export function SchemaAuditPage() {
             ) : (
                 <Card>
                     <CardContent className="pt-6">
-                        <div className="flex items-center gap-2 text-green-600">
+                        <div className="flex items-center gap-2 text-success">
                             <CheckCircle2 className="h-5 w-5" />
                             <span className="font-medium">All models are properly configured</span>
                         </div>

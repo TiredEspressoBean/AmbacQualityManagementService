@@ -204,8 +204,8 @@ function DraftCompareBar({
     delta == null || delta === 0
       ? "text-muted-foreground"
       : delta < 0
-        ? "text-green-600 dark:text-green-400" // lower makespan/lateness is better
-        : "text-red-600 dark:text-red-400";
+        ? "text-success" // lower makespan/lateness is better
+        : "text-destructive";
   const dMakespan = l && d ? d.makespan_minutes - l.makespan_minutes : null;
   const dLateness = l && d ? d.weighted_lateness - l.weighted_lateness : null;
   // Neither solve is proven optimal — they stop within a gap of the best possible. A
@@ -218,9 +218,9 @@ function DraftCompareBar({
   const noisy = withinGap(dMakespan, l?.makespan_minutes, d?.makespan_minutes)
     || withinGap(dLateness, l?.weighted_lateness, d?.weighted_lateness);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="font-medium text-amber-700 dark:text-amber-400">
+        <span className="font-medium text-warning">
           What-if draft — review vs live
         </span>
         <span>
@@ -258,7 +258,7 @@ function DraftCompareBar({
           </span>
         )}
         {noisy && (
-          <span className="text-amber-700 dark:text-amber-400">
+          <span className="text-warning">
             Differences this small are within the solvers' gap — they may not be real.
           </span>
         )}
@@ -613,7 +613,7 @@ export function SchedulingGanttPage() {
       >
         <span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
           <span
-            className="block h-full rounded-full bg-sky-500"
+            className="block h-full rounded-full bg-info"
             style={{ width: `${maxLoad ? (loadMinutes / maxLoad) * 100 : 0}%` }}
           />
         </span>
@@ -629,13 +629,13 @@ export function SchedulingGanttPage() {
     onMove: canTouch ? onMoveTask : undefined,
     onSelect: handleSelect,
     cardClassName: selectedIds.has(f.id)
-      ? "ring-2 ring-inset ring-sky-500 ring-offset-1"
+      ? "ring-2 ring-inset ring-info ring-offset-1"
       // Double-booked before late: an overlap is something the planner just did and can
       // still take back, where lateness is an outcome of the whole plan.
       : overlappingIds.has(f.id)
-        ? "ring-2 ring-inset ring-amber-500 ring-offset-1"
+        ? "ring-2 ring-inset ring-warning ring-offset-1"
         : f.is_late
-          ? "ring-2 ring-inset ring-red-500 text-red-600 dark:text-red-400"
+          ? "ring-2 ring-inset ring-destructive text-destructive"
           : undefined,
   });
 
@@ -1234,7 +1234,7 @@ export function SchedulingGanttPage() {
               // Fixed height + a part number long enough to wrap = content taller than
               // the box. Keep it on one line and let the identifier truncate; the ✕
               // must not be what gets pushed out.
-              className="mr-1 flex h-8 min-w-0 max-w-[10rem] items-center gap-1 whitespace-nowrap rounded-md border border-sky-500/40 bg-sky-500/10 px-2 text-xs text-sky-600 hover:bg-sky-500/20 dark:text-sky-400"
+              className="mr-1 flex h-8 min-w-0 max-w-[10rem] items-center gap-1 whitespace-nowrap rounded-md border border-info/40 bg-info/10 px-2 text-xs text-info hover:bg-info/20"
               title={`Clear the focused job (peg lines): ${focusTask.part_erp ?? focusTask.core_number ?? "job"}`}
             >
               <span className="truncate">
@@ -1244,8 +1244,8 @@ export function SchedulingGanttPage() {
             </button>
           )}
           {selectedIds.size > 0 && (
-            <div className="mr-1 flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5">
-              <span className="px-1 text-xs font-medium text-sky-600 tabular-nums dark:text-sky-400">
+            <div className="mr-1 flex items-center gap-1 rounded-md border border-info/40 bg-info/10 px-1.5 py-0.5">
+              <span className="px-1 text-xs font-medium text-info tabular-nums">
                 {selectedTaskIds.length} selected
               </span>
               {canTouch && (
@@ -1270,7 +1270,7 @@ export function SchedulingGanttPage() {
                   >
                     <Split className="mr-1 h-3.5 w-3.5" /> Break
                   </Button>
-                  <span className="mx-0.5 h-4 w-px bg-sky-500/30" />
+                  <span className="mx-0.5 h-4 w-px bg-info/30" />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1291,7 +1291,7 @@ export function SchedulingGanttPage() {
                   >
                     <PinOff className="mr-1 h-3.5 w-3.5" /> Unpin
                   </Button>
-                  <span className="mx-0.5 h-4 w-px bg-sky-500/30" />
+                  <span className="mx-0.5 h-4 w-px bg-info/30" />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1585,7 +1585,7 @@ export function SchedulingGanttPage() {
       {schedule && (schedule.frozen_freed ?? []).length > 0 && (
         // Frozen work is held exactly; these couldn't happen where they were, so they
         // were re-planned. A released pin is no longer pinned — say so.
-        <details className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+        <details className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">
           <summary className="cursor-pointer">
             {(() => {
               // An operator change keeps the slot; only the rest were re-planned.
@@ -1840,13 +1840,13 @@ export function SchedulingGanttPage() {
                 <dt className="text-muted-foreground">Work order</dt>
                 <dd>{detailTask.work_order ?? "—"}</dd>
                 <dt className="text-muted-foreground">Due date</dt>
-                <dd className={detailTask.is_late ? "text-red-600 dark:text-red-400" : undefined}>
+                <dd className={detailTask.is_late ? "text-destructive" : undefined}>
                   {formatDate(detailTask.due_date, "— none —")}
                 </dd>
                 {detailTask.is_late && detailTask.late_cause && (
                   <>
                     <dt className="text-muted-foreground" title="Heuristic binding constraint that makes this operation late.">Why late</dt>
-                    <dd className="text-red-600 dark:text-red-400">{detailTask.late_cause}</dd>
+                    <dd className="text-destructive">{detailTask.late_cause}</dd>
                   </>
                 )}
                 <dt className="text-muted-foreground">Machine</dt>
@@ -1875,7 +1875,7 @@ export function SchedulingGanttPage() {
                         if (deltaMin === 0) return <span className="text-muted-foreground"> (on plan)</span>;
                         const late = deltaMin > 0;
                         return (
-                          <span className={late ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}>
+                          <span className={late ? "text-destructive" : "text-success"}>
                             {" "}({Math.abs(deltaMin)} min {late ? "late" : "early"} vs plan)
                           </span>
                         );
@@ -1894,7 +1894,7 @@ export function SchedulingGanttPage() {
                 {detailTask.in_progress && (
                   <>
                     <dt className="text-muted-foreground" title="This operation was running when the schedule was solved — locked at 'now' with only its remaining time.">Status</dt>
-                    <dd className="text-sky-600 dark:text-sky-400">
+                    <dd className="text-info">
                       ▶ Running (~{Math.max(0, Math.round((new Date(detailTask.end_time).getTime() - Date.now()) / 60000))} min left)
                     </dd>
                   </>

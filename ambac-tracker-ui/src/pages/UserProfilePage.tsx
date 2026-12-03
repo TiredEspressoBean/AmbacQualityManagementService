@@ -117,11 +117,11 @@ export function UserProfilePage() {
                     <div className="flex gap-2">
                         {user.is_staff && <Badge variant="secondary">Staff</Badge>}
                         {user.is_active ? (
-                            <Badge variant="outline" className="text-green-600 border-green-600">
+                            <Badge variant="success">
                                 Active
                             </Badge>
                         ) : (
-                            <Badge variant="outline" className="text-red-600 border-red-600">
+                            <Badge variant="danger">
                                 Inactive
                             </Badge>
                         )}

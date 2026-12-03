@@ -930,7 +930,7 @@ export default function ProcessFlowPage() {
               <span>Total Parts Processed: {totalParts}</span>
               <span>Avg Throughput: {avgThroughput.toFixed(1)}/hr</span>
             </div>
-            <div className="text-xs text-orange-600">
+            <div className="text-xs text-warning">
               Bottlenecks: Rework (3h), Scrap Decision (4h)
             </div>
           </div>
@@ -1034,7 +1034,7 @@ export default function ProcessFlowPage() {
               {metrics.passRate !== undefined && (
                 <div>
                   <Label className="text-xs text-muted-foreground">Pass Rate</Label>
-                  <div className="text-lg font-bold text-green-600">{metrics.passRate}%</div>
+                  <div className="text-lg font-bold text-success">{metrics.passRate}%</div>
                 </div>
               )}
             </div>
@@ -1046,11 +1046,11 @@ export default function ProcessFlowPage() {
         return (
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className={`w-3 h-3 rounded-full ${step.requires_qa_signoff ? 'bg-purple-500' : 'bg-muted'}`} />
+              <div className={`w-3 h-3 rounded-full ${step.requires_qa_signoff ? 'bg-info' : 'bg-muted'}`} />
               <span className="text-sm">QA Signoff Required: {step.requires_qa_signoff ? 'Yes' : 'No'}</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className={`w-3 h-3 rounded-full ${step.sampling_required ? 'bg-blue-500' : 'bg-muted'}`} />
+              <div className={`w-3 h-3 rounded-full ${step.sampling_required ? 'bg-info' : 'bg-muted'}`} />
               <span className="text-sm">Sampling Required: {step.sampling_required ? 'Yes' : 'No'}</span>
             </div>
             {step.min_sampling_rate !== undefined && step.min_sampling_rate > 0 && (
@@ -1083,7 +1083,7 @@ export default function ProcessFlowPage() {
                       processStatus === 'DEPRECATED' ? 'secondary' :
                       'outline'
                     }
-                    className={processStatus === 'DRAFT' ? 'border-amber-500 text-amber-600' : ''}
+                    className={processStatus === 'DRAFT' ? 'border-warning text-warning' : ''}
                   >
                     {processStatus.charAt(0).toUpperCase() + processStatus.slice(1)}
                   </Badge>
@@ -1230,7 +1230,7 @@ export default function ProcessFlowPage() {
                         disabled={approveProcess.isPending || submitProcess.isPending
                           || hasChanges || hasValidationErrors}
                       >
-                        <ShieldCheck className="h-4 w-4 mr-2 text-green-600" />
+                        <ShieldCheck className="h-4 w-4 mr-2 text-success" />
                         <div className="flex flex-col">
                           <span>{isRegulated ? 'Submit for approval' : 'Approve'}</span>
                           <span className="text-xs text-muted-foreground">
@@ -1252,7 +1252,7 @@ export default function ProcessFlowPage() {
                         onClick={handleDeprecate}
                         disabled={deprecateProcess.isPending}
                       >
-                        <Archive className="h-4 w-4 mr-2 text-orange-600" />
+                        <Archive className="h-4 w-4 mr-2 text-warning" />
                         <div className="flex flex-col">
                           <span>Deprecate</span>
                           <span className="text-xs text-muted-foreground">
@@ -1287,7 +1287,7 @@ export default function ProcessFlowPage() {
                       onClick={handleDuplicate}
                       disabled={duplicateProcess.isPending}
                     >
-                      <Copy className="h-4 w-4 mr-2 text-blue-600" />
+                      <Copy className="h-4 w-4 mr-2 text-info" />
                       <div className="flex flex-col">
                         <span>Duplicate as Template</span>
                         <span className="text-xs text-muted-foreground">
@@ -1322,9 +1322,9 @@ export default function ProcessFlowPage() {
 
           {/* PCR provenance banner */}
           {linkedPcr && (
-            <div className="mt-2 p-3 border rounded-md bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 flex items-center justify-between gap-3">
+            <div className="mt-2 p-3 border rounded-md bg-warning/10 border-warning/40 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-sm">
-                <FileEdit className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <FileEdit className="h-4 w-4 text-warning" />
                 <span>
                   {processWithSteps?.is_temporary ? 'Temporary change' : 'Working draft for'}{' '}
                   <span className="font-mono font-medium">
@@ -1389,7 +1389,7 @@ export default function ProcessFlowPage() {
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {validation.warnings.length > 0 && (
-                <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+                <div className="space-y-1 rounded-md border border-warning/40 bg-warning/5 p-3 text-sm">
                   <p className="font-medium">
                     {validation.warnings.length} warning{validation.warnings.length === 1 ? '' : 's'} still open:
                   </p>

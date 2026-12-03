@@ -176,7 +176,7 @@ export default function QaWorkOrdersPage() {
                                             parts_summary; this column currently renders "Unknown"
                                             for every row. Either add parts_summary to the list
                                             serializer or fetch per-row via a separate query. */}
-                                        <span className="font-medium text-orange-600">
+                                        <span className="font-medium text-warning">
                                             {asPartsSummary((workOrder as { parts_summary?: unknown }).parts_summary)?.requiring_qa ?? "Unknown"}
                                         </span>
                                         {asPartsSummary((workOrder as { parts_summary?: unknown }).parts_summary)?.total &&

@@ -34,8 +34,8 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 function getStatusIcon(stage: any, size: "sm" | "md" = "md") {
     const sizeClass = size === "sm" ? "w-4 h-4" : "w-5 h-5";
-    if (stage.is_completed) return <CheckCircle className={cn("text-green-500", sizeClass)} />;
-    if (stage.is_current) return <Clock className={cn("text-yellow-500 animate-pulse", sizeClass)} />;
+    if (stage.is_completed) return <CheckCircle className={cn("text-success", sizeClass)} />;
+    if (stage.is_current) return <Clock className={cn("text-warning animate-pulse", sizeClass)} />;
     return <Circle className={cn("text-muted-foreground/40", sizeClass)} />;
 }
 
@@ -106,7 +106,7 @@ function PartTypeGroup({
                             <p className="text-xs text-muted-foreground">
                                 {groupCompleted}/{parts.length} completed
                                 {groupWithIssues > 0 && (
-                                    <span className="text-red-500 ml-2">
+                                    <span className="text-destructive ml-2">
                                         • {groupWithIssues} issues
                                     </span>
                                 )}
@@ -140,7 +140,7 @@ function PartTypeGroup({
                                         {doc.is_image ? (
                                             <Image className="h-3 w-3 text-muted-foreground" />
                                         ) : doc.file_name?.endsWith('.pdf') ? (
-                                            <FileText className="h-3 w-3 text-red-500" />
+                                            <FileText className="h-3 w-3 text-destructive" />
                                         ) : (
                                             <File className="h-3 w-3 text-muted-foreground" />
                                         )}
@@ -462,8 +462,8 @@ export function OrderDetailsPage() {
                         </div>
                         {parts_summary && (
                             <div className="flex gap-3 text-xs">
-                                <span className="text-green-600">{parts_summary.completed_parts ?? 0} done</span>
-                                <span className="text-blue-600">{(parts_summary.total_parts ?? 0) - (parts_summary.completed_parts ?? 0)} remaining</span>
+                                <span className="text-success">{parts_summary.completed_parts ?? 0} done</span>
+                                <span className="text-info">{(parts_summary.total_parts ?? 0) - (parts_summary.completed_parts ?? 0)} remaining</span>
                             </div>
                         )}
                     </CardContent>
@@ -659,9 +659,9 @@ export function OrderDetailsPage() {
                                             className={cn(
                                                 "text-xs flex-1",
                                                 stage.is_current
-                                                    ? "font-medium text-yellow-600 dark:text-yellow-400"
+                                                    ? "font-medium text-warning"
                                                     : stage.is_completed
-                                                        ? "text-green-600 dark:text-green-400"
+                                                        ? "text-success"
                                                         : "text-muted-foreground"
                                             )}
                                         >
@@ -705,9 +705,9 @@ export function OrderDetailsPage() {
                                             {doc.is_image ? (
                                                 <Image className="h-4 w-4 text-muted-foreground" />
                                             ) : doc.file_name?.endsWith('.pdf') ? (
-                                                <FileText className="h-4 w-4 text-red-500" />
+                                                <FileText className="h-4 w-4 text-destructive" />
                                             ) : doc.file_name?.match(/\.(xlsx?|csv)$/i) ? (
-                                                <FileSpreadsheet className="h-4 w-4 text-green-600" />
+                                                <FileSpreadsheet className="h-4 w-4 text-success" />
                                             ) : (
                                                 <File className="h-4 w-4 text-muted-foreground" />
                                             )}

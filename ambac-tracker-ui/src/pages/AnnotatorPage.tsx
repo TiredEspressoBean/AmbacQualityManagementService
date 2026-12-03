@@ -228,10 +228,10 @@ export function AnnotatorPage() {
                                                 <div className="flex items-center gap-2 mb-1">
                                                     <span className="text-sm font-medium">{report.report_number ?? "Report"}</span>
                                                     <span className={`text-xs px-2 py-0.5 rounded ${
-                                                        report.status === 'PASS' ? 'bg-green-100 text-green-800' :
-                                                        report.status === 'FAIL' ? 'bg-red-100 text-red-800' :
-                                                        report.status === 'REPAIR' ? 'bg-sky-100 text-sky-800' :
-                                                        'bg-yellow-100 text-yellow-800'
+                                                        report.status === 'PASS' ? 'bg-success/15 text-foreground' :
+                                                        report.status === 'FAIL' ? 'bg-destructive/15 text-foreground' :
+                                                        report.status === 'REPAIR' ? 'bg-info/15 text-foreground' :
+                                                        'bg-warning/15 text-foreground'
                                                     }`}>
                                                         {report.status}
                                                     </span>

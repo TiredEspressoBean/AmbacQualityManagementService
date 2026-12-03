@@ -88,7 +88,7 @@ export function NotificationFeedPage() {
                         onClick={() => open(n)}
                         className="flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-accent"
                     >
-                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-blue-500"}`} />
+                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-info"}`} />
                         <span className="min-w-0 flex-1">
                             <span className={`block text-sm ${n.read_at ? "text-muted-foreground" : "font-medium"}`}>
                                 {n.rendered_subject || n.event_code}
