@@ -36,6 +36,7 @@ import { StationDialog } from "@/components/stations/StationDialog";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { matchKey } from "@/lib/query-filters";
 import { DataIOButtons } from "@/components/data-io-buttons";
+import { WORK_CENTER_KIND_LABEL, type WorkCenterKind } from "@/lib/work-center-kind";
 
 const workCentersAdminOptions = (search: string, includeArchived = false) =>
     queryOptions({
@@ -46,20 +47,7 @@ const workCentersAdminOptions = (search: string, includeArchived = false) =>
     });
 
 type WorkCenter = components["schemas"]["WorkCenter"];
-type Kind = "PRODUCTION" | "INSPECTION" | "RECEIVING" | "OSP";
-
-const KIND_LABELS: Record<Kind, string> = {
-    PRODUCTION: "Production",
-    INSPECTION: "Inspection",
-    RECEIVING: "Receiving",
-    OSP: "OSP",
-};
-const KIND_TONE: Record<Kind, string> = {
-    PRODUCTION: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200",
-    INSPECTION: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-200",
-    RECEIVING: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200",
-    OSP: "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-200",
-};
+type Kind = WorkCenterKind;
 
 type DraftState = {
     open: boolean;
@@ -289,7 +277,7 @@ export default function WorkCentersPage() {
                                         )}
                                     </td>
                                     <td className="px-3 py-2">
-                                        <Badge className={KIND_TONE[kind]}>{KIND_LABELS[kind]}</Badge>
+                                        <Badge variant="secondary">{WORK_CENTER_KIND_LABEL[kind]}</Badge>
                                     </td>
                                     <td className="px-3 py-2 text-right">{num(w.step_count)}</td>
                                     <td className="px-3 py-2 text-right">{num(w.equipment?.length)}</td>

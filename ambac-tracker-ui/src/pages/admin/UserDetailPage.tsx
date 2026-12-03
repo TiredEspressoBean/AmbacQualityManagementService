@@ -27,6 +27,7 @@ import { ArrowLeft, Factory, GraduationCap, Pencil, Plus, Star, User as UserIcon
 import { ReportButton } from "@/components/reports/ReportButton";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { formatDate } from "@/lib/date-only";
+import { workCenterKindLabel } from "@/lib/work-center-kind";
 
 const userMembershipsOptions = (userId: number) =>
     queryOptions({
@@ -41,14 +42,6 @@ const membershipPickerWorkCentersOptions = () =>
         queryKey: ["work-centers", "for-membership-picker"] as const,
         queryFn: () => api.api_WorkCenters_list({ queries: { limit: 100 } }),
     });
-
-type Kind = "PRODUCTION" | "INSPECTION" | "RECEIVING" | "OSP";
-const KIND_TONE: Record<Kind, string> = {
-    PRODUCTION: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200",
-    INSPECTION: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-200",
-    RECEIVING: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200",
-    OSP: "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-200",
-};
 
 function WorkCentersTab({ userId }: { userId: number }) {
     const qc = useQueryClient();
@@ -165,8 +158,8 @@ function WorkCentersTab({ userId }: { userId: number }) {
                                 <TableCell className="font-medium">{m.work_center_name}</TableCell>
                                 <TableCell>
                                     {m.work_center_kind && (
-                                        <Badge className={KIND_TONE[m.work_center_kind as Kind] ?? ""}>
-                                            {m.work_center_kind}
+                                        <Badge variant="secondary">
+                                            {workCenterKindLabel(m.work_center_kind)}
                                         </Badge>
                                     )}
                                 </TableCell>
