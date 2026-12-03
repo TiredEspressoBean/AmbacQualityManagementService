@@ -1,6 +1,6 @@
 # Data Management
 
-**Admin** > **Data Management** (`/Edit`)
+**Admin** > **Data Management** (`/admin/data-management`)
 
 One index of every shared-configuration table in the system. If you are setting a
 plant up, or changing something the shop

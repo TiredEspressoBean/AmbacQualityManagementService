@@ -5,7 +5,7 @@ operation takes, which machines can run it, and what it costs to switch a
 machine between jobs.
 
 They are reached from [**Data Management**](../../admin/data/data-management.md)
-(`/Edit`), listed under **Processes** and **Equipment**, rather than from the
+(`/admin/data-management`), listed under **Processes** and **Equipment**, rather than from the
 sidebar — they are configuration you revisit occasionally, not a daily surface.
 
 !!! important "These are the inputs every other number rests on"

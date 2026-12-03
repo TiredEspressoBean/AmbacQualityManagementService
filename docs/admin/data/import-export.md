@@ -44,7 +44,7 @@ through the [Master workbook](#loading-a-whole-plant-the-master-workbook).
 
 ### Where to find the buttons
 
-**Start at [Data Management](data-management.md) (`/Edit`).** It lists every
+**Start at [Data Management](data-management.md) (`/admin/data-management`).** It lists every
 shared-config table with its **Import** and **Export** links, so it is the
 shortest route to any of them and shows only the tables you can see.
 

@@ -72,7 +72,7 @@ Someone who can use none of them doesn't see the section.
 
 ## Data Management
 
-The **Data Management** page (`/Edit`) provides access to all data editors:
+The **Data Management** page (`/admin/data-management`) provides access to all data editors:
 
 | Editor | Purpose |
 |--------|---------|
