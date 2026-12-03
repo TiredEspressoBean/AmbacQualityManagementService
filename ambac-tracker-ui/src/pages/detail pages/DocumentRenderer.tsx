@@ -275,7 +275,7 @@ const ImageViewer: React.FC<{ url: string; fileName?: string }> = ({ url, fileNa
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Lightbox Controls */}
-                        <div className="bg-popover text-popover-foreground shadow-lg px-4 py-2 flex items-center justify-between rounded-t-lg">
+                        <div className="bg-media-chrome text-media-chrome-foreground shadow-lg px-4 py-2 flex items-center justify-between rounded-t-lg">
                             <div className="flex items-center space-x-2">
                                 <span className="text-sm font-medium truncate max-w-[300px]">
                                     {fileName || 'Image'}
@@ -571,7 +571,7 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Lightbox Controls */}
-                        <div className="sticky top-0 z-10 bg-popover text-popover-foreground shadow-lg p-3 flex items-center justify-between flex-wrap gap-2">
+                        <div className="sticky top-0 z-10 bg-media-chrome text-media-chrome-foreground shadow-lg p-3 flex items-center justify-between flex-wrap gap-2">
                             <div className="flex items-center space-x-4">
                                 <button
                                     onClick={goToPreviousPage}
@@ -597,25 +597,25 @@ const PDFViewer: React.FC<{ url: string; fileName?: string }> = ({ url }) => {
                                     <button
                                         onClick={zoomOut}
                                         disabled={scale <= 0.5}
-                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                        className="px-2 py-1 bg-media-chrome-control hover:bg-media-chrome-control/80 text-media-chrome-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                         title="Zoom out"
                                     >
                                         −
                                     </button>
-                                    <span className="text-xs px-2 py-1 bg-background text-foreground rounded border min-w-[3rem] text-center">
+                                    <span className="text-xs px-2 py-1 bg-media-chrome text-media-chrome-foreground rounded border border-media-chrome-control min-w-[3rem] text-center">
                                         {Math.round(scale * 100)}%
                                     </span>
                                     <button
                                         onClick={zoomIn}
                                         disabled={scale >= 3.0}
-                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                        className="px-2 py-1 bg-media-chrome-control hover:bg-media-chrome-control/80 text-media-chrome-foreground rounded disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                                         title="Zoom in"
                                     >
                                         +
                                     </button>
                                     <button
                                         onClick={resetZoom}
-                                        className="px-2 py-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded text-xs"
+                                        className="px-2 py-1 bg-media-chrome-control hover:bg-media-chrome-control/80 text-media-chrome-foreground rounded text-xs"
                                         title="Reset zoom"
                                     >
                                         Reset

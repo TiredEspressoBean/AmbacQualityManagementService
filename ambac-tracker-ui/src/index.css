@@ -106,6 +106,12 @@
   --cal-headcount-ok: oklch(0.446 0.043 257.281);
   --cal-headcount-low: oklch(0.667 0.295 322.15);
   --cal-headcount-crit: oklch(0.452 0.211 324.591);
+
+  /* Media viewer chrome (image/PDF lightbox toolbar): dark in both themes, as
+     media viewers conventionally are, so .dark doesn't override it. */
+  --media-chrome: oklch(0.21 0.034 264.665);
+  --media-chrome-foreground: oklch(0.928 0.006 264.531);
+  --media-chrome-control: oklch(0.373 0.034 259.733);
 }
 
 .dark {
@@ -202,6 +208,9 @@
   --color-success-foreground: var(--success-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-media-chrome: var(--media-chrome);
+  --color-media-chrome-foreground: var(--media-chrome-foreground);
+  --color-media-chrome-control: var(--media-chrome-control);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
