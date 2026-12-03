@@ -84,7 +84,7 @@ function PlanTeardownButton({ row }: { row: RecoverRow }) {
             </div>
           </div>
           {lotUnits > 0 && (
-            <p className="rounded border border-amber-300/60 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+            <p className="rounded border border-warning/40 bg-warning/10 p-2 text-xs text-foreground">
               The proposal also draws {lotUnits} unit{lotUnits === 1 ? "" : "s"} from{" "}
               {row.candidate_lots.map((l) => `${l.lot_number} (${l.quantity})`).join(", ")}.
               Those have no identity yet, so this plans only the {n} identified.{" "}
@@ -303,7 +303,7 @@ export function RequirementsPage() {
               <td className="p-3 text-right tabular-nums">
                 {(r.recoverable ?? 0) > 0 ? (
                   <span
-                    className="text-emerald-700 dark:text-emerald-400"
+                    className="text-success"
                     title={(r.recoverable_sources ?? [])
                       .map((s) => `${s.cores} × ${s.core_type} @ ${s.per_core} each`)
                       .join(" · ")}
@@ -380,7 +380,7 @@ export function RequirementsPage() {
                 {r.components.map((c) => (
                   <div key={c.component}>
                     {c.component}{" "}
-                    <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                    <span className="tabular-nums text-success">
                       {c.covered_by_teardown}
                     </span>
                     <span className="ml-1 text-xs text-muted-foreground">
@@ -541,7 +541,7 @@ function ShipLine({ r, groupHeader }: { r: ShipRow; groupHeader: string | null }
           </Link>
           <span className="ml-1 text-xs text-muted-foreground">line {r.line_number}</span>
           {r.tentative && (
-            <Badge variant="outline" className="ml-2 border-sky-500/60 text-sky-700 dark:text-sky-300">RFI · tentative</Badge>
+            <Badge variant="info" className="ml-2">RFI · tentative</Badge>
           )}
           {r.fulfilment !== "NEW_BUILD" && (
             <Badge variant="secondary" className="ml-2">
@@ -561,7 +561,7 @@ function ShipLine({ r, groupHeader }: { r: ShipRow; groupHeader: string | null }
         <td className="p-3 text-right tabular-nums">
           {r.planned}
           <span className="text-muted-foreground"> / </span>
-          <span className={cn(r.unplanned > 0 && "text-amber-700 dark:text-amber-400")}>{r.unplanned}</span>
+          <span className={cn(r.unplanned > 0 && "text-warning")}>{r.unplanned}</span>
         </td>
         <td className="p-3">
           <Badge variant={r.ready > 0 ? "default" : "secondary"}>{r.note}</Badge>

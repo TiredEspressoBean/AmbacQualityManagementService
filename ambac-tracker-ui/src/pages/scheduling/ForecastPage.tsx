@@ -107,8 +107,8 @@ function ForecastCell({ partTypeId, month, cell, canEdit, fenced }: {
       )}
       {ordered > 0 && (
         <div className={`px-1.5 text-right text-[10px] tabular-nums ${
-          over > 0 ? "text-amber-700 dark:text-amber-400"
-            : cell && cell.unclaimed === 0 ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}>
+          over > 0 ? "text-warning"
+            : cell && cell.unclaimed === 0 ? "text-success" : "text-muted-foreground"}`}>
           {ordered} ordered or planned{over > 0 ? ` · ${over} over forecast` : ""}
         </div>
       )}

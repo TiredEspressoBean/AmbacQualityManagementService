@@ -91,6 +91,8 @@
   /* Running (plan-vs-actual board): an op on the floor now. A hue of its own,
      apart from the on-time/early/late ladder. */
   --running: oklch(0.606 0.25 292.717);
+  /* Unclaimed forecast (capacity): a demand series of its own beside RFI (info). */
+  --forecast: oklch(0.541 0.281 293.009);
   /* Out-of-order marker (plan-vs-actual): an outline laid over any status. */
   --out-of-order: oklch(0.591 0.293 322.896);
   /* Process-flow node kinds: a distinct hue each, so a kind reads at a glance
@@ -179,6 +181,7 @@
   --info-foreground: oklch(0.21 0.006 285.885);
   --running: oklch(0.702 0.183 293.541);
   --out-of-order: oklch(0.74 0.238 322.16);
+  --forecast: oklch(0.702 0.183 293.541);
   --flow-decision: oklch(0.828 0.189 84.429);
   --flow-start: oklch(0.792 0.209 151.711);
   --flow-rework: oklch(0.75 0.183 55.934);
@@ -232,6 +235,7 @@
   --color-info-foreground: var(--info-foreground);
   --color-running: var(--running);
   --color-out-of-order: var(--out-of-order);
+  --color-forecast: var(--forecast);
   --color-flow-decision: var(--flow-decision);
   --color-flow-start: var(--flow-start);
   --color-flow-rework: var(--flow-rework);

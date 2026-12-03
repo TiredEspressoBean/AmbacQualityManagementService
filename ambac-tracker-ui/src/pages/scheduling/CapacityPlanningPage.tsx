@@ -37,10 +37,10 @@ const HORIZONS = [6, 12, 24, 36];
  *  makes 88% and 96% look alike when they call for different actions. */
 function tone(u: number | null): string {
   if (u == null) return "bg-muted/30 text-muted-foreground";
-  if (u >= 1) return "bg-red-500/85 text-white";
-  if (u >= 0.85) return "bg-amber-500/80 text-white";
-  if (u >= 0.6) return "bg-emerald-500/60 text-emerald-950 dark:text-emerald-50";
-  if (u > 0) return "bg-emerald-500/25";
+  if (u >= 1) return "bg-destructive text-destructive-foreground";
+  if (u >= 0.85) return "bg-warning text-warning-foreground";
+  if (u >= 0.6) return "bg-success/60 text-foreground";
+  if (u > 0) return "bg-success/25";
   return "bg-muted/30 text-muted-foreground";
 }
 
@@ -50,12 +50,12 @@ const pct = (u: number | null) => (u == null ? "—" : `${Math.round(u * 100)}%`
  *  committed through that month. Banded like the capacity rows so a shortage catches
  *  the eye the same way an overload does, but the number itself is the answer. */
 function coverTone(remaining: number, available: number): string {
-  if (remaining < 0) return "bg-red-500/85 text-white";
+  if (remaining < 0) return "bg-destructive text-destructive-foreground";
   if (available <= 0) return "bg-muted/30 text-muted-foreground";
   const left = remaining / available;
-  if (left <= 0.15) return "bg-amber-500/80 text-white";
-  if (left <= 0.4) return "bg-emerald-500/60 text-emerald-950 dark:text-emerald-50";
-  return "bg-emerald-500/25";
+  if (left <= 0.15) return "bg-warning text-warning-foreground";
+  if (left <= 0.4) return "bg-success/60 text-foreground";
+  return "bg-success/25";
 }
 
 /** Trim trailing zeros — a shop reads "18", not "18.00". */
@@ -105,10 +105,10 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
   const singles = pools.filter((p) => p.qualified === 1 && p.series.some((b) => b.load_hours > 0));
   const pctOf = (b: CapacityBucket) => `${Math.round((b.utilization ?? 0) * 100)}%`;
   const headline = over.length > 0
-    ? <span className="font-semibold text-red-600 dark:text-red-400">Crew: short in {over.join(", ")} (over 100%)</span>
+    ? <span className="font-semibold text-destructive">Crew: short in {over.join(", ")} (over 100%)</span>
     : worst && (worst.utilization ?? 0) >= TIGHT
-      ? <span className="font-semibold text-amber-600 dark:text-amber-400">Crew: tight in {formatMonth(worst.bucket)} ({pctOf(worst)})</span>
-      : <span className="font-semibold text-green-700 dark:text-green-400">
+      ? <span className="font-semibold text-warning">Crew: tight in {formatMonth(worst.bucket)} ({pctOf(worst)})</span>
+      : <span className="font-semibold text-success">
           Crew: enough for the planned work{worst && worst.load_hours > 0 ? ` · busiest ${formatMonth(worst.bucket)} at ${pctOf(worst)}` : ""}
         </span>;
   return (
@@ -125,7 +125,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
               title="Open order lines not yet planned into work orders. Their hours are in the load above, placed from each line's due date on its part type's approved routing.">
           Includes {unplanned.placed_lines} open order line{unplanned.placed_lines === 1 ? "" : "s"} not yet planned
           {unplanned.tentative_lines > 0 && (
-            <>, {unplanned.tentative_lines} of them RFI (tentative<span className="ml-1 inline-block h-1 w-3 align-middle bg-sky-500/80" aria-hidden />)</>
+            <>, {unplanned.tentative_lines} of them RFI (tentative<span className="ml-1 inline-block h-1 w-3 align-middle bg-info/80" aria-hidden />)</>
           )}
           {unplanned.labor_hours > 0 ? ` (~${Math.round(unplanned.labor_hours).toLocaleString()} h crew time)` : ""}
         </Link>
@@ -134,7 +134,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
         <Link to="/production/forecast" className="text-muted-foreground underline underline-offset-2"
               title="Forecast volume that firm and RFI orders don't already cover, planned as due at each month's end. Its hours are in the load above.">
           {/* Thousands separators: "6130 units, ~11180 h" read as one long number. */}
-          Includes {forecast.units.toLocaleString()} unit{forecast.units === 1 ? "" : "s"} of unclaimed forecast<span className="ml-1 inline-block h-1 w-3 align-middle bg-violet-500/80" aria-hidden />
+          Includes {forecast.units.toLocaleString()} unit{forecast.units === 1 ? "" : "s"} of unclaimed forecast<span className="ml-1 inline-block h-1 w-3 align-middle bg-forecast/80" aria-hidden />
           {forecast.labor_hours > 0 ? ` (~${Math.round(forecast.labor_hours).toLocaleString()} h)` : ""}
         </Link>
       )}
@@ -145,7 +145,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
         </span>
       )}
       {unplanned && unplanned.unplaceable.length > 0 && (
-        <span className="text-amber-700 dark:text-amber-400"
+        <span className="text-warning"
               title={unplanned.unplaceable.map((u) => `${u.order} line ${u.line_number} · ${u.part_type} × ${u.quantity}: ${u.reason}`).join("\n")}>
           {unplanned.unplaceable.length} order line{unplanned.unplaceable.length === 1 ? "" : "s"} can't be placed (no due date or no approved routing) — not in the load
         </span>
@@ -153,7 +153,7 @@ function CrewVerdict({ labor, pools, unplanned, forecast }: {
       {/* A capacity term, not the training matrix's "single point of failure": only
           schedulable operators with every certification the gated work needs count. */}
       {singles.length > 0 && (
-        <Link to="/quality/training/matrix" className="text-amber-700 underline underline-offset-2 dark:text-amber-400"
+        <Link to="/quality/training/matrix" className="text-warning underline underline-offset-2"
           title={`${singles.map((p) => p.name).join(", ")}: only one schedulable operator holds the certification this work needs`}>
           {singles.length} skill bottleneck{singles.length === 1 ? "" : "s"} — one certified operator on the schedule
         </Link>
@@ -174,7 +174,7 @@ function HeatRow({ name, series, critical, badge }: {
               keep without flipping it on and losing their place. */}
           {critical && (
             <Star aria-label="Critical resource"
-                  className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
+                  className="h-3 w-3 shrink-0 fill-warning text-warning" />
           )}
           <span className="truncate">{name}</span>
           {badge}
@@ -186,8 +186,8 @@ function HeatRow({ name, series, critical, badge }: {
         ) : (
           <span
             className={over === 0 ? "text-muted-foreground"
-              : over / measured >= 0.5 ? "font-semibold text-red-600 dark:text-red-400"
-              : "text-amber-600 dark:text-amber-400"}
+              : over / measured >= 0.5 ? "font-semibold text-destructive"
+              : "text-warning"}
             title={`Over capacity in ${over} of ${measured} month(s) with data.
 `
               + `Sustained overload is a capacity decision (shift / hire / machine); `
@@ -248,8 +248,8 @@ function BandStrip({ b }: { b: CapacityBucket }) {
   const w = (h: number) => `${Math.min(100, (h / b.load_hours) * 100)}%`;
   return (
     <div className="-mx-1.5 -mb-1.5 mt-0.5 flex h-1 justify-end" aria-hidden>
-      {t > 0 && <div className="h-full bg-sky-500/80" style={{ width: w(t) }} />}
-      {f > 0 && <div className="h-full bg-violet-500/80" style={{ width: w(f) }} />}
+      {t > 0 && <div className="h-full bg-info/80" style={{ width: w(t) }} />}
+      {f > 0 && <div className="h-full bg-forecast/80" style={{ width: w(f) }} />}
     </div>
   );
 }
@@ -308,7 +308,7 @@ function ReleaseRow({ r }: { r: PlannedRelease }) {
         </Link>
       </td>
       <td className="px-3 py-2 text-xs tabular-nums">
-        <span className={r.overdue ? "font-semibold text-red-600 dark:text-red-400" : ""}>
+        <span className={r.overdue ? "font-semibold text-destructive" : ""}>
           {fmtDate(r.planned_start)}
         </span>
         {r.is_estimate && (
@@ -341,7 +341,7 @@ function ReleaseRow({ r }: { r: PlannedRelease }) {
         )}
 
         {blockers && (
-          <div className="mt-2 space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-left">
+          <div className="mt-2 space-y-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-left">
             <p className="text-xs font-medium">Not ready:</p>
             <ul className="space-y-0.5">
               {blockers.map((b) => (
@@ -509,7 +509,7 @@ export function CapacityPlanningPage() {
           <TabsTrigger value="releases">
             <Rocket className="mr-1.5 h-4 w-4" /> What to release
             {overdue.length > 0 && (
-              <span className="ml-1.5 rounded bg-red-500/85 px-1.5 text-[10px] font-semibold text-white tabular-nums">
+              <span className="ml-1.5 rounded bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground tabular-nums">
                 {overdue.length}
               </span>
             )}
@@ -522,7 +522,7 @@ export function CapacityPlanningPage() {
         <TabsContent value="heatmap" className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {firstOverload ? (
-              <p className="min-w-0 flex-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+              <p className="min-w-0 flex-1 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
                 First pinch point: <strong>{firstOverload.name}</strong> hits{" "}
                 {pct(firstOverload.u)} in <strong>{formatMonth(firstOverload.bucket)}</strong>.
               </p>
@@ -587,7 +587,7 @@ export function CapacityPlanningPage() {
                         // Low load reads as safe; one certified person means one absence
                         // stops the step. The fix is a second person trained.
                         <Link to="/quality/training/matrix" title="Only one person is certified for this work — one absence stops it. Train a second."
-                              className="shrink-0 rounded border border-amber-500/60 px-1 text-[10px] font-normal text-amber-700 dark:text-amber-400">
+                              className="shrink-0 rounded border border-warning/60 px-1 text-[10px] font-normal text-warning">
                           one person
                         </Link>
                       ) : undefined}
@@ -656,7 +656,7 @@ export function CapacityPlanningPage() {
                               ].filter(Boolean).join("\n") || undefined}>
                             {m.name}
                             {m.order_by_late && (
-                              <span className="ml-1.5 text-[10px] font-normal text-red-600 dark:text-red-400">order late</span>
+                              <span className="ml-1.5 text-[10px] font-normal text-destructive">order late</span>
                             )}
                           </th>
                           {/* A material has no "months over capacity" — it has a balance,
@@ -692,16 +692,16 @@ export function CapacityPlanningPage() {
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-6 rounded bg-emerald-500/25" /> under 60%
+              <span className="h-3 w-6 rounded bg-success/25" /> under 60%
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-6 rounded bg-emerald-500/60" /> 60–85%
+              <span className="h-3 w-6 rounded bg-success/60" /> 60–85%
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-6 rounded bg-amber-500/80" /> 85–100% (tight)
+              <span className="h-3 w-6 rounded bg-warning" /> 85–100% (tight)
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-6 rounded bg-red-500/85" /> over capacity
+              <span className="h-3 w-6 rounded bg-destructive" /> over capacity
             </span>
             <span>
               · Load sits in the run-up to each order&rsquo;s due date &mdash; the months
@@ -731,7 +731,7 @@ export function CapacityPlanningPage() {
             <div className="space-y-5">
               {overdue.length > 0 && (
                 <div>
-                  <h2 className="mb-1.5 text-sm font-semibold text-red-600 dark:text-red-400">
+                  <h2 className="mb-1.5 text-sm font-semibold text-destructive">
                     Late to release &mdash; {overdue.length}
                   </h2>
                   <p className="mb-2 text-xs text-muted-foreground">
@@ -739,9 +739,9 @@ export function CapacityPlanningPage() {
                     they are behind before they start. Release them, cut scope, or move
                     the promise.
                   </p>
-                  <div className="overflow-x-auto rounded-lg border border-red-500/30">
+                  <div className="overflow-x-auto rounded-lg border border-destructive/30">
                     <table className="w-full text-sm">
-                      <thead className="bg-red-500/5 text-xs text-muted-foreground">
+                      <thead className="bg-destructive/5 text-xs text-muted-foreground">
                         <tr>
                           <th className="px-3 py-2 text-left font-medium">Work order</th>
                           <th className="px-3 py-2 text-left font-medium">Should have started</th>
@@ -762,7 +762,7 @@ export function CapacityPlanningPage() {
 
               {lateReleased.length > 0 && (
                 <div>
-                  <h2 className="mb-1.5 text-sm font-semibold text-red-600 dark:text-red-400">
+                  <h2 className="mb-1.5 text-sm font-semibold text-destructive">
                     Released, not started &mdash; {lateReleased.length}
                   </h2>
                   <p className="mb-2 text-xs text-muted-foreground">
@@ -770,9 +770,9 @@ export function CapacityPlanningPage() {
                     begun. Get them onto the floor (dispatch or re-sequence), cut scope, or
                     move the promise.
                   </p>
-                  <div className="overflow-x-auto rounded-lg border border-red-500/30">
+                  <div className="overflow-x-auto rounded-lg border border-destructive/30">
                     <table className="w-full text-sm">
-                      <thead className="bg-red-500/5 text-xs text-muted-foreground">
+                      <thead className="bg-destructive/5 text-xs text-muted-foreground">
                         <tr>
                           <th className="px-3 py-2 text-left font-medium">Work order</th>
                           <th className="px-3 py-2 text-left font-medium">Should have started</th>
@@ -875,12 +875,12 @@ export function CapacityPlanningPage() {
                     restating the date just refused. The refusal is measured to the
                     due date; the earliest-fit to a month end. */}
                 {quote.data.feasible ? (
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-success">
                     Yes — capacity exists by{" "}
                     {quote.data.target_date ? formatDate(quote.data.target_date) : formatMonth(quote.data.target_bucket)}.
                   </span>
                 ) : (
-                  <span className="text-red-600 dark:text-red-400">
+                  <span className="text-destructive">
                     Not by {quote.data.target_date ? formatDate(quote.data.target_date) : formatMonth(quote.data.target_bucket, "then")}.
                   </span>
                 )}
