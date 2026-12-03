@@ -54,7 +54,7 @@ export function JobRolesPage() {
                     header: "Status",
                     renderCell: (role) =>
                         role.active
-                            ? <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">Active</Badge>
+                            ? <Badge variant="success">Active</Badge>
                             : <Badge variant="outline">Inactive</Badge>,
                 }),
             ]}

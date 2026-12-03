@@ -380,9 +380,9 @@ export function DefectAnalysisPage() {
                     <CardContent className="p-4">
                         <div className="flex items-center gap-2">
                             {trendSummary?.trend_direction === "up" ? (
-                                <TrendingUp className="h-4 w-4 text-red-500" />
+                                <TrendingUp className="h-4 w-4 text-destructive" />
                             ) : trendSummary?.trend_direction === "down" ? (
-                                <TrendingDown className="h-4 w-4 text-green-500" />
+                                <TrendingDown className="h-4 w-4 text-success" />
                             ) : (
                                 <Minus className="h-4 w-4 text-muted-foreground" />
                             )}
@@ -394,8 +394,8 @@ export function DefectAnalysisPage() {
                         </p>
                         <p className={cn(
                             "text-xs",
-                            trendSummary?.trend_direction === "up" ? "text-red-500" :
-                            trendSummary?.trend_direction === "down" ? "text-green-500" :
+                            trendSummary?.trend_direction === "up" ? "text-destructive" :
+                            trendSummary?.trend_direction === "down" ? "text-success" :
                             "text-muted-foreground"
                         )}>
                             {(trendSummary?.trend_change ?? 0) > 0 ? "+" : ""}{trendSummary?.trend_change ?? 0}% vs prior period

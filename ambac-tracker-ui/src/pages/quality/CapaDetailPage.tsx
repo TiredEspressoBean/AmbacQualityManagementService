@@ -424,7 +424,7 @@ export function CapaDetailPage() {
                         <CheckCircle2 className="h-4 w-4" />
                         Approval
                         {capa?.approval_status === 'PENDING' && (
-                            <Badge variant="secondary" className="ml-1 h-5 px-1.5 bg-yellow-100 text-yellow-800">
+                            <Badge variant="warning" className="ml-1 h-5 px-1.5">
                                 !
                             </Badge>
                         )}

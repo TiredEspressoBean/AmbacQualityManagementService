@@ -116,8 +116,8 @@ export function TrainingOverridesPage() {
                                             <td className="p-2">
                                                 <span className="italic">{r.reason ? `“${r.reason}”` : "—"}</span>
                                                 {r.flagged && (
-                                                    <div className="mt-1 text-xs text-amber-700">
-                                                        <Badge variant="outline" className="mr-1 border-amber-500 text-amber-700">Flagged</Badge>
+                                                    <div className="mt-1 text-xs text-warning">
+                                                        <Badge variant="warning" className="mr-1">Flagged</Badge>
                                                         {r.flagged_by_name}{r.flag_reason ? `: “${r.flag_reason}”` : ""}
                                                     </div>
                                                 )}

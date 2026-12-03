@@ -212,7 +212,7 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                                     <Users className="h-4 w-4" />
                                                     {group.name}
                                                 </span>
-                                                <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">
+                                                <Badge variant="muted">
                                                     Group
                                                 </Badge>
                                             </div>
@@ -259,10 +259,10 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                     {/* Approved State */}
                     {approvalStatus === 'APPROVED' && (
                         <div className="space-y-4">
-                            <Alert className="border-green-200 bg-green-50">
-                                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                <AlertTitle className="text-green-800">Approved</AlertTitle>
-                                <AlertDescription className="text-green-700">
+                            <Alert className="border-success/40 bg-success/10">
+                                <CheckCircle2 className="h-4 w-4 text-success" />
+                                <AlertTitle>Approved</AlertTitle>
+                                <AlertDescription>
                                     This CAPA has been approved. Work may proceed.
                                 </AlertDescription>
                             </Alert>
@@ -332,9 +332,9 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
 
                                     {/* Show rejection comments */}
                                     {currentApprovalRequest.responses?.find(r => r.decision === 'REJECTED')?.comments && (
-                                        <div className="p-3 bg-red-50 rounded-lg border border-red-200">
-                                            <p className="text-sm font-medium text-red-800 mb-1">Rejection Reason:</p>
-                                            <p className="text-sm text-red-700">
+                                        <div className="p-3 bg-destructive/10 rounded-lg border border-destructive/40">
+                                            <p className="text-sm font-medium text-destructive mb-1">Rejection reason:</p>
+                                            <p className="text-sm">
                                                 {currentApprovalRequest.responses.find(r => r.decision === 'REJECTED')?.comments}
                                             </p>
                                         </div>
@@ -375,11 +375,11 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                     {request.responses?.map((response) => (
                                         <div key={response.id} className="flex items-start gap-3 p-3 border rounded-lg ml-4">
                                             {response.decision === 'APPROVED' ? (
-                                                <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5" />
+                                                <CheckCircle2 className="h-5 w-5 text-success mt-0.5" />
                                             ) : response.decision === 'REJECTED' ? (
-                                                <XCircle className="h-5 w-5 text-red-600 mt-0.5" />
+                                                <XCircle className="h-5 w-5 text-destructive mt-0.5" />
                                             ) : (
-                                                <User className="h-5 w-5 text-blue-600 mt-0.5" />
+                                                <User className="h-5 w-5 text-info mt-0.5" />
                                             )}
                                             <div className="flex-1">
                                                 <div className="flex items-center justify-between">
@@ -392,7 +392,7 @@ export function CapaApprovalTab({ capa }: CapaApprovalTabProps) {
                                                 </div>
                                                 <StatusBadge status={response.decision} label={response.decision_display} />
                                                 {response.self_approved && (
-                                                    <div className="mt-1 text-xs font-medium text-amber-700">
+                                                    <div className="mt-1 text-xs font-medium text-warning">
                                                         Self-approved — nobody else could approve it. Justification:
                                                     </div>
                                                 )}

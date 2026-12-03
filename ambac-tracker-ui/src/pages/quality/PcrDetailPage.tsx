@@ -92,7 +92,7 @@ export function PcrDetailPage() {
                                 {pcr.priority && pcr.priority !== "NORMAL" && (
                                     <Badge variant="outline">{pcr.priority}</Badge>
                                 )}
-                                {pcr.is_temporary && <Badge variant="outline" className="border-amber-500/60">Temporary</Badge>}
+                                {pcr.is_temporary && <Badge variant="warning">Temporary</Badge>}
                                 {pcr.extends_request_number && <Badge variant="outline">Extension</Badge>}
                             </div>
                             <CardDescription>

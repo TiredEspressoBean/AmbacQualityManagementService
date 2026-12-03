@@ -35,10 +35,10 @@ type Coverage = Schema<"TrainingMatrixCoverage">;
 
 const LEVEL_META: Record<Level, { label: string; textClass: string }> = {
     0: { label: "None", textClass: "text-muted-foreground/40" },
-    1: { label: "Trainee", textClass: "text-red-500 dark:text-red-400" },
-    2: { label: "Assisted", textClass: "text-amber-500 dark:text-amber-400" },
-    3: { label: "Qualified", textClass: "text-green-600 dark:text-green-400" },
-    4: { label: "Expert", textClass: "text-blue-500 dark:text-blue-400" },
+    1: { label: "Trainee", textClass: "text-destructive" },
+    2: { label: "Assisted", textClass: "text-warning" },
+    3: { label: "Qualified", textClass: "text-success" },
+    4: { label: "Expert", textClass: "text-info" },
 };
 
 function LevelPie({ level, dim }: { level: Level; dim?: boolean }) {
@@ -59,7 +59,7 @@ function LevelPie({ level, dim }: { level: Level; dim?: boolean }) {
 
 function ExpiryDot({ status }: { status: string }) {
     if (status !== "EXPIRING_SOON" && status !== "EXPIRED") return null;
-    const cls = status === "EXPIRED" ? "bg-red-500" : "bg-amber-500";
+    const cls = status === "EXPIRED" ? "bg-destructive" : "bg-warning";
     return <span className={`absolute right-0 top-0 h-2 w-2 rounded-full ring-2 ring-background ${cls}`} />;
 }
 
@@ -342,7 +342,7 @@ export function TrainingMatrixPage() {
                                         return (
                                             <td
                                                 key={col.id}
-                                                className={`border-b p-1 text-center ${gap ? "bg-red-500/5" : ""} ${dim ? "opacity-40" : ""}`}
+                                                className={`border-b p-1 text-center ${gap ? "bg-destructive/5" : ""} ${dim ? "opacity-40" : ""}`}
                                                 style={gap ? { boxShadow: "inset 3px 0 0 0 rgb(239 68 68 / 0.55)" } : undefined}
                                             >
                                                 <CellButton op={op} column={col} cell={cell} />
@@ -364,7 +364,7 @@ export function TrainingMatrixPage() {
                             {columns.map((col) => {
                                 const cov = coverageByType.get(col.id);
                                 const n = cov?.qualified_count ?? 0;
-                                const tone = n <= 1 ? "text-red-600 dark:text-red-400" : n === 2 ? "text-amber-600 dark:text-amber-400" : "text-foreground";
+                                const tone = n <= 1 ? "text-destructive" : n === 2 ? "text-warning" : "text-foreground";
                                 return (
                                     <td key={col.id} className="border-t-2 bg-muted/50 p-2 text-center">
                                         <div className={`flex items-center justify-center gap-1 font-semibold tabular-nums ${tone}`}>
@@ -388,10 +388,10 @@ export function TrainingMatrixPage() {
                         <span>{lvl === 0 ? "None" : `L${lvl} ${LEVEL_META[lvl].label}`}</span>
                     </div>
                 ))}
-                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-amber-500" /><span>Expiring</span></div>
-                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-red-500" /><span>Expired</span></div>
-                <div className="flex items-center gap-2"><span className="inline-block h-4 w-1 rounded bg-red-500/60" /><span>Below role requirement</span></div>
-                <div className="flex items-center gap-2"><AlertTriangle className="h-3 w-3 text-red-600 dark:text-red-400" /><span>Single-point-of-failure (≤1 qualified)</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-warning" /><span>Expiring</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-destructive" /><span>Expired</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-4 w-1 rounded bg-destructive/60" /><span>Below role requirement</span></div>
+                <div className="flex items-center gap-2"><AlertTriangle className="h-3 w-3 text-destructive" /><span>Single-point-of-failure (≤1 qualified)</span></div>
             </div>
         </div>
     );
@@ -418,9 +418,9 @@ function RoleFitCell({ op, colName }: { op: Operator; colName: Map<string, strin
             <PopoverTrigger asChild>
                 <button className="mx-auto block" aria-label={`Role fit for ${op.name}`}>
                     {gapCount === 0 ? (
-                        <Badge variant="secondary" className="cursor-pointer bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">meets</Badge>
+                        <Badge variant="success" className="cursor-pointer">meets</Badge>
                     ) : (
-                        <Badge variant="secondary" className="cursor-pointer bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">
+                        <Badge variant="danger" className="cursor-pointer">
                             {gapCount} gap{gapCount > 1 ? "s" : ""}
                         </Badge>
                     )}
@@ -443,9 +443,9 @@ function RoleFitCell({ op, colName }: { op: Operator; colName: Map<string, strin
                                     <span className="text-muted-foreground">needs L{r.required}</span>
                                     <span className="inline-flex items-center gap-1 tabular-nums"><LevelPie level={r.held} /> L{r.held}</span>
                                     {r.gap ? (
-                                        <Badge variant="secondary" className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">gap</Badge>
+                                        <Badge variant="danger">gap</Badge>
                                     ) : (
-                                        <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">met</Badge>
+                                        <Badge variant="success">met</Badge>
                                     )}
                                 </div>
                             </div>
@@ -464,9 +464,9 @@ function RoleFitCell({ op, colName }: { op: Operator; colName: Map<string, strin
 
 function SummaryTile({ label, value, tone = "neutral", hint }: { label: string; value: number; tone?: "neutral" | "ok" | "warn" | "danger"; hint?: string }) {
     const toneClass =
-        tone === "danger" ? "text-red-600 dark:text-red-400"
-            : tone === "warn" ? "text-amber-600 dark:text-amber-400"
-                : tone === "ok" ? "text-green-600 dark:text-green-400"
+        tone === "danger" ? "text-destructive"
+            : tone === "warn" ? "text-warning"
+                : tone === "ok" ? "text-success"
                     : "text-foreground";
     return (
         <div className="rounded-md border p-3" title={hint}>

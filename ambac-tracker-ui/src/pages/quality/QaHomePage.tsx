@@ -48,7 +48,7 @@ import { fpiForContext } from "@/lib/fpi-context";
 type InboxType = InspectionInboxRow["type"];
 
 const DUE_DOT: Record<string, string> = {
-    red: "bg-red-500", orange: "bg-orange-400", green: "bg-emerald-500", gray: "bg-muted-foreground/40",
+    red: "bg-destructive", orange: "bg-warning", green: "bg-success", gray: "bg-muted-foreground/40",
 };
 
 const TYPE_META: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -108,9 +108,9 @@ function FpiBanner() {
                 return (
                     <div
                         key={f.id}
-                        className="flex items-center gap-3 rounded-xl border-2 border-red-300 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950"
+                        className="flex items-center gap-3 rounded-xl border-2 border-destructive/50 bg-destructive/10 p-3"
                     >
-                        <Siren className="h-7 w-7 shrink-0 text-red-600" />
+                        <Siren className="h-7 w-7 shrink-0 text-destructive" />
                         <div className="min-w-0 flex-1">
                             <div className="font-semibold">
                                 First piece waiting{f.step_info?.name ? ` — ${f.step_info.name}` : ""}{fpiForContext(f)}
@@ -125,7 +125,7 @@ function FpiBanner() {
                         </div>
                         {age && (
                             <div className="shrink-0 text-right">
-                                <div className="font-mono text-lg font-semibold text-red-600">{age}</div>
+                                <div className="font-mono text-lg font-semibold text-destructive">{age}</div>
                                 <div className="text-xs text-muted-foreground">waiting</div>
                             </div>
                         )}
@@ -248,7 +248,7 @@ function InboxList() {
                     </button>
                 ))}
                 {overdue > 0 && (
-                    <span className="ml-auto rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-700 dark:bg-red-900 dark:text-red-300">
+                    <span className="ml-auto rounded-full border border-destructive/40 bg-destructive/15 px-3 py-1 text-sm font-medium text-foreground">
                         Urgent {overdue}
                     </span>
                 )}
@@ -257,7 +257,7 @@ function InboxList() {
             <div className="mt-3 space-y-1">
                 {isLoading && <p className="p-2 text-sm text-muted-foreground">Loading inbox…</p>}
                 {!isLoading && visible.length === 0 && (
-                    <div className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+                    <div className="flex items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 p-5 text-sm text-foreground">
                         <CheckCircle2 className="h-4 w-4" /> All caught up — nothing awaiting inspection.
                     </div>
                 )}
@@ -268,7 +268,7 @@ function InboxList() {
                             key={`${row.type}:${row.id}`}
                             onClick={() => open(row)}
                             // Held reads as held (amber), not as disabled (greyed out) — walk 2026-12-02.
-                            className={`flex min-h-12 w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent ${row.blocked_reason ? "border-amber-500/50 bg-amber-500/5" : ""}`}
+                            className={`flex min-h-12 w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent ${row.blocked_reason ? "border-warning/50 bg-warning/5" : ""}`}
                         >
                             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DUE_DOT[row.due_tone] ?? DUE_DOT.gray}`} />
                             <T.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -278,15 +278,13 @@ function InboxList() {
                                     {row.severity && row.severity.severity !== "NORMAL" && (
                                         <Badge
                                             title={severityWhy(row.severity)}
-                                            className={row.severity.severity === "TIGHTENED"
-                                                ? "bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900 dark:text-amber-300"
-                                                : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900 dark:text-emerald-300"}
+                                            variant={row.severity.severity === "TIGHTENED" ? "warning" : "success"}
                                         >
                                             {row.severity.severity === "TIGHTENED" ? "Tightened" : "Reduced"}
                                         </Badge>
                                     )}
                                     {row.resume && (
-                                        <span className="flex shrink-0 items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
+                                        <span className="flex shrink-0 items-center gap-1 text-xs text-info">
                                             <PauseCircle className="h-3 w-3" /> {row.resume}
                                         </span>
                                     )}
@@ -295,7 +293,7 @@ function InboxList() {
                                     {row.detail}
                                     {row.wo ? <> · <span className="font-mono">{row.wo}</span></> : null}
                                     {row.blocked_reason ? (
-                                        <> · <span className="text-amber-700 dark:text-amber-400">
+                                        <> · <span className="text-warning">
                                             ⏸ {row.blocked_reason.replace(/_/g, " ").toLowerCase()}
                                         </span></>
                                     ) : null}

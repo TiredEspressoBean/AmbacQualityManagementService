@@ -66,7 +66,7 @@ function TemporaryBadge({ row }: { row: Row }) {
     return (
         <Badge
             variant={info?.expired ? "destructive" : "outline"}
-            className="ml-2 text-[10px] border-amber-500/60"
+            className="ml-2 text-[10px] border-warning/60"
         >
             {info?.expired ? "Temporary · ended" : "Temporary"}
             {label ? ` ${label}` : ""}

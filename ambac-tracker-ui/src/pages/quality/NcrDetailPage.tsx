@@ -239,7 +239,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                                         <td className="py-2">
                                             {m.requested ? (
                                                 // Asked for, not decided: QA confirms or declines it on the lot.
-                                                <span className="text-amber-600 dark:text-amber-400">
+                                                <span className="text-warning">
                                                     {decisionLabel(m.disposition_type)} requested
                                                     {m.material_lot_id && (
                                                         <Link to="/production/receiving-inspection/$lotId"
@@ -251,7 +251,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                                                 </span>
                                             ) : decisionLabel(m.disposition_type)
                                                 ?? (m.awaiting_decision
-                                                    ? <span className="text-amber-600 dark:text-amber-400">Awaiting decision</span>
+                                                    ? <span className="text-warning">Awaiting decision</span>
                                                     : <span className="text-muted-foreground">—</span>)}
                                         </td>
                                         <td className="py-2">
@@ -793,7 +793,7 @@ function OwnerCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
         <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm">Owner</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
-                <p>{ncr.assigned_to_name ?? <span className="text-amber-600 dark:text-amber-400">Nobody — it's in the queue.</span>}</p>
+                <p>{ncr.assigned_to_name ?? <span className="text-warning">Nobody — it's in the queue.</span>}</p>
                 <NcrTodoChips todo={ncr.todo} />
                 {canAssign && (picking ? (
                     <Combobox
@@ -907,7 +907,7 @@ function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                         )}
                     </div>
                 ) : (
-                    <p className="text-amber-600 dark:text-amber-400">Not decided yet.</p>
+                    <p className="text-warning">Not decided yet.</p>
                 )}
                 {canDecide && decision !== "PROMOTED" && !ncr.combined_into && (
                     <div className="flex flex-wrap gap-2">

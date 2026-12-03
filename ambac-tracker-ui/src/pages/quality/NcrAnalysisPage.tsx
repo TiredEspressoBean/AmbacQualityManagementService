@@ -297,7 +297,7 @@ export function NcrAnalysisPage() {
                             <p className="text-xs text-muted-foreground">Net Change</p>
                         </div>
                         <div className="p-4 bg-muted/30 rounded-lg">
-                            <p className="text-2xl font-bold text-amber-600">{overdueCount}</p>
+                            <p className="text-2xl font-bold text-warning">{overdueCount}</p>
                             <p className="text-xs text-muted-foreground">Overdue (&gt;7 days)</p>
                         </div>
                     </div>

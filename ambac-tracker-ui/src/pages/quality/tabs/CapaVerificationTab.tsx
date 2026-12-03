@@ -302,9 +302,9 @@ export function CapaVerificationTab({ capa }: CapaVerificationTabProps) {
                             <SelectContent>
                                 {schemas.EffectivenessResultEnum.options.filter((r) => r !== "INCONCLUSIVE").map((result) => {
                                     const Icon = getStatusIcon(result)
-                                    const iconColor = result === "CONFIRMED" ? "text-green-600"
-                                        : result === "NOT_EFFECTIVE" ? "text-red-600"
-                                        : "text-yellow-600"
+                                    const iconColor = result === "CONFIRMED" ? "text-success"
+                                        : result === "NOT_EFFECTIVE" ? "text-destructive"
+                                        : "text-warning"
                                     return (
                                         <SelectItem key={result} value={result}>
                                             <div className="flex items-center gap-2">
