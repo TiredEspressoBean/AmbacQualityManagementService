@@ -8,7 +8,7 @@ import { differenceInMinutes, startOfDay } from "date-fns";
 import { formatDate, formatDateTime } from "@/lib/date-only";
 import { plural } from "@/lib/utils";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { AlarmClock, AlertTriangle, ArrowLeftRight, ChevronRight, Combine, HelpCircle, Inbox, Pin, PinOff, Plus, RotateCw, Search, Settings, Split, Undo2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import {
   GanttProvider,
   GanttSidebar,
@@ -1117,7 +1117,8 @@ export function SchedulingGanttPage() {
                     variant="destructive"
                     title={kpis.lateCauseSummary || "Late orders — re-solve for causes"}
                   >
-                    ⏰ {plural(kpis.lateOrders, "late order")}
+                    <AlarmClock className="mr-1 h-3 w-3" />
+                    {plural(kpis.lateOrders, "late order")}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="border-success/50 text-success">

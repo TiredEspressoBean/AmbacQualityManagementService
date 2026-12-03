@@ -387,11 +387,12 @@ export function StagingPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-md border p-0.5">
+          <div className="flex items-center rounded-md border p-0.5" role="group" aria-label="View">
             {([["deliver", "By station"], ["pick", "By material"]] as const).map(
               ([v, label]) => (
                 <Button
                   key={v}
+                  aria-pressed={lens === v}
                   variant={lens === v ? "secondary" : "ghost"}
                   size="sm"
                   className="h-7 px-2 text-xs"
@@ -633,12 +634,24 @@ export function StagingPage() {
                   busy={markStaged.isPending}
                 />
               ))}
-              {bare.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {plural(bare.length, "job")} here need{bare.length === 1 ? "s" : ""} nothing staged:{" "}
-                  <span className="font-mono">{bare.map((j) => j.erp_id).join(", ")}</span>
-                </p>
-              )}
+              {/* One chip per work order (a WO has a row per op here), wrapping: as one
+                  nowrap run it pushed the whole page sideways (walk 2026-12-03). */}
+              {bare.length > 0 && (() => {
+                const ops = new Map<string, number>();
+                for (const j of bare) ops.set(j.erp_id, (ops.get(j.erp_id) ?? 0) + 1);
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>
+                      {plural(ops.size, "work order")} here need{ops.size === 1 ? "s" : ""} nothing staged:
+                    </span>
+                    {[...ops].map(([erp, n]) => (
+                      <span key={erp} className="whitespace-nowrap rounded border px-1.5 py-0.5 font-mono">
+                        {erp}{n > 1 ? ` ×${n}` : ""}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </section>
           );
