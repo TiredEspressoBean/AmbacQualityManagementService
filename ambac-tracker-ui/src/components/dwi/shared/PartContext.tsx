@@ -17,6 +17,11 @@ export type PartContextValue = {
      *  event, when `is_inspection_point=True`. Annotations created via
      *  PartAnnotation get linked to this report. */
     quality_report_id?: string | number | null;
+    /** Opens that report, when it isn't yet. The runtime creates it only on the
+     *  operator's first use of a capture that needs it (starting the 3D annotator),
+     *  so opening the screen leaves nothing behind. Absent once bound, or where
+     *  no report applies. */
+    start_quality_report?: () => Promise<void>;
     /** The current StepExecution id for the part. Needed by
      *  measurement-bound capture nodes (e.g. ComputedValue variables
      *  with source=measurement_definition) to query existing

@@ -149,7 +149,7 @@ export function OperatorSubstepRuntimePage() {
     // QR ids pre-bound for the inspection-point substeps we've already
     // landed on this session. Keyed by substep id so each inspection
     // point gets its own (part, step)-scoped inspection record. Populated
-    // by the eager `ensure_inspection_qr` effect below; consumed by the
+    // by `bindReport` below when the operator starts annotating; consumed by the
     // partContext memo so PartAnnotation et al. can find their bound QR
     // without waiting for substep submit.
     const [qrIdBySubstepId, setQrIdBySubstepId] = useState<Record<string, string>>({});
@@ -358,37 +358,25 @@ export function OperatorSubstepRuntimePage() {
     }, [captureState, search.execution, search.at, isUnitMode, sortedForBind, hydratedFor,
         markSaved, navigate, stepId]);
 
-    // Pre-bind a QualityReports row when the operator lands on an inspection-point
-    // substep whose 3D annotator needs the QR id *before* submit, to attach findings
-    // to it as the operator works. The endpoint is idempotent — re-calls return the
-    // same row.
-    useEffect(() => {
-        if (!activeSubstepId || !activeNeedsBoundReport) return;
-        if (!search.execution) return; // can't bind without a step_execution
-        if (qrIdBySubstepId[activeSubstepId]) return; // already bound
-        let cancelled = false;
-        api.api_Substeps_ensure_inspection_qr_create(
-            { step_execution: search.execution },
-            { params: { id: activeSubstepId }, headers: csrfHeaders() },
-        )
-            .then((resp) => {
-                if (cancelled) return;
-                const qrId = resp?.quality_report_id;
-                if (qrId) {
-                    setQrIdBySubstepId((prev) =>
-                        prev[activeSubstepId] === qrId
-                            ? prev
-                            : { ...prev, [activeSubstepId]: qrId },
-                    );
-                }
-            })
-            .catch((err: unknown) => {
-                console.error("ensure_inspection_qr failed:", err);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [activeSubstepId, activeNeedsBoundReport, search.execution, qrIdBySubstepId]);
+    // Bind a QualityReports row for an inspection-point substep whose 3D annotator
+    // needs the QR id *before* submit, to attach findings to it as the operator works.
+    // Called when the operator starts annotating, never on opening the screen:
+    // merely looking must leave nothing behind (ruling 2026-12-03). Every other
+    // capture gets its report at Confirm. The endpoint is idempotent.
+    const bindReport = activeSubstepId && activeNeedsBoundReport && search.execution
+        && !qrIdBySubstepId[activeSubstepId]
+        ? async () => {
+            const resp = await api.api_Substeps_ensure_inspection_qr_create(
+                { step_execution: search.execution! },
+                { params: { id: activeSubstepId }, headers: csrfHeaders() },
+            );
+            const qrId = resp?.quality_report_id;
+            if (qrId) {
+                setQrIdBySubstepId((prev) =>
+                    prev[activeSubstepId] === qrId ? prev : { ...prev, [activeSubstepId]: qrId });
+            }
+        }
+        : undefined;
 
     const submit = useSubmitSubstep();
     // Verified signatures for `requires_signature` substeps, asked for at Complete step.
@@ -552,6 +540,7 @@ export function OperatorSubstepRuntimePage() {
         // context carrying the load — a step can have several open at once.
         substep_id: current?.id ?? null,
         quality_report_id: current ? (qrIdBySubstepId[current.id] ?? null) : null,
+        start_quality_report: current?.id === activeSubstepId ? bindReport : undefined,
         repair_result_offered: stepExecution?.repair_result_offered === true,
     };
 

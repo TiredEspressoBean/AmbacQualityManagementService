@@ -26,7 +26,9 @@ import {
     type NodeViewProps,
 } from "@tiptap/react";
 import { Loader2, ScanSearch } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -160,6 +162,21 @@ function View(props: NodeViewProps) {
     const hasModel = Boolean(a.model_id);
     const hasPartBinding = Boolean(part.part_id);
     const hasQrBinding = Boolean(part.quality_report_id);
+    // An inspection whose report isn't open yet: the operator starts it here, so
+    // opening the screen alone leaves no report behind.
+    const start = part.start_quality_report;
+    const [starting, setStarting] = useState(false);
+    const startAnnotating = async () => {
+        if (!start) return;
+        setStarting(true);
+        try {
+            await start();
+        } catch {
+            toast.error("Couldn't open the inspection record. Try again.");
+        } finally {
+            setStarting(false);
+        }
+    };
 
     const card = (
         <NodeCard
@@ -172,8 +189,8 @@ function View(props: NodeViewProps) {
                     {!hasModel && (
                         <Badge variant="destructive" className="text-[10px]">No model selected</Badge>
                     )}
-                    {isOperator && hasModel && hasPartBinding && !hasQrBinding && (
-                        <Badge variant="outline" className="border-amber-500/60 text-[10px] text-amber-600">
+                    {isOperator && hasModel && hasPartBinding && !hasQrBinding && !start && (
+                        <Badge variant="warning" className="text-[10px]">
                             QR not ready
                         </Badge>
                     )}
@@ -185,6 +202,19 @@ function View(props: NodeViewProps) {
                     !hasModel ? (
                         <div className="flex h-24 flex-col items-center justify-center rounded border border-dashed text-center text-xs text-muted-foreground">
                             No 3D model selected for this annotation.
+                        </div>
+                    ) : hasPartBinding && start ? (
+                        // Not started: the model read-only, and the action that opens
+                        // the inspection record and turns capture on.
+                        <div className="space-y-2">
+                            <AnnotationFramingViewer
+                                modelId={String(a.model_id)}
+                                defaultView={a.default_view ?? null}
+                            />
+                            <Button type="button" className="h-11" onClick={startAnnotating} disabled={starting}>
+                                {starting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Start annotating
+                            </Button>
                         </div>
                     ) : hasPartBinding ? (
                         // Live embed — PartAnnotator owns persistence (writes
