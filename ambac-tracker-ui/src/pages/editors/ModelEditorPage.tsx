@@ -784,7 +784,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
                     extra. The switches ride with the actions so they sit in one place on
                     every list, not wherever the dropdowns happened to wrap. Hidden when
                     empty: a 0-width group still took the row's 16px gap (Work orders). */}
-                <div className="ml-auto flex flex-shrink-0 items-center gap-2 empty:hidden">
+                <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 empty:hidden">
                     {/* Show archived first, the same spot on every list; page switches after. */}
                     {apiEndpoint && tracksArchived && (
                         <div className="mr-2 flex items-center gap-2">

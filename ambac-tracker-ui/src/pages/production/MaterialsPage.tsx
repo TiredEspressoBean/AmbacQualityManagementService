@@ -149,11 +149,13 @@ export function MaterialsPage() {
             // tab filtered (walk 2026-12-02).
             hideFilters={["status"]}
             headerContent={
-                <div className="flex flex-wrap items-center gap-1.5 border-b pb-3">
+                <div className="flex flex-wrap items-center gap-1.5 border-b pb-3" role="tablist" aria-label="Material lenses">
                     {TABS.map((t) => (
                         <Button
                             key={t.id}
                             size="sm"
+                            role="tab"
+                            aria-selected={tab === t.id}
                             variant={tab === t.id ? "default" : "ghost"}
                             onClick={() => setTab(t.id)}
                         >
@@ -171,7 +173,9 @@ export function MaterialsPage() {
                 </div>
             }
             extraToolbarContent={
-                <div className="flex items-center gap-2">
+                // Wraps inside the toolbar's right group rather than running 6px past the
+                // table at 1440.
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     {/* Counting stock: what's due under each item's count class. */}
                     <Button size="sm" variant="outline" onClick={() => navigate({ to: "/production/cycle-counts" })}
                         title="Cycle counts: what's due for counting, counts to finish">
@@ -226,19 +230,25 @@ export function MaterialsPage() {
                 col({
                     header: "Material",
                     renderCell: (l) => (
-                        <span>
+                        <div className="min-w-[10rem]">
                             {l.item_name || "—"}
-                            {/* The owner's name, no possessive ("Services's"). */}
+                            {/* The owner's name on its own line, one line long, no possessive
+                                ("Services's"); the full name on hover. */}
                             {l.owner_name && (
-                                <Badge variant="outline" className="ml-1.5"
-                                    title={`Customer property of ${l.owner_name} — only their work may use it`}>
-                                    Owned by {l.owner_name}
-                                </Badge>
+                                <div>
+                                    {/* The table lets badges wrap (TableCell); this one truncates. */}
+                                    <Badge variant="outline" className="max-w-full"
+                                        title={`Customer property of ${l.owner_name} — only their work may use it`}>
+                                        <span className="block min-w-0 truncate whitespace-nowrap!">Owned by {l.owner_name}</span>
+                                    </Badge>
+                                </div>
                             )}
-                        </span>
+                        </div>
                     ),
                 }),
-                col({ header: "Supplier", renderCell: (l) => l.supplier_name ?? "—" }),
+                // A floor width, so "Great Lakes Diesel" isn't broken over two lines
+                // while Material has room.
+                col({ header: "Supplier", renderCell: (l) => <div className="min-w-[9rem]">{l.supplier_name ?? "—"}</div> }),
                 ...(onOrderLens
                     ? [col({
                           header: "PO",
@@ -253,9 +263,10 @@ export function MaterialsPage() {
                     renderCell: (l) => {
                         const unit = l.unit_of_measure ?? "";
                         const left = l.quantity_remaining;
+                        // One line: "354 EA of / 400" wrapped mid-figure.
                         return left != null && Number(left) !== Number(l.quantity)
-                            ? <span>{`${left} ${unit}`.trim()} <span className="text-xs text-muted-foreground">of {l.quantity}</span></span>
-                            : `${l.quantity ?? "—"} ${unit}`.trim();
+                            ? <span className="whitespace-nowrap">{`${left} ${unit}`.trim()} <span className="text-xs text-muted-foreground">of {l.quantity}</span></span>
+                            : <span className="whitespace-nowrap">{`${l.quantity ?? "—"} ${unit}`.trim()}</span>;
                     },
                 }),
                 col({
