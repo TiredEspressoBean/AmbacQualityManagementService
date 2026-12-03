@@ -82,8 +82,13 @@ function queriesForTab(tab: Tab): Record<string, unknown> {
 export function MaterialsPage() {
     const navigate = useNavigate();
     const { tab: asked } = useSearch({ strict: false }) as { tab?: string };
-    const [tab, setTab] = useState<Tab>(
+    const [tab, setTabState] = useState<Tab>(
         TABS.some((t) => t.id === asked) ? (asked as Tab) : "awaiting");
+    // The lens is in the URL (?tab=), so a reload, a shared link or Back keeps it.
+    const setTab = (t: Tab) => {
+        setTabState(t);
+        void navigate({ to: "/production/material-lots", search: { tab: t }, replace: true });
+    };
 
     // Funnel counts — cheap (limit:1, read total) and double as the manager's
     // at-a-glance of where material is piling up.
@@ -140,6 +145,9 @@ export function MaterialsPage() {
             title="Materials"
             modelName="MaterialLots"
             useList={useList}
+            // The tabs set the status; a Status filter beside them stayed "All" while a
+            // tab filtered (walk 2026-12-02).
+            hideFilters={["status"]}
             headerContent={
                 <div className="flex flex-wrap items-center gap-1.5 border-b pb-3">
                     {TABS.map((t) => (
@@ -220,9 +228,11 @@ export function MaterialsPage() {
                     renderCell: (l) => (
                         <span>
                             {l.item_name || "—"}
+                            {/* The owner's name, no possessive ("Services's"). */}
                             {l.owner_name && (
-                                <Badge variant="outline" className="ml-1.5 border-sky-400 text-sky-700" title="Customer property — only their work may use it">
-                                    {l.owner_name}&rsquo;s
+                                <Badge variant="outline" className="ml-1.5"
+                                    title={`Customer property of ${l.owner_name} — only their work may use it`}>
+                                    Owned by {l.owner_name}
                                 </Badge>
                             )}
                         </span>
@@ -251,7 +261,8 @@ export function MaterialsPage() {
                 col({
                     header: "Status",
                     renderCell: (l) => (
-                        <div className="flex items-center gap-1.5">
+                        // Wraps: a second hold badge ("Awaiting heat number") was cut off.
+                        <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant={STATUS_VARIANT[l.status ?? ""] ?? "outline"} className="whitespace-nowrap">
                                 {STATUS_LABEL[l.status ?? ""] ?? l.status}
                             </Badge>
@@ -266,18 +277,19 @@ export function MaterialsPage() {
                           header: "Promised",
                           renderCell: (l) => (
                               <div>
-                                  <div className="flex items-center gap-1.5">
-                                      <span>{formatDate(l.promised_date)}</span>
-                                      {l.delivery_state === "OVERDUE" && <Badge variant="destructive">Overdue</Badge>}
+                                  {/* Wraps under the date rather than squeezing the badge to a sliver. */}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="whitespace-nowrap">{formatDate(l.promised_date)}</span>
+                                      {l.delivery_state === "OVERDUE" && <Badge variant="destructive" className="shrink-0">Overdue</Badge>}
                                       {l.delivery_state === "DUE_SOON" && (
-                                          <Badge className="bg-amber-500 text-white hover:bg-amber-500">Due soon</Badge>
+                                          <Badge className="shrink-0 bg-warning text-warning-foreground hover:bg-warning">Due soon</Badge>
                                       )}
                                   </div>
                                   {l.original_promised_date && l.original_promised_date !== l.promised_date && (
                                       <div className="text-xs text-muted-foreground">first promised {formatDate(l.original_promised_date)}</div>
                                   )}
                                   {l.chase_note && (
-                                      <div className="max-w-56 truncate text-xs italic text-muted-foreground" title={l.chase_note}>
+                                      <div className="line-clamp-2 max-w-56 text-xs italic text-muted-foreground" title={l.chase_note}>
                                           Chased: {l.chase_note}
                                       </div>
                                   )}
@@ -291,7 +303,8 @@ export function MaterialsPage() {
                           // query since received_by is already select_related.
                           renderCell: (l) => (
                               <div className="leading-tight">
-                                  <div>{formatDate(l.received_date)}</div>
+                                  {/* One line: the column was wrapping "2026-12-/02". */}
+                                  <div className="whitespace-nowrap">{formatDate(l.received_date)}</div>
                                   {l.received_by_name && (
                                       <div className="text-xs text-muted-foreground">
                                           {l.received_by_name}

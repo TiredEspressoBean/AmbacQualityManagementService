@@ -306,6 +306,9 @@ export interface ModelEditorProps<T> {
     /** The link above the title, for a table that is also daily work reached from the
      *  sidebar (Cores → Remanufacturing). Defaults to Data Management for its tables. */
     parentLink?: { label: string; to: string };
+    /** Filters the page already sets another way (Materials' status tabs), left out of
+     *  the dropdowns and the rail so two controls don't disagree. */
+    hideFilters?: readonly string[];
 }
 
 /** A list title as a noun in a sentence: lowercased, except an acronym ("NCRs", not "ncrs"). */
@@ -376,6 +379,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
                                                               resetKey,
                                                               searchPlaceholder: searchHint,
                                                               parentLink,
+                                                              hideFilters,
                                                           }: ModelEditorProps<T>) {
     // Deep-linkable list filters. Any `?key=value` query string on the URL
     // seeds `activeFilters`, so links like `/editor/quality-reports?part=<uuid>`
@@ -554,9 +558,9 @@ export function ModelEditorPage<T extends { id: string | number }>({
         // filter too gave two controls for one thing (walk 2026-12-03).
         return Object.values(metadata.filters).filter(
             (f) => (f.type === 'choice' || f.type === 'boolean') && f.choices && f.name !== 'archived'
-                && !SWITCH_FILTERS.has(f.name)
+                && !SWITCH_FILTERS.has(f.name) && !hideFilters?.includes(f.name)
         );
-    }, [metadata]);
+    }, [metadata, hideFilters]);
     const switchFilters = useMemo(
         () => Object.values(metadata?.filters ?? {}).filter((f) => SWITCH_FILTERS.has(f.name)),
         [metadata],
