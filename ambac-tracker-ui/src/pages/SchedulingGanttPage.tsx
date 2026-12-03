@@ -73,9 +73,9 @@ import { PlanVsActualView } from "@/components/scheduling/PlanVsActualView";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 
 const FENCE = {
-  frozen: { name: "Frozen", color: "#ef4444" },
-  slushy: { name: "Slushy", color: "#f59e0b" },
-  liquid: { name: "Liquid", color: "#22c55e" },
+  frozen: { name: "Frozen", color: "var(--destructive)" },
+  slushy: { name: "Slushy", color: "var(--warning)" },
+  liquid: { name: "Liquid", color: "var(--success)" },
 } as const;
 
 const ZOOM_MIN = 30;

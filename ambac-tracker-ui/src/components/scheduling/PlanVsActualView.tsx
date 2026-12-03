@@ -101,12 +101,12 @@ function classify(dev: number, tolerance: number, redAfter: number): Kind {
 }
 
 const STYLE: Record<Kind, string> = {
-    ontime: "bg-emerald-100 text-emerald-900 ring-1 ring-inset ring-emerald-400 dark:bg-emerald-950 dark:text-emerald-200",
-    early: "bg-sky-100 text-sky-900 ring-1 ring-inset ring-sky-400 dark:bg-sky-950 dark:text-sky-200",
-    late: "bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-400 dark:bg-amber-950 dark:text-amber-200",
-    verylate: "bg-red-200 text-red-950 ring-1 ring-inset ring-red-500 dark:bg-red-950 dark:text-red-200",
-    missed: "bg-transparent text-red-600 shadow-none border-2 border-dashed border-red-500",
-    running: "bg-violet-100 text-violet-900 ring-2 ring-inset ring-violet-500 dark:bg-violet-950 dark:text-violet-200",
+    ontime: "bg-success/20 text-foreground ring-1 ring-inset ring-success",
+    early: "bg-info/20 text-foreground ring-1 ring-inset ring-info",
+    late: "bg-warning/25 text-foreground ring-1 ring-inset ring-warning",
+    verylate: "bg-destructive/30 text-foreground ring-1 ring-inset ring-destructive",
+    missed: "bg-transparent text-destructive shadow-none border-2 border-dashed border-destructive",
+    running: "bg-running/20 text-foreground ring-2 ring-inset ring-running",
     unplanned: "bg-muted text-muted-foreground ring-1 ring-inset ring-border",
     future: "",
 };
@@ -368,9 +368,9 @@ export function PlanVsActualView({ liveTasks, groupBy, zoom }: {
                                                     onSelect={(id) => setSelected(id)}
                                                     cardClassName={[
                                                         STYLE[o.kind],
-                                                        o.kind === "future" && o.isLate ? "ring-2 ring-inset ring-red-500 text-red-600" : "",
+                                                        o.kind === "future" && o.isLate ? "ring-2 ring-inset ring-destructive text-destructive" : "",
                                                         ooo ? "outline outline-2 outline-fuchsia-500" : "",
-                                                        selected === o.id ? "ring-2 ring-sky-600" : "",
+                                                        selected === o.id ? "ring-2 ring-primary" : "",
                                                     ].join(" ")}>
                                                     <p className="flex-1 truncate text-xs" title={`${o.label}\n${describe(o)}${o.outOfOrder ? "\nstarted ahead of plan" : ""}`}>
                                                         {ooo ? "⇤ " : ""}{o.kind === "running" ? "▶ " : ""}{o.label}

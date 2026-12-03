@@ -88,6 +88,9 @@
   /* Info (in progress, released, under review): the status badges' blue. */
   --info: oklch(0.546 0.245 262.881);
   --info-foreground: oklch(0.985 0 0);
+  /* Running (plan-vs-actual board): an op on the floor now. A hue of its own,
+     apart from the on-time/early/late ladder. */
+  --running: oklch(0.606 0.25 292.717);
 
   /* Form elements */
   --border: var(--brand-border-light, oklch(0.92 0.004 286.32));
@@ -164,6 +167,7 @@
   --success-foreground: oklch(0.266 0.065 152.934);
   --info: oklch(0.707 0.165 254.624);
   --info-foreground: oklch(0.21 0.006 285.885);
+  --running: oklch(0.702 0.183 293.541);
 
   /* Calendar headcount badge - lighter on the dark cell */
   --cal-headcount-ok: oklch(0.704 0.04 256.788);
@@ -208,6 +212,7 @@
   --color-success-foreground: var(--success-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-running: var(--running);
   --color-media-chrome: var(--media-chrome);
   --color-media-chrome-foreground: var(--media-chrome-foreground);
   --color-media-chrome-control: var(--media-chrome-control);
