@@ -105,7 +105,7 @@ export function OutsideProcessPanel({
     return (
         <div className="rounded-lg border bg-card">
             <div className="flex items-center gap-2 border-b px-4 py-3">
-                <Truck className="h-4 w-4 text-sky-600" />
+                <Truck className="h-4 w-4 text-info" />
                 <span className="text-sm font-medium">Outside processing</span>
                 {sentShipments.length > 0 && (
                     <Badge variant="outline" className="text-[10px]">
@@ -113,7 +113,7 @@ export function OutsideProcessPanel({
                     </Badge>
                 )}
                 {returnedShipments.length > 0 && (
-                    <Badge variant="outline" className="border-amber-400 text-amber-700 text-[10px]">
+                    <Badge variant="warning" className="text-[10px]">
                         {returnedShipments.length} to inspect
                     </Badge>
                 )}
@@ -226,7 +226,7 @@ function ShipmentRow({
                 </span>
             </div>
             {mode === "inspect" && (
-                <Badge variant="outline" className="border-amber-400 text-amber-700 text-[10px]">Returned</Badge>
+                <Badge variant="warning" className="text-[10px]">Returned</Badge>
             )}
             <Button
                 size="sm"

@@ -129,7 +129,7 @@ export function SupervisorOverrideDialog({
                 )}
 
                 {gate?.code === "assigned_to_other" && gate.assigned_to_name && (
-                    <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+                    <div className="rounded-md border border-warning/30 bg-warning/5 p-3 text-sm">
                         Currently assigned to{" "}
                         <span className="font-medium">{gate.assigned_to_name}</span>.
                     </div>

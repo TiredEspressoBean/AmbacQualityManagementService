@@ -413,7 +413,7 @@ export function StartWorkDialog({ workOrderId, blockedReason, initialPartId }: S
                                     {stepBlocked && (
                                         <Badge
                                             variant="outline"
-                                            className="ml-auto gap-1 border-amber-500/50 text-amber-600 dark:text-amber-400"
+                                            className="ml-auto gap-1 border-warning/50 text-warning"
                                         >
                                             <ShieldAlert className="h-3 w-3" />
                                             Training needed

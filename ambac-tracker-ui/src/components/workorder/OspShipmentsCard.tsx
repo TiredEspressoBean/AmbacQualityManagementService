@@ -72,7 +72,7 @@ export function OspShipmentsCard({ workOrderId }: { workOrderId: string }) {
                     {returned.length > 0 && (
                         <Badge
                             variant="outline"
-                            className="border-amber-400 text-amber-700 text-[10px]"
+                            className="border-warning text-warning text-[10px]"
                         >
                             {returned.length} to inspect
                         </Badge>
@@ -140,9 +140,9 @@ function ShipmentRow({
         <div
             className={`flex items-center gap-3 rounded-md border px-3 py-2 text-sm ${
                 mode === "inspect"
-                    ? "bg-amber-500/10 border-amber-500/50"
+                    ? "bg-warning/10 border-warning/50"
                     : mode === "sent"
-                    ? "bg-sky-500/10 border-sky-500/40"
+                    ? "bg-info/10 border-info/40"
                     : "bg-muted/30 border-muted"
             }`}
         >
@@ -165,7 +165,7 @@ function ShipmentRow({
             {mode === "inspect" && (
                 <Badge
                     variant="outline"
-                    className="border-amber-400 text-amber-700 text-[10px] shrink-0"
+                    className="border-warning text-warning text-[10px] shrink-0"
                 >
                     Returned
                 </Badge>
@@ -173,7 +173,7 @@ function ShipmentRow({
             {mode === "sent" && (
                 <Badge
                     variant="outline"
-                    className="border-sky-400 text-sky-700 text-[10px] shrink-0"
+                    className="border-info text-info text-[10px] shrink-0"
                 >
                     At vendor
                 </Badge>

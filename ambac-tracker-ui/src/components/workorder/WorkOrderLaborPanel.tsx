@@ -23,7 +23,7 @@ export function WorkOrderLaborPanel({ workOrderId }: { workOrderId: string }) {
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-md border p-3">
           {/* Amber when the job has taken more operator time than planned. */}
-          <div className={cn("text-2xl font-semibold tabular-nums", over && "text-amber-600 dark:text-amber-400")}>
+          <div className={cn("text-2xl font-semibold tabular-nums", over && "text-warning")}>
             {h(data.direct_hours)}
           </div>
           <div className="text-xs text-muted-foreground">Actual direct hrs</div>
@@ -45,7 +45,7 @@ export function WorkOrderLaborPanel({ workOrderId }: { workOrderId: string }) {
       {/* People worked steps here but none of it was while clocked in: a bare 0.0 read as
           contradicting the traveler's step times (walk 2026-12-02). */}
       {data.rows.length > 0 && data.direct_hours === 0 && (
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-sm">
+        <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm">
           No clocked-in time: hours count only while the operator is clocked in. The step
           records on the traveler show the work itself.
         </p>
