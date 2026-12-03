@@ -458,7 +458,7 @@ function ValueInput({
                                         : "bg-background hover:bg-muted",
                                 )}
                             >
-                                {opt}
+                                {field.enumLabels?.[opt] ?? opt}
                             </button>
                         );
                     })}
@@ -505,7 +505,7 @@ function ValueInput({
                 <SelectContent>
                     {field.enum.map((opt) => (
                         <SelectItem key={opt} value={opt}>
-                            {opt}
+                            {field.enumLabels?.[opt] ?? opt}
                         </SelectItem>
                     ))}
                 </SelectContent>

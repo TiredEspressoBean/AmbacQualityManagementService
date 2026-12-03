@@ -18,9 +18,24 @@ export interface PayloadField {
     enum?: readonly string[];
     /** Optional human label; defaults to humanized `name`. */
     label?: string;
+    /** Optional words for enum values in readbacks ("equipment_down" → "Machine in service"). */
+    enumLabels?: Readonly<Record<string, string>>;
 }
 
 const SEVERITY_VALUES = ['minor', 'major', 'critical'] as const;
+
+// services.mes.gates.GateCode values the andon raises, named as the starter rules
+// name them (system_rules.py).
+const START_GATE_LABELS: Record<string, string> = {
+    work_order_not_workable: 'Work order workable',
+    deviation_expired: 'Deviation in date',
+    part_quarantined: 'Part not quarantined',
+    part_on_hold: 'Part not on hold',
+    core_awaiting_authorisation: 'Customer authorisation',
+    equipment_down: 'Machine in service',
+    life_limit: 'Life limit',
+    tool_life: 'Tool life',
+};
 
 export const PAYLOAD_SCHEMAS: Record<string, PayloadField[]> = {
     'ncr.opened': [
@@ -58,6 +73,17 @@ export const PAYLOAD_SCHEMAS: Record<string, PayloadField[]> = {
         { name: 'part_number', type: 'string', description: 'Part inspected' },
         { name: 'inspector_id', type: 'number', description: 'Inspector user' },
         { name: 'failure_code', type: 'string', description: 'Reason code' },
+    ],
+    // StartRefusedPayload (services/mes/events.py).
+    'start.refused': [
+        { name: 'gate', type: 'string', description: 'The start gate that refused', label: 'Gate',
+          enum: Object.keys(START_GATE_LABELS), enumLabels: START_GATE_LABELS },
+        { name: 'cause', type: 'string', description: 'Why, where one gate has two', label: 'Cause',
+          enum: ['calibration'], enumLabels: { calibration: 'calibration overdue' } },
+        { name: 'waiting_on', type: 'string', description: 'What the floor waits for', label: 'Waiting on' },
+        { name: 'part_number', type: 'string', description: 'The part refused', label: 'Part' },
+        { name: 'step_name', type: 'string', description: 'The step it was starting', label: 'Step' },
+        { name: 'work_order_number', type: 'string', description: 'Work order number', label: 'Work order' },
     ],
 };
 

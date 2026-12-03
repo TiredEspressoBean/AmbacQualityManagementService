@@ -34,8 +34,8 @@ import type { _Escalation } from "@/lib/api/generated";
 export type RuleScope = "tenant" | "customer" | "personal";
 
 export const SCOPE_LABELS: Record<RuleScope, string> = {
-    tenant: "Tenant-wide",
-    customer: "Customer-scoped",
+    tenant: "Staff",
+    customer: "Customers",
     personal: "Personal",
 };
 

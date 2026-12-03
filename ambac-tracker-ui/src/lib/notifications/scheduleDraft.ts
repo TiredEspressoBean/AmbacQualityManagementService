@@ -22,8 +22,8 @@ import type {
 export type ScheduleScope = "tenant" | "customer" | "personal";
 
 export const SCHEDULE_SCOPE_LABELS: Record<ScheduleScope, string> = {
-    tenant: "Tenant-wide",
-    customer: "Customer-scoped",
+    tenant: "Staff",
+    customer: "Customers",
     personal: "Personal",
 };
 

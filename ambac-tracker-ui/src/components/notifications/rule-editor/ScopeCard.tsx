@@ -50,12 +50,12 @@ export function ScopeCard({
                 >
                     <ScopeOption
                         value="tenant"
-                        label="Tenant-wide"
+                        label="Staff"
                         hint="Set up by an admin. Sent to the people and groups you pick."
                     />
                     <ScopeOption
                         value="customer"
-                        label="Customer-scoped"
+                        label="Customers"
                         hint="Only for events about one customer. Can also reach that customer's outside contacts."
                     />
                     <ScopeOption

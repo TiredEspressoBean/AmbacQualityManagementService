@@ -384,20 +384,20 @@ function conditionToEnglish(condition: ConditionLeaf, fields: PayloadField[]): E
         return [
             { text: fieldLabel(field), emphasis: true },
             { text: ` ${opDef.english} ` },
-            { text: arr.length ? arr.join(", ") : "(empty)", emphasis: true },
+            { text: arr.length ? arr.map((v) => field.enumLabels?.[v] ?? v).join(", ") : "(empty)", emphasis: true },
         ];
     }
     return [
         { text: fieldLabel(field), emphasis: true },
         { text: ` ${opDef.english} ` },
-        { text: displayValue(condition.value), emphasis: true },
+        { text: displayValue(condition.value, field), emphasis: true },
     ];
 }
 
-function displayValue(value: ConditionLeaf["value"]): string {
-    if (Array.isArray(value)) return value.join(", ");
+function displayValue(value: ConditionLeaf["value"], field?: PayloadField): string {
+    if (Array.isArray(value)) return value.map((v) => field?.enumLabels?.[v] ?? v).join(", ");
     if (value === "" || value === null || value === undefined) return "(empty)";
-    return String(value);
+    return field?.enumLabels?.[String(value)] ?? String(value);
 }
 
 // ---------------------------------------------------------------------------

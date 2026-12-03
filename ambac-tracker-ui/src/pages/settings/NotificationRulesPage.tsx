@@ -56,8 +56,8 @@ import { parseCelToRoot, rootToEnglish } from "@/lib/notifications/simpleConditi
 type Scope = "tenant" | "customer" | "personal";
 
 const SCOPE_LABELS: Record<Scope, string> = {
-    tenant: "Tenant-wide",
-    customer: "Customer-scoped",
+    tenant: "Staff",
+    customer: "Customers",
     personal: "Personal",
 };
 
@@ -167,11 +167,11 @@ export function NotificationRulesPage() {
                         <TabsList>
                             <TabsTrigger value="tenant">
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Tenant-wide
+                                Staff
                             </TabsTrigger>
                             <TabsTrigger value="customer">
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Customer-scoped
+                                Customers
                             </TabsTrigger>
                             <TabsTrigger value="personal">
                                 <UserIcon className="h-4 w-4 mr-2" />
@@ -198,11 +198,11 @@ export function NotificationRulesPage() {
                         <TabsList>
                             <TabsTrigger value="tenant">
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Tenant-wide
+                                Staff
                             </TabsTrigger>
                             <TabsTrigger value="customer">
                                 <Building2 className="h-4 w-4 mr-2" />
-                                Customer-scoped
+                                Customers
                             </TabsTrigger>
                         </TabsList>
                         <TabsContent value="tenant" className="mt-4">
@@ -359,7 +359,7 @@ function renderTable<T extends { id: string }>({
     if (rules.length === 0) {
         return (
             <p className="text-sm text-muted-foreground py-8 text-center">
-                No rules in this scope yet.
+                No rules here yet.
             </p>
         );
     }
@@ -396,15 +396,17 @@ function ConditionsCell({ source, eventCode }: { source: string | undefined; eve
     const root = fields.length ? parseCelToRoot(source, fields) : null;
     if (root && root.children.length) {
         return (
-            <span className="text-xs" title={source}>
+            <span className="block max-w-[16rem] whitespace-normal text-xs" title={source}>
                 {rootToEnglish(root, fields).map((p, i) => (
                     <span key={i} className={p.emphasis ? "font-medium" : undefined}>{p.text}</span>
                 ))}
             </span>
         );
     }
+    // Wraps within the column and clamps, so a long expression can't run into Recipients.
     return (
-        <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono break-all">
+        <code className="line-clamp-3 block max-w-[16rem] whitespace-normal break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
+            title={source}>
             {source}
         </code>
     );
@@ -645,7 +647,7 @@ function TenantSchedulesCard({ onEdit }: { onEdit: (id: string) => void }) {
 
     return (
         <ScheduleScopeCard
-            title="Tenant-wide schedules"
+            title="Staff schedules"
             description="Recurring deliveries across the organization. Goes to staff."
         >
             {renderScheduleTable({
@@ -689,7 +691,7 @@ function CustomerSchedulesCard({ onEdit }: { onEdit: (id: string) => void }) {
 
     return (
         <ScheduleScopeCard
-            title="Customer-scoped schedules"
+            title="Customer schedules"
             description="Recurring deliveries for one customer, such as digests to its outside contacts."
         >
             {renderScheduleTable({
@@ -752,7 +754,7 @@ function renderScheduleTable<T extends { id: string }>({
     if (rows.length === 0) {
         return (
             <p className="text-sm text-muted-foreground py-8 text-center">
-                No schedules in this scope yet.
+                No schedules here yet.
             </p>
         );
     }

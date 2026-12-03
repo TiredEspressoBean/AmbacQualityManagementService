@@ -91,7 +91,7 @@ export function ExternalContactFormPage() {
                 <CardHeader>
                     <CardTitle className="text-base">Customer</CardTitle>
                     <CardDescription>
-                        The company this person works for. Customer-scoped rules for that company can mail them.
+                        The company this person works for. Customer rules for that company can mail them.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
