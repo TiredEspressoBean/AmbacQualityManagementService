@@ -35,6 +35,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useTenant } from "@/hooks/useTenant";
 import { RegenerateDemoCard } from "./RegenerateDemoCard";
+import { isForbidden } from "@/lib/api/describeApiError";
 
 const TIMEZONES = [
     { value: "UTC", label: "UTC" },
@@ -104,8 +105,37 @@ function cycleCountDefaults(cc: CycleCountSettings | undefined) {
  *  uncontrolled → controlled however the values were passed (walk 2026-12-03). The
  *  body's own useTenantSettings() then reads the cache on its first render. */
 export function OrganizationSettingsPage() {
-    const { data: settings, isError } = useTenantSettings();
-    if (!settings && !isError) {
+    const { data: settings, isError, error, refetch, isFetching } = useTenantSettings({
+        meta: { suppressGlobalError: true }, // the page says what went wrong, below
+    });
+    // The error is handled here, never by mounting the form: a query with no data goes
+    // back to pending when it refetches, so mounting the form on error (whose new
+    // observer refetched on mount) swapped it out for the skeleton, failed, mounted it
+    // again — an unbounded request loop on a 403 (walk 2026-12-03).
+    if (!settings && isError) {
+        return (
+            <div className="container mx-auto max-w-2xl p-6">
+                <div className="py-12 text-center">
+                    {isForbidden(error) ? (
+                        <>
+                            <p className="font-medium">You don&rsquo;t have access to organization settings</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                They&rsquo;re managed by a tenant administrator.
+                            </p>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-destructive">Couldn&rsquo;t load organization settings</p>
+                            <Button variant="outline" className="mt-4" disabled={isFetching} onClick={() => refetch()}>
+                                Try again
+                            </Button>
+                        </>
+                    )}
+                </div>
+            </div>
+        );
+    }
+    if (!settings) {
         return (
             <div className="container mx-auto max-w-6xl space-y-4 p-6">
                 <Skeleton className="h-10 w-72" />

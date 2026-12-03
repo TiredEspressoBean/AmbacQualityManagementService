@@ -44,6 +44,7 @@ import { DocumentUploader } from "@/pages/editors/forms/DocumentUploader";
 import { isFieldRequired } from "@/lib/zod-config";
 import { matchKey } from "@/lib/query-filters";
 import { parseDateOnly } from "@/lib/date-only";
+import { isNotFound } from "@/lib/api/describeApiError";
 
 const ORDER_STATUS = schemas.OrdersStatusEnum.options;
 // The model's labels, so the select doesn't show raw codes like IN_PROGRESS.
@@ -111,9 +112,27 @@ export default function OrderFormPage() {
         orderId = id;
     }
 
-    const { data: order } = useRetrieveOrder(orderId ?? "", {
+    const { data: order, isError, error, refetch, isFetching } = useRetrieveOrder(orderId ?? "", {
         enabled: !!orderId,
     });
+
+    // Without this a refused or missing order sat on the skeleton for good.
+    if (isEditing && !order && isError) {
+        return (
+            <div className="max-w-4xl mx-auto py-10 text-center">
+                {isNotFound(error) ? (
+                    <p className="font-medium">This order doesn&rsquo;t exist, or you don&rsquo;t have access to it.</p>
+                ) : (
+                    <>
+                        <p className="text-destructive">Couldn&rsquo;t load this order</p>
+                        <Button variant="outline" className="mt-4" disabled={isFetching} onClick={() => refetch()}>
+                            Try again
+                        </Button>
+                    </>
+                )}
+            </div>
+        );
+    }
 
     // On edit, the form mounts only once the order is here, with the order's values
     // as its defaults. Mounting first and resetting later left Company, Customer and

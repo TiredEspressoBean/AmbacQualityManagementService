@@ -7,6 +7,7 @@ import { ArrowLeft, Palette, Upload, X, Loader2, RotateCcw } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useTenantSettings } from "@/hooks/useTenantSettings";
+import { isForbidden } from "@/lib/api/describeApiError";
 import { applyBrandingColors, DEFAULT_TINT_STRENGTH, generateBrandPalette } from "@/lib/color-utils";
 import { useUpdateTenantSettings } from "@/hooks/useUpdateTenantSettings";
 import { useUploadTenantLogo, useDeleteTenantLogo } from "@/hooks/useUploadTenantLogo";
@@ -62,7 +63,9 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 export function BrandingSettingsPage() {
-    const { data: settings, isLoading, isError } = useTenantSettings();
+    const { data: settings, isLoading, isError, error, refetch } = useTenantSettings({
+        meta: { suppressGlobalError: true }, // the page says what went wrong
+    });
     const updateSettings = useUpdateTenantSettings();
     const uploadLogo = useUploadTenantLogo();
     const deleteLogo = useDeleteTenantLogo();
@@ -180,10 +183,19 @@ export function BrandingSettingsPage() {
         return (
             <div className="container mx-auto p-6 max-w-2xl">
                 <div className="text-center py-12">
-                    <p className="text-destructive">Failed to load branding settings</p>
-                    <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
-                        Retry
-                    </Button>
+                    {isForbidden(error) ? (
+                        <>
+                            <p className="font-medium">You don&rsquo;t have access to branding settings</p>
+                            <p className="mt-1 text-sm text-muted-foreground">They&rsquo;re managed by a tenant administrator.</p>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-destructive">Failed to load branding settings</p>
+                            <Button variant="outline" className="mt-4" onClick={() => refetch()}>
+                                Try again
+                            </Button>
+                        </>
+                    )}
                 </div>
             </div>
         );

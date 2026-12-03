@@ -96,7 +96,13 @@ export const queryClient = new QueryClient({
             staleTime: 60 * 1000,
             gcTime: 5 * 60 * 1000,
             refetchOnWindowFocus: false,
-            retry: 1,
+            // A 4xx is an answer, not a blip: retrying a refusal or a missing record only
+            // repeats it (and its toast). One retry for everything else.
+            retry: (failureCount, error) => {
+                const status = (error as { response?: { status?: number } } | null)?.response?.status;
+                if (status !== undefined && status >= 400 && status < 500) return false;
+                return failureCount < 1;
+            },
             networkMode: 'offlineFirst',
             refetchOnReconnect: true,
         },

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
 import type { Schema } from "@/lib/api/types";
+import { isForbidden } from "@/lib/api/describeApiError";
 
 type CatalogItem = Schema<"IntegrationCatalogItem">;
 
@@ -85,7 +86,7 @@ function IntegrationCard({ item }: { item: CatalogItem }) {
 }
 
 export function IntegrationsPage() {
-    const { data: catalog, isLoading, isError } = useIntegrationsCatalog();
+    const { data: catalog, isLoading, isError, error, refetch } = useIntegrationsCatalog();
 
     const configured = catalog?.filter(i => i.status !== "not_configured") ?? [];
     const available = catalog?.filter(i => i.status === "not_configured") ?? [];
@@ -97,10 +98,19 @@ export function IntegrationsPage() {
         return (
             <div className="container mx-auto p-6 max-w-4xl">
                 <div className="text-center py-12">
-                    <p className="text-destructive">Failed to load integrations</p>
-                    <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
-                        Retry
-                    </Button>
+                    {isForbidden(error) ? (
+                        <>
+                            <p className="font-medium">You don&rsquo;t have access to integrations</p>
+                            <p className="mt-1 text-sm text-muted-foreground">They&rsquo;re managed by a tenant administrator.</p>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-destructive">Failed to load integrations</p>
+                            <Button variant="outline" className="mt-4" onClick={() => refetch()}>
+                                Try again
+                            </Button>
+                        </>
+                    )}
                 </div>
             </div>
         );
