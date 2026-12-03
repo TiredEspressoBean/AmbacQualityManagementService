@@ -47,15 +47,19 @@ function TableRow({ table, count, canAdd, child, invalidate }: {
     // import through it: the file would land as rows of the whole endpoint.
     const canImport = canAdd && !table.slice && hasEndpoint(table.endpoint, "import_create");
     const canExport = hasEndpoint(table.endpoint, "export_retrieve");
+    // A table kept on a page of its own (the volume forecast is a grid) has no list to
+    // count or file import/export: say so rather than leave the row's columns blank.
+    const ownPage = !hasEndpoint(table.endpoint, "list");
     const actionLink = "h-auto px-0 text-[13px] font-normal text-muted-foreground hover:text-foreground";
     return (
         <div className="flex min-h-10 items-center gap-2.5 border-t px-3 py-1.5 text-sm first:border-t-0 hover:bg-muted/40">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {/* Names wrap rather than truncate: the count and actions left "Ste…". */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 {child && <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 {table.list ? (
-                    <Link to={table.list} className="truncate font-medium hover:underline">{table.name}</Link>
+                    <Link to={table.list} className="break-words font-medium hover:underline">{table.name}</Link>
                 ) : (
-                    <span className="truncate font-medium">{table.name}</span>
+                    <span className="break-words font-medium">{table.name}</span>
                 )}
                 {table.versioned && (
                     <span title="Edits create a new revision"
@@ -65,6 +69,10 @@ function TableRow({ table, count, canAdd, child, invalidate }: {
                     <span className="hidden truncate text-xs text-muted-foreground xl:inline">on {table.editedOn}</span>
                 )}
             </div>
+            {ownPage ? (
+                <span className="w-[10.25rem] shrink-0 text-right text-xs text-muted-foreground">Edited on its page</span>
+            ) : (
+            <>
             <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
                 {count == null ? "" : count.toLocaleString()}
             </span>
@@ -94,6 +102,8 @@ function TableRow({ table, count, canAdd, child, invalidate }: {
                     />
                 )}
             </span>
+            </>
+            )}
         </div>
     );
 }
@@ -137,9 +147,31 @@ export default function EditLandingPage() {
     // Browsing changes across records is the audit trail — view_auditlog. (view_logentry
     // only reads the history of a record you can open.)
     const canSeeAudit = allows("view_auditlog");
+    // More than shown, so repeats can fold into one row and still fill eight.
     const { data: recent } = useRetrieveAuditLogEntries(
-        { limit: 8, ordering: "-timestamp" }, undefined, { enabled: !permsLoading && canSeeAudit },
+        { limit: 30, ordering: "-timestamp" }, undefined, { enabled: !permsLoading && canSeeAudit },
     );
+    // The model as its table's name ("Step executions", not "stepexecution"), and runs
+    // of the same change to the same record as one row ("4 changes to INJ-OPS-041").
+    const recentRows = useMemo(() => {
+        const names = new Map(ALL_TABLES.map((t) => [t.model, t.name]));
+        const nameOf = (ct: string | undefined) => {
+            const raw = String(ct ?? "");
+            return names.get(raw.replace(/\s/g, "").toLowerCase())
+                ?? raw.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+        };
+        const rows: { e: NonNullable<typeof recent>["results"][number]; n: number; table: string }[] = [];
+        for (const e of recent?.results ?? []) {
+            const last = rows[rows.length - 1];
+            if (last && last.e.object_repr === e.object_repr && last.e.action === e.action
+                && last.e.content_type_name === e.content_type_name) {
+                last.n += 1;
+                continue;
+            }
+            rows.push({ e, n: 1, table: nameOf(e.content_type_name) });
+        }
+        return rows.slice(0, 8);
+    }, [recent]);
 
     const needle = q.trim().toLowerCase();
     const groups = DATA_MANAGEMENT.map((g) => ({
@@ -229,17 +261,19 @@ export default function EditLandingPage() {
                     {canSeeAudit && (
                         <Panel title="Recent changes"
                             aside={<Link to="/admin/audit-log" className="text-xs text-muted-foreground hover:underline">Audit log</Link>}>
-                            {(recent?.results ?? []).length === 0 ? (
+                            {recentRows.length === 0 ? (
                                 <p className="p-3 text-sm text-muted-foreground">Nothing yet.</p>
-                            ) : (recent?.results ?? []).map((e) => (
+                            ) : recentRows.map(({ e, n, table }) => (
                                 <div key={e.id} className="flex gap-2.5 border-t px-3 py-2 first:border-t-0">
                                     <span className="w-14 shrink-0 pt-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                                         {ACTION_LABEL[e.action] ?? "Changed"}
                                     </span>
                                     <span className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="truncate text-sm font-medium">{e.object_repr}</span>
+                                        <span className="truncate text-sm font-medium" title={e.object_repr}>
+                                            {n > 1 ? `${n} changes to ${e.object_repr}` : e.object_repr}
+                                        </span>
                                         <span className="truncate text-xs text-muted-foreground">
-                                            {e.content_type_name} · {e.actor_info?.full_name || e.actor_info?.username || "System"} · {formatDistanceToNowStrict(new Date(e.timestamp), { addSuffix: true })}
+                                            {table} · {e.actor_info?.full_name || e.actor_info?.username || "System"} · {formatDistanceToNowStrict(new Date(e.timestamp), { addSuffix: true })}
                                         </span>
                                     </span>
                                 </div>
