@@ -152,7 +152,7 @@ export function LocationDetailPage() {
                                         {data.lots.map((l) => (
                                             <tr key={l.id} className="border-b last:border-0">
                                                 <td className="py-2 pr-3"><Link to="/production/material-lots/$lotId" params={{ lotId: l.id }} className="font-mono hover:underline">{l.lot_number}</Link></td>
-                                                <td className="py-2 pr-3">{l.item_name || "—"}{l.owner_name && <span className="ml-1 text-xs text-sky-700">· {l.owner_name}&rsquo;s</span>}</td>
+                                                <td className="py-2 pr-3">{l.item_name || "—"}{l.owner_name && <span className="ml-1 text-xs text-info">·{l.owner_name}&rsquo;s</span>}</td>
                                                 <td className="py-2 pr-3 text-right tabular-nums">{l.quantity_remaining} {l.unit_of_measure}</td>
                                                 <td className="py-2 pr-3"><Badge variant="outline">{l.status.replace(/_/g, " ").toLowerCase()}</Badge></td>
                                                 <td className="py-2 text-muted-foreground">{l.sublocation ?? "here"}</td>
@@ -227,8 +227,8 @@ export function LocationDetailPage() {
                                                 <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">{formatDateTime(m.at)}</td>
                                                 <td className="py-2 pr-3">
                                                     {m.direction === "IN"
-                                                        ? <span className="inline-flex items-center gap-1 text-emerald-700"><ArrowDownToLine className="h-3.5 w-3.5" /> In</span>
-                                                        : <span className="inline-flex items-center gap-1 text-amber-700"><ArrowUpFromLine className="h-3.5 w-3.5" /> Out</span>}
+                                                        ? <span className="inline-flex items-center gap-1 text-success"><ArrowDownToLine className="h-3.5 w-3.5" /> In</span>
+                                                        : <span className="inline-flex items-center gap-1 text-warning"><ArrowUpFromLine className="h-3.5 w-3.5" /> Out</span>}
                                                 </td>
                                                 <td className="py-2 pr-3 font-mono">{m.kind === "LOT"
                                                     ? <Link to="/production/material-lots/$lotId" params={{ lotId: m.object_id }} className="hover:underline">{m.label}</Link>

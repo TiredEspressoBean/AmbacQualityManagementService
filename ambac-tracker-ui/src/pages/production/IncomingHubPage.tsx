@@ -94,7 +94,7 @@ export function IncomingHubPage() {
     return (
         <div className="space-y-4 p-6">
             <div className="flex items-center gap-3">
-                <PackageSearch className="h-5 w-5 text-sky-600" />
+                <PackageSearch className="h-5 w-5 text-info" />
                 <h1 className="text-2xl font-semibold">Incoming Inspection</h1>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -149,7 +149,7 @@ export function IncomingHubPage() {
                             <TableRow key={`${r.source}:${r.id}`}>
                                 <TableCell>
                                     <Badge variant="outline" className={
-                                        r.source === "OUTSIDE_PROCESS" ? "border-sky-400 text-sky-700" : ""
+                                        r.source === "OUTSIDE_PROCESS" ? "border-info text-info" : ""
                                     }>{SOURCE_LABEL[r.source] ?? r.source}</Badge>
                                 </TableCell>
                                 <TableCell className="font-mono text-xs font-medium">

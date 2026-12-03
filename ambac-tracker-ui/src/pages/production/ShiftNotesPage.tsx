@@ -73,7 +73,7 @@ export default function ShiftNotesPage() {
         <div className="mx-auto max-w-3xl space-y-4 p-4">
             <div>
                 <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                    <StickyNote className="h-6 w-6 text-indigo-600" /> Shift notes
+                    <StickyNote className="h-6 w-6 text-muted-foreground" /> Shift notes
                 </h1>
                 <p className="text-sm text-muted-foreground">
                     Hand off to the floor — operators see these on their home screen and acknowledge them.
@@ -100,7 +100,7 @@ export default function ShiftNotesPage() {
                                 onClick={() => toggleRole(g.name)}
                                 className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
                                     audience.includes(g.name)
-                                        ? "border-indigo-500 bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200"
+                                        ? "border-primary bg-primary text-primary-foreground"
                                         : "hover:bg-accent"
                                 }`}
                             >
@@ -151,7 +151,7 @@ export default function ShiftNotesPage() {
                                         <Badge variant="destructive" className="text-[10px]">High</Badge>
                                     )}
                                     {n.acknowledgment_required && (
-                                        <Badge className="bg-amber-500 text-[10px] text-white hover:bg-amber-500">Must ack</Badge>
+                                        <Badge className="bg-warning text-[10px] text-warning-foreground hover:bg-warning">Must ack</Badge>
                                     )}
                                     {(n.audience_roles ?? []).length === 0 ? (
                                         <Badge variant="outline" className="text-[10px]">Everyone</Badge>
@@ -164,7 +164,7 @@ export default function ShiftNotesPage() {
                                         <Link
                                             to="/workorder/$workOrderId"
                                             params={{ workOrderId: n.work_order }}
-                                            className="font-mono text-indigo-600 underline-offset-4 hover:underline dark:text-indigo-300"
+                                            className="font-mono text-primary underline-offset-4 hover:underline"
                                         >
                                             {n.work_order_erp_id}
                                         </Link>
@@ -176,7 +176,7 @@ export default function ShiftNotesPage() {
                                     record); informational notes just show a count. */}
                                 {n.acknowledgment_required ? (
                                     <div className="mt-1.5 text-xs text-muted-foreground">
-                                        <span className={n.ack_count < n.audience_size ? "font-medium text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400"}>
+                                        <span className={n.ack_count < n.audience_size ? "font-medium text-warning" : "text-success"}>
                                             Acknowledged {n.ack_count} of {n.audience_size}
                                         </span>
                                         {n.acknowledged_by.length > 0 && (

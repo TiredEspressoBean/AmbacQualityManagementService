@@ -41,7 +41,7 @@ function expiryTone(expiry: string | null): string {
     if (!expiry) return "";
     const days = Math.ceil((parseDateOnly(expiry).getTime() - Date.now()) / 86_400_000);
     if (days < 0) return "text-destructive font-medium";
-    if (days <= 30) return "text-amber-600 font-medium";
+    if (days <= 30) return "text-warning font-medium";
     return "";
 }
 

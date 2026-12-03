@@ -26,10 +26,10 @@ const errorOf = (err: unknown, fallback: string) =>
     apiErrorMessage(err) ?? fallback;
 
 const WHAT: Record<string, { label: string; tone: string }> = {
-    SHORT: { label: "Short", tone: "text-amber-700" },
-    OVER: { label: "Over", tone: "text-sky-700" },
+    SHORT: { label: "Short", tone: "text-warning" },
+    OVER: { label: "Over", tone: "text-info" },
     MISSING: { label: "Not found", tone: "text-destructive" },
-    FOUND_HERE: { label: "Found here", tone: "text-emerald-700" },
+    FOUND_HERE: { label: "Found here", tone: "text-success" },
 };
 
 /** A line's allowed difference for its class, in its unit ("0" for units: any miss). */
@@ -277,7 +277,7 @@ export function CycleCountPage() {
                             Submit count
                         </Button>
                         {uncounted > 0 && (
-                            <span className="text-sm text-amber-700">
+                            <span className="text-sm text-warning">
                                 {uncounted} not counted yet — left blank, they&rsquo;re left out of the count and their stock isn&rsquo;t touched. Enter 0 for a spot you found empty.
                             </span>
                         )}
@@ -288,7 +288,7 @@ export function CycleCountPage() {
                     <CardHeader className="pb-2"><CardTitle className="text-base">Differences</CardTitle></CardHeader>
                     <CardContent className="space-y-3 overflow-x-auto">
                         {(c.not_counted ?? 0) > 0 && (
-                            <p className="text-sm text-amber-700">
+                            <p className="text-sm text-warning">
                                 {c.not_counted} {c.not_counted === 1 ? "line was" : "lines were"} not counted — left out of the differences; applying won&rsquo;t change {c.not_counted === 1 ? "it" : "them"}.
                             </p>
                         )}
@@ -321,7 +321,7 @@ export function CycleCountPage() {
                                             <td className="py-2 text-xs">
                                                 {v.within_tolerance
                                                     ? <span className="text-muted-foreground">Class {v.abc_class} · within ±{fmtTol(v)}</span>
-                                                    : <span className="font-medium text-amber-700 dark:text-amber-400">Class {v.abc_class} · outside{v.kind === "LOT" ? ` ±${fmtTol(v)}` : ""}</span>}
+                                                    : <span className="font-medium text-warning">Class {v.abc_class} · outside{v.kind === "LOT" ? ` ±${fmtTol(v)}` : ""}</span>}
                                             </td>
                                             {/* Why the record was off: picked when applying, shown after. */}
                                             <td className="py-2 pl-3 text-xs">
@@ -343,8 +343,8 @@ export function CycleCountPage() {
                             </table>
                         )}
                         {c.status === "SUBMITTED" && perms.has("apply_cyclecount") && misses > 0 && (
-                            <div className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
-                                <p className="font-medium text-amber-800 dark:text-amber-300">
+                            <div className="space-y-1.5 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+                                <p className="font-medium text-warning">
                                     {misses} {misses === 1 ? "line is" : "lines are"} outside tolerance for {misses === 1 ? "its" : "their"} class.
                                 </p>
                                 <p className="text-xs text-muted-foreground">

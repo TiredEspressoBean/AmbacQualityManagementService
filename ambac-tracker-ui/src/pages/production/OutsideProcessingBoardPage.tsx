@@ -48,7 +48,7 @@ export function OutsideProcessingBoardPage() {
     return (
         <div className="space-y-4 p-6">
             <div className="flex items-center gap-3">
-                <Truck className="h-5 w-5 text-sky-600" />
+                <Truck className="h-5 w-5 text-info" />
                 <h1 className="text-2xl font-semibold">Outside Processing</h1>
             </div>
             <p className="text-sm text-muted-foreground">

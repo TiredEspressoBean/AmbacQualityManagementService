@@ -94,7 +94,7 @@ export function MaterialLotDetailPage() {
                     <p className="text-sm text-muted-foreground">
                         {l.item_name || "—"}
                         {l.owner_name && (
-                            <span className="ml-2 font-medium text-sky-700">
+                            <span className="ml-2 font-medium text-info">
                                 Customer property — {l.owner_name}. Only their work may use it.
                             </span>
                         )}
