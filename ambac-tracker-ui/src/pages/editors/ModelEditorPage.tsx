@@ -730,7 +730,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
                         value={activeFilters[filter.name] || '__all__'}
                     >
                         {/* Sized to its label: a fixed 160px cut "Requires sampling: all". */}
-                        <SelectTrigger className="w-auto min-w-[160px] xl:hidden">
+                        <SelectTrigger className="w-auto min-w-[160px] 2xl:hidden">
                             <SelectValue placeholder={filterHeading(filter.display)} />
                         </SelectTrigger>
                         <SelectContent>
@@ -951,7 +951,10 @@ export function ModelEditorPage<T extends { id: string | number }>({
             {/* Filter panel beside the table on wide screens, the way the Django admin
                 lists its filters; narrower screens keep the toolbar dropdowns. */}
             {filterableFields.length > 0 && (
-                <aside className="hidden w-56 shrink-0 overflow-hidden rounded-md border xl:block" aria-label="Filters">
+                // From 2xl only: at laptop widths the rail took ~250px from the table, which
+                // then scrolled under its sticky Details/Actions column (NCRs, dispositions,
+                // cores, quarantine; walk 2026-12-03). Below 2xl the toolbar dropdowns filter.
+                <aside className="hidden w-56 shrink-0 overflow-hidden rounded-md border 2xl:block" aria-label="Filters">
                     <div className="flex h-9 items-center justify-between border-b bg-muted/60 px-3">
                         <h2 className="text-xs font-semibold uppercase tracking-wider">Filter</h2>
                         {Object.keys(activeFilters).length > 0 && (
