@@ -47417,8 +47417,7 @@ paths:
   /api/hubspot-pipeline-stages/:
     get:
       operationId: api_hubspot_pipeline_stages_list
-      description: Read-only pipeline stages for HubSpot integrations. Admin/staff
-        only.
+      description: Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage).
       parameters:
       - name: limit
         required: false
@@ -47453,8 +47452,7 @@ paths:
   /api/hubspot-pipeline-stages/{id}/:
     get:
       operationId: api_hubspot_pipeline_stages_retrieve
-      description: Read-only pipeline stages for HubSpot integrations. Admin/staff
-        only.
+      description: Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage).
       parameters:
       - in: path
         name: id
@@ -47478,7 +47476,7 @@ paths:
   /api/integration-sync-logs/:
     get:
       operationId: api_integration_sync_logs_list
-      description: Read-only sync log history. Admin/staff only.
+      description: Read-only sync log history (view_integrationsynclog).
       parameters:
       - name: limit
         required: false
@@ -47513,7 +47511,7 @@ paths:
   /api/integration-sync-logs/{id}/:
     get:
       operationId: api_integration_sync_logs_retrieve
-      description: Read-only sync log history. Admin/staff only.
+      description: Read-only sync log history (view_integrationsynclog).
       parameters:
       - in: path
         name: id
@@ -47538,8 +47536,12 @@ paths:
     get:
       operationId: api_integrations_list
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       parameters:
       - name: limit
         required: false
@@ -47574,8 +47576,12 @@ paths:
     post:
       operationId: api_integrations_create
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       tags:
       - api
       requestBody:
@@ -47604,8 +47610,12 @@ paths:
     get:
       operationId: api_integrations_retrieve
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       parameters:
       - in: path
         name: id
@@ -47629,8 +47639,12 @@ paths:
     put:
       operationId: api_integrations_update
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       parameters:
       - in: path
         name: id
@@ -47666,8 +47680,12 @@ paths:
     patch:
       operationId: api_integrations_partial_update
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       parameters:
       - in: path
         name: id
@@ -47702,8 +47720,12 @@ paths:
     delete:
       operationId: api_integrations_destroy
       description: |-
-        CRUD for integration management.
-        Scoped to the request user's tenant. Admin/staff only.
+        CRUD for integration management, scoped to the request user's tenant.
+
+        A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+        tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+        syncing a connection are changes to it, not creations, so they need
+        change_integrationconfig rather than the POST → add default.
       parameters:
       - in: path
         name: id

@@ -43402,7 +43402,7 @@ const endpoints2 = makeApi([
     method: "get",
     path: "/api/hubspot-pipeline-stages/",
     alias: "api_hubspot_pipeline_stages_list",
-    description: `Read-only pipeline stages for HubSpot integrations. Admin/staff only.`,
+    description: `Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage).`,
     requestFormat: "json",
     parameters: [
       {
@@ -43427,7 +43427,7 @@ const endpoints2 = makeApi([
     method: "get",
     path: "/api/hubspot-pipeline-stages/:id/",
     alias: "api_hubspot_pipeline_stages_retrieve",
-    description: `Read-only pipeline stages for HubSpot integrations. Admin/staff only.`,
+    description: `Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage).`,
     requestFormat: "json",
     parameters: [
       {
@@ -43488,7 +43488,7 @@ const endpoints2 = makeApi([
     method: "get",
     path: "/api/integration-sync-logs/",
     alias: "api_integration_sync_logs_list",
-    description: `Read-only sync log history. Admin/staff only.`,
+    description: `Read-only sync log history (view_integrationsynclog).`,
     requestFormat: "json",
     parameters: [
       {
@@ -43513,7 +43513,7 @@ const endpoints2 = makeApi([
     method: "get",
     path: "/api/integration-sync-logs/:id/",
     alias: "api_integration_sync_logs_retrieve",
-    description: `Read-only sync log history. Admin/staff only.`,
+    description: `Read-only sync log history (view_integrationsynclog).`,
     requestFormat: "json",
     parameters: [
       {
@@ -43528,8 +43528,12 @@ const endpoints2 = makeApi([
     method: "get",
     path: "/api/integrations/",
     alias: "api_integrations_list",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {
@@ -43554,8 +43558,12 @@ Scoped to the request user&#x27;s tenant. Admin/staff only.`,
     method: "post",
     path: "/api/integrations/",
     alias: "api_integrations_create",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {
@@ -43570,8 +43578,12 @@ Scoped to the request user&#x27;s tenant. Admin/staff only.`,
     method: "get",
     path: "/api/integrations/:id/",
     alias: "api_integrations_retrieve",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {
@@ -43586,8 +43598,12 @@ Scoped to the request user&#x27;s tenant. Admin/staff only.`,
     method: "put",
     path: "/api/integrations/:id/",
     alias: "api_integrations_update",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {
@@ -43607,8 +43623,12 @@ Scoped to the request user&#x27;s tenant. Admin/staff only.`,
     method: "patch",
     path: "/api/integrations/:id/",
     alias: "api_integrations_partial_update",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {
@@ -43628,8 +43648,12 @@ Scoped to the request user&#x27;s tenant. Admin/staff only.`,
     method: "delete",
     path: "/api/integrations/:id/",
     alias: "api_integrations_destroy",
-    description: `CRUD for integration management.
-Scoped to the request user&#x27;s tenant. Admin/staff only.`,
+    description: `CRUD for integration management, scoped to the request user&#x27;s tenant.
+
+A tenant&#x27;s own integrations are self-service (ruling 2026-12-03): gated by the
+tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+syncing a connection are changes to it, not creations, so they need
+change_integrationconfig rather than the POST → add default.`,
     requestFormat: "json",
     parameters: [
       {

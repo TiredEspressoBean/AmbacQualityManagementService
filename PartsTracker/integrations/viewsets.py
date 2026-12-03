@@ -9,8 +9,10 @@ HubSpotPipelineStageViewSet: Read-only pipeline stages
 from rest_framework import viewsets, status, serializers as drf_serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, inline_serializer
+
+from Tracker.permissions import TenantModelPermissions
 
 from integrations.models import (
     IntegrationConfig, IntegrationSyncLog, HubSpotPipelineStage,
@@ -24,10 +26,19 @@ from integrations.services.registry import get_adapter, get_all_adapters, discov
 
 class IntegrationConfigViewSet(viewsets.ModelViewSet):
     """
-    CRUD for integration management.
-    Scoped to the request user's tenant. Admin/staff only.
+    CRUD for integration management, scoped to the request user's tenant.
+
+    A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+    tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+    syncing a connection are changes to it, not creations, so they need
+    change_integrationconfig rather than the POST → add default.
     """
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, TenantModelPermissions]
+    crud_exempt_actions = {'test_connection', 'trigger_sync'}
+    action_permissions = {
+        'test_connection': ['change_integrationconfig'],
+        'trigger_sync': ['change_integrationconfig'],
+    }
     serializer_class = IntegrationConfigSerializer
 
     def get_queryset(self):
@@ -286,8 +297,8 @@ class IntegrationConfigViewSet(viewsets.ModelViewSet):
 
 
 class IntegrationSyncLogViewSet(viewsets.ReadOnlyModelViewSet):
-    """Read-only sync log history. Admin/staff only."""
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    """Read-only sync log history (view_integrationsynclog)."""
+    permission_classes = [IsAuthenticated, TenantModelPermissions]
     serializer_class = IntegrationSyncLogSerializer
 
     def get_queryset(self):
@@ -299,8 +310,8 @@ class IntegrationSyncLogViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class HubSpotPipelineStageViewSet(viewsets.ReadOnlyModelViewSet):
-    """Read-only pipeline stages for HubSpot integrations. Admin/staff only."""
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    """Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage)."""
+    permission_classes = [IsAuthenticated, TenantModelPermissions]
     serializer_class = HubSpotPipelineStageSerializer
 
     def get_queryset(self):

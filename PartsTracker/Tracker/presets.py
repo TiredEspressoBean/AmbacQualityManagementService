@@ -657,6 +657,15 @@ NOTIFICATION_ADMIN_PERMISSIONS = [
     'change_externalcontact', 'delete_externalcontact',
 ]
 
+# A tenant's own integrations (ruling 2026-12-03): self-service under Settings, so
+# the Tenant Admin manages them. Sync logs and pipeline stages are read-only; testing
+# and syncing a connection are gated by change_integrationconfig.
+INTEGRATION_ADMIN_PERMISSIONS = [
+    'view_integrationconfig', 'add_integrationconfig',
+    'change_integrationconfig', 'delete_integrationconfig',
+    'view_integrationsynclog', 'view_hubspotpipelinestage',
+]
+
 # Authoring shift notes (floor handoff) = the supervisor tier (Shift Lead +
 # Production Manager + Tenant Admin), NOT line operators. No delete_ — notes
 # soft-delete via void (retract), so retract is gated by change_shiftnote.
@@ -791,6 +800,7 @@ GROUP_PRESETS = {
         'name': 'Tenant Admin',
         'description': 'Tenant administrator - full access within their organization',
         'permissions': [
+            *INTEGRATION_ADMIN_PERMISSIONS,
             *CORE_REOPEN,
             *LOT_CHASE,
             *LOT_INSPECT,

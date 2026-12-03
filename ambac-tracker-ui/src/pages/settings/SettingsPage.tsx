@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 
 type SettingsCard = {
     title: string;
@@ -41,9 +42,15 @@ type SettingsCard = {
     href: string;
     badge?: string;
     disabled?: boolean;
-    requiresAdmin?: boolean;
+    /** The tenant permission the page behind the card checks; the card is shown only
+     *  to holders. Was a `requiresAdmin` flag that nothing read, so every user saw
+     *  every card and met a 403 behind several (walk 2026-12-03). */
+    permission?: string;
     saasOnly?: boolean;
 };
+
+// The tenant-admin marker the settings, branding and group endpoints check.
+const TENANT_ADMIN = "change_tenantgroup";
 
 const settingsCards: SettingsCard[] = [
     {
@@ -51,21 +58,21 @@ const settingsCards: SettingsCard[] = [
         description: "Company name, contact info, and general settings",
         icon: Building2,
         href: "/settings/organization",
-        requiresAdmin: true,
+        permission: TENANT_ADMIN,
     },
     {
         title: "Branding",
         description: "Logo, colors, and visual identity",
         icon: Palette,
         href: "/settings/branding",
-        requiresAdmin: true,
+        permission: TENANT_ADMIN,
     },
     {
         title: "Billing & Plans",
         description: "Subscription, invoices, and payment methods",
         icon: CreditCard,
         href: "/settings/billing",
-        requiresAdmin: true,
+        permission: TENANT_ADMIN,
         saasOnly: true,
     },
     {
@@ -73,40 +80,42 @@ const settingsCards: SettingsCard[] = [
         description: "Manage team members and permissions",
         icon: Users,
         href: "/editor/users",
+        permission: "view_user",
     },
     {
         title: "Roles & Permissions",
         description: "Configure access control and roles",
         icon: Shield,
         href: "/editor/groups",
-        requiresAdmin: true,
+        permission: TENANT_ADMIN,
     },
     {
         title: "Notification Defaults",
         description: "Default channels new users start subscribed to per event",
         icon: Bell,
         href: "/settings/notifications",
-        requiresAdmin: true,
+        permission: TENANT_ADMIN,
     },
     {
         title: "Notifications",
         description: "Event-driven rules and recurring scheduled report digests",
         icon: Bell,
         href: "/settings/notification-rules",
-        requiresAdmin: true,
+        permission: "edit_notification_rules",
     },
     {
         title: "External Contacts",
         description: "People at your customers who receive customer-scoped notifications",
         icon: Contact,
         href: "/settings/notifications/external-contacts",
+        permission: "view_externalcontact",
     },
     {
         title: "Integrations",
         description: "Connect external services and APIs",
         icon: Link2,
         href: "/settings/integrations",
-        requiresAdmin: true,
+        permission: "view_integrationconfig",
     },
 ];
 
@@ -260,10 +269,12 @@ function SettingsCardItem({ card }: { card: SettingsCard }) {
 
 export function SettingsPage() {
     const { tenant, isLoading, isDemo, isSaas } = useTenantContext();
+    const { has } = usePermissionSet();
 
-    // Filter cards based on deployment mode
+    // Filter cards on deployment mode, then on what the user may open.
     const visibleCards = settingsCards.filter((card) => {
         if (card.saasOnly && !isSaas) return false;
+        if (card.permission && !has(card.permission)) return false;
         return true;
     });
 

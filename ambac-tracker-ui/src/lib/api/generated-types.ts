@@ -19699,7 +19699,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only pipeline stages for HubSpot integrations. Admin/staff only. */
+        /** @description Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage). */
         get: operations["api_hubspot_pipeline_stages_list"];
         put?: never;
         post?: never;
@@ -19716,7 +19716,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only pipeline stages for HubSpot integrations. Admin/staff only. */
+        /** @description Read-only pipeline stages for HubSpot integrations (view_hubspotpipelinestage). */
         get: operations["api_hubspot_pipeline_stages_retrieve"];
         put?: never;
         post?: never;
@@ -19733,7 +19733,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only sync log history. Admin/staff only. */
+        /** @description Read-only sync log history (view_integrationsynclog). */
         get: operations["api_integration_sync_logs_list"];
         put?: never;
         post?: never;
@@ -19750,7 +19750,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only sync log history. Admin/staff only. */
+        /** @description Read-only sync log history (view_integrationsynclog). */
         get: operations["api_integration_sync_logs_retrieve"];
         put?: never;
         post?: never;
@@ -19768,14 +19768,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         get: operations["api_integrations_list"];
         put?: never;
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         post: operations["api_integrations_create"];
         delete?: never;
@@ -19792,26 +19800,42 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         get: operations["api_integrations_retrieve"];
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         put: operations["api_integrations_update"];
         post?: never;
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         delete: operations["api_integrations_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description CRUD for integration management.
-         *     Scoped to the request user's tenant. Admin/staff only.
+         * @description CRUD for integration management, scoped to the request user's tenant.
+         *
+         *     A tenant's own integrations are self-service (ruling 2026-12-03): gated by the
+         *     tenant integrationconfig perms (Tenant Admin), not platform staff. Testing and
+         *     syncing a connection are changes to it, not creations, so they need
+         *     change_integrationconfig rather than the POST → add default.
          */
         patch: operations["api_integrations_partial_update"];
         trace?: never;
