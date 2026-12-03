@@ -778,8 +778,9 @@ export function ModelEditorPage<T extends { id: string | number }>({
 
                 {/* Right-aligned group: the switches, then create + import/export + any
                     extra. The switches ride with the actions so they sit in one place on
-                    every list, not wherever the dropdowns happened to wrap. */}
-                <div className="ml-auto flex flex-shrink-0 items-center gap-2">
+                    every list, not wherever the dropdowns happened to wrap. Hidden when
+                    empty: a 0-width group still took the row's 16px gap (Work orders). */}
+                <div className="ml-auto flex flex-shrink-0 items-center gap-2 empty:hidden">
                     {switchFilters.map((filter) => (
                         <div key={filter.name} className="mr-2 flex items-center gap-2">
                             <Switch id={`filter-${filter.name}-${apiEndpoint ?? modelName}`}
