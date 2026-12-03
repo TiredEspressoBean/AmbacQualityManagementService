@@ -77,7 +77,7 @@ function RepairBranches({ branches, hold, coreId, customerUnit }: {
                 otherwise it continues down the line.
             </p>
             {hold && (
-                <p role="status" className="mt-2 rounded-md border border-amber-500/40 bg-amber-50/60 p-2 text-sm dark:bg-amber-950/20">
+                <p role="status" className="mt-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-sm">
                     {hold}
                 </p>
             )}
@@ -226,9 +226,9 @@ export function DecisionResolverPanel({
     return (
         <div className="space-y-2">
         {repairs}
-        <div className="rounded-lg border border-amber-500/40 bg-amber-50/50 p-3 dark:bg-amber-950/20">
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
             <div className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-amber-600" />
+                <GitBranch className="h-4 w-4 text-warning" />
                 <span className="text-sm font-medium">Decision required — choose the routing branch</span>
                 <Badge variant="secondary" className="text-[10px]">Manual</Badge>
             </div>

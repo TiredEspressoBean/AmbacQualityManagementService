@@ -992,9 +992,8 @@ function ActionBar({
                     // Not ready reads as not ready: an amber outline while fields are
                     // missing (a filled primary looked like it would go — walk
                     // 2026-12-02). Still tappable: it takes you to what's missing.
-                    variant={isDeselected ? "secondary" : blocked ? "outline" : "default"}
-                    className={`h-14 min-w-52 text-base font-semibold ${blocked && !isDeselected
-                        ? "border-2 border-warning text-warning" : ""}`}
+                    variant={isDeselected ? "secondary" : blocked ? "warning-outline" : "default"}
+                    className="h-14 min-w-52 text-base font-semibold"
                 >
                     {isDeselected ? (
                         <>Skip & next <ArrowRight className="ml-2 h-4 w-4" /></>

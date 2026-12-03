@@ -28,14 +28,14 @@ export function ReworkLimitBanner({ partId }: { partId: string }) {
                 "rounded-lg border p-3 " +
                 (at_limit
                     ? "border-destructive/50 bg-destructive/10"
-                    : "border-amber-500/40 bg-amber-50/40 dark:bg-amber-950/20")
+                    : "border-warning/40 bg-warning/10")
             }
         >
             <div className="flex items-center gap-2">
                 {at_limit ? (
                     <AlertTriangle className="h-4 w-4 text-destructive" />
                 ) : (
-                    <RotateCcw className="h-4 w-4 text-amber-600" />
+                    <RotateCcw className="h-4 w-4 text-warning" />
                 )}
                 <span className="text-sm font-medium">
                     {/* Visits, not rework attempts: the first pass is visit 1, and a

@@ -6,8 +6,9 @@ export const CALLOUT_CONFIG: Record<
     CalloutVariant,
     { label: string; icon: React.ComponentType<{ className?: string }>; cls: string }
 > = {
-    caution: { label: "Caution", icon: AlertTriangle, cls: "border-amber-500/40 bg-amber-50/40 dark:bg-amber-950/20" },
-    note: { label: "Note", icon: Info, cls: "border-blue-500/40 bg-blue-50/40 dark:bg-blue-950/20" },
-    reminder: { label: "Reminder", icon: Bell, cls: "border-purple-500/40 bg-purple-50/40 dark:bg-purple-950/20" },
-    safety: { label: "Safety", icon: Shield, cls: "border-red-500/40 bg-red-50/40 dark:bg-red-950/20" },
+    caution: { label: "Caution", icon: AlertTriangle, cls: "border-warning/40 bg-warning/10" },
+    note: { label: "Note", icon: Info, cls: "border-info/40 bg-info/10" },
+    // Neutral: the icon and label carry it, and the other three kept their hues.
+    reminder: { label: "Reminder", icon: Bell, cls: "border-border bg-muted/50" },
+    safety: { label: "Safety", icon: Shield, cls: "border-destructive/40 bg-destructive/10" },
 };

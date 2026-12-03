@@ -129,7 +129,7 @@ export function PendingDecisionsPanel({
     return (
         <div className="rounded-lg border bg-card">
             <div className="flex items-center gap-2 border-b px-4 py-3">
-                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <AlertTriangle className="h-4 w-4 text-warning" />
                 <span className="text-sm font-medium">
                     PENDING sampling decisions
                 </span>

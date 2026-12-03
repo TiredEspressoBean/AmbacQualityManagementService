@@ -109,7 +109,7 @@ function OperatorRuntime({ captured, setCaptured }: {
                 const row = byId.get(id);
                 const pending = !!c.proposed_grade;
                 return (
-                    <div key={id} className={`space-y-2 rounded border p-2 ${row ? "border-amber-400/70 bg-amber-50/40 dark:bg-amber-950/20" : ""}`}>
+                    <div key={id} className={`space-y-2 rounded border p-2 ${row ? "border-warning/70 bg-warning/10" : ""}`}>
                         <div className="flex items-center justify-between gap-3">
                             <div className="min-w-0 text-sm">
                                 <div className="truncate font-medium">{c.component_type_name}</div>
