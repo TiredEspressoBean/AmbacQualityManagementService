@@ -1028,6 +1028,8 @@ class WorkOrderListSerializer(SecureModelMixin):
             order = obj.related_order
             return {
                 'id': order.id,
+                # The number, so a picker can show "ORD-… · name" for the order already set.
+                'order_number': order.order_number,
                 'name': order.name,
                 'status': order.order_status,
                 'customer': {
@@ -1325,7 +1327,8 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
     @extend_schema_field(serializers.DictField(allow_null=True))
     def get_related_order_info(self, obj):
         if obj.related_order:
-            return {'id': obj.related_order.id, 'name': obj.related_order.name,
+            return {'id': obj.related_order.id, 'order_number': obj.related_order.order_number,
+                    'name': obj.related_order.name,
                     'status': obj.related_order.order_status,
                     'customer': obj.related_order.customer.username if obj.related_order.customer else None}
         return None

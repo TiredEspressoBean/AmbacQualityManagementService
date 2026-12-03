@@ -66,3 +66,15 @@ class DockMetricsTests(APITestCase):
         self._receive(self.seal, 9)
         m = self.client.get("/api/MaterialLots/dock-metrics/").json()
         self.assertEqual(m["held_now"], [{"reason": "AWAITING_COC", "lots": 1}])
+
+    def test_waiting_counts_what_the_inspection_queue_lists(self):
+        """A lot held at receiving waits for a decision too: the tile counted 4 beside
+        the queue's 6 (walk 2026-12-02, U8)."""
+        self.seal.requires_coc = True
+        self.seal.save(update_fields=["requires_coc"])
+        self._receive(self.seal, 10)          # held: awaiting its CoC
+        self._receive(self.bolt, 11)          # no plan: straight to stock
+        m = self.client.get("/api/MaterialLots/dock-metrics/").json()
+        queue = self.client.get("/api/MaterialLots/?inspection_pending=true").json()
+        self.assertEqual(m["awaiting_decision"], 1)
+        self.assertEqual(m["awaiting_decision"], queue["count"])

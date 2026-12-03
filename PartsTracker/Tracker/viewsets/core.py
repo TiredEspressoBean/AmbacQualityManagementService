@@ -1436,26 +1436,23 @@ class DocumentViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
         # Handle needs_my_approval filter
         needs_my_approval = self.request.query_params.get('needs_my_approval', '').lower() == 'true'
         if needs_my_approval:
-            user = self.request.user
-            doc_ct = ContentType.objects.get_for_model(Documents)
-            user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
-            user_group_ids = [g.id for g in user_groups]
-            # tenant-safe: viewset runs inside tenant-scoped request context with RLS enforced
-            needs_my_approval_ids = ApprovalRequest.objects.filter(
-                content_type=doc_ct,
-                status='PENDING'
-            ).filter(
-                models.Q(approver_assignments__user=user) |
-                models.Q(group_assignments__group_id__in=user_group_ids)
-            ).exclude(
-                responses__approver=user
-            ).values_list('object_id', flat=True).distinct()
-            # Convert string object_ids to UUIDs for proper comparison
-            from uuid import UUID
-            uuid_ids = [UUID(oid) for oid in needs_my_approval_ids if oid]
-            queryset = queryset.filter(id__in=uuid_ids)
+            queryset = queryset.filter(id__in=self._needs_my_approval_ids())
 
         return queryset
+
+    def _needs_my_approval_ids(self):
+        """Documents waiting on the caller's approval, by the approvals inbox's own rule
+        (pending_approvals_for: own requests, claimed group requests and other stages
+        left out). The dashboard count and this list each kept a looser copy, and read
+        2 beside a list of 1 (walk 2026-12-02, Z4)."""
+        from uuid import UUID
+        from Tracker.services.core.approval import pending_approvals_for
+        doc_ct = ContentType.objects.get_for_model(Documents)
+        # tenant-safe: ApprovalRequest.objects auto-scopes to the request's tenant
+        ids = (pending_approvals_for(ApprovalRequest.objects.filter(content_type=doc_ct),
+                                     self.request.user, self.tenant)
+               .values_list('object_id', flat=True).distinct())
+        return [UUID(oid) for oid in ids if oid]
 
     def perform_create(self, serializer):
         from Tracker.services.export_control import ExportControlService
@@ -1950,24 +1947,13 @@ class DocumentViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
             status='PENDING'
         ).values_list('object_id', flat=True)
 
-        # Get documents needing user's approval (tenant-scoped groups)
-        user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
-        user_group_ids = [g.id for g in user_groups]
-        # tenant-safe: viewset runs inside tenant-scoped request context with RLS enforced
-        needs_my_approval_ids = ApprovalRequest.objects.filter(
-            content_type=doc_ct,
-            status='PENDING'
-        ).filter(
-            models.Q(approver_assignments__user=user) |
-            models.Q(group_assignments__group_id__in=user_group_ids)
-        ).exclude(
-            responses__approver=user
-        ).values_list('object_id', flat=True).distinct()
+        # The same rule as the list's needs_my_approval filter, so the count and the list
+        # it links to agree.
+        needs_my_uuid_ids = self._needs_my_approval_ids()
 
         # Convert string object_ids to UUIDs for proper comparison
         from uuid import UUID
         pending_uuid_ids = [UUID(oid) for oid in pending_approval_ids if oid]
-        needs_my_uuid_ids = [UUID(oid) for oid in needs_my_approval_ids if oid]
 
         # DMS Compliance: Count documents due for review
         today = tenant_today(self.tenant)

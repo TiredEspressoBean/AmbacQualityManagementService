@@ -45,9 +45,13 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # into pieces (a partial move) is one receipt waiting, not one per piece (audit F,
     # 2026-11-19). Keyed by the delivery a piece came from, so a piece still waiting
     # counts even once its parent has been decided.
+    # Which lots are waiting is the inspection queue's own rule (awaiting_inspection:
+    # held-at-receiving lots too, a customer's bulk cores not): the tile read 4 beside
+    # the queue's 6 (walk 2026-12-02, U8).
     from django.db.models.functions import Coalesce
+    from Tracker.services.qms.incoming_inspection import awaiting_inspection
     waiting_by_delivery = dict(
-        lots.filter(status__in=PENDING_STATUSES).exclude(received_date__isnull=True)
+        awaiting_inspection(lots).exclude(received_date__isnull=True)
         .annotate(delivery=Coalesce("parent_lot_id", "id"))
         .values_list("delivery", "received_date"))
     waiting = list(waiting_by_delivery.values())

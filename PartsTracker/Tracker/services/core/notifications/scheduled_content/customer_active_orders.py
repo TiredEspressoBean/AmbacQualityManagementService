@@ -72,9 +72,7 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
     name = "customer_active_orders"
     title = "Customer active orders"
     description = (
-        "Snapshot of one customer organization's currently-active orders "
-        "(RFI / PENDING / IN_PROGRESS / ON_HOLD). Equivalent to the legacy "
-        "weekly order update email."
+        "A customer's open orders: quotes requested, pending, in progress and on hold."
     )
     param_serializer_class = _CustomerActiveOrdersParams
 
