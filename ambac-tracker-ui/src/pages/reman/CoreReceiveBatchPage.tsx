@@ -148,12 +148,13 @@ const HEADER_ALIASES: Record<keyof Row, string[]> = {
     core_number: ["core_number", "corenumber", "core", "core_id", "coreid"],
     core_type: ["core_type", "coretype", "type", "parttype", "part_type"],
     serial_number: ["serial_number", "serialnumber", "serial", "sn"],
-    customer: ["customer", "customer_name", "customername"],
+    // The grid's own headers too, so a sheet copied from it pastes back.
+    customer: ["customer", "customer_name", "customername", "customer / bought from", "bought_from"],
     source_type: ["source_type", "sourcetype", "source"],
     source_reference: ["source_reference", "sourceref", "reference", "rma", "po"],
     condition_grade: ["condition_grade", "grade", "condition"],
     condition_notes: ["condition_notes", "notes"],
-    core_credit_value: ["core_credit_value", "credit", "creditvalue", "credit_value"],
+    core_credit_value: ["core_credit_value", "credit", "creditvalue", "credit_value", "credit ($)"],
     received_date: ["received_date", "receiveddate", "received", "date", "receive_date"],
     // A pasted sheet can carry it. Spelt both ways because both are in the wild, and a
     // receiving sheet exported from someone else's system will use whichever it uses.
