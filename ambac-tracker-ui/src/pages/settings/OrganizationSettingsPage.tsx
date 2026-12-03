@@ -99,7 +99,27 @@ function cycleCountDefaults(cc: CycleCountSettings | undefined) {
     };
 }
 
+/** Mounts the form only once the settings are loaded: useForm reads defaultValues on
+ *  its first call alone, so on a cold load the fields started undefined and went
+ *  uncontrolled → controlled however the values were passed (walk 2026-12-03). The
+ *  body's own useTenantSettings() then reads the cache on its first render. */
 export function OrganizationSettingsPage() {
+    const { data: settings, isError } = useTenantSettings();
+    if (!settings && !isError) {
+        return (
+            <div className="container mx-auto max-w-6xl space-y-4 p-6">
+                <Skeleton className="h-10 w-72" />
+                <div className="grid gap-6 lg:grid-cols-2">
+                    <Skeleton className="h-96 w-full" />
+                    <Skeleton className="h-96 w-full" />
+                </div>
+            </div>
+        );
+    }
+    return <OrganizationSettingsBody />;
+}
+
+function OrganizationSettingsBody() {
     const { data: settings, isLoading, isError } = useTenantSettings();
     const updateSettings = useUpdateTenantSettings();
     const uploadLogo = useUploadTenantLogo();
