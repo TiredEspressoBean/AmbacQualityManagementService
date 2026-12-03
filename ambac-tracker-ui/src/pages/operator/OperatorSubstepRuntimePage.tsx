@@ -71,6 +71,7 @@ import {
 import {
     buildCaptures,
     findMissingRequired,
+    needsBoundReport,
     summarizeResponses,
 } from "@/lib/dwi/build-captures";
 import { queryOptions, useQuery } from "@tanstack/react-query";
@@ -184,6 +185,12 @@ export function OperatorSubstepRuntimePage() {
     // on every unit in the load.
     const activeIsInspectionPoint = Boolean(activeSubstep?.is_inspection_point)
         && activeSubstep?.scope !== "batch";
+    // Pre-bind only for a substep whose capture needs the report while it's worked
+    // (the 3D annotator). Binding on every inspection point left a PENDING report
+    // behind whenever someone merely opened the step (2026-12-03); everything else
+    // gets its report at Confirm.
+    const activeNeedsBoundReport = activeIsInspectionPoint
+        && needsBoundReport(activeSubstep?.body_blocks ?? undefined);
 
     // Flatten the measurement captures across all substeps — feeds the
     // receiving acceptance stage's family verdict (attribute count / Z1.9 x̄·s).
@@ -351,13 +358,12 @@ export function OperatorSubstepRuntimePage() {
     }, [captureState, search.execution, search.at, isUnitMode, sortedForBind, hydratedFor,
         markSaved, navigate, stepId]);
 
-    // Eagerly pre-bind a QualityReports row when the operator lands on an
-    // inspection-point substep. PartAnnotation (and other QR-aware capture
-    // nodes) need the QR id *before* substep submit so they can attach
-    // findings to it as the operator works. The endpoint is idempotent —
-    // re-calls return the same row.
+    // Pre-bind a QualityReports row when the operator lands on an inspection-point
+    // substep whose 3D annotator needs the QR id *before* submit, to attach findings
+    // to it as the operator works. The endpoint is idempotent — re-calls return the
+    // same row.
     useEffect(() => {
-        if (!activeSubstepId || !activeIsInspectionPoint) return;
+        if (!activeSubstepId || !activeNeedsBoundReport) return;
         if (!search.execution) return; // can't bind without a step_execution
         if (qrIdBySubstepId[activeSubstepId]) return; // already bound
         let cancelled = false;
@@ -382,7 +388,7 @@ export function OperatorSubstepRuntimePage() {
         return () => {
             cancelled = true;
         };
-    }, [activeSubstepId, activeIsInspectionPoint, search.execution, qrIdBySubstepId]);
+    }, [activeSubstepId, activeNeedsBoundReport, search.execution, qrIdBySubstepId]);
 
     const submit = useSubmitSubstep();
     // Verified signatures for `requires_signature` substeps, asked for at Complete step.

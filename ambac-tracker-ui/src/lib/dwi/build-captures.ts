@@ -434,6 +434,16 @@ function collectCaptureNodes(root: TipTapNode | object | undefined): Array<{
     return out;
 }
 
+/** Capture nodes that must know their inspection report's id while the operator
+ *  works (the 3D annotator links each finding to it). Every other capture is
+ *  written at Confirm, which finds-or-creates the report itself. */
+const NEEDS_BOUND_REPORT = new Set(["partAnnotation"]);
+
+/** Whether a substep's body has a node that needs its report up front. */
+export function needsBoundReport(body: object | undefined): boolean {
+    return collectCaptureNodes(body).some((n) => NEEDS_BOUND_REPORT.has(n.type));
+}
+
 export function buildCaptures(
     body: object | undefined,
     responses: OperatorResponses,
