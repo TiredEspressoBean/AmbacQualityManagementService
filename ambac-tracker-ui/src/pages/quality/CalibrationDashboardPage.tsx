@@ -163,7 +163,7 @@ export function CalibrationDashboardPage() {
                                         className="block rounded-lg border border-destructive/50 p-2 transition-colors hover:bg-accent"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="truncate text-sm font-medium">
+                                            <span className="line-clamp-2 min-w-0 text-sm font-medium">
                                                 {(record.equipment_info as { name?: string } | null)?.name}
                                             </span>
                                             <StatusBadge status="FAIL" size="sm" />
@@ -221,7 +221,7 @@ export function CalibrationDashboardPage() {
                                         className="block p-2 rounded-lg border border-destructive/50 transition-colors hover:bg-accent"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-medium text-sm truncate">
+                                            <span className="line-clamp-2 min-w-0 text-sm font-medium">
                                                 {record.equipment_info?.name}
                                             </span>
                                             <StatusBadge status="OVERDUE" size="sm" />
@@ -285,7 +285,7 @@ export function CalibrationDashboardPage() {
                                         className="block p-2 rounded-lg border transition-colors hover:bg-accent"
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-medium text-sm truncate">
+                                            <span className="line-clamp-2 min-w-0 text-sm font-medium">
                                                 {record.equipment_info?.name}
                                             </span>
                                             <StatusBadge status="DUE_SOON" size="sm" />
