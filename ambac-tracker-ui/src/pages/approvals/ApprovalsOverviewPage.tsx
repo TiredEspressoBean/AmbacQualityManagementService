@@ -15,10 +15,10 @@ import {
     ClipboardList,
 } from "lucide-react"
 import { useMyPendingApprovals, myPendingApprovalsOptions } from "@/hooks/useMyPendingApprovals"
-import { useMySubmittedRequests } from "@/hooks/useApprovalRequests"
+import { useMySubmittedRequests, approvalRequestsOptions } from "@/hooks/useApprovalRequests"
 import { useAuthUser } from "@/hooks/useAuthUser"
 import { getApprovalDetailLink } from "@/lib/approvals/approval-detail-link"
-import type { QueryClient } from "@tanstack/react-query"
+import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { formatDate } from "@/lib/date-only"
 
 // Prefetch function for route loader
@@ -48,8 +48,19 @@ export function ApprovalsOverviewPage() {
         if (!a.due_date) return false;
         return new Date(a.due_date) < new Date();
     }).length ?? 0
-    const myRequestsPendingCount = myRequests.filter(r => r.status === "PENDING").length
-    const myRequestsApprovedCount = myRequests.filter(r => r.status === "APPROVED").length
+    // Each count is the API's, filtered by status there: counting the 50 most recent
+    // here undercounted once there were more (audit 2026-12-03). limit 1 — only `count`
+    // is read. Off until the user is known, or requested_by would drop out and count all.
+    const { data: myPendingResp } = useQuery({
+        ...approvalRequestsOptions({ requested_by: userId, status: "PENDING", limit: 1 }),
+        enabled: !!userId,
+    })
+    const { data: myApprovedResp } = useQuery({
+        ...approvalRequestsOptions({ requested_by: userId, status: "APPROVED", limit: 1 }),
+        enabled: !!userId,
+    })
+    const myRequestsPendingCount = myPendingResp?.count ?? myRequests.filter(r => r.status === "PENDING").length
+    const myRequestsApprovedCount = myApprovedResp?.count ?? myRequests.filter(r => r.status === "APPROVED").length
 
     // Group pending by type
     const pendingByType = pendingApprovals?.reduce((acc, approval) => {
@@ -295,7 +306,7 @@ export function ApprovalsOverviewPage() {
                                         search={{ status: undefined, myRequests: true }}
                                         className="block text-sm text-center link pt-2"
                                     >
-                                        View all {myRequests.length} requests
+                                        View all {myRequestsData?.count ?? myRequests.length} requests
                                     </Link>
                                 )}
                             </div>

@@ -293,7 +293,7 @@ function WorkOrderQueue({ variant }: { variant: "operator" | "lead" }) {
                 <CardTitle className="flex items-center gap-2 text-base">
                     <Wrench className="h-4 w-4 text-muted-foreground" />
                     Work orders
-                    <Badge variant="secondary" className="ml-1">{wos.length}</Badge>
+                    <Badge variant="secondary" className="ml-1">{countRows(wosResp)}</Badge>
                     {variant === "lead" && (
                         <Link to="/workorders" className="ml-auto">
                             <Button size="sm" variant="ghost">Control center <ArrowRight className="ml-1 h-4 w-4" /></Button>
@@ -869,13 +869,16 @@ function ChangeControlBlock() {
 function OutsideProcessingBlock() {
     const { data: sent } = useOSPShipments({ status: "SENT" });
     const { data: ready = [] } = useReadyToShip();
-    const out = countRows(sent);
-    const readyCount = ready.length;
+    // Parts, as the outside-processing board counts them: the tiles counted shipments
+    // and groups, so the home said 1 / 1 where the board said 2 / 15 (walk 2026-12-03).
+    const out = rowsOf<{ quantity?: number | string | null }>(sent)
+        .reduce((n, s) => n + (Number(s.quantity) || 0), 0);
+    const readyCount = ready.reduce((n, g) => n + g.ready_count, 0);
     if (out === 0 && readyCount === 0) return null;
     return (
         <StatSection icon={Truck} title="Outside processing">
-            <StatTile label="Out at vendors" value={out} icon={Truck} link="/production/outside-processing" />
-            <StatTile label="Ready to ship" value={readyCount} icon={PackageSearch} link="/production/outside-processing" variant={readyCount > 0 ? "warning" : "default"} />
+            <StatTile label="Parts out at vendors" value={out} icon={Truck} link="/production/outside-processing" />
+            <StatTile label="Parts ready to ship" value={readyCount} icon={PackageSearch} link="/production/outside-processing" variant={readyCount > 0 ? "warning" : "default"} />
         </StatSection>
     );
 }
@@ -990,7 +993,7 @@ function JobsGoingLateBlock() {
                 <CardTitle className="flex items-center gap-2 text-base">
                     <TimerReset className="h-4 w-4 text-muted-foreground" />
                     Jobs going late
-                    <Badge variant="secondary" className="ml-1">{wos.length}</Badge>
+                    <Badge variant="secondary" className="ml-1">{countRows(wosResp)}</Badge>
                     <Link to="/workorders" className="ml-auto">
                         <Button size="sm" variant="ghost">Control center <ArrowRight className="ml-1 h-4 w-4" /></Button>
                     </Link>
@@ -1101,7 +1104,7 @@ function WosOnHoldBlock() {
                 <CardTitle className="flex items-center gap-2 text-base">
                     <PauseCircle className="h-4 w-4 text-muted-foreground" />
                     Work orders on hold
-                    <Badge variant="secondary" className="ml-1">{wos.length}</Badge>
+                    <Badge variant="secondary" className="ml-1">{countRows(wosResp)}</Badge>
                 </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -1125,8 +1128,8 @@ function WosOnHoldBlock() {
                         <Badge variant="outline" className="shrink-0">Held</Badge>
                     </Link>
                 ))}
-                {wos.length > 5 && (
-                    <p className="text-xs text-muted-foreground">+{wos.length - 5} more on hold.</p>
+                {countRows(wosResp) > 5 && (
+                    <p className="text-xs text-muted-foreground">+{countRows(wosResp) - 5} more on hold.</p>
                 )}
             </CardContent>
         </Card>
@@ -1150,8 +1153,10 @@ function ApprovalsInFlightBlock() {
                 <CardTitle className="flex items-center gap-2 text-base">
                     <ClipboardCheck className="h-4 w-4 text-muted-foreground" />
                     Approvals in flight
-                    <Badge variant="secondary" className="ml-1">{rows.length}</Badge>
-                    {overdue > 0 && <Badge variant="destructive">{overdue} overdue</Badge>}
+                    {/* The total, not the 10 rows shown. Overdue counts the rows shown —
+                        they're due-date first, so it's exact until ten are overdue. */}
+                    <Badge variant="secondary" className="ml-1">{countRows(data)}</Badge>
+                    {overdue > 0 && <Badge variant="destructive">{overdue}{overdue === rows.length && countRows(data) > rows.length ? "+" : ""} overdue</Badge>}
                     <Link to="/approvals" className="ml-auto">
                         <Button size="sm" variant="ghost">All <ArrowRight className="ml-1 h-4 w-4" /></Button>
                     </Link>
