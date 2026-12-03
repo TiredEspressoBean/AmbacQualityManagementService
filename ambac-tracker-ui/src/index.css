@@ -85,6 +85,9 @@
   --success: oklch(0.627 0.194 149.214);
   /* Dark text on the mid green: white on it was about 3:1. */
   --success-foreground: oklch(0.266 0.065 152.934);
+  /* Info (in progress, released, under review): the status badges' blue. */
+  --info: oklch(0.546 0.245 262.881);
+  --info-foreground: oklch(0.985 0 0);
 
   /* Form elements */
   --border: var(--brand-border-light, oklch(0.92 0.004 286.32));
@@ -153,6 +156,8 @@
   --warning-foreground: oklch(0.279 0.077 45.635);
   --success: oklch(0.792 0.209 151.711);
   --success-foreground: oklch(0.266 0.065 152.934);
+  --info: oklch(0.707 0.165 254.624);
+  --info-foreground: oklch(0.21 0.006 285.885);
 
   /* Calendar headcount badge - lighter on the dark cell */
   --cal-headcount-ok: oklch(0.704 0.04 256.788);
@@ -195,6 +200,8 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

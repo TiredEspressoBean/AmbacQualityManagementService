@@ -43,33 +43,38 @@ interface StatusConfig {
  * Semantic color mappings - these define the visual meaning.
  * All colors include dark mode support.
  */
+// Theme tokens, one rule for every status badge (ruling 2026-12-02): a tint and a
+// border in the meaning's colour, the text in the foreground colour so it reads in both
+// themes, and the icon in the meaning's colour. The palette classes with dark: variants
+// put two different yellows side by side with token badges (walk 2026-12-03). Written
+// out in full: Tailwind only sees class names that appear whole in the source.
 const COLORS = {
-    // Success states (green)
-    success: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800",
-    successLight: "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800",
+    // Success states
+    success: "bg-success/15 text-foreground border-success/40 [&_svg]:text-success",
+    successLight: "bg-success/10 text-foreground border-success/30 [&_svg]:text-success",
 
-    // Warning states (yellow/amber)
-    warning: "bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800",
-    warningLight: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800",
+    // Warning states
+    warning: "bg-warning/15 text-foreground border-warning/40 [&_svg]:text-warning",
+    warningLight: "bg-warning/10 text-foreground border-warning/30 [&_svg]:text-warning",
 
-    // Danger/Error states (red)
-    danger: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800",
-    dangerLight: "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800",
+    // Danger/Error states
+    danger: "bg-destructive/15 text-foreground border-destructive/40 [&_svg]:text-destructive",
+    dangerLight: "bg-destructive/10 text-foreground border-destructive/30 [&_svg]:text-destructive",
 
-    // Info/Active states (blue)
-    info: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800",
-    infoLight: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800",
+    // Info/Active states
+    info: "bg-info/15 text-foreground border-info/40 [&_svg]:text-info",
+    infoLight: "bg-info/10 text-foreground border-info/30 [&_svg]:text-info",
 
-    // Purple states (verification, special)
-    purple: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/30 dark:text-purple-400 dark:border-purple-800",
-    purpleLight: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-800",
+    // Verification / review: info's hue (no separate purple token)
+    purple: "bg-info/15 text-foreground border-info/40 [&_svg]:text-info",
+    purpleLight: "bg-info/10 text-foreground border-info/30 [&_svg]:text-info",
 
-    // Orange states (hold, containment)
-    orange: "bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400 dark:border-orange-800",
+    // Hold, containment: warning's hue
+    orange: "bg-warning/20 text-foreground border-warning/50 [&_svg]:text-warning",
 
-    // Neutral/Gray states
-    neutral: "bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700",
-    neutralLight: "bg-gray-50 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700",
+    // Neutral
+    neutral: "bg-muted text-foreground border-border [&_svg]:text-muted-foreground",
+    neutralLight: "bg-muted/60 text-muted-foreground border-border",
 } as const;
 
 /**
