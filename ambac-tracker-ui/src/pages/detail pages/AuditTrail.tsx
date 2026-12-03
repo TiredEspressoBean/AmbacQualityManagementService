@@ -65,10 +65,11 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                     <div className="flex items-start gap-4">
                         <div className="flex flex-col items-center">
                             <div className={`w-3 h-3 rounded-full border-2 ${
-                                entry.action === 0 ? 'bg-green-100 border-green-500' :
-                                entry.action === 1 ? 'bg-blue-100 border-blue-500' :
+                                // Theme tokens, not palette pastels: they were pale pills in dark.
+                                entry.action === 0 ? 'bg-success/15 border-success' :
+                                entry.action === 1 ? 'bg-primary/15 border-primary' :
                                 entry.action === 3 ? 'bg-muted border-muted-foreground/40' :
-                                'bg-red-100 border-red-500'
+                                'bg-destructive/15 border-destructive'
                             }`} />
                             {index < entries.length - 1 && (
                                 <div className="w-px h-8 bg-border mt-2" />
@@ -80,10 +81,10 @@ const AuditTrailComponent: React.FC<Props> = ({ objectId, modelType }) => {
                             <div className="flex items-start justify-between gap-2 mb-1">
                                 <div className="flex items-center gap-2">
                                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                                        entry.action === 0 ? 'bg-green-100 text-green-800' :
-                                        entry.action === 1 ? 'bg-blue-100 text-blue-800' :
+                                        entry.action === 0 ? 'bg-success/15 text-success' :
+                                        entry.action === 1 ? 'bg-primary/10 text-foreground' :
                                         entry.action === 3 ? 'bg-muted text-muted-foreground' :
-                                        'bg-red-100 text-red-800'
+                                        'bg-destructive/15 text-destructive'
                                     }`}>
                                         {/* An access reads as what was done ("Viewed"), by whom
                                             beside it; it was "Unknown" with the raw payload. */}

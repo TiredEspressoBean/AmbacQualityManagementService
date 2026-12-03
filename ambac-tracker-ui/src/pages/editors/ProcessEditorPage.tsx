@@ -76,10 +76,10 @@ export function ProcessEditorPage() {
             <ModelEditorPage
                 title="Processes"
                 modelName="Processes"
-                showDetailsLink={true}
-                // A process's real page is its flow; the generic /details page showed
-                // raw UUIDs (A5, walk 2026-12-02).
-                generateDetailLink={(p) => `/process-flow?id=${p.id}`}
+                // No View column: the row's "Open the process flow" action is the
+                // process's real page. The generic /details page showed raw UUIDs (A5),
+                // and a View link with a ?query in its path matched no route.
+                showDetailsLink={false}
                 useList={useProcessList}
                 columns={[
                     col({ header: "Name", renderCell: (p) => p.name, priority: 1 }),

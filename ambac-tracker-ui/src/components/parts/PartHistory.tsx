@@ -24,10 +24,11 @@ const partHistoryOptions = (partId: string, limit: number) =>
         queryFn: () => api.api_Parts_history_retrieve({ params: { id: partId }, queries: { limit } }),
     });
 
+// Theme tokens, as the record Audit Trail uses: palette pastels were pale in dark.
 const DOT: Record<string, string> = {
-    created: "bg-green-100 border-green-500",
-    updated: "bg-blue-100 border-blue-500",
-    deleted: "bg-red-100 border-red-500",
+    created: "bg-success/15 border-success",
+    updated: "bg-primary/15 border-primary",
+    deleted: "bg-destructive/15 border-destructive",
 };
 
 type Props = { objectId: string | number; modelType?: string };

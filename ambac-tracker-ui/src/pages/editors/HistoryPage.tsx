@@ -99,11 +99,12 @@ function getObjectLink(entry: any): string | null {
 // Action badge component for audit log actions
 function ActionBadge({ action }: { action: number }) {
     const config = {
-        0: { label: "Created", icon: Plus, className: "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800" },
-        1: { label: "Updated", icon: Pencil, className: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800" },
-        2: { label: "Deleted", icon: Trash2, className: "bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800" },
-        3: { label: "Accessed", icon: Eye, className: "bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700" },
-    }[action] ?? { label: "Unknown", icon: Eye, className: "bg-gray-100 text-gray-800 border-gray-200" };
+        // Theme tokens, not palette classes with dark: variants (ruling 2026-12-02).
+        0: { label: "Created", icon: Plus, className: "bg-success/15 text-success border-success/40" },
+        1: { label: "Updated", icon: Pencil, className: "bg-primary/10 text-foreground border-primary/30" },
+        2: { label: "Deleted", icon: Trash2, className: "bg-destructive/15 text-destructive border-destructive/40" },
+        3: { label: "Accessed", icon: Eye, className: "bg-muted text-muted-foreground border-border" },
+    }[action] ?? { label: "Unknown", icon: Eye, className: "bg-muted text-muted-foreground border-border" };
 
     const Icon = config.icon;
 
