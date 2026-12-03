@@ -10,7 +10,7 @@ import {
     AlertDialogAction
 } from "@/components/ui/alert-dialog";
 import {Button} from "@/components/ui/button";
-import {Pencil, Delete, Truck} from "lucide-react";
+import {Archive, Pencil, Truck} from "lucide-react";
 import {usePermissionSet} from "@/hooks/useMyPermissions";
 import {PartTypeSourcingDialog} from "@/components/part-types/PartTypeSourcingDialog";
 import {useNavigate} from "@tanstack/react-router";
@@ -50,7 +50,7 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
             {has("change_parttype_sourcing") && (
                 <>
                     <Button aria-haspopup="dialog" variant="ghost" size="icon" onClick={() => setSourcingOpen(true)}
-                        title="Sourcing — supplier, lead time, safety stock">
+                        aria-label="Sourcing" title="Sourcing — supplier, lead time, safety stock">
                         <Truck className="h-4 w-4"/>
                     </Button>
                     {sourcingOpen && (
@@ -66,7 +66,8 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
                 variant="ghost"
                 size="icon"
                 onClick={handleEditPart}
-                title="Edit Part"
+                aria-label="Edit part type"
+                title="Edit part type"
             >
                 <Pencil className="h-4 w-4"/>
             </Button>
@@ -74,13 +75,14 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
             {has("delete_parttypes") && (
             <AlertDialog open={open} onOpenChange={setOpen}>
                 <AlertDialogTrigger asChild>
+                    {/* "Archive", as it does, with the archive icon (D7: one affordance). */}
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="text-destructive"
-                        title="Delete Part Type"
+                        aria-label="Archive part type"
+                        title="Archive part type"
                     >
-                        <Delete className="h-4 w-4"/>
+                        <Archive className="h-4 w-4"/>
                     </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
@@ -89,15 +91,14 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
                             Archive this part type?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            It leaves the active lists, and its history is kept. It can be
-                            restored from Data Management.
+                            It leaves the active lists, and its history is kept. &ldquo;Show
+                            archived&rdquo; on the list can restore it.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={deletingPartType}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
                             Archive
                         </AlertDialogAction>

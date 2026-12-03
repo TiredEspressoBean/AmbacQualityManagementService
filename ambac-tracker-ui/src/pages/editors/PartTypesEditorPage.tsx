@@ -4,7 +4,7 @@ import {ModelEditorPage, createColumnHelper} from "@/pages/editors/ModelEditorPa
 import {EditPartTypeActionsCell} from "@/components/edit-part-type-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
-import { formatDateTime } from "@/lib/date-only";
+import { formatDate, formatDateTime } from "@/lib/date-only";
 
 const col = createColumnHelper<Schema<"PartTypes">>();
 
@@ -56,11 +56,17 @@ export function PartTypesEditorPage() {
             columns={[
                 col({ header: "Name", renderCell: (p) => p.name, priority: 1 }),
                 col({ header: "ID prefix", renderCell: (p) => p.ID_prefix, priority: 1 }),
-                col({ header: "Version", renderCell: (p) => p.version || "-", priority: 2 }),
-                col({ header: "Updated At", renderCell: (p) => formatDateTime(p.updated_at), priority: 4 }),
-                col({ header: "Created At", renderCell: (p) => formatDateTime(p.created_at), priority: 4 }),
-                col({ header: "Previous Version", renderCell: (p) => p.previous_version || "-", priority: 5 }),
+                col({ header: "Version", renderCell: (p) => p.version || "—", priority: 2 }),
+                // The day, with the time on hover: full datetimes wrapped their "AM".
+                col({ header: "Updated", renderCell: (p) => (
+                    <span className="whitespace-nowrap" title={formatDateTime(p.updated_at)}>{formatDate(p.updated_at)}</span>
+                ), priority: 4 }),
+                col({ header: "Created", renderCell: (p) => (
+                    <span className="whitespace-nowrap" title={formatDateTime(p.created_at)}>{formatDate(p.created_at)}</span>
+                ), priority: 4 }),
+                col({ header: "Previous version", renderCell: (p) => p.previous_version || "—", priority: 5 }),
             ]}
+            searchPlaceholder="Search name or ID prefix…"
             renderActions={(partType) => <EditPartTypeActionsCell partTypeId={partType.id} />}
             onCreate={() => navigate({ to: "/editor/part-types/new" })}
         />
