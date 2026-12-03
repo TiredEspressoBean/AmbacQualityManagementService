@@ -11,6 +11,7 @@ import { queryOptions,useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form";
 import {Input} from "@/components/ui/input";
+import {Combobox} from "@/components/ui/combobox";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card";
@@ -349,16 +350,17 @@ export default function PartTypeFormPage() {
                             />
                             <FormItem>
                                 <FormLabel>Preferred supplier</FormLabel>
-                                <select
-                                    className="border-input bg-background flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs"
-                                    value={supplierId ?? ""}
-                                    onChange={(e) => setSupplierId(e.target.value || null)}
-                                >
-                                    <option value="">None</option>
-                                    {suppliers.map((s) => (
-                                        <option key={s.id} value={s.id}>{s.name}</option>
-                                    ))}
-                                </select>
+                                <FormControl>
+                                    <Combobox
+                                        value={supplierId ?? null}
+                                        onChange={(v) => setSupplierId(v)}
+                                        options={suppliers.map((s) => ({ value: String(s.id), label: s.name }))}
+                                        clearLabel="None"
+                                        placeholder="None"
+                                        searchPlaceholder="Search suppliers..."
+                                        emptyText="No suppliers found."
+                                    />
+                                </FormControl>
                                 <FormDescription>Default supplier when this part is bought</FormDescription>
                             </FormItem>
                             <FormField

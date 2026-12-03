@@ -14,6 +14,7 @@ import { StickyNote, Users, X } from "lucide-react";
 import { api } from "@/lib/api/generated";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { QuickComposer } from "@/components/QuickComposer";
 import {
@@ -108,19 +109,11 @@ export default function ShiftNotesPage() {
                             </button>
                         ))}
                         <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={highPriority}
-                                onChange={(e) => setHighPriority(e.target.checked)}
-                            />
+                            <Checkbox checked={highPriority} onCheckedChange={(v) => setHighPriority(v === true)} />
                             High priority
                         </label>
                         <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={ackRequired}
-                                onChange={(e) => setAckRequired(e.target.checked)}
-                            />
+                            <Checkbox checked={ackRequired} onCheckedChange={(v) => setAckRequired(v === true)} />
                             Requires acknowledgment
                         </label>
                     </div>

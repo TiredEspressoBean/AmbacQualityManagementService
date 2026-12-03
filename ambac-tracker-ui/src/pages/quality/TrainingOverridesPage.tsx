@@ -15,6 +15,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const isoDay = (d: Date) => format(d, "yyyy-MM-dd");
 
@@ -67,7 +68,7 @@ export function TrainingOverridesPage() {
                         </div>
                         {/* An override flagged as given wrongly is what QA looks at first. */}
                         <label className="flex items-center gap-2 pb-2 text-sm">
-                            <input type="checkbox" checked={flaggedOnly} onChange={(e) => setFlaggedOnly(e.target.checked)} />
+                            <Checkbox checked={flaggedOnly} onCheckedChange={(v) => setFlaggedOnly(v === true)} />
                             Flagged for review only ({flaggedCount})
                         </label>
                     </div>

@@ -11,6 +11,7 @@ import {
     DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -270,8 +271,8 @@ export function ReceiveExpectedLotDialog({
                     </div>
                     {shortBy < 0 && (
                         <label className="flex items-start gap-2 rounded-md border border-info/40 bg-info/10 p-3 text-sm">
-                            <input type="checkbox" className="mt-1" checked={acceptOverage}
-                                onChange={(e) => setAcceptOverage(e.target.checked)} />
+                            <Checkbox className="mt-0.5" checked={acceptOverage}
+                                onCheckedChange={(v) => setAcceptOverage(v === true)} />
                             <span>
                                 <span className="font-medium">{-shortBy} more than the {orderedQuantity} ordered.</span>{" "}
                                 Accept the overage — needed when it&rsquo;s beyond the tolerance your organization set.

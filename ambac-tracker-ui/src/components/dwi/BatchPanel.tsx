@@ -24,6 +24,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { PartContext } from "@/components/dwi/shared/PartContext";
 import { Loader2, Package, Lock, CheckCircle2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -438,13 +439,11 @@ export function BatchPanel({
                                         className={"flex items-center gap-2 rounded px-1 py-0.5 text-xs "
                                             + (p.held ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/50")}
                                     >
-                                        <input
-                                            type="checkbox"
-                                            className="h-3.5 w-3.5"
+                                        <Checkbox
                                             checked={!p.held && selectedIds.has(p.id)}
                                             disabled={Boolean(p.held)}
                                             aria-label={p.held ? `${p.label} — ${p.held}` : p.label}
-                                            onChange={() => toggle(p.id)}
+                                            onCheckedChange={() => toggle(p.id)}
                                         />
                                         <span className={"font-mono" + (inSealed ? " text-muted-foreground" : "")}>
                                             {p.label}
@@ -639,8 +638,8 @@ function LoadMembers({ batch, labels, held, candidates, onChange }: {
                     <div className="max-h-32 space-y-0.5 overflow-auto">
                         {candidates.map((p) => (
                             <label key={p.id} className="flex cursor-pointer items-center gap-2 text-xs">
-                                <input type="checkbox" className="h-3.5 w-3.5" checked={picked.has(p.id)}
-                                    onChange={() => setPicked((prev) => {
+                                <Checkbox checked={picked.has(p.id)}
+                                    onCheckedChange={() => setPicked((prev) => {
                                         const next = new Set(prev);
                                         if (next.has(p.id)) next.delete(p.id); else next.add(p.id);
                                         return next;
