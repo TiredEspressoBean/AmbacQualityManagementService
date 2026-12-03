@@ -128,6 +128,7 @@ import type { Schema as ApiSchema } from "@/lib/api/types";
 import { enumLabel, formatDate, formatDateTime, parseDateOnly } from "@/lib/date-only";
 import { toast } from "sonner";
 import { ReasonPromptDialog } from "@/components/change-control/ReasonPromptDialog";
+import { DONE_STATUSES } from "@/components/qa-progress-section";
 // `useRetrieveProcessWithSteps` returns the with-steps payload; this is the
 // shape adaptProcessSteps consumes.
 type ProcessRecord = ApiSchema<"ProcessWithSteps">;
@@ -1425,7 +1426,8 @@ export function WorkOrderControlPage() {
         return m;
     }, [wo?.steps]);
 
-    const completedCount = parts.filter((p) => p.status === "COMPLETED").length;
+    // Finished its route, by the same set as the WO detail's progress.
+    const completedCount = parts.filter((p) => DONE_STATUSES.has(p.status ?? "")).length;
     const progressPct = parts.length > 0 ? Math.round((completedCount / parts.length) * 100) : 0;
 
     // Which of the pending-work panels currently have content — each reports up

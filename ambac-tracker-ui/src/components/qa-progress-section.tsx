@@ -26,7 +26,10 @@ type QaProgressSectionProps = {
     onJumpToStatus?: (status: string) => void;
 };
 
-const DONE_STATUSES = new Set(['COMPLETED', 'DISMANTLED', 'SHIPPED', 'IN_STOCK', 'AWAITING_PICKUP']);
+/** A part that has finished its route: the server's PROGRESS_DONE_STATUSES. One set for
+ *  the WO detail and WO Control, which read 17% and 0% for one work order when Control
+ *  counted Completed alone (walk 2026-12-03). */
+export const DONE_STATUSES = new Set(['COMPLETED', 'DISMANTLED', 'SHIPPED', 'IN_STOCK', 'AWAITING_PICKUP']);
 
 export const QaProgressSection = memo(function QaProgressSection({ workOrder, parts, isLoadingParts, onJumpToStatus }: QaProgressSectionProps) {
     // Calculate progress stats
@@ -121,7 +124,8 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
             {/* QA Progress */}
             <Card>
                 <CardHeader className="pb-3">
-                    <CardTitle className="text-lg">QA Progress</CardTitle>
+                    {/* Parts that finished their route, as Control's "Progress" counts them. */}
+                    <CardTitle className="text-lg">Progress</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     {/* Progress Bar */}
