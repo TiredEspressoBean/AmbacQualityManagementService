@@ -55,7 +55,7 @@ import {
     SheetTitle,
 } from "@/components/ui/sheet";
 import { StatusBadge as WoStatusBadge } from "@/components/flow/overlays/StatusBadge";
-import { StatusBadge as PartStatusBadge, getStatusColors, STATUS_COLORS } from "@/components/ui/status-badge";
+import { StatusBadge as PartStatusBadge, getStatusColors } from "@/components/ui/status-badge";
 import {
     AlertTriangle,
     ArrowLeft,
@@ -1738,7 +1738,7 @@ export function WorkOrderControlPage() {
                         <div className="flex items-center gap-2 pt-1">
                             <AlertTriangle className="h-4 w-4 text-warning" />
                             <span className="text-sm font-semibold">Needs attention</span>
-                            <Badge variant="outline" className={STATUS_COLORS.warningLight}>
+                            <Badge variant="warning">
                                 {attentionCount}
                             </Badge>
                         </div>

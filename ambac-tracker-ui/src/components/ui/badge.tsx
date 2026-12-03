@@ -19,6 +19,19 @@ const badgeVariants = cva(
           "border-transparent bg-destructive text-destructive-foreground [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         outline:
           "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
+        // Soft tones (UQMES), the status badges' look: a token tint and border,
+        // foreground text that reads in both themes, the icon in the token's colour.
+        // Any badge can use them; StatusBadge only picks one.
+        success:
+          "border-success/40 bg-success/15 text-foreground [&>svg]:text-success [a&]:hover:bg-success/25",
+        warning:
+          "border-warning/40 bg-warning/15 text-foreground [&>svg]:text-warning [a&]:hover:bg-warning/25",
+        info:
+          "border-info/40 bg-info/15 text-foreground [&>svg]:text-info [a&]:hover:bg-info/25",
+        danger:
+          "border-destructive/40 bg-destructive/15 text-foreground [&>svg]:text-destructive [a&]:hover:bg-destructive/25",
+        muted:
+          "border-border bg-muted text-foreground [&>svg]:text-muted-foreground [a&]:hover:bg-muted/80",
       },
     },
     defaultVariants: {
