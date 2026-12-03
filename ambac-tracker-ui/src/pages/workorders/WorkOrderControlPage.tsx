@@ -2175,7 +2175,7 @@ export function WorkOrderControlPage() {
                                                 <span className="inline-flex items-center gap-1.5">
                                                     {/* The unit's own page: its history, its returns (walk 2026-11-30). */}
                                                     <Link to="/details/$model/$id" params={{ model: "Parts", id: String(p.id) }}
-                                                          className="text-primary underline-offset-2 hover:underline">
+                                                          className="link">
                                                         {p.serial}
                                                     </Link>
                                                     {p.split_from_lot && (

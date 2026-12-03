@@ -262,7 +262,7 @@ export function ReportExceptionDialog({
                     ) : kind === "QUARANTINE" ? (
                         <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
                             A quarantine holds a specific part and needs its own record.{" "}
-                            <Link to="/quality/ncrs/new" className="text-primary hover:underline">
+                            <Link to="/quality/ncrs/new" className="link">
                                 Raise an NCR
                             </Link>
                             .
@@ -270,7 +270,7 @@ export function ReportExceptionDialog({
                     ) : (
                         <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
                             A CAPA needs a problem statement, an owner and an investigation.{" "}
-                            <Link to="/quality/capas/new" className="text-primary hover:underline">
+                            <Link to="/quality/capas/new" className="link">
                                 Open the CAPA form
                             </Link>
                             .

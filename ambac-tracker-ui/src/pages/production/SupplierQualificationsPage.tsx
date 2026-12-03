@@ -153,7 +153,7 @@ export function SupplierQualificationsPage() {
                                 <TableCell className="font-mono text-xs">
                                     {/* The row's way in: the number opens the qualification. */}
                                     <Link to="/production/supplier-qualifications/$qualId/edit" params={{ qualId: String(q.id) }}
-                                          className="text-primary hover:underline">
+                                          className="link">
                                         {q.qualification_number}
                                     </Link>
                                 </TableCell>

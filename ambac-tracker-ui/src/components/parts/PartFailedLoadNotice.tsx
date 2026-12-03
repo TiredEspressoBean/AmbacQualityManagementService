@@ -27,7 +27,7 @@ export function PartFailedLoadNotice({ partId }: { partId: string }) {
                     <span>
                         In a failed load{ncr.step_name ? ` at ${ncr.step_name}` : ""} —{" "}
                         <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.id) }}
-                              className="font-mono text-primary underline-offset-2 hover:underline">
+                              className="font-mono link">
                             {ncr.ncr_number}
                         </Link>
                         {ncr.state === "CLOSED" ? " (closed)" : ""}

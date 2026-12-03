@@ -448,7 +448,7 @@ function CreateCapaForm() {
                         <p className="text-sm font-medium">
                             Raised for{" "}
                             <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(sourceNcr.id) }}
-                                  className="font-mono text-primary underline-offset-2 hover:underline">
+                                  className="font-mono link">
                                 {sourceNcr.ncr_number}
                             </Link>
                             {" "}— started from what it says; change anything that's wrong.

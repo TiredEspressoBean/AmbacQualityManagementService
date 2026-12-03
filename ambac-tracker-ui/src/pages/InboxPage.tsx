@@ -363,7 +363,7 @@ function CompleteTaskModal({
                                         href={doc.file_url}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="flex items-center gap-2 text-sm text-primary hover:underline"
+                                        className="flex items-center gap-2 text-sm link"
                                     >
                                         <FileText className="h-3 w-3" />
                                         {doc.file_name}

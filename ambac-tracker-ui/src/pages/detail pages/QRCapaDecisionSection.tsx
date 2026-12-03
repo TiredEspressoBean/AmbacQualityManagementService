@@ -28,7 +28,7 @@ function NcrCard({ report }: { report: Record<string, unknown> }) {
                     <p>
                         This failure is on{" "}
                         <Link to="/quality/ncrs/$ncrId" params={{ ncrId }}
-                              className="font-mono text-primary underline-offset-2 hover:underline">
+                              className="font-mono link">
                             {String(report.ncr_number ?? "its NCR")}
                         </Link>
                         . The decision on the part, and whether a CAPA is needed, are made there.

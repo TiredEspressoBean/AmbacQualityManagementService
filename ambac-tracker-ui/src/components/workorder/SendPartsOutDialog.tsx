@@ -132,7 +132,7 @@ export function SendPartsOutDialog({
 
                     <div>
                         <button type="button"
-                            className="flex items-center gap-1 text-xs text-primary hover:underline"
+                            className="flex items-center gap-1 text-xs link"
                             onClick={togglePickSpecific}>
                             <ChevronRight className={cn("h-3 w-3 transition-transform", pickSpecific && "rotate-90")} />
                             {pickSpecific ? `Pick specific units (${selected.size}/${total})` : "Pick specific units (optional)"}

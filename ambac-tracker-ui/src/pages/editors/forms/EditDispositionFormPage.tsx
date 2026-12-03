@@ -574,7 +574,7 @@ export default function EditDispositionFormPage() {
                                                     <span className="font-medium">Decides part of</span>
                                                     <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(disposition.ncr) }}
                                                           search={{ from_disposition: String(disposition.id) }}
-                                                          className="font-mono text-primary underline-offset-2 hover:underline">
+                                                          className="font-mono link">
                                                         {disposition.ncr_number}
                                                     </Link>
                                                     {disposition.severity && (

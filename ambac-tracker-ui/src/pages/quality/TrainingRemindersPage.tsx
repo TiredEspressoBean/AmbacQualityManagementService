@@ -91,7 +91,7 @@ export function TrainingRemindersPage() {
                                         <TableCell>
                                             {canManage ? (
                                                 <Link to="/quality/training/reminders/$scheduleId/edit" params={{ scheduleId: s.id }}
-                                                      className="font-medium text-primary hover:underline">
+                                                      className="font-medium link">
                                                     {s.name}
                                                 </Link>
                                             ) : s.name}

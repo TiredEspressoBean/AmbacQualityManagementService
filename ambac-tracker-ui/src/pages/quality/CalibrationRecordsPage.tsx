@@ -77,7 +77,7 @@ export function CalibrationRecordsPage() {
                                 <Link
                                     to="/quality/calibrations/records/$id/exposure"
                                     params={{ id: record.id }}
-                                    className="block text-xs text-primary hover:underline"
+                                    className="block text-xs link"
                                 >
                                     What it measured
                                 </Link>

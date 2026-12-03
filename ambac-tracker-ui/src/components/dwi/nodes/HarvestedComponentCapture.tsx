@@ -377,7 +377,7 @@ function OperatorRuntime({
                         ))}
                     </SelectContent>
                 </Select>
-                <button type="button" className="text-xs text-primary hover:underline disabled:opacity-50"
+                <button type="button" className="text-xs link disabled:opacity-50"
                         disabled={!unexpectedType} onClick={addUnexpected}>
                     + Add
                 </button>

@@ -218,7 +218,7 @@ export function CoresEditorPage() {
                                 <Link
                                     to="/reman/cores/$id"
                                     params={{ id: String(core.id) }}
-                                    className="font-mono text-sm font-medium text-primary hover:underline"
+                                    className="font-mono text-sm font-medium link"
                                 >
                                     {core.core_number}
                                 </Link>

@@ -127,7 +127,7 @@ export function StaffOrderPage() {
                                     <tr key={w.work_order_id} className="border-t">
                                         <td className="py-1.5">
                                             <Link to="/workorder/$workOrderId" params={{ workOrderId: w.work_order_id }}
-                                                  className="font-mono text-xs text-primary hover:underline">{w.erp_id}</Link>
+                                                  className="font-mono text-xs link">{w.erp_id}</Link>
                                         </td>
                                         <td className="py-1.5">
                                             <StatusBadge status={w.status} />
@@ -180,7 +180,7 @@ export function StaffOrderPage() {
                                     <tr key={`${s.shipment_id}-${s.line_number}`} className="border-t">
                                         <td className="py-1.5">
                                             <Link to="/production/shipments/$shipmentId" params={{ shipmentId: s.shipment_id }}
-                                                  className="font-mono text-xs text-primary hover:underline">{s.shipment_number}</Link>
+                                                  className="font-mono text-xs link">{s.shipment_number}</Link>
                                         </td>
                                         <td className="py-1.5 tabular-nums">{day(s.shipped_at)}</td>
                                         <td className="py-1.5">{s.line_number != null ? `L${s.line_number}` : "—"}</td>

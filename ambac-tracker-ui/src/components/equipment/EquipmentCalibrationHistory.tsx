@@ -55,7 +55,7 @@ export function EquipmentCalibrationHistory({ equipmentId }: { equipmentId: stri
                                         <Link
                                             to="/quality/calibrations/records/$id/exposure"
                                             params={{ id: r.id }}
-                                            className="ml-2 text-xs text-primary hover:underline"
+                                            className="ml-2 text-xs link"
                                         >
                                             What it measured
                                         </Link>

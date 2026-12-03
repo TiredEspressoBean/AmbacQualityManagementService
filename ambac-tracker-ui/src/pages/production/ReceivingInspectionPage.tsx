@@ -70,7 +70,7 @@ function CocCapture({ lotId, cocUrl, required }: { lotId: string; cocUrl?: strin
             {cocUrl ? (
                 <>
                     <span>Certificate of Conformance on file.</span>
-                    <a href={cocUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">View</a>
+                    <a href={cocUrl} target="_blank" rel="noreferrer" className="link">View</a>
                 </>
             ) : (
                 // A warning only where the item requires a CoC; elsewhere it's just absent.

@@ -331,7 +331,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                                                                             href={doc.file}
                                                                             target="_blank"
                                                                             rel="noopener noreferrer"
-                                                                            className="text-primary text-xs hover:underline flex-shrink-0"
+                                                                            className="link text-xs flex-shrink-0"
                                                                             onClick={(e) => e.stopPropagation()}
                                                                         >
                                                                             open

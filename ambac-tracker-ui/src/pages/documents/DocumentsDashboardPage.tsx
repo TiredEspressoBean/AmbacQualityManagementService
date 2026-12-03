@@ -229,7 +229,7 @@ export function DocumentsDashboardPage() {
                                 {recentDocs.length > 5 && (
                                     <Link
                                         to="/documents/list"
-                                        className="block text-xs text-center text-primary hover:underline pt-2"
+                                        className="block text-xs text-center link pt-2"
                                     >
                                         View all documents
                                     </Link>

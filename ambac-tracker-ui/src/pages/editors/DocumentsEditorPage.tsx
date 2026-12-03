@@ -126,7 +126,7 @@ export function DocumentsEditorPage() {
                         <Link
                             to="/documents/$id"
                             params={{ id: String(doc.id) }}
-                            className="text-primary hover:underline font-medium"
+                            className="link font-medium"
                         >
                             {doc.file_name}
                         </Link>

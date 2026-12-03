@@ -192,7 +192,7 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                             {((capa?.ncr_refs ?? []) as Schema<"CapaNcrRef">[]).map((n) => (
                                 <li key={String(n.id)} className="flex items-baseline gap-2">
                                     <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(n.id) }}
-                                          className="font-mono text-primary hover:underline">
+                                          className="font-mono link">
                                         {n.ncr_number}
                                     </Link>
                                     <span className="truncate text-sm text-muted-foreground">{n.description}</span>
@@ -219,7 +219,7 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                                         <Link
                                             to="/editor/quality-reports/$id/edit"
                                             params={{ id: String(id) }}
-                                            className="text-primary hover:underline"
+                                            className="link"
                                         >
                                             {name}
                                         </Link>
@@ -246,7 +246,7 @@ export function CapaOverviewTab({ capa }: CapaOverviewTabProps) {
                                         <Link
                                             to="/production/dispositions/$id/edit"
                                             params={{ id: String(id) }}
-                                            className="text-primary hover:underline"
+                                            className="link"
                                         >
                                             {name}
                                         </Link>

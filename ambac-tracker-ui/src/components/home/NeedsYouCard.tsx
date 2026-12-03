@@ -81,7 +81,7 @@ export function NeedsYouCard({ limit = 8 }: { limit?: number }) {
                                 </li>
                             ))}
                         </ul>
-                        <Link to="/inbox" className="inline-flex items-center gap-1 px-2 pt-2 text-sm text-primary hover:underline">
+                        <Link to="/inbox" className="inline-flex items-center gap-1 px-2 pt-2 text-sm link">
                             See all in Inbox{total > rows.length ? ` (${total})` : ""} <ArrowRight className="h-3 w-3" />
                         </Link>
                     </>

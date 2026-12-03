@@ -328,7 +328,7 @@ export function IntegrationDetailPage() {
                         )}
                         {item.auth_docs_url && (
                             <a href={item.auth_docs_url} target="_blank" rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1">
+                                className="inline-flex items-center gap-1 text-xs link mt-1">
                                 How to get credentials <ExternalLink className="h-3 w-3" />
                             </a>
                         )}

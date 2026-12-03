@@ -338,7 +338,7 @@ function OrganizationSettingsBody() {
                 <CardContent>
                     <Link
                         to="/admin/users"
-                        className="inline-flex items-center text-sm font-medium text-primary hover:underline"
+                        className="inline-flex items-center text-sm font-medium link"
                     >
                         Go to User Management →
                     </Link>

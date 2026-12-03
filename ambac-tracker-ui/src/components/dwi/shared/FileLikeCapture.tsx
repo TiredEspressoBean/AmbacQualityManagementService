@@ -119,7 +119,7 @@ export function FileLikeCaptureView(
                                         href={fileUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-primary hover:underline"
+                                        className="link"
                                     >
                                         View
                                     </a>

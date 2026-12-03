@@ -226,7 +226,7 @@ export function HarvestedComponentsPage() {
                         <Link
                             to="/reman/cores/$id"
                             params={{ id: String(component.core) }}
-                            className="font-mono text-primary hover:underline"
+                            className="font-mono link"
                         >
                             {component.core_number}
                         </Link>
@@ -272,7 +272,7 @@ export function HarvestedComponentsPage() {
                                 <Link
                                     to="/details/$model/$id"
                                     params={{ model: "Parts", id: String(component.component_part) }}
-                                    className="font-mono text-primary hover:underline"
+                                    className="font-mono link"
                                 >
                                     {component.component_part_erp_id}
                                 </Link>

@@ -155,7 +155,7 @@ export function BillingPage() {
                 <CardContent className="pt-6">
                     <p className="text-center text-muted-foreground">
                         Online billing coming soon. Contact{" "}
-                        <a href="mailto:sales@example.com" className="text-primary hover:underline">
+                        <a href="mailto:sales@example.com" className="link">
                             sales@example.com
                         </a>{" "}
                         to upgrade your plan.

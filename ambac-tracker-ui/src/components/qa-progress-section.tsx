@@ -270,7 +270,7 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                     <Link
                         to="/workorder/$workOrderId/control"
                         params={{ workOrderId: workOrder.id }}
-                        className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                        className="inline-flex items-center gap-1 text-xs link"
                     >
                         View in Control Center →
                     </Link>

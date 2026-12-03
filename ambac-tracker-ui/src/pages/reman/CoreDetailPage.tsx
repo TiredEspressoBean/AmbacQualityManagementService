@@ -291,7 +291,7 @@ export function CoreDetailPage() {
                                 <p className="text-sm text-muted-foreground">For order</p>
                                 {core.order ? (
                                     <Link to="/production/orders/$orderId" params={{ orderId: String(core.order) }}
-                                          className="text-primary hover:underline">
+                                          className="link">
                                         {core.order_number ?? "View order"}
                                     </Link>
                                 ) : (
@@ -502,7 +502,7 @@ export function CoreDetailPage() {
                                                 <Link
                                                     to="/details/$model/$id"
                                                     params={{ model: "Parts", id: String(component.component_part) }}
-                                                    className="font-mono text-primary hover:underline"
+                                                    className="font-mono link"
                                                 >
                                                     {component.component_part_erp_id}
                                                 </Link>

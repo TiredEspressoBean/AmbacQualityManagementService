@@ -142,7 +142,7 @@ function ScorecardCard({ id, name }: { id: string; name: string }) {
                             />
                         </div>
                         <div className="mt-3 text-right">
-                            <Link {...scarLink} className="text-sm text-primary hover:underline">
+                            <Link {...scarLink} className="text-sm link">
                                 View SCARs →
                             </Link>
                         </div>

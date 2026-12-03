@@ -196,7 +196,7 @@ export function ApprovalsOverviewPage() {
                                     <Link
                                         to="/approvals/history"
                                         search={{ status: "PENDING", myRequests: undefined }}
-                                        className="block text-sm text-center text-primary hover:underline pt-2"
+                                        className="block text-sm text-center link pt-2"
                                     >
                                         View all {pendingCount} pending approvals
                                     </Link>
@@ -293,7 +293,7 @@ export function ApprovalsOverviewPage() {
                                     <Link
                                         to="/approvals/history"
                                         search={{ status: undefined, myRequests: true }}
-                                        className="block text-sm text-center text-primary hover:underline pt-2"
+                                        className="block text-sm text-center link pt-2"
                                     >
                                         View all {myRequests.length} requests
                                     </Link>

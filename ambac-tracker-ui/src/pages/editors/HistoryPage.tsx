@@ -136,7 +136,7 @@ function ObjectCell({ entry }: { entry: any }) {
             <Link
                 to={link}
                 title={display}
-                className="line-clamp-2 max-w-60 font-medium text-primary hover:underline"
+                className="line-clamp-2 max-w-60 font-medium link"
             >
                 {display}
             </Link>

@@ -153,7 +153,7 @@ export function MeasurementDefinitionsPage() {
                     priority: 1,
                     renderCell: (m) => (
                         <Link to="/editor/steps/$id/edit" params={{ id: String(m.step) }}
-                            className="text-primary hover:underline">
+                            className="link">
                             {m.step_name}
                         </Link>
                     ),

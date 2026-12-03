@@ -166,7 +166,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/details/$model/$id"
                                 params={{ model: 'PartTypes', id: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(label)}
                             </Link>
@@ -180,7 +180,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/details/$model/$id"
                                 params={{ model: 'Orders', id: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(label)}
                             </Link>
@@ -194,7 +194,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/details/$model/$id"
                                 params={{ model: 'Steps', id: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(label)}
                             </Link>
@@ -213,7 +213,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/workorder/$workOrderId/control"
                                 params={{ workOrderId: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(label)}
                             </Link>
@@ -227,7 +227,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/production/shipments/$shipmentId"
                                 params={{ shipmentId: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(value)}
                             </Link>
@@ -260,7 +260,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/editor/quality-reports"
                                 search={{ part: String(partId) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {text}
                             </Link>
@@ -1037,7 +1037,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         const suffix = info.status ? ` · ${info.status}` : '';
                         if (!info.id) return `${label}${suffix}`;
                         return (
-                            <Link to="/details/$model/$id" params={{ model: 'Parts', id: String(info.id) }} className="text-primary hover:underline font-medium">
+                            <Link to="/details/$model/$id" params={{ model: 'Parts', id: String(info.id) }} className="link font-medium">
                                 {label}{suffix}
                             </Link>
                         );
@@ -1047,7 +1047,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         const text = info.process_name ? `${info.process_name} › ${info.name}` : info.name;
                         if (!info.id) return text;
                         return (
-                            <Link to="/details/$model/$id" params={{ model: 'Steps', id: String(info.id) }} className="text-primary hover:underline font-medium">
+                            <Link to="/details/$model/$id" params={{ model: 'Steps', id: String(info.id) }} className="link font-medium">
                                 {text}
                             </Link>
                         );
@@ -1072,7 +1072,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         if (!info) return '—';
                         if (!info.id) return info.file_name || '—';
                         return (
-                            <Link to="/details/$model/$id" params={{ model: 'Documents', id: String(info.id) }} className="text-primary hover:underline font-medium">
+                            <Link to="/details/$model/$id" params={{ model: 'Documents', id: String(info.id) }} className="link font-medium">
                                 {info.file_name || 'Attachment'}
                             </Link>
                         );
@@ -1245,7 +1245,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/details/$model/$id"
                                 params={{ model: 'Parts', id: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 View part
                             </Link>
@@ -1258,7 +1258,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                 <Link
                                     to="/details/$model/$id"
                                     params={{ model: 'Steps', id: String(info.id) }}
-                                    className="text-primary hover:underline font-medium"
+                                    className="link font-medium"
                                 >
                                     {info.name || 'Step'}
                                 </Link>
@@ -1276,7 +1276,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             <Link
                                 to="/workorder/$workOrderId/control"
                                 params={{ workOrderId: String(id) }}
-                                className="text-primary hover:underline font-medium"
+                                className="link font-medium"
                             >
                                 {String(label)}
                             </Link>
@@ -1291,7 +1291,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                         key={id}
                                         to="/details/$model/$id"
                                         params={{ model: 'QualityReports', id: String(id) }}
-                                        className="text-primary hover:underline text-sm"
+                                        className="link text-sm"
                                     >
                                         {value.length > 1 ? `View report ${i + 1}` : 'View report'}
                                     </Link>
@@ -1462,7 +1462,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                 <Link
                                     to="/details/$model/$id"
                                     params={{ model: String(routeModel), id: String(objectPk) }}
-                                    className="text-primary hover:underline font-medium"
+                                    className="link font-medium"
                                 >
                                     {objectRepr}
                                 </Link>

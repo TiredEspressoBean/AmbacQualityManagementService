@@ -174,7 +174,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                         <p className="text-sm text-muted-foreground">
                             Its parts and decisions moved to{" "}
                             <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.combined_into) }}
-                                  className="text-primary underline-offset-2 hover:underline">{ncr.combined_into_number}</Link>.
+                                  className="link">{ncr.combined_into_number}</Link>.
                         </p>
                     ) : (
                         <p className="text-sm text-muted-foreground">Nothing has been put up for a decision yet.</p>
@@ -229,7 +229,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                                             {m.disposition_id ? (
                                                 <Link to="/production/dispositions/$id/edit"
                                                       params={{ id: String(m.disposition_id) }}
-                                                      className="font-mono text-primary underline-offset-2 hover:underline">
+                                                      className="font-mono link">
                                                     {m.disposition_number}
                                                 </Link>
                                             ) : <span className="text-muted-foreground">
@@ -244,7 +244,7 @@ function MembersCard({ ncr, onChanged, canAdd }: { ncr: Ncr; onChanged: () => vo
                                                     {m.material_lot_id && (
                                                         <Link to="/production/receiving-inspection/$lotId"
                                                               params={{ lotId: String(m.material_lot_id) }}
-                                                              className="block text-xs text-primary underline-offset-2 hover:underline">
+                                                              className="block text-xs link">
                                                             Confirm or decline on the lot
                                                         </Link>
                                                     )}
@@ -840,7 +840,7 @@ function FoundCard({ ncr }: { ncr: Ncr }) {
             <CardContent className="space-y-2 text-sm">
                 {row("Work order", ncr.work_order
                     ? <Link to="/workorder/$workOrderId" params={{ workOrderId: String(ncr.work_order) }}
-                            className="text-primary underline-offset-2 hover:underline">{ncr.work_order_erp_id}</Link>
+                            className="link">{ncr.work_order_erp_id}</Link>
                     : null)}
                 {row("Step", ncr.step_name)}
                 {ncr.batch_execution && row("Failed batch load", `${ncr.members.length} parts`)}
@@ -850,14 +850,14 @@ function FoundCard({ ncr }: { ncr: Ncr }) {
                 {/* Combined NCRs, both ways (services/qms/ncr.combine_ncrs). */}
                 {ncr.combined_into && row("Combined into",
                     <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.combined_into) }}
-                          className="font-mono text-primary underline-offset-2 hover:underline">
+                          className="font-mono link">
                         {ncr.combined_into_number}
                     </Link>)}
                 {ncr.combined_from.length > 0 && row("Combined from",
                     <span className="flex flex-wrap justify-end gap-x-2">
                         {ncr.combined_from.map((n) => (
                             <Link key={String(n.id)} to="/quality/ncrs/$ncrId" params={{ ncrId: String(n.id) }}
-                                  className="font-mono text-primary underline-offset-2 hover:underline">
+                                  className="font-mono link">
                                 {n.ncr_number}
                             </Link>
                         ))}
@@ -894,7 +894,7 @@ function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                     <p className="text-muted-foreground">
                         Combined into{" "}
                         <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(ncr.combined_into) }}
-                              className="text-primary underline-offset-2 hover:underline">{ncr.combined_into_number}</Link>
+                              className="link">{ncr.combined_into_number}</Link>
                         {" "}— its CAPA decision is made there.
                     </p>
                 ) : decision ? (
@@ -928,7 +928,7 @@ function CapaCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                     <div className="space-y-1">
                         {ncr.capa_refs.map((c) => (
                             <Link key={String(c.id)} to="/quality/capas/$id" params={{ id: String(c.id) }}
-                                  className="flex items-center gap-1.5 font-mono text-primary underline-offset-2 hover:underline">
+                                  className="flex items-center gap-1.5 font-mono link">
                                 <ExternalLink className="h-3.5 w-3.5" /> {String(c.capa_number)}
                             </Link>
                         ))}
