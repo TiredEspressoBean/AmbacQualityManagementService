@@ -86,7 +86,7 @@ function IntegrationCard({ item }: { item: CatalogItem }) {
 }
 
 export function IntegrationsPage() {
-    const { data: catalog, isLoading, isError, error, refetch } = useIntegrationsCatalog();
+    const { data: catalog, isLoading, isError, error, refetch } = useIntegrationsCatalog({ suppressGlobalError: true });
 
     const configured = catalog?.filter(i => i.status !== "not_configured") ?? [];
     const available = catalog?.filter(i => i.status === "not_configured") ?? [];
