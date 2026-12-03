@@ -137,15 +137,23 @@ export function NcrListPage() {
                         />
                     ) : null,
                 })] : []),
+                // Opened under the number, "What's wrong" wrapping to two lines, Found at
+                // from 2xl only: the table must fit at 1440 and at 1600 with the filter rail
+                // (it ran 1194 in a 1115 box, Opened under the sticky Details).
                 col({
                     header: "NCR #",
-                    renderCell: (n) => <span className="font-mono font-medium">{n.ncr_number}</span>,
+                    renderCell: (n) => (
+                        <div>
+                            <div className="font-mono font-medium">{n.ncr_number}</div>
+                            <div className="text-xs text-muted-foreground">{formatDate(n.created_at)}</div>
+                        </div>
+                    ),
                 }),
                 col({ header: "Covers", renderCell: covers }),
                 col({
                     header: "What's wrong",
                     renderCell: (n) => (
-                        <span className="max-w-[320px] truncate block" title={n.description}>
+                        <span className="line-clamp-2 min-w-[12rem] max-w-[20rem]" title={n.description}>
                             {n.description || <span className="text-muted-foreground">—</span>}
                         </span>
                     ),
@@ -168,13 +176,8 @@ export function NcrListPage() {
                 }),
                 col({
                     header: "Found at",
-                    priority: 3,
+                    priority: 5,
                     renderCell: (n) => n.step_name ?? <span className="text-muted-foreground">—</span>,
-                }),
-                col({
-                    header: "Opened",
-                    priority: 3,
-                    renderCell: (n) => formatDate(n.created_at),
                 }),
             ]}
             generateDetailLink={(n) => `/quality/ncrs/${n.id}`}
