@@ -163,8 +163,11 @@ export function NavPagesCollapsible({
     return (
         <SidebarGroup>
             <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+                {/* A real button: the trigger rendered as a <div aria-expanded>, which the
+                    keyboard couldn't reach (walk 2026-12-03). */}
                 <CollapsibleTrigger asChild>
-                    <SidebarGroupLabel className="cursor-pointer hover:bg-sidebar-accent rounded-md transition-colors flex items-center justify-between pr-2">
+                    <SidebarGroupLabel asChild className="w-full cursor-pointer hover:bg-sidebar-accent rounded-md transition-colors flex items-center justify-between pr-2">
+                        <button type="button">
                         <span className="flex items-center gap-2">
                             <span>{title}</span>
                             {!isOpen && totalBadge > 0 && (
@@ -179,6 +182,7 @@ export function NavPagesCollapsible({
                                 isOpen && "rotate-180"
                             )}
                         />
+                        </button>
                     </SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
