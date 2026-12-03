@@ -39,7 +39,7 @@ function tone(u: number | null): string {
   if (u == null) return "bg-muted/30 text-muted-foreground";
   if (u >= 1) return "bg-destructive text-destructive-foreground";
   if (u >= 0.85) return "bg-warning text-warning-foreground";
-  if (u >= 0.6) return "bg-success/60 text-success-foreground";
+  if (u >= 0.6) return "bg-success/80 text-success-foreground";
   if (u > 0) return "bg-success/25";
   return "bg-muted/30 text-muted-foreground";
 }
@@ -54,7 +54,7 @@ function coverTone(remaining: number, available: number): string {
   if (available <= 0) return "bg-muted/30 text-muted-foreground";
   const left = remaining / available;
   if (left <= 0.15) return "bg-warning text-warning-foreground";
-  if (left <= 0.4) return "bg-success/60 text-success-foreground";
+  if (left <= 0.4) return "bg-success/80 text-success-foreground";
   return "bg-success/25";
 }
 
@@ -695,7 +695,7 @@ export function CapacityPlanningPage() {
               <span className="h-3 w-6 rounded bg-success/25" /> under 60%
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-3 w-6 rounded bg-success/60" /> 60–85%
+              <span className="h-3 w-6 rounded bg-success/80" /> 60–85%
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-3 w-6 rounded bg-warning" /> 85–100% (tight)
