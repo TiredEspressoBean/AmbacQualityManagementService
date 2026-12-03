@@ -48,10 +48,10 @@ export function LotHoldBadges({ lot }: { lot: Lot }) {
     return (
         <>
             {holds.map((code) => (
-                <Badge key={code} variant="outline" className="border-amber-400 text-amber-700">{HOLD_LABELS[code] ?? code}</Badge>
+                <Badge key={code} variant="warning">{HOLD_LABELS[code] ?? code}</Badge>
             ))}
             {lot.shelf_life_status === "WARNING" && !holds.includes("SHELF_LIFE_EXPIRED") && (
-                <Badge variant="outline" className="border-amber-400 text-amber-700">Nearing expiry</Badge>
+                <Badge variant="warning">Nearing expiry</Badge>
             )}
         </>
     );

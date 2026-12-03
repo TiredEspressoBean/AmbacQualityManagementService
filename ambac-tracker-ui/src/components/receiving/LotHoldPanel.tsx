@@ -79,7 +79,7 @@ export function LotHoldPanel({ lot }: { lot: Lot }) {
     return (
         <div className="space-y-2">
             {holds.length > 1 && (
-                <p className="text-sm font-medium text-amber-700">Held for {holds.length} reasons — each clears on its own.</p>
+                <p className="text-sm font-medium text-warning">Held for {holds.length} reasons — each clears on its own.</p>
             )}
             {holds.map((code) => <HoldCard key={code} lot={lot} reason={code} several={holds.length > 1} />)}
         </div>
@@ -103,9 +103,9 @@ function HoldCard({ lot, reason, several }: { lot: Lot; reason: string; several:
         apiErrorMessage(err) ?? fallback;
 
     return (
-        <div className="space-y-3 rounded-md border border-amber-300 bg-amber-50/50 p-3 text-sm dark:bg-amber-950/20">
+        <div className="space-y-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
             <div className="flex items-center gap-2 font-medium">
-                <ShieldAlert className="h-4 w-4 text-amber-600" />
+                <ShieldAlert className="h-4 w-4 text-warning" />
                 Held at receiving: {HOLD_LABELS[reason] ?? reason}
             </div>
             {selfClearing && HOW_TO_CLEAR[reason] && (

@@ -151,7 +151,7 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
                             {/* Back-recording a known-late delivery is legitimate, so warn,
                                 don't refuse — a mistyped month counts as late from day one. */}
                             {promisedDate && promisedDate < todayLocal() && (
-                                <p className="text-xs text-amber-700 dark:text-amber-400">
+                                <p className="text-xs text-warning">
                                     That date has passed — the delivery counts as late from the start.
                                 </p>
                             )}

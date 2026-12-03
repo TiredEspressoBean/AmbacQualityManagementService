@@ -146,7 +146,7 @@ export function ExpectFromShortagesDialog({ rows, open, onOpenChange, onDone }: 
                                     <Input id={`efs-d-${i}`} type="date"
                                         value={d.promised} onChange={(e) => update(i, { promised: e.target.value })} />
                                     {d.promised && d.promised < todayLocal() && (
-                                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                                        <p className="text-xs text-warning">
                                             Already passed — counts as late from the start.
                                         </p>
                                     )}

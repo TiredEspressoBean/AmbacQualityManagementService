@@ -253,7 +253,7 @@ export function ReceiveExpectedLotDialog({
                                 />
                             )}
                             {short && shortBy < 0 && (
-                                <p className="text-xs text-amber-600">
+                                <p className="text-xs text-warning">
                                     Ordered {orderedQuantity} — booking in what actually arrived.
                                 </p>
                             )}
@@ -269,7 +269,7 @@ export function ReceiveExpectedLotDialog({
                         </div>
                     </div>
                     {shortBy < 0 && (
-                        <label className="flex items-start gap-2 rounded-md border border-sky-300 bg-sky-50/50 p-3 text-sm dark:bg-sky-950/20">
+                        <label className="flex items-start gap-2 rounded-md border border-info/40 bg-info/10 p-3 text-sm">
                             <input type="checkbox" className="mt-1" checked={acceptOverage}
                                 onChange={(e) => setAcceptOverage(e.target.checked)} />
                             <span>
@@ -279,7 +279,7 @@ export function ReceiveExpectedLotDialog({
                         </label>
                     )}
                     {shortBy > 0 && (
-                        <fieldset className="space-y-2 rounded-md border border-amber-300 bg-amber-50/50 p-3 dark:bg-amber-950/20">
+                        <fieldset className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3">
                             <legend className="px-1 text-sm font-medium">
                                 {shortBy} fewer than the {orderedQuantity} on order. What does the packing slip say?
                             </legend>
@@ -307,7 +307,7 @@ export function ReceiveExpectedLotDialog({
                             <Input id="rel-heat" className="font-mono" value={heatNumber}
                                 onChange={(e) => setHeatNumber(e.target.value)} />
                             {requiresHeatNumber && !heatNumber.trim() && (
-                                <p className="text-xs text-amber-600">Without it the lot is held until it&rsquo;s entered.</p>
+                                <p className="text-xs text-warning">Without it the lot is held until it&rsquo;s entered.</p>
                             )}
                         </div>
                         <div className="space-y-1.5">
