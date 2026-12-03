@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowLeft, Building2, Upload, X, Loader2, Plus, Globe } from "lucide-react";
-import { useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 
 import { useTenantSettings } from "@/hooks/useTenantSettings";
 import { useUpdateTenantSettings } from "@/hooks/useUpdateTenantSettings";
@@ -117,9 +117,10 @@ export function OrganizationSettingsPage() {
         }
     }, [settings?.allowed_domains]);
 
-    const form = useForm<FormValues>({
-        resolver: zodResolver(formSchema),
-        values: settings ? {
+    // Built once per load and passed as defaultValues too: RHF applies `values` in an
+    // effect after the first render, so fields first rendered undefined and went
+    // uncontrolled → controlled (and a Radix Select may blank on that switch).
+    const loadedValues = useMemo<FormValues | undefined>(() => settings ? {
             name: settings.name,
             contact_email: settings.contact_email || "",
             contact_phone: settings.contact_phone || "",
@@ -138,7 +139,11 @@ export function OrganizationSettingsPage() {
             sign_in_notice: (settings.settings as { sign_in_notice?: string } | undefined)?.sign_in_notice ?? "",
             sign_in_notice_requires_ack: !!(settings.settings as { sign_in_notice_requires_ack?: boolean } | undefined)?.sign_in_notice_requires_ack,
             ...cycleCountDefaults((settings.settings as { cycle_count?: CycleCountSettings } | undefined)?.cycle_count),
-        } : undefined,
+        } : undefined, [settings]);
+    const form = useForm<FormValues>({
+        resolver: zodResolver(formSchema),
+        defaultValues: loadedValues,
+        values: loadedValues,
     });
 
     const onSubmit = async (values: FormValues) => {
