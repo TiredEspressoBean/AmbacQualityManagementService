@@ -568,7 +568,7 @@ function OrderFormBody({ isEditing, orderId, order }: {
             {isEditing && orderId && (
                 <div className="mt-8 space-y-4">
                     <h3 className="text-lg font-semibold">Attach Documents</h3>
-                    <DocumentUploader objectId={orderId} contentType="orders" />
+                    <DocumentUploader objectId={orderId} contentType="orders" title="" />
                 </div>
             )}
             {isEditing && orderId && (

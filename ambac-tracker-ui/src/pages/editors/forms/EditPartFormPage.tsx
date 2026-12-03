@@ -373,7 +373,7 @@ export default function PartFormPage() {
             {mode === "edit" && partId && (
                 <div className="max-w-3xl mx-auto py-6">
                     <h3 className="text-lg font-semibold">Attach Documents</h3>
-                    <DocumentUploader objectId={partId} contentType="parts"/>
+                    <DocumentUploader objectId={partId} contentType="parts" title=""/>
                 </div>)}
             {mode === "edit" && partId && (
                 <div className="max-w-3xl mx-auto py-6">

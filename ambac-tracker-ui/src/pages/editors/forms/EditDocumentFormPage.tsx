@@ -392,18 +392,20 @@ export default function DocumentFormPage() {
                     className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
                     <ArrowLeft className="mr-1 h-4 w-4" /> Documents
                 </Link>
-                <h1 className="text-3xl font-bold tracking-tight mb-2">
-                    {mode === "edit" ? "Edit document" : "Upload document"}
-                </h1>
-                {mode === "edit" && document && (
-                    <p className="text-muted-foreground mb-6">
-                        Editing: {document.file_name} (v{document.version || 1})
-                    </p>
-                )}
+                <div className="mb-8">
+                    <h1 className="text-3xl font-bold tracking-tight">
+                        {mode === "edit" ? "Edit document" : "Upload document"}
+                    </h1>
+                    {mode === "edit" && document && (
+                        <p className="text-muted-foreground">
+                            Editing: {document.file_name} (v{document.version || 1})
+                        </p>
+                    )}
+                </div>
 
                 {/* Said up front rather than refused on Save (walk 2026-10-26). */}
                 {isUnderReview && (
-                    <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                    <div className="mb-6 rounded-lg border border-warning/50 bg-warning/10 p-4 text-sm text-foreground">
                         <strong>Under review — can&rsquo;t be changed while approvers are looking at it.</strong>{" "}
                         If you asked for the approval, withdraw the request from the document&rsquo;s{" "}
                         <Link to="/documents/$id" params={{ id: String(documentId) }} className="underline">Approval tab</Link>;
@@ -425,13 +427,13 @@ export default function DocumentFormPage() {
                             <FormItem>
                                 <FormLabel required={mode === "create"}>Document File</FormLabel>
                                 {isFileLocked ? (
-                                    <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
-                                        <p className="text-sm text-yellow-800">
+                                    <div className="rounded-lg border border-warning/50 bg-warning/10 p-4">
+                                        <p className="text-sm text-foreground">
                                             <strong>File locked:</strong> This document has been approved/released.
                                             To change the file, create a new revision from the document detail page.
                                         </p>
                                         {document?.file_name && (
-                                            <p className="mt-2 text-sm text-yellow-700">
+                                            <p className="mt-2 text-sm text-muted-foreground">
                                                 Current file: <span className="font-medium">{document.file_name}</span>
                                             </p>
                                         )}
@@ -449,18 +451,18 @@ export default function DocumentFormPage() {
                                                 }
                                             }}
                                             dropzoneOptions={{ maxFiles: 1, maxSize: DOCUMENT_MAX_BYTES }}
-                                            className="relative bg-background rounded-lg p-2"
+                                            className="relative bg-background rounded-lg"
                                         >
                                             <FileInput
                                                 id="fileInput"
-                                                className="outline-dashed outline-1 outline-slate-500"
+                                                className="rounded-lg border border-dashed border-muted-foreground/60"
                                             >
                                                 <div className="flex items-center justify-center flex-col p-8 w-full">
-                                                    <CloudUpload className="text-gray-500 w-10 h-10" />
-                                                    <p className="mb-1 text-sm text-gray-500 dark:text-gray-400">
+                                                    <CloudUpload className="text-muted-foreground w-10 h-10" />
+                                                    <p className="mb-1 text-sm text-muted-foreground">
                                                         <span className="font-semibold">Click to upload</span> or drag and drop
                                                     </p>
-                                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                    <p className="text-xs text-muted-foreground">
                                                         PDF, Office, images, CAD and text, up to {DOCUMENT_MAX_LABEL}
                                                     </p>
                                                 </div>
@@ -666,12 +668,8 @@ export default function DocumentFormPage() {
 
                     {/* Submit Button */}
                     <div className="flex justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => navigate({ to: "/documents/list" })}
-                        >
-                            Cancel
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/documents/list">Cancel</Link>
                         </Button>
                         <Button
                             type="submit"

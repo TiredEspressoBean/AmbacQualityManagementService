@@ -357,7 +357,7 @@ export default function ProcessFormPage() {
                 <div className="max-w-3xl mx-auto py-6 space-y-6">
                     <div>
                         <h3 className="text-lg font-semibold">Attach Documents</h3>
-                        <DocumentUploader objectId={processId} contentType="processes"/>
+                        <DocumentUploader objectId={processId} contentType="processes" title=""/>
                     </div>
                     <TrainingRequirementsEditor
                         scope={{process: processId}}

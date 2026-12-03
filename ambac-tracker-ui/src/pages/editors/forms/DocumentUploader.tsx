@@ -91,7 +91,8 @@ export function DocumentUploader({
 
     return (
         <div className={compact ? "space-y-2" : "space-y-4"}>
-            {!compact && <h4 className="font-medium">{title}</h4>}
+            {/* title="" when the page already heads the section ("Attach Documents"). */}
+            {!compact && title && <h4 className="font-medium">{title}</h4>}
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className={compact ? "flex items-end gap-2" : "space-y-4"}>
                     <FormField

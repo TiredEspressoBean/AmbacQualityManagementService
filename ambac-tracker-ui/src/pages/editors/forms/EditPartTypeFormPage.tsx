@@ -546,7 +546,7 @@ export default function PartTypeFormPage() {
 
             <div className="max-w-3xl mx-auto py-6">
                 <h3 className="text-lg font-semibold">Attach Documents</h3>
-                <DocumentUploader objectId={partTypeId} contentType="parttypes"/>
+                <DocumentUploader objectId={partTypeId} contentType="parttypes" title=""/>
             </div>)}
     </div>);
 }

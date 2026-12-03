@@ -493,7 +493,7 @@ export default function WorkOrderFormPage() {
             {mode === "edit" && workOrderId && (
                 <div className="max-w-3xl mx-auto py-6">
                     <h3 className="text-lg font-semibold">Attach Documents</h3>
-                    <DocumentUploader objectId={workOrderId} contentType="workorder"/>
+                    <DocumentUploader objectId={workOrderId} contentType="workorder" title=""/>
                 </div>)}
             {mode === "edit" && workOrderId && (
                 <div className="max-w-3xl mx-auto py-6">

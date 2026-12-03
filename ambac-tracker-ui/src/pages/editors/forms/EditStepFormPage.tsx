@@ -502,7 +502,7 @@ export default function StepFormPage() {
             {mode === "edit" && stepId && (
                 <div className="max-w-3xl mx-auto py-6">
                     <h3 className="text-lg font-semibold">Attach Documents</h3>
-                    <DocumentUploader objectId={stepId} contentType="steps"/>
+                    <DocumentUploader objectId={stepId} contentType="steps" title=""/>
                 </div>)}
             {mode === "edit" && stepId && (
                 <div className="max-w-3xl mx-auto py-6">
