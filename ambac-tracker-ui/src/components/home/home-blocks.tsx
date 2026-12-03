@@ -482,7 +482,7 @@ function StatTile({
 }) {
     const isZero = value === 0 || value === "0" || value === "0%";
     const valueClass = isZero
-        ? "text-muted-foreground/50"
+        ? "text-muted-foreground"
         : variant === "danger"
             ? "text-destructive"
             : variant === "warning"
@@ -906,7 +906,7 @@ function NcrAgingBlock() {
                     {buckets.map((b) => (
                         <div key={b.bucket} className="min-w-[110px] flex-1 rounded-lg border bg-card px-3 py-2">
                             <div className="truncate text-xs text-muted-foreground">{b.bucket}</div>
-                            <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${b.count === 0 ? "text-muted-foreground/50" : ""}`}>{b.count}</div>
+                            <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${b.count === 0 ? "text-muted-foreground" : ""}`}>{b.count}</div>
                         </div>
                     ))}
                 </div>
