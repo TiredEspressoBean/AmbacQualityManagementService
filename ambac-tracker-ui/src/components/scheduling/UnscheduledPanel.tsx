@@ -22,25 +22,25 @@ import { formatDate } from "@/lib/date-only";
 
 // Severity drives the accent only — the ordering itself is the backend's.
 const TONE: Record<UnscheduledReason, string> = {
-  on_hold: "border-l-amber-500",
-  not_released: "border-l-amber-500",
-  no_process: "border-l-red-500",
+  on_hold: "border-l-warning",
+  not_released: "border-l-warning",
+  no_process: "border-l-destructive",
   // A work order with no parts is real demand not yet broken into units — act on it.
-  no_units: "border-l-amber-500",
-  awaiting_shipment: "border-l-sky-500",
+  no_units: "border-l-warning",
+  awaiting_shipment: "border-l-info",
   no_open_units: "border-l-muted-foreground/40",
-  no_routing: "border-l-red-500",
-  no_timings: "border-l-red-500",
-  unstaffable: "border-l-red-500",
-  machine_down: "border-l-red-500",
-  tooling_unavailable: "border-l-red-500",
-  deviation_expired: "border-l-red-500",
-  outside_horizon: "border-l-sky-500",
-  material_gated: "border-l-amber-500",
-  material_short: "border-l-amber-500",
-  stale_schedule: "border-l-sky-500",
-  past_horizon: "border-l-amber-500",
-  not_solved: "border-l-sky-500",
+  no_routing: "border-l-destructive",
+  no_timings: "border-l-destructive",
+  unstaffable: "border-l-destructive",
+  machine_down: "border-l-destructive",
+  tooling_unavailable: "border-l-destructive",
+  deviation_expired: "border-l-destructive",
+  outside_horizon: "border-l-info",
+  material_gated: "border-l-warning",
+  material_short: "border-l-warning",
+  stale_schedule: "border-l-info",
+  past_horizon: "border-l-warning",
+  not_solved: "border-l-info",
 };
 
 /** "2026-10-08" → "Oct 8, 2026" — the app's date format, not an ISO stamp. */
@@ -195,7 +195,7 @@ export function UnscheduledPanel({ open, onOpenChange, onOpenWorkOrder }: Props)
                 </p>
                 {data!.lapsing.map((l) => (
                   <div key={`${l.kind}-${l.name}-${l.what}`}
-                    className="rounded-md border border-l-4 border-l-amber-500 bg-card p-3 text-xs">
+                    className="rounded-md border border-l-4 border-l-warning bg-card p-3 text-xs">
                     <div className="flex items-baseline gap-2">
                       <span className="font-medium">{l.name}</span>
                       <span className="text-muted-foreground">
