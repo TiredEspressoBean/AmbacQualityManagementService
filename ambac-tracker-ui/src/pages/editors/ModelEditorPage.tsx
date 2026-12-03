@@ -785,6 +785,13 @@ export function ModelEditorPage<T extends { id: string | number }>({
                     every list, not wherever the dropdowns happened to wrap. Hidden when
                     empty: a 0-width group still took the row's 16px gap (Work orders). */}
                 <div className="ml-auto flex flex-shrink-0 items-center gap-2 empty:hidden">
+                    {/* Show archived first, the same spot on every list; page switches after. */}
+                    {apiEndpoint && tracksArchived && (
+                        <div className="mr-2 flex items-center gap-2">
+                            <Switch id={`show-archived-${apiEndpoint}`} checked={showArchived} onCheckedChange={setShowArchived} />
+                            <Label htmlFor={`show-archived-${apiEndpoint}`} className="text-sm font-normal">Show archived</Label>
+                        </div>
+                    )}
                     {switchFilters.map((filter) => (
                         <div key={filter.name} className="mr-2 flex items-center gap-2">
                             <Switch id={`filter-${filter.name}-${apiEndpoint ?? modelName}`}
@@ -795,12 +802,6 @@ export function ModelEditorPage<T extends { id: string | number }>({
                             </Label>
                         </div>
                     ))}
-                    {apiEndpoint && tracksArchived && (
-                        <div className="mr-2 flex items-center gap-2">
-                            <Switch id={`show-archived-${apiEndpoint}`} checked={showArchived} onCheckedChange={setShowArchived} />
-                            <Label htmlFor={`show-archived-${apiEndpoint}`} className="text-sm font-normal">Show archived</Label>
-                        </div>
-                    )}
                     {apiEndpoint && !disableExport && (
                         <>
                             {/* Only what the backend has: an Import button on a model

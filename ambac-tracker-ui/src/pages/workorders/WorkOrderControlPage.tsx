@@ -2029,19 +2029,6 @@ export function WorkOrderControlPage() {
                                 <ChevronLeft className="mr-1 h-4 w-4" />
                                 Previous step
                             </Button>
-                            {canForceAdvance && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    // A warning, not destructive: Scrap is the bar's one red action.
-                                    className="border-warning/40 text-warning hover:bg-warning/10 hover:text-warning"
-                                    onClick={() => applyToSelected({ kind: "advance" })}
-                                    title="Force advance — emergency only. Default flow advances on captured work."
-                                >
-                                    Force advance
-                                    <ChevronRight className="ml-1 h-4 w-4" />
-                                </Button>
-                            )}
                             {mayHoldPart && (
                                 <Button size="sm" variant="outline" onClick={() => setPartAction("hold")}>
                                     <PauseCircle className="mr-1 h-4 w-4" />
@@ -2051,11 +2038,6 @@ export function WorkOrderControlPage() {
                             {mayClearHold && (
                                 <Button size="sm" variant="outline" onClick={() => setPartAction("release")}>
                                     Release…
-                                </Button>
-                            )}
-                            {mayCorrectStatus && (
-                                <Button size="sm" variant="outline" onClick={() => { setCorrectTarget(""); setPartAction("correct"); }}>
-                                    Correct status…
                                 </Button>
                             )}
                             <Button
@@ -2096,14 +2078,38 @@ export function WorkOrderControlPage() {
                                     Scrap…
                                 </Button>
                             )}
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => enterSplitMode("OPERATION")}
-                            >
-                                <Split className="mr-1 h-4 w-4" />
-                                Split selection…
-                            </Button>
+                            {/* The rarer actions, so the bar holds one line at 1440. */}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="outline">
+                                        <MoreHorizontal className="mr-1 h-4 w-4" />
+                                        More
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start">
+                                    <DropdownMenuItem onSelect={() => enterSplitMode("OPERATION")}>
+                                        <Split className="h-4 w-4" />
+                                        Split selection…
+                                    </DropdownMenuItem>
+                                    {mayCorrectStatus && (
+                                        <DropdownMenuItem onSelect={() => { setCorrectTarget(""); setPartAction("correct"); }}>
+                                            Correct status…
+                                        </DropdownMenuItem>
+                                    )}
+                                    {canForceAdvance && (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            {/* A warning, not destructive: Scrap is the bar's one red action. */}
+                                            <DropdownMenuItem className="text-warning focus:text-warning"
+                                                onSelect={() => applyToSelected({ kind: "advance" })}
+                                                title="Force advance — emergency only. Default flow advances on captured work.">
+                                                <ChevronRight className="h-4 w-4" />
+                                                Force advance
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                             <Button size="icon" variant="ghost" className="ml-auto" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
                                 <X className="h-4 w-4" />
                             </Button>
@@ -2184,9 +2190,15 @@ export function WorkOrderControlPage() {
                                                 </span>
                                             </TableCell>
                                             <TableCell>
+                                                {/* A part off the routing (scrapped, shipped) has no step: a
+                                                    dash, not a lone "." */}
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-xs text-muted-foreground">{step?.order}.</span>
-                                                    <span className="text-sm">{step?.name}</span>
+                                                    {step ? (
+                                                        <>
+                                                            <span className="text-xs text-muted-foreground">{step.order}.</span>
+                                                            <span className="text-sm">{step.name}</span>
+                                                        </>
+                                                    ) : <span className="text-muted-foreground">—</span>}
                                                     {step?.requires_qa && (
                                                         <Badge variant="outline" className="px-1 py-0 text-[10px]">
                                                             QA

@@ -148,6 +148,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     READY_FOR_NEXT_STEP: { icon: CheckCircle2, colorClass: COLORS.successLight, label: "Ready for Next Step" },
     IN_STOCK: { icon: Warehouse, colorClass: COLORS.neutral, label: "In Stock" },
     SCRAPPED: { icon: XCircle, colorClass: COLORS.danger, label: "Scrapped" },
+    AT_OUTSIDE_PROCESS: { icon: Truck, colorClass: COLORS.info, label: "At Outside Process" },
 
     // ═══════════════════════════════════════════════════════════════
     // TERMINAL / SHIPPING STATUSES
@@ -341,7 +342,8 @@ export function StatusBadge({
 
     // Use provided label, configured label, or format the status string
     const statusStr = status == null ? "Unknown" : String(status);
-    const displayLabel = label || config.label || statusStr.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    // Lower-cased first, or an unmapped code stayed in caps ("AT OUTSIDE PROCESS").
+    const displayLabel = label || config.label || statusStr.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 
     const Icon = config.icon;
 

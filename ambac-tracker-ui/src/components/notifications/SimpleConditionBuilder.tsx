@@ -374,11 +374,9 @@ function ConditionRow({
                     </SelectTrigger>
                     <SelectContent>
                         {fields.map((f) => (
+                            // The field's name only: its type ("string") meant nothing to the reader.
                             <SelectItem key={f.name} value={f.name}>
                                 {fieldLabel(f)}
-                                <span className="text-muted-foreground text-xs ml-2">
-                                    {f.type}
-                                </span>
                             </SelectItem>
                         ))}
                     </SelectContent>

@@ -437,7 +437,8 @@ function RowActions({
             <TableCell>
                 <Switch checked={enabled} onCheckedChange={onToggle} />
             </TableCell>
-            <TableCell className="text-right">
+            {/* Side by side: once table cells wrapped, the two icons stacked (89px rows). */}
+            <TableCell className="whitespace-nowrap text-right">
                 <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
                     <Pencil className="h-4 w-4" />
                 </Button>
@@ -811,7 +812,7 @@ function ScheduleRow({
             <TableCell>
                 <Switch checked={row.enabled ?? true} onCheckedChange={onToggle} />
             </TableCell>
-            <TableCell className="text-right">
+            <TableCell className="whitespace-nowrap text-right">
                 <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
                     <Pencil className="h-4 w-4" />
                 </Button>
