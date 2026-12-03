@@ -17,6 +17,8 @@ import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { useRecentDocuments } from "@/hooks/useRecentDocuments"
 import { useDocumentsPendingApproval, type PendingDocumentApproval } from "@/hooks/useDocumentsPendingApproval"
 import { formatDate } from "@/lib/date-only"
+import { classificationLabel } from "@/lib/classification"
+import { plural } from "@/lib/utils"
 
 export function DocumentsDashboardPage() {
     const { data: stats, isLoading: statsLoading } = useDocumentStats()
@@ -125,7 +127,7 @@ export function DocumentsDashboardPage() {
                                     <div className="font-medium">Documents needing approval</div>
                                 </div>
                                 <div className="ml-6 text-sm text-muted-foreground">
-                                    {stats?.needs_my_approval} document(s) require your review
+                                    {plural(stats?.needs_my_approval ?? 0, "document")} need{(stats?.needs_my_approval ?? 0) === 1 ? "s" : ""} your review
                                 </div>
                             </Link>
                         )}
@@ -248,8 +250,9 @@ export function DocumentsDashboardPage() {
                         <div className="flex flex-wrap gap-4">
                             {Object.entries(stats.by_classification).map(([classification, count]) => (
                                 <div key={classification} className="flex items-center gap-2">
-                                    <Badge variant="outline" className="capitalize">
-                                        {classification}
+                                    {/* One spelling everywhere: the model's labels. */}
+                                    <Badge variant="outline">
+                                        {classificationLabel(classification)}
                                     </Badge>
                                     <span className="text-sm font-medium">{count}</span>
                                 </div>

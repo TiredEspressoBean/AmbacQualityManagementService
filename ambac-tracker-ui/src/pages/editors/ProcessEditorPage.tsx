@@ -3,7 +3,7 @@ import { useRetrieveProcesses, processesOptions, processesMetadataOptions } from
 import {ModelEditorPage, createColumnHelper} from "@/pages/editors/ModelEditorPage.tsx";
 import {EditProcessActionsCell} from "@/components/edit-process-action-cell.tsx";
 import { Badge } from "@/components/ui/badge";
-import { formatDateTime } from "@/lib/date-only";
+import { enumLabel, formatDateTime } from "@/lib/date-only";
 import { NewProcessWizard } from "@/components/process/NewProcessWizard";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
@@ -29,13 +29,13 @@ export const prefetchProcessEditor = (queryClient: QueryClient) => {
 function ProcessStatusBadge({ status }: { status: string }) {
     switch (status) {
         case 'APPROVED':
-            return <Badge className="bg-green-600 hover:bg-green-700">Approved</Badge>;
+            return <Badge className="bg-success text-success-foreground hover:bg-success/90">Approved</Badge>;
         case 'DRAFT':
             return <Badge variant="secondary">Draft</Badge>;
         case 'DEPRECATED':
             return <Badge variant="outline" className="text-muted-foreground">Deprecated</Badge>;
         default:
-            return <Badge variant="outline">{status}</Badge>;
+            return <Badge variant="outline">{enumLabel(status)}</Badge>;
     }
 }
 

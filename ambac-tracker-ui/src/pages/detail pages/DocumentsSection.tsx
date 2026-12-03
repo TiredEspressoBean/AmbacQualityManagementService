@@ -4,6 +4,7 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { FileIcon } from "lucide-react";
 import type { Schema } from "@/lib/api/types";
 import { formatDate } from "@/lib/date-only";
+import { classificationLabel } from "@/lib/classification";
 
 type Document = Schema<"Documents">;
 
@@ -92,7 +93,7 @@ const DocumentsSection: React.FC<Props> = ({ documents, isLoading, error, onDocu
                                     Uploaded by {doc.uploaded_by_name || "Unknown"} on{" "}
                                     {formatDate(doc.upload_date)}
                                     {doc.version && <> • v{doc.version}</>}
-                                    {doc.classification && <> • {doc.classification}</>}
+                                    {doc.classification && <> • {classificationLabel(doc.classification)}</>}
                                 </div>
                             </div>
                         </div>

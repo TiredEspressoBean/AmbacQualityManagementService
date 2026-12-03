@@ -88,10 +88,11 @@ export function ApprovalsOverviewPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Overdue</CardTitle>
-                        <AlertTriangle className="h-4 w-4 text-destructive" />
+                        <AlertTriangle className={`h-4 w-4 ${overdueCount > 0 ? "text-destructive" : "text-muted-foreground"}`} />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-destructive">
+                        {/* Red only when something is overdue: a red 0 read as an alarm. */}
+                        <div className={`text-2xl font-bold ${overdueCount > 0 ? "text-destructive" : ""}`}>
                             {pendingLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : overdueCount}
                         </div>
                         <p className="text-xs text-muted-foreground">Past due date</p>
@@ -101,7 +102,7 @@ export function ApprovalsOverviewPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">My Requests Pending</CardTitle>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
@@ -114,7 +115,7 @@ export function ApprovalsOverviewPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Recently Approved</CardTitle>
-                        <CheckCircle2 className="h-4 w-4 text-green-600" />
+                        <CheckCircle2 className="h-4 w-4 text-success" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
@@ -126,7 +127,8 @@ export function ApprovalsOverviewPage() {
             </div>
 
             {/* Main Content */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {/* items-start: the short By Type card stretched to the long list beside it. */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:items-start">
                 {/* My Pending Approvals */}
                 <Card className="lg:col-span-2">
                     <CardHeader>
@@ -139,7 +141,7 @@ export function ApprovalsOverviewPage() {
                                 <CardDescription>Items that need your review and decision</CardDescription>
                             </div>
                             {pendingCount > 0 && (
-                                <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">
+                                <Badge variant="secondary" className="bg-warning/15 text-warning">
                                     {pendingCount}
                                 </Badge>
                             )}
@@ -152,7 +154,7 @@ export function ApprovalsOverviewPage() {
                             </div>
                         ) : pendingCount === 0 ? (
                             <div className="text-center py-8">
-                                <CheckCircle2 className="h-12 w-12 mx-auto text-green-500 mb-2" />
+                                <CheckCircle2 className="h-12 w-12 mx-auto text-success mb-2" />
                                 <p className="text-muted-foreground">All caught up! No approvals pending.</p>
                             </div>
                         ) : (
@@ -182,8 +184,8 @@ export function ApprovalsOverviewPage() {
                                                 </span>
                                                 {approval.due_date && (
                                                     <span className={`text-xs ${isOverdue ? "text-destructive font-medium" : "text-muted-foreground"}`}>
-                                                        Due: {formatDate(approval.due_date)}
-                                                        {isOverdue && " (Overdue)"}
+                                                        Due {formatDate(approval.due_date)}
+                                                        {isOverdue && " · overdue"}
                                                     </span>
                                                 )}
                                             </div>

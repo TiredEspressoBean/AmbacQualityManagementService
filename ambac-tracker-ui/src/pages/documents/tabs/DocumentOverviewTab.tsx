@@ -16,6 +16,7 @@ import { useDetachDocument } from "@/hooks/useDetachDocument"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
 import { AttachDocumentDialog } from "@/components/documents/AttachDocumentDialog"
 import { formatDate, formatDateTime } from "@/lib/date-only";
+import { classificationLabel } from "@/lib/classification";
 
 type DocumentOverviewTabProps = {
     document: any
@@ -146,7 +147,7 @@ export function DocumentOverviewTab({ document }: DocumentOverviewTabProps) {
                         </div>
                         <div>
                             <span className="text-muted-foreground">Classification</span>
-                            <p className="font-medium capitalize">{document.classification}</p>
+                            <p className="font-medium">{classificationLabel(document.classification)}</p>
                         </div>
                         <div>
                             <span className="text-muted-foreground">Version</span>

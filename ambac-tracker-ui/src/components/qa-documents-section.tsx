@@ -15,6 +15,7 @@ import type { Schema } from "@/lib/api/types";
 import { useQaDocuments } from "@/hooks/useQaDocuments";
 import { useState, useEffect, memo } from "react";
 import DocumentRenderer from "@/pages/detail pages/DocumentRenderer";
+import { classificationLabel } from "@/lib/classification";
 
 type Document = Schema<"Documents">;
 type WorkOrder = Schema<"WorkOrder">;
@@ -198,7 +199,7 @@ export const QaDocumentsSection = memo(function QaDocumentsSection({ workOrder }
                                         <span className="truncate max-w-[300px]">{doc.file_name}</span>
                                         {doc.classification && (
                                             <Badge variant="outline" className="text-xs">
-                                                {doc.classification}
+                                                {classificationLabel(doc.classification)}
                                             </Badge>
                                         )}
                                     </div>

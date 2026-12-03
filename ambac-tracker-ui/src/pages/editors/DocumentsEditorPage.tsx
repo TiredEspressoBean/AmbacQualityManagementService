@@ -11,6 +11,7 @@ import { FileSignature, X } from "lucide-react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
 import { formatDate } from "@/lib/date-only";
+import { classificationLabel } from "@/lib/classification";
 
 const col = createColumnHelper<Schema<"Documents">>();
 
@@ -174,7 +175,7 @@ export function DocumentsEditorPage() {
                 col({
                     header: "Classification",
                     renderCell: (doc) => doc.classification ? (
-                        <StatusBadge status={doc.classification} />
+                        <StatusBadge status={doc.classification} label={classificationLabel(doc.classification)} />
                     ) : (
                         <span className="text-muted-foreground">—</span>
                     ),
