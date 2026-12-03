@@ -25,7 +25,7 @@ import {
     FileUploaderContent,
     FileUploaderItem,
 } from "@/components/ui/file-upload";
-import { CloudUpload, Paperclip, Loader2, FileType, Download, Eye, Plus } from "lucide-react";
+import { ArrowLeft, CloudUpload, Paperclip, Loader2, FileType, Download, Eye, Plus } from "lucide-react";
 import { useRetrieveParts } from "@/hooks/parts";
 import { useRetrieveProcesses } from "@/hooks/useRetrieveProcesses";
 import { useRetrieveSteps } from "@/hooks/useRetrieveSteps";
@@ -386,9 +386,14 @@ export default function DocumentFormPage() {
 
     return (
         <Form {...form}>
-            <div className="max-w-3xl mx-auto py-10">
+            {/* The shared create-form shell: 768px of form, the gutter outside, a back link. */}
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
+                <Link to="/documents/list"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Documents
+                </Link>
                 <h1 className="text-3xl font-bold tracking-tight mb-2">
-                    {mode === "edit" ? "Edit Document" : "Upload Document"}
+                    {mode === "edit" ? "Edit document" : "Upload document"}
                 </h1>
                 {mode === "edit" && document && (
                     <p className="text-muted-foreground mb-6">
@@ -660,7 +665,7 @@ export default function DocumentFormPage() {
                     />
 
                     {/* Submit Button */}
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
                         <Button
                             type="button"
                             variant="outline"
@@ -678,7 +683,7 @@ export default function DocumentFormPage() {
                                     {mode === "edit" ? "Saving..." : "Uploading..."}
                                 </>
                             ) : (
-                                mode === "edit" ? "Save Changes" : "Upload Document"
+                                mode === "edit" ? "Save changes" : "Upload document"
                             )}
                         </Button>
                     </div>
