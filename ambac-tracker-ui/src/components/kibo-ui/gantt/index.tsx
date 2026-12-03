@@ -374,7 +374,9 @@ export const GanttContentHeader: FC<GanttContentHeaderProps> = ({
 
   return (
     <div
-      className="sticky top-0 z-20 grid w-full shrink-0 bg-backdrop/90 backdrop-blur-sm"
+      // bg-background, not kibo's bg-backdrop: no --backdrop token exists here, so
+      // the header was transparent and rows ghosted through it.
+      className="sticky top-0 z-20 grid w-full shrink-0 bg-background/95 backdrop-blur-sm"
       style={{ height: "var(--gantt-header-height)" }}
     >
       <div>
@@ -624,7 +626,7 @@ export const GanttSidebarHeader: FC<{ title?: string; aside?: string }> = ({
   aside = "Duration",
 }) => (
   <div
-    className="sticky top-0 z-10 flex shrink-0 items-end justify-between gap-2.5 border-border/50 border-b bg-backdrop/90 p-2.5 font-medium text-muted-foreground text-xs backdrop-blur-sm"
+    className="sticky top-0 z-10 flex shrink-0 items-end justify-between gap-2.5 border-border/50 border-b bg-background/95 p-2.5 font-medium text-muted-foreground text-xs backdrop-blur-sm"
     style={{ height: "var(--gantt-header-height)" }}
   >
     {/* <Checkbox className="shrink-0" /> */}
@@ -1808,6 +1810,9 @@ export const GanttProvider: FC<GanttProviderProps> = ({
           className
         )}
         ref={scrollRef}
+        // Focusable so the arrow keys and PageUp/PageDown scroll the chart.
+        tabIndex={0}
+        aria-label="Schedule timeline"
         style={{
           ...cssVariables,
           gridTemplateColumns: "var(--gantt-sidebar-width) 1fr",
