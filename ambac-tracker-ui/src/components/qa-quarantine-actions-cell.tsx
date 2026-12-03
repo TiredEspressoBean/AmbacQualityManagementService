@@ -3,8 +3,16 @@ import { schemas } from "@/lib/api/generated"
 import { z } from "zod"
 import { usePartOpenDisposition } from "@/hooks/usePartOpenDisposition"
 import { Link } from "@tanstack/react-router"
-import { ExternalLink, Loader2 } from "lucide-react"
-import { ReportButton } from "@/components/reports/ReportButton"
+import { ChevronDown, Download, ExternalLink, Loader2, Mail } from "lucide-react"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useReportEmail } from "@/hooks/useReportEmail"
 
 /** Part statuses the hold tag prints for — the adapter refuses any other. */
 const TAGGABLE = ["QUARANTINED", "ON_HOLD", "REWORK_NEEDED", "SCRAPPED"]
@@ -50,28 +58,55 @@ export function QaQuarantineActionsCell({ part }: PartActionsCellProps) {
         )
     }
 
-    // Lookup resolved: link to edit if a disposition exists, else create.
+    // Lookup resolved: edit the disposition if one exists, else raise an NCR. One
+    // menu per row: two stacked buttons made every row 89px tall (walk 2026-12-03).
+    return <ActionsMenu part={part} dispositionId={activeDisposition ? String(activeDisposition.id) : null} />
+}
+
+function ActionsMenu({ part, dispositionId }: { part: PartType; dispositionId: string | null }) {
+    const { requestReport, downloadReport, isRequesting } = useReportEmail()
+    const tagParams = { part_id: String(part.id) }
     return (
-        <div className="flex flex-wrap gap-2">
-            {activeDisposition ? (
-                <Link to="/production/dispositions/$id/edit" params={{ id: String(activeDisposition.id) }}>
-                    <Button size="sm" className="gap-2">
-                        <ExternalLink className="h-3 w-3" />
-                        Edit Disposition
-                    </Button>
-                </Link>
-            ) : (
-                <Link to="/quality/ncrs/new" search={{ parts: String(part.id) }}>
-                    <Button size="sm" variant="outline" className="gap-2">
-                        <ExternalLink className="h-3 w-3" />
-                        Raise NCR
-                    </Button>
-                </Link>
-            )}
-            {/* The removable tag for the unit itself (ISO 9001 8.7.1). */}
-            {TAGGABLE.includes(String(part.part_status)) && (
-                <ReportButton reportType="hold_tag" label="Hold tag" params={{ part_id: String(part.id) }} />
-            )}
-        </div>
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="sm" variant={dispositionId ? "default" : "outline"} className="gap-1">
+                    {isRequesting ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                    Actions
+                    <ChevronDown className="h-3 w-3" />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+                {dispositionId ? (
+                    <DropdownMenuItem asChild>
+                        <Link to="/production/dispositions/$id/edit" params={{ id: dispositionId }}>
+                            <ExternalLink className="h-4 w-4" />
+                            Edit disposition
+                        </Link>
+                    </DropdownMenuItem>
+                ) : (
+                    <DropdownMenuItem asChild>
+                        <Link to="/quality/ncrs/new" search={{ parts: String(part.id) }}>
+                            <ExternalLink className="h-4 w-4" />
+                            Raise NCR
+                        </Link>
+                    </DropdownMenuItem>
+                )}
+                {/* The removable tag for the unit itself (ISO 9001 8.7.1). */}
+                {TAGGABLE.includes(String(part.part_status)) && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Hold tag</DropdownMenuLabel>
+                        <DropdownMenuItem disabled={isRequesting} onSelect={() => void downloadReport("hold_tag", tagParams)}>
+                            <Download className="h-4 w-4" />
+                            Download PDF
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={isRequesting} onSelect={() => void requestReport("hold_tag", tagParams)}>
+                            <Mail className="h-4 w-4" />
+                            Email me
+                        </DropdownMenuItem>
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     )
 }

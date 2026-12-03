@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { getCookie } from "@/lib/utils";
+import { cn, getCookie } from "@/lib/utils";
 import { ALL_TABLES } from "@/lib/data-management/tables";
 import { useQuery, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { endpointFn } from "@/lib/api/endpoint-fn";
@@ -339,6 +339,11 @@ const FILTER_RENAMES: Record<string, string> = {
 // On/off filters shown as a switch beside "Show archived", not an all/yes/no list:
 // "Hide closed: No" read as a double negative (walk 2026-12-03).
 const SWITCH_FILTERS = new Set(["exclude_terminal"]);
+
+// The sticky right-hand cell draws its own row separator (the inset shadow): with
+// collapsed borders the row's border-b broke at the sticky column (walk 2026-12-03).
+const STICKY_BODY_CELL =
+    "sticky right-0 z-10 bg-background shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1),inset_0_-1px_0_var(--color-border)]";
 
 function filterHeading(display: string): string {
     const renamed = FILTER_RENAMES[display.trim().toLowerCase()];
@@ -919,14 +924,14 @@ export function ModelEditorPage<T extends { id: string | number }>({
                                         className={
                                             renderActions
                                                 ? undefined
-                                                : "sticky right-0 z-10 bg-background shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]"
+                                                : STICKY_BODY_CELL
                                         }
                                     >
                                         <SafeDetailLink item={item} />
                                     </TableCell>
                                 )}
                                 {renderActions && (
-                                    <TableCell className="sticky right-0 z-10 bg-background text-right space-x-2 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
+                                    <TableCell className={cn(STICKY_BODY_CELL, "text-right space-x-2")}>
                                         {isArchived(item) ? (
                                             canRestore && (
                                                 <Button variant="ghost" size="sm" disabled={restoring === item.id}
