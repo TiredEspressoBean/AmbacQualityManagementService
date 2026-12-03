@@ -197,7 +197,7 @@ function GroupView(props: GroupViewProps) {
             <div className="p-3 space-y-2">
                 {isEmpty ? (
                     <p className="text-xs text-muted-foreground text-center py-2">
-                        Empty — add a condition or smart token below.
+                        No condition: every event matches.
                     </p>
                 ) : (
                     group.children.map((child) => (

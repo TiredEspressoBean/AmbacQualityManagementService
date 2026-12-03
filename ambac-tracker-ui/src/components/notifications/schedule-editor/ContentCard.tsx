@@ -64,7 +64,7 @@ export function ContentCard({
 
                 {draft.scope === "customer" && (
                     <p className="text-xs text-muted-foreground rounded-md border bg-muted/30 px-3 py-2">
-                        The customer is auto-passed to the report from this schedule's scope. No extra parameters needed.
+                        Reports on this schedule's customer.
                     </p>
                 )}
             </CardContent>

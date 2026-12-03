@@ -101,8 +101,7 @@ export function EscalationCard({
             <CardContent>
                 {!supportsEscalation ? (
                     <div className="rounded-md border border-dashed px-3 py-4 text-xs text-muted-foreground">
-                        Escalation isn't supported for this event yet — the backend needs
-                        an "acknowledged" definition before the chain can know when to stop.
+                        Escalation isn't available for this event.
                     </div>
                 ) : !draft.escalation.enabled ? (
                     <p className="text-xs text-muted-foreground">

@@ -19,20 +19,17 @@ const STRATEGY_OPTIONS: Array<{
     {
         value: "static",
         label: "Specific people I pick",
-        description:
-            "Notifications go to the users / groups I list below. The same recipients for every event of this type.",
+        description: "These people, every time.",
     },
     {
         value: "from_payload",
-        label: "Whoever the event says",
-        description:
-            "Each event carries its own recipient list (e.g. the approver of a specific request, the assignee of a specific CAPA). Use for per-instance routing where the recipient depends on the source record.",
+        label: "The people this event is about",
+        description: "Whoever the event concerns, e.g. the approver of a request or the CAPA's owner.",
     },
     {
         value: "union",
-        label: "Whoever the event says + people I pick (CCs)",
-        description:
-            "Domain-driven primary recipients plus my static CCs on top. Use to layer visibility (e.g. CC the QA Manager on every event of this type).",
+        label: "Both",
+        description: "The people it's about, plus the people I pick (e.g. copy the QA Manager every time).",
     },
 ];
 
