@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatDate } from "@/lib/date-only";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileText, MapPin, Tag } from "lucide-react";
+import { ArrowRight, FileText, MapPin, Pencil, Tag } from "lucide-react";
 import { api } from "@/lib/api/generated";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -256,7 +256,10 @@ export function MaterialLotDetailPage() {
                         {/* Keyed wrong at receipt, and nothing taken from it yet. */}
                         {hasPerm("change_materiallot") && l.status !== "ON_ORDER"
                             && Number(l.quantity_remaining) === Number(l.quantity) && !l.child_lot_count && (
-                            <Button aria-haspopup="dialog" size="sm" variant="ghost" onClick={() => setSourceOpen(true)}>Correct receipt details</Button>
+                            // Outline: a ghost button in the card header read as a bold heading.
+                            <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setSourceOpen(true)}>
+                                <Pencil className="mr-1 h-3.5 w-3.5" /> Correct receipt details
+                            </Button>
                         )}
                     </CardHeader>
                     <CardContent className="grid grid-cols-2 gap-4">

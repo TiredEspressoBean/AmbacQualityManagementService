@@ -309,10 +309,11 @@ function DueForCount({ rows }: { rows: DueForCount[] }) {
             <table className="w-full text-sm">
                 <thead>
                     <tr className="border-b text-left text-muted-foreground">
-                        <th className="px-3 py-2 font-medium">Item</th>
+                        {/* Item gets the room: it wrapped while Count had spare width. */}
+                        <th className="min-w-[14rem] px-3 py-2 font-medium">Item</th>
                         <th className="px-3 py-2 font-medium">Class</th>
-                        <th className="px-3 py-2 font-medium">Due</th>
-                        <th className="px-3 py-2 font-medium">Count</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-medium">Due</th>
+                        <th className="w-[40%] px-3 py-2 font-medium">Count</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -323,7 +324,7 @@ function DueForCount({ rows }: { rows: DueForCount[] }) {
                                 <span className="ml-1 text-xs text-muted-foreground">{r.kind === "MATERIAL" ? "material" : "part type"}</span>
                             </td>
                             <td className="px-3 py-2"><Badge variant="outline">{r.abc_class}</Badge></td>
-                            <td className="px-3 py-2">
+                            <td className="whitespace-nowrap px-3 py-2">
                                 {r.never_counted ? "Never counted"
                                     : r.days_overdue > 0 ? `${r.days_overdue} day${r.days_overdue === 1 ? "" : "s"} overdue`
                                         : "Due today"}
@@ -338,7 +339,9 @@ function DueForCount({ rows }: { rows: DueForCount[] }) {
                                     </Button>
                                     {r.locations.length > 0 && <span className="text-xs text-muted-foreground">or a whole location:</span>}
                                     {r.locations.map((l) => (
-                                        <Button key={l.location_id} size="sm" variant="ghost" disabled={start.isPending}
+                                        // Outline: as ghost buttons the quick-picks read as plain text.
+                                        <Button key={l.location_id} size="sm" variant="outline" className="h-7 px-2 font-mono text-xs"
+                                            disabled={start.isPending}
                                             title={`Count everything at ${l.location}`}
                                             onClick={() => begin({ location: String(l.location_id) })}>
                                             {l.location}

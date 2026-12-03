@@ -65,7 +65,7 @@ export function ShippingPage() {
                             subset silently, which reads as covering everything. */}
                         {perf.data && perf.data.unmeasured > 0 && (
                             <span
-                                className="text-amber-600"
+                                className="text-warning"
                                 title="Shipped work orders with no order-line due date and no expected completion. They can't be scored on time, so they're excluded from the percentage."
                             > · {perf.data.unmeasured} not measurable</span>
                         )}
@@ -254,15 +254,16 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
         <Card>
             <CardHeader className="pb-2">
                 <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                    {/* The staff order page; /orders/… is the customer portal's. */}
                     {group.order_number
-                        ? <Link to="/orders/$orderNumber" params={{ orderNumber: group.order_id! }} className="hover:underline">{group.order_number}</Link>
+                        ? <Link to="/production/orders/$orderId" params={{ orderId: group.order_id! }} className="hover:underline">{group.order_number}</Link>
                         : <span className="text-muted-foreground">{group.lots.length > 0 && group.parts.length === 0 ? "Customer property" : "No order"}</span>}
                     <span className="font-normal text-muted-foreground">· {group.customer_name ?? "customer not set"}</span>
                     {group.requires_coc && (
                         <Badge variant="outline" className="gap-1"><FileCheck2 className="h-3 w-3" /> CoC with every shipment</Badge>
                     )}
                     <Button aria-haspopup="dialog" size="sm" className="ml-auto" disabled={count === 0} onClick={() => setOpen(true)}>
-                        <Truck className="mr-1 h-4 w-4" /> Ship {count || ""}…
+                        <Truck className="mr-1 h-4 w-4" /> {count ? `Ship ${count}…` : "Tick what's going"}
                     </Button>
                 </CardTitle>
             </CardHeader>
@@ -271,25 +272,30 @@ function ReadyOrderCard({ group, allGroups }: { group: ReadyOrder; allGroups: Re
                     onUnit={(id) => setPicked((s) => new Set(s).add(id))}
                     onLot={(id) => setPickedLots((s) => new Set(s).add(id))} />
                 {group.parts.length > 0 && (
-                    <table className="w-full text-sm">
+                    // Fixed column widths, so the columns line up from one order card to the
+                    // next; serials in order, each a link to its unit.
+                    <table className="w-full table-fixed text-sm">
                         <thead>
                             <tr className="border-b text-left text-muted-foreground">
                                 <th className="w-8 py-2">
                                     <Checkbox checked={group.parts.every((p) => picked.has(p.id))} aria-label="Select all units"
                                         onCheckedChange={(v) => setPicked(v ? new Set(group.parts.map((p) => p.id)) : new Set())} />
                                 </th>
-                                <th className="py-2 pr-3 font-medium">Serial</th>
-                                <th className="py-2 pr-3 font-medium">Item</th>
-                                <th className="py-2 pr-3 font-medium">Work order</th>
-                                <th className="py-2 pr-3 font-medium">Line · due</th>
+                                <th className="w-[22%] py-2 pr-3 font-medium">Serial</th>
+                                <th className="w-[26%] py-2 pr-3 font-medium">Item</th>
+                                <th className="w-[18%] py-2 pr-3 font-medium">Work order</th>
+                                <th className="w-[18%] py-2 pr-3 font-medium">Line · due</th>
                                 <th className="py-2 font-medium">Waiting at</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {group.parts.map((p) => (
+                            {[...group.parts].sort((a, b) => a.erp_id.localeCompare(b.erp_id, undefined, { numeric: true })).map((p) => (
                                 <tr key={p.id} className="border-b last:border-0">
                                     <td className="py-2"><Checkbox checked={picked.has(p.id)} onCheckedChange={() => toggle(p.id)} aria-label={`Ship ${p.erp_id}`} /></td>
-                                    <td className="py-2 pr-3 font-mono">{p.erp_id}</td>
+                                    <td className="truncate py-2 pr-3">
+                                        <Link to="/details/$model/$id" params={{ model: "Parts", id: String(p.id) }}
+                                            className="font-mono hover:underline" title={p.erp_id}>{p.erp_id}</Link>
+                                    </td>
                                     <td className="py-2 pr-3">{p.part_type ?? "—"}</td>
                                     <td className="py-2 pr-3">{p.work_order ?? "—"}</td>
                                     <td className="py-2 pr-3 tabular-nums">

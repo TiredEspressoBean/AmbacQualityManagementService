@@ -29,7 +29,7 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ApprovalSignaturePanel } from "@/components/approval/ApprovalSignaturePanel";
-import { FileText } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 
 type Char = NonNullable<Schema<"SamplePlanResponse">["characteristics"]>[number];
 
@@ -250,6 +250,11 @@ export function ReceivingInspectionPage() {
 
     return (
         <div className="container mx-auto max-w-4xl space-y-4 p-6">
+            <Link to="/production/material-lots" search={{ tab: "awaiting" }}
+                className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="mr-1 h-4 w-4" /> Awaiting inspection
+            </Link>
+            <h1 className="text-2xl font-bold">Receiving inspection</h1>
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-3">
@@ -268,7 +273,7 @@ export function ReceivingInspectionPage() {
                                 <FileText className="h-4 w-4 mr-1" /> Documents
                             </Button>
                             <ReportButton reportType="receiving_inspection_record" params={{ lot_id: lotId }}
-                                label="Record" size="sm" variant="outline" allowEmail />
+                                label="Inspection record" size="sm" variant="outline" allowEmail />
                         </div>
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
