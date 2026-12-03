@@ -9,6 +9,7 @@ type ApiDocument = components["schemas"]["Documents"];
 import { useRetrieveContentTypes } from "@/hooks/useRetrieveContentTypes";
 import { useQueries } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import AuditTrailComponent from "@/pages/detail pages/AuditTrail";
 import { useNavigate } from "@tanstack/react-router";
@@ -162,7 +163,8 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
 
             return {
                 queryKey: ["document", { object_id: relatedId, content_type: relatedContentTypeId }],
-                queryFn: () => api.api_Documents_list({ queries: { object_id: relatedId, content_type: relatedContentTypeId } }),
+                // Whole: a related record's documents, listed without a pager.
+                queryFn: () => api.api_Documents_list({ queries: { object_id: relatedId, content_type: relatedContentTypeId, limit: CATALOG_LIMIT } }),
                 enabled: !!relatedContentTypeId && !!relatedId,
             };
         });
