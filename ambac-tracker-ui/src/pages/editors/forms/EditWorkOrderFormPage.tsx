@@ -61,8 +61,9 @@ const formSchema = schemas.WorkOrderRequest.pick({
     // order/deal/company. Empty string from the select is coerced to null on submit.
     related_order: z.string().optional(),
     // Handle date separately since form uses Date object
-    // Optional, as on the model. Never pre-filled with today: an empty date stays
-    // empty, and a save mustn't write a date nobody chose.
+    // Required on create (the scheduler can't place an undated order; checked in
+    // onSubmit, since the schema doesn't know the mode). Optional on edit, as on
+    // the model. Never pre-filled with today: a save mustn't write a date nobody chose.
     expected_completion: z.date().optional(),
     // Why the priority changed — required by the server when an edit changes it.
     priority_reason: z.string().optional(),
@@ -88,7 +89,6 @@ const required = {
     notes: isFieldRequired(formSchema.shape.notes),
     related_order: false, // optional — a WO need not be tied to a customer order
     process: isFieldRequired(formSchema.shape.process),
-    expected_completion: false,
 }
 
 export default function WorkOrderFormPage() {
@@ -147,6 +147,10 @@ export default function WorkOrderFormPage() {
     const updateWorkOrder = useUpdateWorkOrder()
 
     function onSubmit(values: FormValues) {
+        if (mode === "create" && !values.expected_completion) {
+            form.setError("expected_completion", { message: "Pick the date this work order is due" })
+            return
+        }
         // expected_completion is a DateField (YYYY-MM-DD), not a datetime —
         // send a local date string, not a full ISO timestamp (which the API
         // rejects with "Date has wrong format").
@@ -437,7 +441,7 @@ export default function WorkOrderFormPage() {
                     name="expected_completion"
                     render={({field}) => (
                         <FormItem className="flex flex-col">
-                            <FormLabel required={required.expected_completion}>Expected Completion Date</FormLabel>
+                            <FormLabel required={mode === "create"}>Expected Completion Date</FormLabel>
                             <Popover>
                                 <PopoverTrigger asChild>
                                     <FormControl>
