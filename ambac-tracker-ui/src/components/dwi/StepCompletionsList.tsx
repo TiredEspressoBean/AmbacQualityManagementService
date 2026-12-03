@@ -19,6 +19,7 @@ import { useState } from "react";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { Ban, Loader2 } from "lucide-react";
 import { api } from "@/lib/api/generated";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { VoidCompletionDialog } from "@/components/dwi/VoidCompletionDialog";
@@ -36,7 +37,9 @@ export const stepCompletionsOptions = (stepExecutionIds: string[]) =>
         queryKey: ["substepCompletions", { stepExecutionIds }] as const,
         queryFn: () =>
             api.api_SubstepCompletions_list({
-                queries: { step_execution__in: stepExecutionIds },
+                // Whole: the step's captured record, listed without a pager; many
+                // substeps across rework visits passed the default page of 25.
+                queries: { step_execution__in: stepExecutionIds, limit: CATALOG_LIMIT },
             }),
     });
 
@@ -45,7 +48,7 @@ export const batchCompletionsOptions = (batchExecutionIds: string[]) =>
         queryKey: ["substepCompletions", { batchExecutionIds }] as const,
         queryFn: () =>
             api.api_SubstepCompletions_list({
-                queries: { batch_execution__in: batchExecutionIds },
+                queries: { batch_execution__in: batchExecutionIds, limit: CATALOG_LIMIT },
             }),
     });
 
