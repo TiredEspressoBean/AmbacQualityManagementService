@@ -46,11 +46,47 @@ const emptyRow = (): Row => ({
     count_in: "STOCK", heat_number: "", source_type: NONE, owner: NONE,
 });
 
-// Column order used when pasting a spreadsheet without headers.
+// The pasteable columns in the grid's own order, with the grid's own labels: one list
+// drives the headerless paste order, the help text and the header names a pasted sheet
+// may carry, so the three can't drift apart (they did when the grid was reordered).
+// Count in, Source and Customer's own are picked per row after pasting.
 const PASTE_COLUMNS: (keyof Row)[] = [
-    "lot_number", "item", "supplier", "quantity", "unit_of_measure", "received_date", "supplier_lot_number", "storage_location",
-    "heat_number",
+    "item", "quantity", "unit_of_measure", "received_date", "storage_location", "supplier",
+    "lot_number", "supplier_lot_number", "heat_number",
 ];
+const COLUMN_LABELS: Partial<Record<keyof Row, string>> = {
+    item: "Material / part", quantity: "Qty", unit_of_measure: "Unit", received_date: "Received",
+    storage_location: "Location", supplier: "Supplier", lot_number: "Lot #",
+    supplier_lot_number: "Supplier Lot", heat_number: "Heat #",
+};
+const PASTE_ORDER_HINT = PASTE_COLUMNS.map((k) => COLUMN_LABELS[k] ?? k).join(", ");
+
+const normalizeHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// The grid's labels, plus names a sheet is likely to use.
+const HEADER_ALIASES: Partial<Record<keyof Row, string[]>> = {
+    item: [COLUMN_LABELS.item!, "material", "part", "item", "material or part"],
+    quantity: [COLUMN_LABELS.quantity!, "quantity", "qty received"],
+    unit_of_measure: [COLUMN_LABELS.unit_of_measure!, "uom", "unit of measure"],
+    received_date: [COLUMN_LABELS.received_date!, "received date", "date received", "date"],
+    storage_location: [COLUMN_LABELS.storage_location!, "storage location", "bin"],
+    supplier: [COLUMN_LABELS.supplier!, "vendor"],
+    lot_number: [COLUMN_LABELS.lot_number!, "lot", "lot number", "our lot"],
+    supplier_lot_number: [COLUMN_LABELS.supplier_lot_number!, "supplier lot number", "vendor lot"],
+    heat_number: [COLUMN_LABELS.heat_number!, "heat", "heat number"],
+};
+const ALIAS_TO_KEY = new Map<string, keyof Row>(
+    (Object.entries(HEADER_ALIASES) as [keyof Row, string[]][])
+        .flatMap(([key, aliases]) => aliases.map((a) => [normalizeHeader(a), key] as [string, keyof Row])),
+);
+
+/** A first row naming at least two known columns is a header: map by name. Otherwise
+ *  the rows are data in PASTE_COLUMNS order. */
+function columnsFor(firstRow: string[]): { keys: (keyof Row | null)[]; isHeader: boolean } {
+    const mapped = firstRow.map((c) => ALIAS_TO_KEY.get(normalizeHeader(c)) ?? null);
+    return mapped.filter(Boolean).length >= 2
+        ? { keys: mapped, isHeader: true }
+        : { keys: PASTE_COLUMNS, isHeader: false };
+}
 
 function parsePaste(text: string): string[][] {
     return text.replace(/\r\n/g, "\n").split("\n").filter((l) => l.length > 0)
@@ -97,10 +133,11 @@ export function ReceiveLotsBatchPage() {
         if (!text.includes("\t") && !text.includes("\n")) return; // normal single-cell paste
         e.preventDefault();
         const cells = parsePaste(text);
-        const newRows = cells.map((cellRow) => {
+        const { keys, isHeader } = columnsFor(cells[0] ?? []);
+        const newRows = (isHeader ? cells.slice(1) : cells).map((cellRow) => {
             const r = emptyRow();
             cellRow.forEach((val, ci) => {
-                const key = PASTE_COLUMNS[ci];
+                const key = keys[ci];
                 if (!key) return;
                 const v = val.trim();
                 if (key === "item") r.item = stockItems.byName.get(v.toLowerCase()) ?? NONE;
@@ -194,7 +231,8 @@ export function ReceiveLotsBatchPage() {
             <CardHeader>
                 <CardTitle>Batch Entry</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                    Paste rows from a spreadsheet (Lot #, Material or part, Supplier, Qty, Unit, Received, Supplier Lot, Location, Heat #) or add manually.
+                    Paste rows from a spreadsheet in this order, or head them with these names: {PASTE_ORDER_HINT}.
+                    Or add rows by hand.
                     For an item bought by the box or pound, set &ldquo;Count in&rdquo; and enter boxes or the scale reading.
                 </p>
             </CardHeader>
@@ -264,7 +302,7 @@ export function ReceiveLotsBatchPage() {
                                         </TableCell>
                                         <TableCell className="min-w-48">
                                             <LocationCombobox aria-label={`Storage location, row ${idx + 1}`} value={r.storage_location}
-                                                onChange={(v) => setCell(idx, "storage_location", v ?? "")} placeholder="Location"
+                                                onChange={(v) => setCell(idx, "storage_location", v ?? "")} placeholder="—"
                                                 selectedLabel={r.storage_location} />
                                         </TableCell>
                                         <TableCell>
@@ -306,7 +344,7 @@ export function ReceiveLotsBatchPage() {
                                             </Select>
                                         </TableCell>
                                         <TableCell>
-                                            <Button variant="ghost" size="sm" aria-label={`Remove row ${idx + 1}`}
+                                            <Button type="button" variant="ghost" size="sm" aria-label={`Remove row ${idx + 1}`}
                                                 onClick={() => setRows((p) => p.filter((_, i) => i !== idx))} disabled={rows.length === 1}>✕</Button>
                                         </TableCell>
                                     </TableRow>

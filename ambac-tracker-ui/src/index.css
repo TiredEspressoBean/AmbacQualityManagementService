@@ -73,6 +73,9 @@
 
   /* Destructive - always red, semantic color */
   --destructive: oklch(0.577 0.245 27.325);
+  /* Text on a solid destructive fill (badges, counts). Defined so text-destructive-
+     foreground resolves; it rendered nothing, and badges hard-coded white. */
+  --destructive-foreground: oklch(0.985 0 0);
 
   /* Warning (held, awaiting, due soon) and success (passed, done): semantic, like
      destructive. Use bg-warning/10 text-warning border-warning/40, not amber-NNN with
@@ -141,6 +144,8 @@
 
   /* Destructive - lighter red for dark mode */
   --destructive: oklch(0.704 0.191 22.216);
+  /* Dark text on the lighter dark-mode red: white on it was under 3:1. */
+  --destructive-foreground: oklch(0.21 0.006 285.885);
 
   /* Warning / success - lighter for dark mode */
   --warning: oklch(0.828 0.189 84.429);
@@ -184,6 +189,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-success: var(--success);
