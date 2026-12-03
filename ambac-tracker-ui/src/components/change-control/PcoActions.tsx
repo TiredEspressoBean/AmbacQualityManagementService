@@ -413,8 +413,8 @@ function StrandedResolutions({
     onSet: (partId: string, patch: Partial<Resolution>) => void;
 }) {
     return (
-        <div className="border rounded-md border-amber-300 dark:border-amber-800 overflow-hidden">
-            <div className="bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+        <div className="border rounded-md border-warning/40 overflow-hidden">
+            <div className="bg-warning/10 px-3 py-2 text-xs font-medium text-foreground">
                 {parts.length} part{parts.length === 1 ? "" : "s"} sit at a step removed in the new version — choose what happens to each before implementing.
             </div>
             <Table>
@@ -537,7 +537,7 @@ function WorkorderPicker({
                                 <TableCell className="font-mono text-xs">
                                     {r.erp_id}
                                     {blocked && r.not_clean_reason && (
-                                        <div className="mt-0.5 font-sans text-[11px] text-amber-700 dark:text-amber-400">
+                                        <div className="mt-0.5 font-sans text-[11px] text-warning">
                                             {r.not_clean_reason}
                                         </div>
                                     )}
@@ -554,7 +554,7 @@ function WorkorderPicker({
                                 <TableCell className="text-right tabular-nums">{r.total_parts}</TableCell>
                                 <TableCell className="text-right tabular-nums">
                                     {r.affected_parts > 0 ? (
-                                        <span className="text-amber-600 dark:text-amber-400 font-medium">{r.affected_parts}</span>
+                                        <span className="text-warning font-medium">{r.affected_parts}</span>
                                     ) : (
                                         <span className="text-muted-foreground">0</span>
                                     )}

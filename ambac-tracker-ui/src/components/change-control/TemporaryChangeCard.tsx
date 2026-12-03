@@ -80,7 +80,7 @@ export function TemporaryChangeCard({ pcrId, artifactNumber, info }: {
     const open = info.work_orders.filter((w) => w.status !== "COMPLETED" && w.status !== "CANCELLED");
 
     return (
-        <Card className={info.expired ? "border-destructive/50" : "border-amber-500/40"}>
+        <Card className={info.expired ? "border-destructive/50" : "border-warning/40"}>
             <CardHeader>
                 <div className="flex items-start justify-between gap-4">
                     <div>

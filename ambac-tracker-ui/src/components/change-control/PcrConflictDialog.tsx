@@ -27,7 +27,7 @@ export function PcrConflictDialog({ open, onOpenChange, conflict }: Props) {
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <AlertTriangle className="h-5 w-5 text-amber-600" />
+                        <AlertTriangle className="h-5 w-5 text-warning" />
                         Conflicts with newer approved changes
                     </DialogTitle>
                     <DialogDescription>

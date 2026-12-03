@@ -63,7 +63,7 @@ function ChangesTable({ changes }: { changes: Record<string, ScalarDiff | { chan
                                 <>
                                     <span className="text-destructive line-through">{fmtVal(change.from)}</span>
                                     <span className="mx-2 text-muted-foreground">→</span>
-                                    <span className="text-emerald-700 dark:text-emerald-400">{fmtVal(change.to)}</span>
+                                    <span className="text-success">{fmtVal(change.to)}</span>
                                 </>
                             )}
                         </td>
@@ -122,8 +122,8 @@ export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }
                     <h3 className="text-sm font-semibold mb-2">Steps</h3>
                     <div className="space-y-2">
                         {stepsAdded.map(s => (
-                            <div key={`add-${s.id}`} className="flex items-start gap-2 text-sm border-l-2 border-emerald-500 pl-3">
-                                <Plus className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                            <div key={`add-${s.id}`} className="flex items-start gap-2 text-sm border-l-2 border-success pl-3">
+                                <Plus className="h-4 w-4 text-success mt-0.5 shrink-0" />
                                 <div>
                                     <div className="font-medium">{s.name}</div>
                                     {s.step_type && <div className="text-xs text-muted-foreground">{s.step_type}</div>}
@@ -140,9 +140,9 @@ export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }
                             </div>
                         ))}
                         {stepsModified.map(s => (
-                            <div key={`mod-${s.id}`} className="border-l-2 border-amber-500 pl-3">
+                            <div key={`mod-${s.id}`} className="border-l-2 border-warning pl-3">
                                 <div className="flex items-start gap-2 text-sm">
-                                    <Pencil className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                                    <Pencil className="h-4 w-4 text-warning mt-0.5 shrink-0" />
                                     <div className="flex-1">
                                         <div className="font-medium">{s.name}</div>
                                         {s.changes && (
@@ -163,7 +163,7 @@ export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }
                     <h3 className="text-sm font-semibold mb-2">Edges</h3>
                     <div className="space-y-1 font-mono text-xs">
                         {edgesAdded.map((e, i) => (
-                            <div key={`ea-${i}`} className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+                            <div key={`ea-${i}`} className="flex items-center gap-2 text-success">
                                 <Plus className="h-3.5 w-3.5" />
                                 {edgeEnd(e.from_step_name, e.from_step)} → {edgeEnd(e.to_step_name, e.to_step)} <span className="text-muted-foreground">({e.edge_type})</span>
                             </div>
@@ -191,7 +191,7 @@ export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }
                                 <div key={stepId} className="border rounded-md p-3 bg-muted/30">
                                     <div className="text-xs text-muted-foreground mb-2 font-mono">Step {stepId.slice(0, 8)}…</div>
                                     {added.map(s => (
-                                        <div key={`sa-${s.id}`} className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+                                        <div key={`sa-${s.id}`} className="flex items-center gap-2 text-sm text-success">
                                             <Plus className="h-3.5 w-3.5" /> {s.title} <span className="text-xs text-muted-foreground">(order {s.order})</span>
                                         </div>
                                     ))}
@@ -203,7 +203,7 @@ export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }
                                     {modified.map(s => (
                                         <div key={`sm-${s.id}`} className="mt-2">
                                             <div className="flex items-center gap-2 text-sm">
-                                                <Pencil className="h-3.5 w-3.5 text-amber-600" /> {s.title}
+                                                <Pencil className="h-3.5 w-3.5 text-warning" /> {s.title}
                                             </div>
                                             {s.changes && <div className="ml-5 mt-1"><ChangesTable changes={s.changes} /></div>}
                                         </div>
