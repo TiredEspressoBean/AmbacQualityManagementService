@@ -1,4 +1,5 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { api } from "@/lib/api/generated";
 import type { components, operations } from "@/lib/api/generated-types";
 
@@ -13,7 +14,7 @@ export const trainingTypesOptions = (queries?: TrainingTypesListQueries, config?
   queryKey: ["training-types", queries, config] as const,
   queryFn: () =>
     api.api_TrainingTypes_list(
-      (queries || config ? { queries, ...config } : undefined),
+      { queries: { limit: CATALOG_LIMIT, ...queries }, ...config },
     ) as Promise<TrainingTypesListResponse>,
 });
 

@@ -1,4 +1,5 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { api } from "@/lib/api/generated.ts";
 import type { components, operations } from "@/lib/api/generated-types";
 
@@ -16,7 +17,7 @@ export const partTypesOptions = (queries?: PartTypesListQueries, config?: ListHo
     queryKey: ["part-type", queries, config] as const,
     queryFn: () =>
       api.api_PartTypes_list(
-        (queries || config ? { queries, ...config } : undefined),
+        { queries: { limit: CATALOG_LIMIT, ...queries }, ...config },
       ) as Promise<PartTypesListResponse>,
   });
 

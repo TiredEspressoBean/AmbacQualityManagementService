@@ -1,4 +1,5 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { api } from "@/lib/api/generated";
 import type { components, operations } from "@/lib/api/generated-types";
 
@@ -14,7 +15,7 @@ export const tenantGroupsOptions = (queries?: TenantGroupsListQueries, config?: 
     queryKey: ["tenantGroups", queries, config] as const,
     queryFn: () =>
       api.api_TenantGroups_list(
-        (queries || config ? { queries, ...config } : undefined),
+        { queries: { limit: CATALOG_LIMIT, ...queries }, ...config },
       ) as Promise<TenantGroupsListResponse>,
   });
 

@@ -1,5 +1,6 @@
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated.ts";
+import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import type { components, operations } from "@/lib/api/generated-types";
 
 type UserListQueries = NonNullable<operations["api_User_list"]["parameters"]["query"]>;
@@ -15,7 +16,7 @@ export const usersOptions = (queries?: UserListQueries, config?: ListHookConfig)
     queryKey: ["user", queries, config] as const,
     queryFn: () =>
       api.api_User_list(
-        (queries || config ? { queries, ...config } : undefined),
+        { queries: { limit: CATALOG_LIMIT, ...queries }, ...config },
       ) as Promise<UserListResponse>,
   });
 
