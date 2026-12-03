@@ -433,25 +433,39 @@ function RowActions({
     onToggle,
     onEdit,
     onDelete,
+    personal = false,
 }: {
     enabled: boolean;
     onToggle: (enabled: boolean) => void;
     onEdit: () => void;
     onDelete: () => void;
+    /** The viewer's own rule: always theirs to change. */
+    personal?: boolean;
 }) {
+    // Staff and customer rules are tenant configuration: the server gates their change
+    // and delete on these perms, so someone without them saw live switches and buttons
+    // that were then refused (walk 2026-12-03). They see the state, read-only.
+    const { has } = usePermissionSet();
+    const mayChange = personal || has("change_notificationrule");
+    const mayDelete = personal || has("delete_notificationrule");
     return (
         <>
             <TableCell>
-                <Switch checked={enabled} onCheckedChange={onToggle} />
+                <Switch checked={enabled} onCheckedChange={onToggle} disabled={!mayChange}
+                    aria-label={enabled ? "Active" : "Inactive"} />
             </TableCell>
             {/* Side by side: once table cells wrapped, the two icons stacked (89px rows). */}
             <TableCell className="whitespace-nowrap text-right">
-                <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
-                    <Pencil className="h-4 w-4" />
-                </Button>
-                <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
-                    <Trash2 className="h-4 w-4" />
-                </Button>
+                {mayChange && (
+                    <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
+                        <Pencil className="h-4 w-4" />
+                    </Button>
+                )}
+                {mayDelete && (
+                    <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                )}
             </TableCell>
         </>
     );
@@ -588,6 +602,7 @@ function PersonalRuleRow({
                 onToggle={onToggle}
                 onEdit={onEdit}
                 onDelete={onDelete}
+                personal
             />
         </TableRow>
     );
@@ -799,6 +814,10 @@ function ScheduleRow({
     onDelete: () => void;
 }) {
     const channels = asChannelList(row.channels);
+    // As RowActions: tenant/customer schedules are tenant configuration.
+    const { has } = usePermissionSet();
+    const mayChange = has("change_notificationschedule");
+    const mayDelete = has("delete_notificationschedule");
     return (
         <TableRow>
             <TableCell className="font-medium">
@@ -817,15 +836,20 @@ function ScheduleRow({
                 </div>
             </TableCell>
             <TableCell>
-                <Switch checked={row.enabled ?? true} onCheckedChange={onToggle} />
+                <Switch checked={row.enabled ?? true} onCheckedChange={onToggle} disabled={!mayChange}
+                    aria-label={(row.enabled ?? true) ? "Active" : "Inactive"} />
             </TableCell>
             <TableCell className="whitespace-nowrap text-right">
-                <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
-                    <Pencil className="h-4 w-4" />
-                </Button>
-                <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
-                    <Trash2 className="h-4 w-4" />
-                </Button>
+                {mayChange && (
+                    <Button size="icon" variant="ghost" aria-label="Edit" onClick={onEdit}>
+                        <Pencil className="h-4 w-4" />
+                    </Button>
+                )}
+                {mayDelete && (
+                    <Button size="icon" variant="ghost" aria-label="Delete" onClick={onDelete}>
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                )}
             </TableCell>
         </TableRow>
     );
