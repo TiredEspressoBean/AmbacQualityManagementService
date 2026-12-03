@@ -210,7 +210,9 @@ export default function EquipmentFormPage() {
 
 
     return (
-        <div className="max-w-3xl mx-auto px-6 py-10">
+        // box-content: the 768px (max-w-3xl) is the form's width, padding outside it,
+        // the same as the part type form.
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
                 <Link to="/editor/equipment"
                     className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">

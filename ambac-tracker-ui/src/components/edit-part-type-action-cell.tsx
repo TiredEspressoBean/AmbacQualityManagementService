@@ -20,9 +20,11 @@ import {toast} from "sonner"; // <- adjust path as needed
 
 type Props = {
     partTypeId: string;
+    partTypeName?: string;
 };
 
-export function EditPartTypeActionsCell({partTypeId}: Props) {
+export function EditPartTypeActionsCell({partTypeId, partTypeName}: Props) {
+    const label = partTypeName || "part type";
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const deletePartType = useDeletePartType();
@@ -66,8 +68,8 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
                 variant="ghost"
                 size="icon"
                 onClick={handleEditPart}
-                aria-label="Edit part type"
-                title="Edit part type"
+                aria-label={`Edit ${label}`}
+                title={`Edit ${label}`}
             >
                 <Pencil className="h-4 w-4"/>
             </Button>
@@ -79,8 +81,8 @@ export function EditPartTypeActionsCell({partTypeId}: Props) {
                     <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Archive part type"
-                        title="Archive part type"
+                        aria-label={`Archive ${label}`}
+                        title={`Archive ${label}`}
                     >
                         <Archive className="h-4 w-4"/>
                     </Button>

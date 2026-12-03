@@ -67,7 +67,7 @@ export function PartTypesEditorPage() {
                 col({ header: "Previous version", renderCell: (p) => p.previous_version || "—", priority: 5 }),
             ]}
             searchPlaceholder="Search name or ID prefix…"
-            renderActions={(partType) => <EditPartTypeActionsCell partTypeId={partType.id} />}
+            renderActions={(partType) => <EditPartTypeActionsCell partTypeId={partType.id} partTypeName={partType.name} />}
             onCreate={() => navigate({ to: "/editor/part-types/new" })}
         />
     );
