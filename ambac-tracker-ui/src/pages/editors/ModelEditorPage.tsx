@@ -336,6 +336,10 @@ const FILTER_RENAMES: Record<string, string> = {
     "exclude terminal": "Hide closed",
 };
 
+// On/off filters shown as a switch beside "Show archived", not an all/yes/no list:
+// "Hide closed: No" read as a double negative (walk 2026-12-03).
+const SWITCH_FILTERS = new Set(["exclude_terminal"]);
+
 function filterHeading(display: string): string {
     const renamed = FILTER_RENAMES[display.trim().toLowerCase()];
     if (renamed) return renamed;
@@ -545,8 +549,13 @@ export function ModelEditorPage<T extends { id: string | number }>({
         // filter too gave two controls for one thing (walk 2026-12-03).
         return Object.values(metadata.filters).filter(
             (f) => (f.type === 'choice' || f.type === 'boolean') && f.choices && f.name !== 'archived'
+                && !SWITCH_FILTERS.has(f.name)
         );
     }, [metadata]);
+    const switchFilters = useMemo(
+        () => Object.values(metadata?.filters ?? {}).filter((f) => SWITCH_FILTERS.has(f.name)),
+        [metadata],
+    );
 
     // Auto-generate sort options from metadata if not provided
     const effectiveSortOptions = useMemo<SortOption[]>(() => {
@@ -762,15 +771,26 @@ export function ModelEditorPage<T extends { id: string | number }>({
                     </Select>
                 ))}
 
-                {apiEndpoint && tracksArchived && (
-                    <div className="flex items-center gap-2">
-                        <Switch id={`show-archived-${apiEndpoint}`} checked={showArchived} onCheckedChange={setShowArchived} />
-                        <Label htmlFor={`show-archived-${apiEndpoint}`} className="text-sm font-normal">Show archived</Label>
-                    </div>
-                )}
-
-                {/* Right-aligned action group: create + import/export + any extra. */}
+                {/* Right-aligned group: the switches, then create + import/export + any
+                    extra. The switches ride with the actions so they sit in one place on
+                    every list, not wherever the dropdowns happened to wrap. */}
                 <div className="ml-auto flex flex-shrink-0 items-center gap-2">
+                    {switchFilters.map((filter) => (
+                        <div key={filter.name} className="mr-2 flex items-center gap-2">
+                            <Switch id={`filter-${filter.name}-${apiEndpoint ?? modelName}`}
+                                checked={activeFilters[filter.name] === "true"}
+                                onCheckedChange={(on) => handleFilterChange(filter.name, on ? "true" : "__all__")} />
+                            <Label htmlFor={`filter-${filter.name}-${apiEndpoint ?? modelName}`} className="text-sm font-normal">
+                                {filterHeading(filter.display)}
+                            </Label>
+                        </div>
+                    ))}
+                    {apiEndpoint && tracksArchived && (
+                        <div className="mr-2 flex items-center gap-2">
+                            <Switch id={`show-archived-${apiEndpoint}`} checked={showArchived} onCheckedChange={setShowArchived} />
+                            <Label htmlFor={`show-archived-${apiEndpoint}`} className="text-sm font-normal">Show archived</Label>
+                        </div>
+                    )}
                     {apiEndpoint && !disableExport && (
                         <>
                             {/* Only what the backend has: an Import button on a model

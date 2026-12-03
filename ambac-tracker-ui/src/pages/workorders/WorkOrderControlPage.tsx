@@ -2010,10 +2010,21 @@ export function WorkOrderControlPage() {
                     </div>
 
                     {/* Docked over the table it acts on, and sticky as the list scrolls; a
-                        floating bar at the page bottom covered the last rows. */}
-                    {selected.size > 0 && (
-                        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-background p-2 shadow-sm">
-                            <div className="mr-2 whitespace-nowrap border-r pr-2 text-sm font-medium">{selected.size} selected</div>
+                        floating bar at the page bottom covered the last rows. Always there,
+                        its actions disabled until a part is ticked: inserting it on the
+                        first tick pushed the table down and the ticked row off-screen. */}
+                    <div className={cn(
+                        "sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-md border bg-background p-2",
+                        selected.size > 0 && "border-primary/40 shadow-sm",
+                    )}>
+                        <div className="mr-2 whitespace-nowrap border-r pr-2 text-sm font-medium">
+                            {selected.size > 0
+                                ? `${selected.size} selected`
+                                : <span className="font-normal text-muted-foreground">Select parts to act on</span>}
+                        </div>
+                        {/* A disabled fieldset disables every button inside; `contents`
+                            keeps them in the bar's own flex row. */}
+                        <fieldset disabled={selected.size === 0} className="contents">
                             <Button size="sm" variant="outline" onClick={() => setRewindIds(Array.from(selected))}>
                                 <ChevronLeft className="mr-1 h-4 w-4" />
                                 Previous step
@@ -2096,8 +2107,8 @@ export function WorkOrderControlPage() {
                             <Button size="icon" variant="ghost" className="ml-auto" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
                                 <X className="h-4 w-4" />
                             </Button>
-                        </div>
-                    )}
+                        </fieldset>
+                    </div>
 
                     <Table>
                         <TableHeader>

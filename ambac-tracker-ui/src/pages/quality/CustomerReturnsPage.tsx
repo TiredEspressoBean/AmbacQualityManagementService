@@ -41,7 +41,9 @@ export function CustomerReturnsPage() {
                                 {v === "OPEN" ? "Open" : v === "CLOSED" ? "Closed" : "All"}
                             </Button>
                         ))}
-                        <Input className="w-72" placeholder="Search RMA, serial, customer, NCR…" value={search}
+                        {/* Sized like the shared list toolbar's box, its hint on hover. */}
+                        <Input className="w-80" placeholder="Search RMA, serial, customer, NCR…" value={search}
+                               title="Search RMA, serial, customer, NCR…"
                                onChange={(e) => setSearch(e.target.value)} />
                     </div>
                 </CardHeader>
