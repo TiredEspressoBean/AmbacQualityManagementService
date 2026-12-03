@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Badge, badgeVariants } from "@/components/ui/badge";
+import { CLASSIFICATION_LABEL } from "@/lib/classification";
 import {
     Clock,
     CheckCircle2,
@@ -37,7 +38,7 @@ type Tone = "success" | "warning" | "info" | "danger" | "muted";
  * variant (kept under its old name so the table below reads unchanged).
  */
 interface StatusConfig {
-    icon: LucideIcon;
+    icon: LucideIcon | null;
     colorClass: Tone;
     label: string;
 }
@@ -251,9 +252,13 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     // ═══════════════════════════════════════════════════════════════
     // CLASSIFICATION LEVELS
     // ═══════════════════════════════════════════════════════════════
-    PUBLIC: { icon: CircleDot, colorClass: COLORS.success, label: "Public" },
-    INTERNAL: { icon: CircleDot, colorClass: COLORS.info, label: "Internal" },
-    CONFIDENTIAL: { icon: ShieldCheck, colorClass: COLORS.danger, label: "Confidential" },
+    // Every level the model has, rising in severity, worded by the one label map
+    // (lib/classification): SECRET fell to the unknown badge while CONFIDENTIAL was red.
+    PUBLIC: { icon: CircleDot, colorClass: COLORS.neutral, label: CLASSIFICATION_LABEL.PUBLIC },
+    INTERNAL: { icon: CircleDot, colorClass: COLORS.info, label: CLASSIFICATION_LABEL.INTERNAL },
+    CONFIDENTIAL: { icon: ShieldCheck, colorClass: COLORS.warning, label: CLASSIFICATION_LABEL.CONFIDENTIAL },
+    RESTRICTED: { icon: ShieldCheck, colorClass: COLORS.danger, label: CLASSIFICATION_LABEL.RESTRICTED },
+    SECRET: { icon: ShieldX, colorClass: COLORS.danger, label: CLASSIFICATION_LABEL.SECRET },
 
     // ═══════════════════════════════════════════════════════════════
     // NUMERIC ENUMS (from backend)
@@ -272,8 +277,10 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
 };
 
 // Default fallback for unknown statuses
+// An unmapped status reads as its words on a neutral badge, no icon: a "?" read as
+// an error.
 const DEFAULT_CONFIG: StatusConfig = {
-    icon: HelpCircle,
+    icon: null,
     colorClass: COLORS.neutral,
     label: "",  // Empty so unmapped statuses fall through to formatted string display
 };
@@ -355,7 +362,7 @@ export function StatusBadge({
                 className
             )}
         >
-            {showIcon && <Icon className={cn(iconSize, "shrink-0")} />}
+            {showIcon && Icon && <Icon className={cn(iconSize, "shrink-0")} />}
             <span>{displayLabel}</span>
         </Badge>
     );
