@@ -28,7 +28,7 @@ const TONE: Record<UnscheduledReason, string> = {
   // A work order with no parts is real demand not yet broken into units — act on it.
   no_units: "border-l-warning",
   awaiting_shipment: "border-l-info",
-  no_open_units: "border-l-muted-foreground/40",
+  no_open_units: "border-l-muted-foreground",
   no_routing: "border-l-destructive",
   no_timings: "border-l-destructive",
   unstaffable: "border-l-destructive",
