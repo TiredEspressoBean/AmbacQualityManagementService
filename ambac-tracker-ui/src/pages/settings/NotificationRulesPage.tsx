@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { useTenantGroups } from "@/hooks/useTenantGroups";
+import { usePermissionSet } from "@/hooks/useMyPermissions";
 import {
     useCustomerRules,
     useDeleteCustomerRule,
@@ -102,14 +103,20 @@ export function NotificationRulesPage() {
             params: { scope, scheduleId: id },
         });
 
+    // Tenant and customer rules and schedules are tenant configuration; a personal rule
+    // is anyone's own. The button was offered to people the API then refused.
+    const { has } = usePermissionSet();
+    const mayAddRule = ruleScopeTab === "personal" || has("edit_notification_rules");
+    const mayAddSchedule = has("edit_notification_schedules");
+
     const newButton =
         section === "rules" ? (
-            <Button onClick={handleNewRule} className="shrink-0">
+            mayAddRule && <Button onClick={handleNewRule} className="shrink-0">
                 <Plus className="h-4 w-4 mr-2" />
                 New rule
             </Button>
         ) : (
-            <Button onClick={handleNewSchedule} className="shrink-0">
+            mayAddSchedule && <Button onClick={handleNewSchedule} className="shrink-0">
                 <Plus className="h-4 w-4 mr-2" />
                 New schedule
             </Button>
