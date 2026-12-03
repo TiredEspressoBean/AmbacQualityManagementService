@@ -22,7 +22,7 @@ The record is deliberately minimal:
 | Field | Description | Required |
 |-------|-------------|----------|
 | **Company Name** | Company name | Yes |
-| **Description** | What this company is to you | Yes |
+| **Description** | What this company is to you | No |
 | **Outside-process turnaround (days)** | Default turnaround when sending work to this vendor | No |
 | **Address** | Printed on SCARs and return-to-vendor sheets | No |
 
@@ -40,8 +40,10 @@ Two switches decide where a company is offered, and a company can be **both**:
 | **Customer** | Buys from us — offered on orders |
 | **Supplier** | Sells to us — offered on receipts and qualifications |
 
-**Both are on by default**, so every existing company still appears everywhere
-until someone narrows it.
+A new company starts with **both switches off**, and you must turn on at least
+one: *"Choose whether this company is a customer, a supplier or both."* An edit
+that would turn both off is refused the same way, and so is an imported row (CSV
+or the master workbook) that doesn't say which it is.
 
 Once narrowed, the pickers follow:
 
