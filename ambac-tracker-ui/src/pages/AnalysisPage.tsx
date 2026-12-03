@@ -36,7 +36,7 @@ import { useQualityRates } from "@/hooks/useQualityRates";
 import { useDefectPareto } from "@/hooks/useDefectPareto";
 
 // ---------- Types ----------
-type FpyPoint = { label: string; fpy: number | null; ts: number };
+type FpyPoint = { label: string; fpy: number | null; ts: number; total: number; passed: number };
 
 type OverallStatus = "good" | "warning" | "critical";
 
@@ -70,14 +70,18 @@ function calculateTrend(data: FpyPoint[]): { direction: "up" | "down" | "flat"; 
 
     if (earlier.length === 0) return { direction: "flat", change: 0 };
 
-    // Over the days that had inspections: dividing by every day counted an empty day as
-    // 0% and turned a quiet week into a falling yield (walk 2026-12-02).
-    const avg = (pts: FpyPoint[]) => {
-        const real = pts.filter((d) => d.fpy !== null);
-        return real.length ? real.reduce((s, d) => s + (d.fpy ?? 0), 0) / real.length : null;
+    // Each week's yield is passed ÷ decided over the week, not a mean of daily
+    // rates: a day with one inspection weighed as much as a day with fifteen, and
+    // a thin week read +36.9 where the counts said +22.1 (walk 2026-12-03). A week
+    // with too few results to mean anything shows no trend.
+    const MIN_RESULTS = 10;
+    const yieldOf = (pts: FpyPoint[]) => {
+        const total = pts.reduce((s, d) => s + d.total, 0);
+        const passed = pts.reduce((s, d) => s + d.passed, 0);
+        return total >= MIN_RESULTS ? (passed / total) * 100 : null;
     };
-    const recentAvg = avg(recent);
-    const earlierAvg = avg(earlier);
+    const recentAvg = yieldOf(recent);
+    const earlierAvg = yieldOf(earlier);
     if (recentAvg === null || earlierAvg === null) return { direction: "flat", change: 0 };
 
     const change = Math.round((recentAvg - earlierAvg) * 10) / 10;
@@ -178,7 +182,8 @@ function MetricCard({ label, value, subtext, trend, status = "neutral", link }: 
                             trendIsGood ? "text-success" : "text-destructive"
                         )}>
                             <TrendIcon className="h-3 w-3 mr-0.5" />
-                            {trend.change}%
+                            {/* A change between two rates: percentage points, not percent. */}
+                            {trend.change} pts
                         </span>
                     )}
                 </div>
@@ -245,6 +250,8 @@ export default function AnalysisPage() {
             label: d.label,
             fpy: d.fpy,
             ts: d.ts,
+            total: d.total ?? 0,
+            passed: d.passed ?? 0,
         }));
     }, [fpyTrendData]);
 

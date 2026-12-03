@@ -471,7 +471,7 @@ function MyQualityActionsBlock({ user }: { user: AuthUser }) {
 // ---------------------------------------------------------------------------
 
 function StatTile({
-    label, value, icon: Icon, link, search, variant = "default",
+    label, value, icon: Icon, link, search, variant = "default", hint,
 }: {
     label: string;
     value: number | string;
@@ -479,6 +479,8 @@ function StatTile({
     link: string;
     search?: Record<string, string>;
     variant?: "default" | "warning" | "danger";
+    /** What the number leaves out, on hover — the label itself stays short enough not to truncate. */
+    hint?: string;
 }) {
     const isZero = value === 0 || value === "0" || value === "0%";
     const valueClass = isZero
@@ -492,6 +494,7 @@ function StatTile({
         <Link
             to={link}
             search={search}
+            title={hint}
             className="min-w-[130px] flex-1 rounded-lg border bg-card px-3 py-2.5 transition-colors hover:bg-accent"
         >
             <div className="flex items-center justify-between gap-2">
@@ -633,7 +636,8 @@ function QualityKpisBlock() {
             <StatTile label="Overdue CAPAs" value={overdue} icon={AlertTriangle} link="/quality/capas" variant={overdue > 0 ? "danger" : "default"} />
             {/* Planned repairs (a "Needs repair" result at a rebuild check) are scoped
                 work, not first-pass failures: out of FPY, and shown as their own rate. */}
-            <StatTile label="First pass yield (excl. planned repairs)" value={`${data?.current_fpy ?? 0}%`} icon={Gauge} link="/analysis" />
+            <StatTile label="First pass yield" value={`${data?.current_fpy ?? 0}%`} icon={Gauge} link="/analysis"
+                hint="Last 7 days. Pending results and planned repairs excluded." />
             {data?.needed_repair_rate != null && (
                 <StatTile label="Needed repair" value={`${data.needed_repair_rate}%`} icon={Wrench} link="/analysis" />
             )}
