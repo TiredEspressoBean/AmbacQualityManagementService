@@ -26,36 +26,37 @@ export function CapaStatsCards({ filters }: { filters?: CapaStatsFilters }) {
             label: "Active",
             value: activeCount,
             icon: FileText,
-            color: "text-blue-600",
-            bgColor: "bg-blue-50",
+            // Theme tokens: the palette pastels were bright tiles in dark mode.
+            color: "text-info",
+            bgColor: "bg-info/10",
         },
         {
             label: "Pending Verification",
             value: pendingVerification,
             icon: Clock,
-            color: "text-amber-600",
-            bgColor: "bg-amber-50",
+            color: "text-warning",
+            bgColor: "bg-warning/10",
         },
         {
             label: "Overdue",
             value: stats.overdue,
             icon: AlertTriangle,
-            color: stats.overdue > 0 ? "text-red-600" : "text-muted-foreground",
-            bgColor: stats.overdue > 0 ? "bg-red-50" : "bg-muted/50",
+            color: stats.overdue > 0 ? "text-destructive" : "text-muted-foreground",
+            bgColor: stats.overdue > 0 ? "bg-destructive/10" : "bg-muted/50",
         },
         {
             label: "Closed",
             value: stats.by_status.CLOSED,
             icon: CheckCircle2,
-            color: "text-green-600",
-            bgColor: "bg-green-50",
+            color: "text-success",
+            bgColor: "bg-success/10",
         },
     ];
 
     const severityItems = [
-        { label: "Critical", value: stats.by_severity.CRITICAL, color: "bg-red-500" },
-        { label: "Major", value: stats.by_severity.MAJOR, color: "bg-orange-500" },
-        { label: "Minor", value: stats.by_severity.MINOR, color: "bg-yellow-500" },
+        { label: "Critical", value: stats.by_severity.CRITICAL, color: "bg-destructive" },
+        { label: "Major", value: stats.by_severity.MAJOR, color: "bg-warning" },
+        { label: "Minor", value: stats.by_severity.MINOR, color: "bg-warning/50" },
     ];
 
     const totalSeverity = severityItems.reduce((sum, item) => sum + item.value, 0);

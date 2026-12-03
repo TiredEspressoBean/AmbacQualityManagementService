@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Separator } from "@/components/ui/separator";
 import { useRetrieveDocuments } from "@/hooks/useRetrieveDocuments";
@@ -40,29 +41,6 @@ interface OrderLineItemProps {
     partsContentTypeId?: number;
 }
 
-function formatStatus(status: string): string {
-    return status.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-}
-
-function getStatusColor(status: string): string {
-    switch (status) {
-        case "COMPLETED":
-            return "text-green-600 bg-green-50 border-green-200";
-        case "IN_PROGRESS":
-            return "text-blue-600 bg-blue-50 border-blue-200";
-        case "PENDING":
-            return "text-yellow-600 bg-yellow-50 border-yellow-200";
-        case "REWORK_NEEDED":
-        case "REWORK_IN_PROGRESS":
-            return "text-orange-600 bg-orange-50 border-orange-200";
-        case "FAILED":
-        case "SCRAPPED":
-            return "text-red-600 bg-red-50 border-red-200";
-        default:
-            return "text-gray-600 bg-gray-50 border-gray-200";
-    }
-}
-
 function getQualityBadge(qualityInfo: QualityInfo, hasError: boolean) {
     if (hasError || qualityInfo?.has_errors) {
         return (
@@ -75,7 +53,7 @@ function getQualityBadge(qualityInfo: QualityInfo, hasError: boolean) {
 
     if (qualityInfo?.latest_status === "PASS") {
         return (
-            <Badge variant="outline" className="text-xs gap-1 text-green-600 border-green-300">
+            <Badge variant="success" className="text-xs gap-1">
                 <CheckCircle2 className="h-3 w-3" />
                 Passed
             </Badge>
@@ -121,7 +99,7 @@ export function OrderLineItem({ part, index, partsContentTypeId }: OrderLineItem
                             <div className="flex items-center gap-2">
                                 <p className="text-sm font-medium">{part.part_type_name || "Unknown Part"}</p>
                                 {part.total_rework_count > 0 && (
-                                    <Badge variant="outline" className="text-xs gap-1 text-orange-600 border-orange-300">
+                                    <Badge variant="warning" className="text-xs gap-1">
                                         <RotateCcw className="h-3 w-3" />
                                         {part.total_rework_count}x Rework
                                     </Badge>
@@ -134,9 +112,8 @@ export function OrderLineItem({ part, index, partsContentTypeId }: OrderLineItem
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <Badge variant="outline" className={cn("text-xs", getStatusColor(part.part_status))}>
-                            {formatStatus(part.part_status)}
-                        </Badge>
+                        {/* The app's one status badge (theme-token tones), not a local palette. */}
+                        <StatusBadge status={part.part_status} size="sm" />
                         {isOpen ? (
                             <ChevronDown className="h-4 w-4 text-muted-foreground" />
                         ) : (
@@ -237,7 +214,7 @@ export function OrderLineItem({ part, index, partsContentTypeId }: OrderLineItem
                                             {doc.is_image ? (
                                                 <Image className="h-4 w-4 text-muted-foreground" />
                                             ) : doc.file_name?.endsWith('.pdf') ? (
-                                                <FileText className="h-4 w-4 text-red-500" />
+                                                <FileText className="h-4 w-4 text-destructive" />
                                             ) : (
                                                 <File className="h-4 w-4 text-muted-foreground" />
                                             )}

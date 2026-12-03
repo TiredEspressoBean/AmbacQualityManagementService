@@ -86,9 +86,9 @@ const SERIALS_SHOWN = 8
 function getStatusIcon(stage: { is_completed: boolean; is_current: boolean }, size: "sm" | "md" = "md") {
     const sizeClass = size === "sm" ? "w-4 h-4" : "w-5 h-5"
     if (stage.is_completed) {
-        return <CheckCircle className={cn("text-green-500", sizeClass)} />
+        return <CheckCircle className={cn("text-success", sizeClass)} />
     } else if (stage.is_current) {
-        return <Clock className={cn("text-yellow-500 animate-pulse", sizeClass)} />
+        return <Clock className={cn("text-warning animate-pulse", sizeClass)} />
     } else {
         return <Circle className={cn("text-muted-foreground/40", sizeClass)} />
     }
@@ -212,14 +212,14 @@ export function ExpandableOrderTracker({
                 {gateInfo && gateInfo.is_in_progress && !open && (
                     <div className="pt-3 border-t">
                         <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
-                            <span className="text-blue-600 dark:text-blue-400 font-medium">
+                            <span className="text-info font-medium">
                                 {gateInfo.current_gate_name}
                             </span>
                             <span>Stage {gateInfo.current_position}/{gateInfo.total_gates}</span>
                         </div>
                         <div className="w-full bg-muted rounded-full h-1.5">
                             <div
-                                className="bg-blue-500 h-1.5 rounded-full transition-all duration-300"
+                                className="bg-info h-1.5 rounded-full transition-all duration-300"
                                 style={{ width: `${gateInfo.progress_percent}%` }}
                             />
                         </div>
@@ -264,9 +264,9 @@ export function ExpandableOrderTracker({
                                             className={cn(
                                                 "text-xs",
                                                 gate.is_current
-                                                    ? "font-medium text-blue-600 dark:text-blue-400"
+                                                    ? "font-medium text-info"
                                                     : gate.is_completed
-                                                        ? "text-green-600 dark:text-green-400"
+                                                        ? "text-success"
                                                         : "text-muted-foreground"
                                             )}
                                         >
@@ -290,9 +290,9 @@ export function ExpandableOrderTracker({
                                             className={cn(
                                                 "text-xs flex-1",
                                                 stage.is_current
-                                                    ? "font-medium text-yellow-600 dark:text-yellow-400"
+                                                    ? "font-medium text-warning"
                                                     : stage.is_completed
-                                                        ? "text-green-600 dark:text-green-400"
+                                                        ? "text-success"
                                                         : "text-muted-foreground"
                                             )}
                                         >

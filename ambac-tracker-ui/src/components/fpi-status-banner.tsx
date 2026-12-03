@@ -197,9 +197,9 @@ export function FpiStatusBanner({
             }
         };
         return (
-            <div className="rounded-lg p-3 border bg-green-500/10 border-green-500/50">
+            <div className="rounded-lg p-3 border bg-success/10 border-success/50">
                 <div className="flex items-center gap-3">
-                    <ShieldCheck className="h-5 w-5 text-green-600" />
+                    <ShieldCheck className="h-5 w-5 text-success" />
                     <div className="flex-1">
                         <p className="font-medium text-sm">
                             {waived ? "First Piece Inspection waived" : "First Piece Inspection signed off"}{forContext}
@@ -224,7 +224,7 @@ export function FpiStatusBanner({
                             Start a new first piece
                         </Button>
                     )}
-                    <CheckCircle className="h-5 w-5 text-green-600" />
+                    <CheckCircle className="h-5 w-5 text-success" />
                 </div>
                 <Dialog open={restartOpen} onOpenChange={setRestartOpen}>
                     <DialogContent>
@@ -292,7 +292,7 @@ export function FpiStatusBanner({
     const canSignOff = fpiStatus.can_sign_off;
 
     // Pick the banner's shape from the flow state.
-    let icon = <Lock className="h-5 w-5 text-amber-600" />;
+    let icon = <Lock className="h-5 w-5 text-warning" />;
     let title = `First Piece Inspection Required${forContext}`;
     let detail = "Start FPI to designate the first piece and hold the run until buy-off.";
     let actions: React.ReactNode = null;
@@ -339,7 +339,7 @@ export function FpiStatusBanner({
         ) : <Badge variant="secondary">FPI required</Badge>;
     } else if (!ready) {
         // First piece designated but its inspection isn't finished yet.
-        icon = <Clock className="h-5 w-5 text-amber-600" />;
+        icon = <Clock className="h-5 w-5 text-warning" />;
         title = "First Piece Inspection in progress";
         detail = openPlaces > 0
             ? `${openPlaces} more part${openPlaces === 1 ? "" : "s"} can start as part of the first piece; the rest wait for QA's buy-off.${piecesNote}`
@@ -347,7 +347,7 @@ export function FpiStatusBanner({
         actions = compact ? <Badge variant="secondary">FPI in progress</Badge> : null;
     } else if (canSignOff) {
         // First piece complete; this user may buy off.
-        icon = <PenLine className="h-5 w-5 text-blue-600" />;
+        icon = <PenLine className="h-5 w-5 text-info" />;
         title = "First piece ready for buy-off";
         detail = `Review the ${firstPiece} results below, then sign off to release the run.`;
         actions = !compact ? (
@@ -355,7 +355,7 @@ export function FpiStatusBanner({
                 <Button
                     size="sm"
                     onClick={() => setVerdict("PASS")}
-                    className="bg-green-600 hover:bg-green-700"
+                    className="bg-success text-success-foreground hover:bg-success/90"
                 >
                     <PenLine className="h-4 w-4 mr-1" />
                     Sign off &amp; pass
@@ -371,7 +371,7 @@ export function FpiStatusBanner({
         ) : <Badge variant="secondary">Awaiting buy-off</Badge>;
     } else {
         // First piece complete; this user is not an approver.
-        icon = <Clock className="h-5 w-5 text-amber-600" />;
+        icon = <Clock className="h-5 w-5 text-warning" />;
         title = "First piece complete — awaiting buy-off";
         detail = `${pieceLabels.length ? `The first piece (${pieceLabels.join(", ")})` : "The first piece"} is ready for an authorized sign-off before the run can proceed.`;
         actions = compact ? <Badge variant="secondary">Awaiting buy-off</Badge> : null;
@@ -379,7 +379,7 @@ export function FpiStatusBanner({
 
     return (
         <>
-            <div className="rounded-lg p-3 border bg-amber-500/10 border-amber-500/50">
+            <div className="rounded-lg p-3 border bg-warning/10 border-warning/50">
                 <div className="flex items-center gap-3">
                     {icon}
                     <div className="flex-1">

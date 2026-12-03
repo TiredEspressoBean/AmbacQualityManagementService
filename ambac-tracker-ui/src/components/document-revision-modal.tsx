@@ -117,14 +117,14 @@ export function DocumentRevisionModal({
                         >
                             <FileInput
                                 id="revisionFileInput"
-                                className="outline-dashed outline-1 outline-slate-500"
+                                className="outline-dashed outline-1 outline-border"
                             >
                                 <div className="flex items-center justify-center flex-col p-4 w-full">
-                                    <CloudUpload className="text-gray-500 w-8 h-8" />
-                                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                                    <CloudUpload className="text-muted-foreground w-8 h-8" />
+                                    <p className="text-sm text-muted-foreground">
                                         <span className="font-semibold">Click to upload</span> or drag and drop
                                     </p>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                    <p className="text-xs text-muted-foreground">
                                         Up to {DOCUMENT_MAX_LABEL}. Leave empty to keep the current file
                                     </p>
                                 </div>

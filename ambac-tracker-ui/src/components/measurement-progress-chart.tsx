@@ -149,11 +149,11 @@ export function MeasurementProgressChart({ workOrder, stepHistory = [] }: Props)
                 </CardTitle>
                 <div className="flex items-center gap-4 text-sm">
                     <div className="flex items-center gap-1">
-                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                        <div className="w-2 h-2 bg-success rounded-full"></div>
                         <span>{overallPass} Pass</span>
                     </div>
                     <div className="flex items-center gap-1">
-                        <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                        <div className="w-2 h-2 bg-destructive rounded-full"></div>
                         <span>{overallFail} Fail</span>
                     </div>
                     <Badge variant={overallPassRate >= 95 ? "default" : overallPassRate >= 80 ? "secondary" : "destructive"}>
@@ -192,9 +192,9 @@ export function MeasurementProgressChart({ workOrder, stepHistory = [] }: Props)
                                                 </span>
                                                 {stat.totalMeasurements > 0 && (
                                                     stat.passRate >= 95 ? (
-                                                        <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                                                        <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                                                     ) : stat.passRate < 80 ? (
-                                                        <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+                                                        <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
                                                     ) : null
                                                 )}
                                             </div>

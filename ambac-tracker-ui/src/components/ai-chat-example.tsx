@@ -310,8 +310,8 @@ export function AiChatExample() {
         return (
             <div className="h-[calc(100vh-7rem)] flex items-center justify-center">
                 <div className="text-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto mb-2"></div>
-                    <p className="text-sm text-gray-600">Setting up AI chat...</p>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto mb-2"></div>
+                    <p className="text-sm text-muted-foreground">Setting up AI chat...</p>
                 </div>
             </div>
         );
@@ -321,7 +321,7 @@ export function AiChatExample() {
     if (!user) {
         return (
             <div className="h-[calc(100vh-7rem)] flex items-center justify-center">
-                <p className="text-sm text-gray-600">Please log in to use AI chat.</p>
+                <p className="text-sm text-muted-foreground">Please log in to use AI chat.</p>
             </div>
         );
     }

@@ -78,11 +78,11 @@ export function DataExportMenu({
             <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuLabel>Export Data</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => handleExport("xlsx")}>
-                    <FileSpreadsheet className="mr-2 h-4 w-4 text-green-600" />
+                    <FileSpreadsheet className="mr-2 h-4 w-4 text-success" />
                     Export as Excel
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleExport("csv")}>
-                    <FileText className="mr-2 h-4 w-4 text-blue-600" />
+                    <FileText className="mr-2 h-4 w-4 text-info" />
                     Export as CSV
                 </DropdownMenuItem>
 
@@ -91,11 +91,11 @@ export function DataExportMenu({
                         <DropdownMenuSeparator />
                         <DropdownMenuLabel>Import Template</DropdownMenuLabel>
                         <DropdownMenuItem onClick={() => downloadTemplate("xlsx")}>
-                            <FileDown className="mr-2 h-4 w-4 text-green-600" />
+                            <FileDown className="mr-2 h-4 w-4 text-success" />
                             Excel Template
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => downloadTemplate("csv")}>
-                            <FileDown className="mr-2 h-4 w-4 text-blue-600" />
+                            <FileDown className="mr-2 h-4 w-4 text-info" />
                             CSV Template
                         </DropdownMenuItem>
                     </>

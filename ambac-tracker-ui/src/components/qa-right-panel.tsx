@@ -109,11 +109,11 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                 key={`${step.step_id}-${step.visit_number || 1}`}
                                                 className={`p-4 rounded-lg border ${
                                                     isInProgress
-                                                        ? 'bg-blue-500/10 border-blue-500/50'
+                                                        ? 'bg-info/10 border-info/50'
                                                         : isCompleted
-                                                        ? 'bg-green-500/10 border-green-500/50'
+                                                        ? 'bg-success/10 border-success/50'
                                                         : isSkipped
-                                                        ? 'bg-yellow-500/10 border-yellow-500/50'
+                                                        ? 'bg-warning/10 border-warning/50'
                                                         : 'bg-muted/30 border-muted'
                                                 }`}
                                             >
@@ -121,9 +121,9 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                 <div className="flex items-start gap-3">
                                                     <div className="flex-shrink-0 mt-0.5">
                                                         {isCompleted ? (
-                                                            <CheckCircle2 className="h-5 w-5 text-green-600" />
+                                                            <CheckCircle2 className="h-5 w-5 text-success" />
                                                         ) : isInProgress ? (
-                                                            <Clock className="h-5 w-5 text-blue-600" />
+                                                            <Clock className="h-5 w-5 text-info" />
                                                         ) : (
                                                             <Circle className="h-5 w-5 text-muted-foreground" />
                                                         )}
@@ -198,7 +198,7 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                                     {step.measurements.slice(0, 5).map((m, idx) => (
                                                                         <div key={idx} className="flex items-center justify-between text-xs bg-background/50 rounded px-2 py-1">
                                                                             <span>{m.label}</span>
-                                                                            <span className={m.passed ? 'text-green-600' : 'text-red-600'}>
+                                                                            <span className={m.passed ? 'text-success' : 'text-destructive'}>
                                                                                 {m.actual_value} {m.unit}
                                                                                 {m.nominal && (
                                                                                     <span className="text-muted-foreground ml-1">
@@ -251,7 +251,7 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                                                 {b.measurements.map((m, idx) => (
                                                                                     <div key={idx} className="flex items-center justify-between text-xs bg-background/50 rounded px-2 py-1">
                                                                                         <span>{m.label}</span>
-                                                                                        <span className={m.passed === false ? "text-red-600" : m.passed ? "text-green-600" : ""}>
+                                                                                        <span className={m.passed === false ? "text-destructive" : m.passed ? "text-success" : ""}>
                                                                                             {m.actual_value ?? "—"} {m.unit}
                                                                                             {m.nominal != null && (
                                                                                                 <span className="text-muted-foreground ml-1">
@@ -271,13 +271,13 @@ export const QaRightPanel = memo(function QaRightPanel({ workOrder, selectedPart
                                                         {/* Defects */}
                                                         {step.defects_found && step.defects_found.length > 0 && (
                                                             <div className="mt-3">
-                                                                <p className="text-xs font-medium text-red-600 mb-1 flex items-center gap-1">
+                                                                <p className="text-xs font-medium text-destructive mb-1 flex items-center gap-1">
                                                                     <AlertTriangle className="h-3 w-3" />
                                                                     Defects ({step.defects_found.length})
                                                                 </p>
                                                                 <div className="space-y-1">
                                                                     {step.defects_found.map((d, idx) => (
-                                                                        <div key={idx} className="flex items-center justify-between text-xs bg-red-500/10 rounded px-2 py-1">
+                                                                        <div key={idx} className="flex items-center justify-between text-xs bg-destructive/10 rounded px-2 py-1">
                                                                             <span>{d.error_name}</span>
                                                                             <Badge variant="outline" className="text-xs">
                                                                                 {d.severity}

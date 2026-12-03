@@ -92,7 +92,7 @@ export function TrialBanner() {
     // Warning (4-7 days) - dismissible
     if (isWarning) {
         return (
-            <div className="bg-amber-500 text-white px-4 py-2.5">
+            <div className="bg-warning text-warning-foreground px-4 py-2.5">
                 <div className="container mx-auto flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <Clock className="h-5 w-5 flex-shrink-0" />
@@ -112,7 +112,7 @@ export function TrialBanner() {
                         <Button
                             size="sm"
                             variant="ghost"
-                            className="flex-shrink-0 hover:bg-amber-600"
+                            className="flex-shrink-0 hover:bg-warning-foreground/10"
                             onClick={() => setDismissed(true)}
                         >
                             <X className="h-4 w-4" />

@@ -151,13 +151,13 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                             <p className="text-xs text-muted-foreground">Total Parts</p>
                         </div>
                         <div>
-                            <p className="text-2xl font-semibold text-green-600">{completedParts}</p>
+                            <p className="text-2xl font-semibold text-success">{completedParts}</p>
                             <p className="text-xs text-muted-foreground">Completed</p>
                         </div>
                         {failedParts > 0 && (
                             <>
                                 <div className="col-span-2">
-                                    <p className="text-2xl font-semibold text-red-600">{failedParts}</p>
+                                    <p className="text-2xl font-semibold text-destructive">{failedParts}</p>
                                     <p className="text-xs text-muted-foreground">Need Rework</p>
                                 </div>
                             </>
@@ -200,7 +200,7 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                                                assurance: g.assurance })}
                                     className="focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                                 >
-                                    <Badge className={`bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200 text-sm ${canSignOff ? "cursor-pointer hover:opacity-90" : ""}`}>
+                                    <Badge variant="warning" className={`text-sm ${canSignOff ? "cursor-pointer hover:opacity-90" : ""}`}>
                                         Awaiting QA sign-off · {g.step} · {g.units}
                                     </Badge>
                                 </button>
@@ -243,7 +243,8 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                     className="focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                                 >
                                     <Badge
-                                        className={`bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300 text-sm ${onJumpToStatus ? "cursor-pointer hover:opacity-90" : ""}`}
+                                        variant="warning"
+                                        className={`text-sm ${onJumpToStatus ? "cursor-pointer hover:opacity-90" : ""}`}
                                     >
                                         Rework · {reworkCount}
                                     </Badge>
@@ -336,24 +337,24 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                             key={step.step_id}
                                             className={`p-3 rounded-lg border transition-colors ${
                                                 isAtSupplier
-                                                    ? 'bg-amber-500/10 border-amber-500/50 dark:bg-amber-500/20 dark:border-amber-500/60'
+                                                    ? 'bg-warning/10 border-warning/50'
                                                     : isInProgress
-                                                    ? 'bg-blue-500/10 border-blue-500/50 dark:bg-blue-500/20 dark:border-blue-500/60'
+                                                    ? 'bg-info/10 border-info/50'
                                                     : isCompleted
-                                                    ? 'bg-green-500/10 border-green-500/50 dark:bg-green-500/20 dark:border-green-500/60'
+                                                    ? 'bg-success/10 border-success/50'
                                                     : isSkipped
-                                                    ? 'bg-yellow-500/10 border-yellow-500/50 dark:bg-yellow-500/20 dark:border-yellow-500/60'
+                                                    ? 'bg-warning/10 border-warning/40'
                                                     : 'bg-muted/30 border-muted'
                                             }`}
                                         >
                                             <div className="flex items-start gap-3">
                                                 <div className="flex-shrink-0 mt-0.5">
                                                     {isAtSupplier ? (
-                                                        <Truck className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                                                        <Truck className="h-5 w-5 text-warning" />
                                                     ) : isCompleted ? (
-                                                        <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
+                                                        <CheckCircle2 className="h-5 w-5 text-success" />
                                                     ) : isInProgress ? (
-                                                        <Clock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                                                        <Clock className="h-5 w-5 text-info" />
                                                     ) : (
                                                         <Circle className="h-5 w-5 text-muted-foreground" />
                                                     )}
@@ -365,8 +366,8 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                                         </p>
                                                         {isAtSupplier ? (
                                                             <Badge
-                                                                variant="outline"
-                                                                className="text-xs gap-1 border-amber-500/60 text-amber-700 dark:text-amber-300"
+                                                                variant="warning"
+                                                                className="text-xs gap-1"
                                                             >
                                                                 <Truck className="h-3 w-3" />
                                                                 At supplier · {step.parts_at_supplier}
@@ -426,7 +427,7 @@ export const QaProgressSection = memo(function QaProgressSection({ workOrder, pa
                                                                     </span>
                                                                 )}
                                                                 {hasDefects && (
-                                                                    <span className="flex items-center gap-1 text-red-600 dark:text-red-400">
+                                                                    <span className="flex items-center gap-1 text-destructive">
                                                                         <AlertTriangle className="h-3 w-3" />
                                                                         {step.defect_count}
                                                                     </span>

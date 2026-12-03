@@ -162,7 +162,7 @@ export function RejectDispositionDialog({
                             <span>
                                 <span className="font-medium">Reject whole lot</span> — all {quantity} {unit}
                                 {scope === "WHOLE" && !canRejectWholeLot && (
-                                    <span className="block text-xs text-amber-700">
+                                    <span className="block text-xs text-warning">
                                         This goes to QA as a request: the lot is held until someone who may reject
                                         a whole lot confirms it, or releases it for a partial reject.
                                     </span>

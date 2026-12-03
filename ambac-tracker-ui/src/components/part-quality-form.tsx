@@ -402,7 +402,7 @@ export function PartQualityForm({ part, onClose }: { part: any; onClose?: () => 
                     control={control}
                     name="is_first_piece"
                     render={({ field }) => (
-                        <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4 bg-amber-50 dark:bg-amber-950/20">
+                        <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-warning/40 p-4 bg-warning/10">
                             <FormControl>
                                 <Checkbox
                                     checked={field.value}

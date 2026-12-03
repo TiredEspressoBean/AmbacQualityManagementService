@@ -294,7 +294,7 @@ export function FpiSignOffDialog({
                     )}
 
                     {selfSigned && (
-                        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
+                        <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-sm">
                             You signed this first piece&rsquo;s inspection, so another qualified
                             inspector must sign — they can sign here below.
                         </p>
@@ -342,7 +342,7 @@ export function FpiSignOffDialog({
                         onClick={handleConfirm}
                         disabled={pending}
                         variant={verdict === "FAIL" ? "destructive" : "default"}
-                        className={verdict === "PASS" ? "bg-green-600 hover:bg-green-700" : undefined}
+                        className={verdict === "PASS" ? "bg-success text-success-foreground hover:bg-success/90" : undefined}
                     >
                         {pending ? "Recording…" : CONFIRM[verdict]}
                     </Button>

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronDown, ChevronRight, ExternalLink, RefreshCw, AlertTriangle } from "lucide-react";
 import { useRetrieveParts } from "@/hooks/parts";
@@ -45,30 +46,8 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
     { value: "SCRAPPED", label: "Scrapped" },
 ];
 
-const statusColors: Record<string, string> = {
-    PENDING: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-    IN_PROGRESS: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-    AWAITING_QA: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
-    READY_FOR_NEXT_STEP: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-300",
-    COMPLETED: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-    QUARANTINED: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-    REWORK_NEEDED: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
-    REWORK_IN_PROGRESS: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
-    SCRAPPED: "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400",
-    CANCELLED: "bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400",
-    SHIPPED: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300",
-    IN_STOCK: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300",
-};
-
-function StatusBadge({ status }: { status: string }) {
-    const colorClass = statusColors[status] || statusColors.PENDING;
-    const label = status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-    return (
-        <Badge variant="outline" className={cn("text-xs", colorClass)}>
-            {label}
-        </Badge>
-    );
-}
+// Part statuses use the app's one StatusBadge (Badge tone variants on theme tokens);
+// this file kept its own palette copy with dark: variants.
 
 function PartStepHistory({ partId }: { partId: string }) {
     const { data, isLoading } = usePartTraveler(partId, { enabled: true });

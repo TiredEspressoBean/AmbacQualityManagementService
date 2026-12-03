@@ -68,7 +68,7 @@ export default function QaPartsTable() {
 
     if (isLoading) return <Skeleton className="h-32 w-full" />;
     if (error) {
-        return <p className="text-red-500">Error loading parts</p>;
+        return <p className="text-destructive">Error loading parts</p>;
     }
 
     const parts = data?.results ?? [];

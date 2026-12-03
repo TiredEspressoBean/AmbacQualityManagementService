@@ -32,13 +32,13 @@ interface OrderDocumentsModalProps {
 
 function getFileIcon(doc: Document) {
     if (doc.is_image) {
-        return <Image className="h-4 w-4 text-blue-500" />;
+        return <Image className="h-4 w-4 text-info" />;
     }
     if (doc.file_name.endsWith('.pdf')) {
-        return <FileText className="h-4 w-4 text-red-500" />;
+        return <FileText className="h-4 w-4 text-destructive" />;
     }
     if (doc.file_name.match(/\.(xlsx?|csv)$/i)) {
-        return <FileSpreadsheet className="h-4 w-4 text-green-600" />;
+        return <FileSpreadsheet className="h-4 w-4 text-success" />;
     }
     return <File className="h-4 w-4 text-muted-foreground" />;
 }

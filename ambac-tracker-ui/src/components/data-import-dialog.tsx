@@ -326,11 +326,11 @@ export function DataImportDialog({
     const getConfidenceIcon = (confidence: string) => {
         switch (confidence) {
             case "high":
-                return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+                return <CheckCircle2 className="h-4 w-4 text-success" />;
             case "medium":
-                return <AlertCircle className="h-4 w-4 text-yellow-500" />;
+                return <AlertCircle className="h-4 w-4 text-warning" />;
             default:
-                return <XCircle className="h-4 w-4 text-red-500" />;
+                return <XCircle className="h-4 w-4 text-destructive" />;
         }
     };
 
@@ -398,7 +398,7 @@ export function DataImportDialog({
                             }}
                             className="relative bg-background rounded-lg p-2"
                         >
-                            <FileInput className="border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-lg">
+                            <FileInput className="border-2 border-dashed border-border rounded-lg">
                                 <div className="flex flex-col items-center justify-center p-8 text-center">
                                     <FileSpreadsheet className="h-10 w-10 text-muted-foreground mb-4" />
                                     <p className="text-sm font-medium">
@@ -474,7 +474,7 @@ export function DataImportDialog({
                                                 {previewData.model_fields.map((field) => (
                                                     <SelectItem key={field.name} value={field.name}>
                                                         {field.display}
-                                                        {field.required && <span className="text-red-500 ml-1">*</span>}
+                                                        {field.required && <span className="text-destructive ml-1">*</span>}
                                                     </SelectItem>
                                                 ))}
                                             </SelectContent>
@@ -483,11 +483,11 @@ export function DataImportDialog({
                                 ))}
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                <CheckCircle2 className="h-3 w-3 text-green-500 inline mr-1" />
+                                <CheckCircle2 className="h-3 w-3 text-success inline mr-1" />
                                 Auto-mapped
-                                <AlertCircle className="h-3 w-3 text-yellow-500 inline mx-1 ml-3" />
+                                <AlertCircle className="h-3 w-3 text-warning inline mx-1 ml-3" />
                                 Possible match
-                                <XCircle className="h-3 w-3 text-red-500 inline mx-1 ml-3" />
+                                <XCircle className="h-3 w-3 text-destructive inline mx-1 ml-3" />
                                 Not mapped
                             </p>
                         </div>
@@ -644,7 +644,7 @@ export function DataImportDialog({
                                     </p>
                                     <div className="max-h-48 space-y-1 overflow-y-auto">
                                         {warned.slice(0, 20).map((r) => (
-                                            <div key={r.row} className="rounded bg-amber-50 p-2 text-xs dark:bg-amber-950/30">
+                                            <div key={r.row} className="rounded bg-warning/10 p-2 text-xs">
                                                 <span className="font-medium">Row {r.row}:</span>{" "}
                                                 {r.warnings!.join("; ")}
                                             </div>
@@ -707,9 +707,9 @@ function SummaryCard({
 }) {
     const variantStyles = {
         default: "bg-muted",
-        success: "bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300",
-        info: "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300",
-        error: "bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300",
+        success: "bg-success/10 text-foreground",
+        info: "bg-info/10 text-foreground",
+        error: "bg-destructive/10 text-foreground",
     };
 
     return (
@@ -724,13 +724,13 @@ function ResultRow({ result }: { result: ImportResult }) {
     const getIcon = () => {
         switch (result.status) {
             case "created":
-                return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+                return <CheckCircle2 className="h-4 w-4 text-success" />;
             case "updated":
-                return <AlertCircle className="h-4 w-4 text-blue-500" />;
+                return <AlertCircle className="h-4 w-4 text-info" />;
             case "unchanged":
                 return <CheckCircle2 className="h-4 w-4 text-muted-foreground" />;
             case "error":
-                return <XCircle className="h-4 w-4 text-red-500" />;
+                return <XCircle className="h-4 w-4 text-destructive" />;
         }
     };
 
@@ -749,12 +749,12 @@ function ResultRow({ result }: { result: ImportResult }) {
             <div className="flex-1 min-w-0">
                 <span className="font-medium">Row {result.row}</span>
                 {result.status === "error" && (
-                    <p className="text-xs text-red-600 dark:text-red-400 truncate">
+                    <p className="text-xs text-destructive truncate">
                         {getErrorMessage()}
                     </p>
                 )}
                 {result.warnings && result.warnings.length > 0 && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400 truncate">
+                    <p className="text-xs text-warning truncate">
                         Warnings: {result.warnings.join(", ")}
                     </p>
                 )}
