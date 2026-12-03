@@ -29,8 +29,9 @@ function useNcrList(view: View, me: number | undefined) {
         const queries: Parameters<typeof useListNcrs>[0] = { offset, limit, ...filters };
         if (ordering !== undefined) queries.ordering = ordering;
         if (search !== undefined) queries.search = search;
-        // A view narrows; it doesn't override what the sidebar (or a link) chose.
-        if ((view === "open" || view === "mine") && queries.state === undefined) queries.state = "OPEN";
+        // Open and Mine ARE a state filter, so the State filter is hidden under them
+        // (it sat at "All" while the view filtered to Open) and the view sets it.
+        if (view === "open" || view === "mine") queries.state = "OPEN";
         if (view === "mine" && me != null) queries.assigned_to = me;
         // A combined NCR's CAPA call is made on the one it went into.
         if (view === "capa") { queries.capa_decision__isnull = true; queries.combined_into__isnull = true; }
@@ -91,6 +92,7 @@ export function NcrListPage() {
             // A view is a different list: start it from its first page.
             resetKey={view}
             searchPlaceholder="Search number, description or part…"
+            hideFilters={view === "open" || view === "mine" ? ["state"] : undefined}
             title="NCRs"
             modelName="NCRs"
             listQueryKey={["ncrs"]}
