@@ -1,7 +1,7 @@
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCard";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 
@@ -112,7 +112,7 @@ export function RebuildLevelFormPage() {
 
     if (mode === "edit" && isLoading) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse space-y-4">
                     <div className="h-8 w-64 rounded bg-muted" />
                     <div className="h-64 rounded bg-muted" />
@@ -122,22 +122,19 @@ export function RebuildLevelFormPage() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto py-10 space-y-6">
-            <div className="flex items-center gap-3">
-                <Button
-                    variant="ghost" size="icon"
-                    onClick={() => navigate({ to: "/editor/rebuild-levels" })}
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold">
-                        {mode === "edit" ? "Edit rebuild level" : "New rebuild level"}
-                    </h1>
-                    <p className="text-muted-foreground">
-                        What the shop sells before anything is found. Findings extend it.
-                    </p>
-                </div>
+        // The shared create-form shell, as the editor forms.
+        <div className="mx-auto box-content max-w-3xl space-y-6 px-6 py-10">
+            <div>
+                <Link to="/editor/rebuild-levels"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Rebuild levels
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit rebuild level" : "New rebuild level"}
+                </h1>
+                <p className="text-muted-foreground">
+                    What the shop sells before anything is found. Findings extend it.
+                </p>
             </div>
 
             <Card>
@@ -249,20 +246,16 @@ export function RebuildLevelFormPage() {
                 </CardContent>
             </Card>
 
-            <div className="flex gap-3">
-                <Button onClick={submit} disabled={saving} className="flex-1">
-                    {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create rebuild level"}
+            <div className="flex justify-end gap-2">
+                <Button variant="outline" asChild>
+                    <Link to="/editor/rebuild-levels">Cancel</Link>
                 </Button>
-                <Button
-                    variant="ghost"
-                    onClick={() => navigate({ to: "/editor/rebuild-levels" })}
-                    disabled={saving}
-                >
-                    Cancel
+                <Button onClick={submit} disabled={saving}>
+                    {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create rebuild level"}
                 </Button>
             </div>
             {mode === "edit" && id && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="RebuildScopePresets" id={id} model="rebuildscopepreset" /><RecordArchiveCard endpoint="RebuildScopePresets" id={id} model="rebuildscopepreset" /></div>
                 </div>
             )}

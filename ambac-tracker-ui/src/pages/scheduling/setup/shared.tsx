@@ -126,7 +126,7 @@ export function SetupFormFrame({ title, description, backTo, loading, saving, su
     const navigate = useNavigate();
     if (loading) {
         return (
-            <div className="mx-auto max-w-3xl p-6">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse space-y-4">
                     <div className="h-8 w-64 rounded bg-muted" />
                     <div className="h-64 rounded bg-muted" />
@@ -134,24 +134,25 @@ export function SetupFormFrame({ title, description, backTo, loading, saving, su
             </div>
         );
     }
+    // The shared create-form shell, as the editor forms: a back link and title, the
+    // fields, Cancel beside the named save on the right.
     return (
-        <div className="mx-auto max-w-3xl space-y-6 p-6 pb-24">
-            <div className="flex items-center gap-3">
-                <Button variant="ghost" size="icon" aria-label="Back" onClick={() => navigate({ to: backTo })}>
-                    <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold">{title}</h1>
-                    <p className="text-muted-foreground">{description}</p>
-                </div>
+        <div className="mx-auto box-content max-w-3xl space-y-6 px-6 py-10">
+            <div>
+                <button type="button" onClick={() => navigate({ to: backTo })}
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Back
+                </button>
+                <h1 className="text-3xl font-bold">{title}</h1>
+                <p className="text-muted-foreground">{description}</p>
             </div>
             {children}
-            <div className="flex gap-3">
-                <Button onClick={onSubmit} disabled={saving} className="flex-1">
-                    {saving ? "Saving…" : submitLabel}
-                </Button>
-                <Button variant="ghost" onClick={() => navigate({ to: backTo })} disabled={saving}>
+            <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => navigate({ to: backTo })} disabled={saving}>
                     Cancel
+                </Button>
+                <Button onClick={onSubmit} disabled={saving}>
+                    {saving ? "Saving…" : submitLabel}
                 </Button>
             </div>
             {footer}

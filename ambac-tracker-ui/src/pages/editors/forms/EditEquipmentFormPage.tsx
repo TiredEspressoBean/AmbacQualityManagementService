@@ -219,7 +219,7 @@ export default function EquipmentFormPage() {
                     <ArrowLeft className="mr-1 h-4 w-4" /> Equipment
                 </Link>
                 <h1 className="text-3xl font-bold">
-                    {mode === "edit" ? "Edit Equipment" : "Create Equipment"}
+                    {mode === "edit" ? "Edit equipment" : "New equipment"}
                 </h1>
                 <p className="text-muted-foreground">
                     {mode === "edit"
@@ -606,10 +606,10 @@ export default function EquipmentFormPage() {
                             {mode === "edit"
                                 ? updateEquipment.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createEquipment.isPending
                                     ? "Creating..."
-                                    : "Create Equipment"}
+                                    : "Create equipment"}
                         </Button>
                     </div>
                 </form>

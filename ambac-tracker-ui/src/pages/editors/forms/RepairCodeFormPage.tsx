@@ -1,7 +1,7 @@
 import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCard";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 
@@ -110,7 +110,7 @@ export function RepairCodeFormPage() {
 
     if (mode === "edit" && isLoading) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse space-y-4">
                     <div className="h-8 w-64 rounded bg-muted" />
                     <div className="h-64 rounded bg-muted" />
@@ -120,20 +120,20 @@ export function RepairCodeFormPage() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto py-10 space-y-6">
-            <div className="flex items-center gap-3">
-                <Button variant="ghost" size="icon" onClick={() => navigate({ to: "/editor/repair-codes" })}>
-                    <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold">
-                        {mode === "edit" ? "Edit repair code" : "New repair code"}
-                    </h1>
-                    <p className="text-muted-foreground">
-                        A repair a finding can call for. When a unit's findings raise this
-                        code, the check that offers it sends the unit down its Repair step.
-                    </p>
-                </div>
+        // The shared create-form shell, as the editor forms.
+        <div className="mx-auto box-content max-w-3xl space-y-6 px-6 py-10">
+            <div>
+                <Link to="/editor/repair-codes"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Repair codes
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit repair code" : "New repair code"}
+                </h1>
+                <p className="text-muted-foreground">
+                    A repair a finding can call for. When a unit's findings raise this
+                    code, the check that offers it sends the unit down its Repair step.
+                </p>
             </div>
 
             <Card>
@@ -284,20 +284,16 @@ export function RepairCodeFormPage() {
                 </CardContent>
             </Card>
 
-            <div className="flex gap-3">
-                <Button onClick={submit} disabled={saving} className="flex-1">
-                    {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create repair code"}
+            <div className="flex justify-end gap-2">
+                <Button variant="outline" asChild>
+                    <Link to="/editor/repair-codes">Cancel</Link>
                 </Button>
-                <Button
-                    variant="ghost"
-                    onClick={() => navigate({ to: "/editor/repair-codes" })}
-                    disabled={saving}
-                >
-                    Cancel
+                <Button onClick={submit} disabled={saving}>
+                    {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create repair code"}
                 </Button>
             </div>
             {mode === "edit" && id && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="RepairCodes" id={id} model="repaircode" /><RecordArchiveCard endpoint="RepairCodes" id={id} model="repaircode" /></div>
                 </div>
             )}
