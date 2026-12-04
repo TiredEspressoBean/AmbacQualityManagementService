@@ -22,7 +22,9 @@ function useStepTimingsList({ offset, limit, ordering, search, filters }: {
 
 function TimingCell({ authored, m, aspect }: { authored: number | undefined; m: MeasuredStepTiming | undefined; aspect: Aspect }) {
     return (
-        <div className="space-y-0.5">
+        // A floor width: with the auto layout these wrapped to 3–4 lines while the
+        // near-empty columns beside them (external setup, Measured) took the room.
+        <div className="min-w-48 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
                 {mins(authored)}
                 <SourceBadge source={aspect === "setup" ? m?.setup_in_use : m?.cycle_in_use} />
@@ -95,13 +97,13 @@ export function StepTimingsPage() {
                 ) }),
                 col({ header: "Setup", priority: 1, renderCell: (t) => <TimingCell authored={t.setup_minutes} m={measured.get(t.step)} aspect="setup" /> }),
                 col({ header: "Cycle / piece", priority: 1, renderCell: (t) => <TimingCell authored={t.cycle_time_minutes} m={measured.get(t.step)} aspect="cycle" /> }),
-                col({ header: "Load / unload / piece", priority: 2, renderCell: (t) => mins(t.load_unload_per_piece) }),
-                col({ header: "External setup", priority: 4, renderCell: (t) => mins(t.external_setup_minutes) }),
+                col({ header: "Load / unload / piece", priority: 2, renderCell: (t) => <span className="whitespace-nowrap">{mins(t.load_unload_per_piece)}</span> }),
+                col({ header: "External setup", priority: 4, renderCell: (t) => <span className="whitespace-nowrap">{mins(t.external_setup_minutes)}</span> }),
                 col({
                     header: "Measured",
                     priority: 2,
                     renderCell: (t) => allows("change_steptiming") && differs(t) ? (
-                        <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => applyMeasured(t)}>
+                        <Button size="sm" variant="outline" className="whitespace-nowrap" disabled={update.isPending} onClick={() => applyMeasured(t)}>
                             Use measured
                         </Button>
                     ) : null,

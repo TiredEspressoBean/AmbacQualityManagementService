@@ -1379,7 +1379,7 @@ Specification Limits:
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Badge variant="outline" className="font-mono cursor-help">
-                            Nominal: {measurementDef.nominal} {measurementDef.unit}
+                            Nominal: {measurementDef.nominal.toFixed(3)} {measurementDef.unit}
                         </Badge>
                     </TooltipTrigger>
                     <TooltipContent>The target value for this measurement</TooltipContent>
@@ -1478,7 +1478,17 @@ Specification Limits:
                                     <p className="text-xs text-muted-foreground">
                                         <span className="font-medium text-foreground">Next: </span>
                                         {hasOutOfControl ? (
-                                            <>Click on any red point in the chart below, then select "Create CAPA" to start an investigation.</>
+                                            <>
+                                                Click on any red point in the chart below, then select "Create CAPA" to start an investigation.{" "}
+                                                {/* A way straight to one: the red points could be anywhere on a long chart. */}
+                                                <button type="button" className="link" onClick={() => {
+                                                    const first = Math.min(...activeOutOfControl.map((o) => o.subgroup));
+                                                    if (chartMode === "i-mr") setSelectedIMRPoint(imrData.find((p) => p.index === first) ?? null);
+                                                    else setSelectedPoint(spcData.find((p) => p.subgroup === first) ?? null);
+                                                }}>
+                                                    Open the first one
+                                                </button>
+                                            </>
                                         ) : !capabilityJudgeable ? (
                                             <>Keep collecting readings. Don't freeze limits until capability can be judged.</>
                                         ) : spcMode === "baseline" && isProcessCapable ? (
@@ -1634,7 +1644,8 @@ Specification Limits:
                             <CardTitle className="text-base">X̄ Chart (Subgroup Means)</CardTitle>
                             <CardDescription className="text-xs">
                                 <span className="text-muted-foreground block mb-1">Tracks the average of each measurement group — watch for shifts in the process center</span>
-                                CL: {controlLimits.xBarCL} | UCL: {controlLimits.xBarUCL} | LCL: {controlLimits.xBarLCL} | USL: {usl.toFixed(3)} | LSL: {lsl.toFixed(3)}
+                                {/* Every value to 3 places: "CL: 6 | UCL: 6.003" read as unequal precision. */}
+                                CL: {controlLimits.xBarCL.toFixed(3)} | UCL: {controlLimits.xBarUCL.toFixed(3)} | LCL: {controlLimits.xBarLCL.toFixed(3)} | USL: {usl.toFixed(3)} | LSL: {lsl.toFixed(3)}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="pt-0">
@@ -1802,7 +1813,7 @@ Specification Limits:
                             <CardTitle className="text-base">Individual Chart (I)</CardTitle>
                             <CardDescription className="text-xs">
                                 <span className="text-muted-foreground block mb-1">Tracks each measurement — watch for sudden shifts or trends in the data</span>
-                                CL: {imrControlLimits.individualCL} | UCL: {imrControlLimits.individualUCL} | LCL: {imrControlLimits.individualLCL} | USL: {usl.toFixed(3)} | LSL: {lsl.toFixed(3)}
+                                CL: {imrControlLimits.individualCL.toFixed(3)} | UCL: {imrControlLimits.individualUCL.toFixed(3)} | LCL: {imrControlLimits.individualLCL.toFixed(3)} | USL: {usl.toFixed(3)} | LSL: {lsl.toFixed(3)}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="pt-0">
@@ -1888,7 +1899,7 @@ Specification Limits:
                             <CardTitle className="text-base">Moving Range Chart (MR)</CardTitle>
                             <CardDescription className="text-xs">
                                 <span className="text-muted-foreground block mb-1">Tracks point-to-point changes — large jumps indicate something changed</span>
-                                CL: {imrControlLimits.mrCL} | UCL: {imrControlLimits.mrUCL}
+                                CL: {imrControlLimits.mrCL.toFixed(3)} | UCL: {imrControlLimits.mrUCL.toFixed(3)}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="pt-0">
