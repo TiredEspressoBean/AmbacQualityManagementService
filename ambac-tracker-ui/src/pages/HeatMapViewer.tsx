@@ -1314,7 +1314,9 @@ function HeatMapViewerContent({
 
                     {/* Selected Annotation Details */}
                     {selectedIdx !== null && filteredAnnotations[selectedIdx] && (
-                        <div className="absolute top-4 right-4 w-80">
+                        // Inside the canvas: with the list open it moves left of the
+                        // panel's 20rem column instead of sitting under it.
+                        <div className={`absolute top-4 w-80 ${annotationsExpanded ? "right-[21rem]" : "right-4"}`}>
                             <Card>
                                 <CardHeader className="pb-3">
                                     <div className="flex items-start justify-between gap-2">
