@@ -21,6 +21,7 @@ import StepFields from "@/components/step-fields";
 import {useDebounce} from "@/hooks/useDebounce.ts";
 import {DocumentUploader} from "@/pages/editors/forms/DocumentUploader.tsx";
 import {TrainingRequirementsEditor} from "@/components/training/TrainingRequirementsEditor";
+import {RecordHistoryCard} from "@/components/data-management/RecordHistoryCard";
 import {parseDurationToMinutes, formatMinutesToDuration} from "@/lib/duration-utils";
 import {schemas} from "@/lib/api/generated";
 import {isFieldRequired} from "@/lib/zod-config";
@@ -93,9 +94,11 @@ export default function ProcessFormPage() {
     const processId = params.id;
 
     const {
-        data, isLoading
+        data, isLoading, isError
     } = useRetrieveProcessWithSteps({params: {id: processId!}}, {enabled: mode === "edit" && !!processId});
 
+    // Set once the edit reset has run, so the fields first render with the process's values.
+    const [loaded, setLoaded] = useState(false);
     const [partTypeSearch, setPartTypeSearch] = useState("");
     const debouncedSearch = useDebounce(partTypeSearch, 300);
     const {data: partTypes} = useRetrievePartTypes({search: debouncedSearch});
@@ -183,20 +186,16 @@ export default function ProcessFormPage() {
             const resetData: Omit<FormSchema, "steps"> = {
                 name: data.name ?? "",
                 is_remanufactured: data.is_remanufactured ?? false,
-                part_type: data.part_type,
+                part_type: String(data.part_type ?? ""),
                 num_steps: numSteps,
             };
 
-            // Validate before applying
-            const fullDataToValidate = {...resetData, steps: formattedSteps};
-            const validationResult = formSchema.safeParse(fullDataToValidate);
-            if (!validationResult.success) {
-                console.error("Validation errors during reset:", validationResult.error.issues);
-                return;
-            }
-
+            // Always show what was loaded. This used to validate first and return on a
+            // failure (a step with no description), leaving the defaults: a blank form
+            // whose save would overwrite the process. Validation belongs to the save.
             form.reset({...resetData, steps: []});  // clear steps first
             replace(formattedSteps as Step[]);        // then replace safely
+            setLoaded(true);
         }
     }, [mode, processId, isLoading, data, form, replace]);
 
@@ -252,6 +251,29 @@ export default function ProcessFormPage() {
         }
     }
 
+    // Nothing to edit until the process is here: the form's defaults (5 blank steps)
+    // looked like the process and saved over it.
+    if (mode === "edit" && !loaded && isError) {
+        return (
+            <div className="mx-auto box-content max-w-3xl px-6 py-10 text-center">
+                <p className="text-destructive">Couldn&rsquo;t load this process.</p>
+            </div>
+        );
+    }
+    if (mode === "edit" && !loaded) {
+        return (
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
+                <div className="animate-pulse space-y-4">
+                    <div className="h-8 rounded bg-muted" />
+                    <div className="h-32 rounded bg-muted" />
+                </div>
+            </div>
+        );
+    }
+
+    // Only a DRAFT is edited in place (Process.is_editable; the server refuses the rest).
+    const locked = mode === "edit" && data?.status !== undefined && data.status !== "DRAFT";
+
     return (<FormProvider {...form}>
         <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
@@ -260,6 +282,13 @@ export default function ProcessFormPage() {
                     <ArrowLeft className="mr-1 h-4 w-4" /> Processes
                 </Link>
                 <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit process" : "New process"}</h1>
+                {locked && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        This process is {String(data?.status ?? "").toLowerCase().replace(/_/g, " ")}, so it can't be
+                        edited here. Change it through a new version in the{" "}
+                        <Link to="/process-flow" search={{ id: String(processId) }} className="link">process flow editor</Link>.
+                    </p>
+                )}
             </div>
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -357,7 +386,7 @@ export default function ProcessFormPage() {
                         </Button>
                         <Button
                             type="submit"
-                            disabled={createProcess.isPending || updateProcess.isPending}
+                            disabled={locked || createProcess.isPending || updateProcess.isPending}
                         >
                             {mode === "edit" ? updateProcess.isPending ? "Saving..." : "Save changes" : createProcess.isPending ? "Creating..." : "Create process"}
                         </Button>
@@ -376,6 +405,7 @@ export default function ProcessFormPage() {
                         title="Required training (whole process)"
                         description="Competencies required across this routing — applied to every step in it (e.g. ITAR awareness, general safety)."
                     />
+                    <RecordHistoryCard endpoint="Processes" id={processId} model="processes" />
                 </div>)}
         </div>
     </FormProvider>);

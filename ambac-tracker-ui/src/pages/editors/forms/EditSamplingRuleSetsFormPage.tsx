@@ -122,11 +122,21 @@ export default function SamplingRuleSetsFormPage() {
 
     const form = useForm<FormValues, any, FormValues>({
         resolver: zodResolver(formSchema) as Resolver<FormValues, any, FormValues>,
+        // Every input starts controlled: with no defaults they began undefined and
+        // flipped to controlled on the edit reset (React's uncontrolled→controlled warning).
+        defaultValues: {
+            name: "", active: true, process: "", aql: null, inspection_level: "", severity: "",
+            strategy: "", gate_metric: "", gate_threshold: null, gate_window: "", gate_window_n: null,
+            gate_min_sample: null, gate_actions: [], gate_capa_type: "", gate_capa_severity: "",
+            gate_approval_template: null, supplier: null,
+        } as Partial<FormValues> as FormValues,
     })
 
     // Sampling family — UI-only discriminator (no backend column yet). Streaming =
     // per-part rules; Lot acceptance = AQL/C=0 plan. Inferred from the ruleset's data.
     const [family, setFamily] = useState<"STREAMING" | "LOT_ACCEPTANCE">("STREAMING")
+    // Set once the edit reset has run, so the fields first render with the rule set's values.
+    const [loaded, setLoaded] = useState(false)
 
     useEffect(() => {
         if (mode === "edit" && ruleSet) {
@@ -155,6 +165,7 @@ export default function SamplingRuleSetsFormPage() {
             } as FormValues)
             setSelectedPartTypeId(ruleSet.part_type ?? null)
             setSelectedProcessId(ruleSet.process ?? null)
+            setLoaded(true)
         }
     }, [mode, ruleSet, form])
 
@@ -174,6 +185,19 @@ export default function SamplingRuleSetsFormPage() {
             // The mutation layer's toast says why; no generic second one.
             console.error("Form submission error", error)
         }
+    }
+
+    // On edit, show the form only once the rule set is here: mounted first, its Selects
+    // could clear a value during the reset (as the order form's did).
+    if (mode === "edit" && !loaded) {
+        return (
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
+                <div className="animate-pulse space-y-4">
+                    <div className="h-8 rounded bg-muted" />
+                    <div className="h-32 rounded bg-muted" />
+                </div>
+            </div>
+        )
     }
 
     return (
