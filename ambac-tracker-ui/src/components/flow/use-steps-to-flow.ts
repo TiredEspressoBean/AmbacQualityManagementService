@@ -234,9 +234,9 @@ export function buildNodesAndEdges(steps: StepData[], stepEdges?: StepEdgeInput[
           sourceHandle: isDecisionNode ? 'fail' : undefined,
           label: pre ? 'Repair · pre-approved' : 'Repair · needs approval',
           type: 'smoothstep',
-          style: { stroke: '#8b5cf6', strokeDasharray: pre ? undefined : '6,4' },
+          style: { stroke: 'var(--flow-repair)', strokeDasharray: pre ? undefined : '6,4' },
           animated: true,
-          labelStyle: { fill: '#8b5cf6', fontWeight: 600, fontSize: 11 },
+          labelStyle: { fill: 'var(--flow-repair)', fontWeight: 600, fontSize: 11 },
           labelBgStyle: { fill: 'transparent' },
         });
       } else if (edge.edge_type === 'DEFAULT') {
@@ -248,9 +248,9 @@ export function buildNodesAndEdges(steps: StepData[], stepEdges?: StepEdgeInput[
           sourceHandle: isDecisionNode ? 'pass' : undefined,
           label: isDecisionNode ? 'Pass' : undefined,
           type: 'smoothstep',
-          style: { stroke: isDecisionNode ? '#10b981' : undefined },
+          style: { stroke: isDecisionNode ? 'var(--success)' : undefined },
           animated: true,
-          labelStyle: isDecisionNode ? { fill: '#10b981', fontWeight: 600 } : undefined,
+          labelStyle: isDecisionNode ? { fill: 'var(--success)', fontWeight: 600 } : undefined,
           labelBgStyle: { fill: 'transparent' },
         });
       } else if (edge.edge_type === 'ALTERNATE') {
@@ -262,9 +262,9 @@ export function buildNodesAndEdges(steps: StepData[], stepEdges?: StepEdgeInput[
           sourceHandle: isDecisionNode ? 'fail' : undefined,
           label: 'Fail',
           type: 'smoothstep',
-          style: { stroke: '#ef4444' },
+          style: { stroke: 'var(--destructive)' },
           animated: true,
-          labelStyle: { fill: '#ef4444', fontWeight: 600 },
+          labelStyle: { fill: 'var(--destructive)', fontWeight: 600 },
           labelBgStyle: { fill: 'transparent' },
         });
       } else if (edge.edge_type === 'ESCALATION') {
@@ -275,9 +275,9 @@ export function buildNodesAndEdges(steps: StepData[], stepEdges?: StepEdgeInput[
           target: String(edge.to_step),
           label: 'Over max',
           type: 'smoothstep',
-          style: { stroke: '#f97316', strokeDasharray: '5,5' },
+          style: { stroke: 'var(--flow-rework)', strokeDasharray: '5,5' },
           animated: true,
-          labelStyle: { fill: '#f97316', fontWeight: 600, fontSize: 11 },
+          labelStyle: { fill: 'var(--flow-rework)', fontWeight: 600, fontSize: 11 },
           labelBgStyle: { fill: 'transparent' },
         });
       }

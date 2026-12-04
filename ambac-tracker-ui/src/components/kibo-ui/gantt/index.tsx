@@ -1014,8 +1014,8 @@ function markHoveredLane(laneId: string | null) {
     el.style.pointerEvents = "none";
     el.style.zIndex = "40";
     el.style.borderRadius = "4px";
-    el.style.background = "rgba(14, 165, 233, 0.16)";
-    el.style.boxShadow = "inset 0 0 0 2px rgba(14, 165, 233, 0.75)";
+    el.style.background = "color-mix(in oklch, var(--info) 16%, transparent)";
+    el.style.boxShadow = "inset 0 0 0 2px color-mix(in oklch, var(--info) 75%, transparent)";
     document.body.appendChild(el);
   }
   el.style.top = `${r.top}px`;

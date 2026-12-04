@@ -25,15 +25,16 @@ import { Maximize2, Trash2 } from 'lucide-react';
 const READABLE_ZOOM = 0.75;
 const OPEN_ZOOM = 0.8;
 
-/** MiniMap color based on node type */
+/** MiniMap color based on node type — the node kinds' own tokens (the minimap sets
+ *  fill through `style`, so a CSS variable resolves). */
 function getNodeColor(node: Node): string {
   switch (node.type) {
-    case 'start': return '#22c55e';      // green
-    case 'decision': return '#f59e0b';   // amber
-    case 'terminal': return '#10b981';   // emerald
-    case 'rework': return '#f97316';     // orange
-    case 'timer': return '#3b82f6';      // blue
-    default: return '#6366f1';           // indigo
+    case 'start': return 'var(--flow-start)';
+    case 'decision': return 'var(--flow-decision)';
+    case 'terminal': return 'var(--success)';
+    case 'rework': return 'var(--flow-rework)';
+    case 'timer': return 'var(--flow-timer)';
+    default: return 'var(--muted-foreground)';
   }
 }
 
@@ -50,9 +51,9 @@ const EDGE_TYPE_LABEL: Record<EdgeType, string> = {
   ESCALATION: 'Escalation (max visits)',
 };
 const EDGE_TYPE_STYLE: Record<EdgeType, { stroke: string; strokeDasharray?: string }> = {
-  DEFAULT: { stroke: '#10b981' },
-  ALTERNATE: { stroke: '#ef4444' },
-  ESCALATION: { stroke: '#f97316', strokeDasharray: '5,5' },
+  DEFAULT: { stroke: 'var(--success)' },
+  ALTERNATE: { stroke: 'var(--destructive)' },
+  ESCALATION: { stroke: 'var(--flow-rework)', strokeDasharray: '5,5' },
 };
 
 /** Read an edge's authored type from its data, defaulting to DEFAULT. */

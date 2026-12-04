@@ -115,7 +115,7 @@ function transformToFlow(
           target: String(edge.to_step),
           label: sourceStep?.is_decision_point ? 'Pass' : undefined,
           type: 'smoothstep',
-          style: { stroke: sourceStep?.is_decision_point ? '#10b981' : undefined },
+          style: { stroke: sourceStep?.is_decision_point ? 'var(--success)' : undefined },
           animated: sourceStep?.is_decision_point,
         });
       } else if (edge.edge_type === 'ALTERNATE') {
@@ -125,7 +125,7 @@ function transformToFlow(
           target: String(edge.to_step),
           label: 'Fail',
           type: 'smoothstep',
-          style: { stroke: '#ef4444' },
+          style: { stroke: 'var(--destructive)' },
           animated: true,
         });
       } else if (edge.edge_type === 'ESCALATION') {
@@ -135,7 +135,7 @@ function transformToFlow(
           target: String(edge.to_step),
           label: 'Over max',
           type: 'smoothstep',
-          style: { stroke: '#f97316', strokeDasharray: '5,5' },
+          style: { stroke: 'var(--flow-rework)', strokeDasharray: '5,5' },
           animated: true,
         });
       }

@@ -75,13 +75,14 @@ const calendarMembershipsOptions = (enabled: boolean) =>
   });
 
 const KIND_COLOR: Record<string, string> = {
+  // Named theme tokens (index.css --cal-*): a categorical set, kept as distinct hues.
   // closures
-  HOLIDAY: "#ef4444", SHUTDOWN: "#dc2626", INVENTORY: "#f97316",
+  HOLIDAY: "var(--cal-holiday)", SHUTDOWN: "var(--cal-shutdown)", INVENTORY: "var(--cal-inventory)",
   // labor blocks
-  PTO: "#f59e0b", SICK: "#fb923c", TRAINING: "#8b5cf6",
-  MEETING: "#3b82f6", BREAK: "#64748b", OTHER: "#9ca3af",
+  PTO: "var(--cal-pto)", SICK: "var(--cal-sick)", TRAINING: "var(--cal-training)",
+  MEETING: "var(--cal-meeting)", BREAK: "var(--cal-break)", OTHER: "var(--cal-other)",
   // additive
-  OVERTIME: "#22c55e",
+  OVERTIME: "var(--cal-overtime)",
   // company-lens net-headcount corner badge ("13/15") — variance coloring:
   // muted when fully staffed, amber when short, red when badly short (<80%).
   // The drill-down (crew/person lens or day click) carries the names.
