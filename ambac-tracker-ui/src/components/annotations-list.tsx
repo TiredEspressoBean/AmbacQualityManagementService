@@ -1,5 +1,20 @@
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/ui/status-badge";
+
+const SEVERITY_VARIANT = { LOW: "info", MEDIUM: "warning", HIGH: "danger", CRITICAL: "destructive" } as const;
+const SEVERITY_LABEL: Record<string, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" };
+
+/** A defect annotation's severity: words, on its own four-step scale (Low info →
+ *  Critical solid). StatusBadge's LOW/HIGH are the priority scale and MEDIUM had no
+ *  entry, so both list badges came out the same grey. `suffix` adds e.g. a count. */
+export function AnnotationSeverityBadge({ severity, suffix }: { severity?: string | null; suffix?: string }) {
+    const key = (severity ?? "").toUpperCase() as keyof typeof SEVERITY_VARIANT;
+    if (!key) return <span className="text-xs text-muted-foreground">No severity</span>;
+    return (
+        <Badge variant={SEVERITY_VARIANT[key] ?? "muted"} className="text-xs">
+            {SEVERITY_LABEL[key] ?? key}{suffix}
+        </Badge>
+    );
+}
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ChevronDown, List } from "lucide-react";
 
@@ -80,10 +95,7 @@ export function AnnotationsList({
                                         <span className="font-medium text-sm">
                                             {annotation.defect_type || "Unknown"}
                                         </span>
-                                        {/* The app's severity badge (words, one colour scale), not raw caps. */}
-                                        {annotation.severity
-                                            ? <StatusBadge status={annotation.severity.toUpperCase()} size="sm" />
-                                            : <span className="text-xs text-muted-foreground">No severity</span>}
+                                        <AnnotationSeverityBadge severity={annotation.severity} />
                                     </div>
                                     {annotation.notes && (
                                         <p className="text-xs text-muted-foreground line-clamp-2">

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThreeDModelViewer, type ModelBounds } from "@/components/three-d-model-viewer";
 import { AnnotationPoint } from "@/components/annotation-point";
-import { AnnotationsList } from "@/components/annotations-list";
+import { AnnotationsList, AnnotationSeverityBadge } from "@/components/annotations-list";
 import { useRetrieveHeatMapAnnotations } from "@/hooks/useRetrieveHeatMapAnnotations";
 import { useUpdateHeatMapAnnotation } from "@/hooks/useUpdateHeatMapAnnotation";
 import { useHeatMapFacets } from "@/hooks/useHeatMapFacets";
@@ -1224,18 +1224,10 @@ function HeatMapViewerContent({
                                 {showStatistics && availableSeverities.length > 0 && (
                                     <div className="flex items-center gap-2">
                                         <span className="text-xs text-muted-foreground mr-2">Severity:</span>
-                                        {availableSeverities.map((severity) => {
-                                            const variant =
-                                                severity.value === "CRITICAL" ? "destructive" :
-                                                severity.value === "HIGH" ? "destructive" :
-                                                severity.value === "MEDIUM" ? "warning" :
-                                                "outline";
-                                            return (
-                                                <Badge key={severity.value} variant={variant} className="text-xs">
-                                                    {severity.value}: {severity.count}
-                                                </Badge>
-                                            );
-                                        })}
+                                        {availableSeverities.map((severity) => (
+                                            <AnnotationSeverityBadge key={severity.value} severity={severity.value}
+                                                                     suffix={`: ${severity.count}`} />
+                                        ))}
                                     </div>
                                 )}
 
@@ -1257,8 +1249,10 @@ function HeatMapViewerContent({
                     </div>
                 )}
 
-                {/* 3D Viewport */}
-                <div className="flex-1 relative min-h-0">
+                {/* 3D Viewport. With the annotations panel open, the canvas gives up the
+                    panel's 20rem (padding the panel then sits in), so the list is a side
+                    column beside the model, not an overlay across a third of it. */}
+                <div className={`flex-1 relative min-h-0 ${annotationsExpanded ? "pr-80" : ""}`}>
                     {/* More match than the heat map can draw: say so, rather than let a
                         partial picture pass for the whole one. */}
                     {(annotationsData?.count ?? 0) > filteredAnnotations.length && (
@@ -1333,14 +1327,7 @@ function HeatMapViewerContent({
                                                     {filteredAnnotations[selectedIdx].defect_type || "Unknown Defect"}
                                                 </CardTitle>
                                                 <div className="flex items-center gap-2">
-                                                    <Badge variant={
-                                                        filteredAnnotations[selectedIdx].severity === "CRITICAL" ? "destructive" :
-                                                        filteredAnnotations[selectedIdx].severity === "HIGH" ? "destructive" :
-                                                        filteredAnnotations[selectedIdx].severity === "MEDIUM" ? "warning" :
-                                                        "outline"
-                                                    }>
-                                                        {filteredAnnotations[selectedIdx].severity || "N/A"}
-                                                    </Badge>
+                                                    <AnnotationSeverityBadge severity={filteredAnnotations[selectedIdx].severity} />
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
