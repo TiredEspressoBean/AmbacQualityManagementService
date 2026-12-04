@@ -8,10 +8,10 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useParams, useNavigate } from "@tanstack/react-router";
+import { Link, useParams, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Form,
   FormControl,
@@ -143,7 +143,7 @@ export default function EditMaterialFormPage() {
   }
 
   if (mode === "edit" && isLoading) {
-    return <div className="max-w-2xl p-6"><div className="h-40 animate-pulse rounded bg-muted" /></div>;
+    return <div className="mx-auto box-content max-w-3xl px-6 py-10"><div className="h-40 animate-pulse rounded bg-muted" /></div>;
   }
 
   if (mode === "edit" && isError) {
@@ -161,17 +161,19 @@ export default function EditMaterialFormPage() {
   }
 
   return (
-    <div className="max-w-2xl p-6">
+    <div className="mx-auto box-content max-w-3xl px-6 py-10">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit Material" : "New Material"}</h1>
+        <Link to="/editor/materials"
+          className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="mr-1 h-4 w-4" /> Materials
+        </Link>
+        <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit material" : "New material"}</h1>
         <p className="text-muted-foreground">
           A purchased component (O-ring, seal, coil, fastener). Its lead time drives the
           sourcing report's order-by dates; BOM lines that <em>buy</em> a component point here.
         </p>
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <FormField
@@ -371,22 +373,20 @@ export default function EditMaterialFormPage() {
                 )}
               />
 
-              <div className="flex gap-3">
-                <Button type="submit" disabled={create.isPending || update.isPending} className="flex-1">
-                  {mode === "edit"
-                    ? update.isPending ? "Saving…" : "Save Changes"
-                    : create.isPending ? "Creating…" : "Create Material"}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" asChild>
+                  <Link to="/editor/materials">Cancel</Link>
                 </Button>
-                <Button type="button" variant="outline" onClick={() => navigate({ to: "/editor/materials" })}>
-                  Cancel
+                <Button type="submit" disabled={create.isPending || update.isPending}>
+                  {mode === "edit"
+                    ? update.isPending ? "Saving…" : "Save changes"
+                    : create.isPending ? "Creating…" : "Create material"}
                 </Button>
               </div>
             </form>
           </Form>
-        </CardContent>
-      </Card>
         {mode === "edit" && materialId && (
-            <div className="max-w-3xl mx-auto py-6">
+            <div className="py-6">
                 <div className="space-y-6"><RecordHistoryCard endpoint="Materials" id={materialId} model="material" /><RecordArchiveCard endpoint="Materials" id={materialId} model="material" /></div>
             </div>
         )}

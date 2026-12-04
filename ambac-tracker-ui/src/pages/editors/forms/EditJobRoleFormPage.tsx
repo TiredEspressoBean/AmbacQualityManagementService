@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -83,12 +84,18 @@ export default function EditJobRoleFormPage() {
     }
 
     if (mode === "edit" && isLoading) {
-        return <div className="container mx-auto p-6">Loading...</div>;
+        return <div className="mx-auto box-content max-w-3xl px-6 py-10 text-muted-foreground">Loading…</div>;
     }
 
     return (
-        <div className="container mx-auto max-w-2xl p-6">
-            <h1 className="mb-6 text-2xl font-bold">{mode === "edit" ? "Edit Job Role" : "New Job Role"}</h1>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/quality/training/roles"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Job roles
+                </Link>
+                <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit job role" : "New job role"}</h1>
+            </div>
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -97,7 +104,7 @@ export default function EditJobRoleFormPage() {
                         name="name"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Name *</FormLabel>
+                                <FormLabel required>Name</FormLabel>
                                 <FormControl>
                                     <Input placeholder="e.g., CMM Inspector" {...field} />
                                 </FormControl>
@@ -134,12 +141,12 @@ export default function EditJobRoleFormPage() {
                         )}
                     />
 
-                    <div className="flex gap-4">
-                        <Button type="submit" disabled={createRole.isPending || updateRole.isPending}>
-                            {createRole.isPending || updateRole.isPending ? "Saving..." : mode === "edit" ? "Update Job Role" : "Create Job Role"}
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/quality/training/roles">Cancel</Link>
                         </Button>
-                        <Button type="button" variant="outline" onClick={() => navigate({ to: "/quality/training/roles" })}>
-                            Cancel
+                        <Button type="submit" disabled={createRole.isPending || updateRole.isPending}>
+                            {createRole.isPending || updateRole.isPending ? "Saving..." : mode === "edit" ? "Save changes" : "Create job role"}
                         </Button>
                     </div>
                 </form>
@@ -151,7 +158,7 @@ export default function EditJobRoleFormPage() {
                 </div>
             )}
             {mode === "edit" && roleId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="JobRoles" id={roleId} model="jobrole" /><RecordArchiveCard endpoint="JobRoles" id={roleId} model="jobrole" /></div>
                 </div>
             )}

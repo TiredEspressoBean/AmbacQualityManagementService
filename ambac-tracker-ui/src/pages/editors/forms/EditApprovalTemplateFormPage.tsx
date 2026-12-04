@@ -29,7 +29,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useRetrieveApprovalTemplate } from "@/hooks/useRetrieveApprovalTemplate";
 import { useCreateApprovalTemplate } from "@/hooks/useCreateApprovalTemplate";
@@ -261,7 +262,7 @@ export default function ApprovalTemplateFormPage() {
 
     if (mode === "edit" && isLoadingTemplate) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -272,10 +273,14 @@ export default function ApprovalTemplateFormPage() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/approval-templates"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Approval templates
+                </Link>
                 <h1 className="text-3xl font-bold">
-                    {mode === "edit" ? "Edit Approval Template" : "Create Approval Template"}
+                    {mode === "edit" ? "Edit approval template" : "New approval template"}
                 </h1>
                 <p className="text-muted-foreground">
                     {mode === "edit"
@@ -620,25 +625,27 @@ export default function ApprovalTemplateFormPage() {
                         />
                     </div>
 
-                    <div className="flex gap-4 pt-4">
+                    <div className="flex justify-end gap-2 pt-4">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/approval-templates">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createTemplate.isPending || updateTemplate.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateTemplate.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createTemplate.isPending
                                     ? "Creating..."
-                                    : "Create Template"}
+                                    : "Create template"}
                         </Button>
                     </div>
                 </form>
             </Form>
             {mode === "edit" && templateId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="ApprovalTemplates" id={templateId} model="approvaltemplate" /><RecordArchiveCard endpoint="ApprovalTemplates" id={templateId} model="approvaltemplate" /></div>
                 </div>
             )}

@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useParams, useNavigate } from "@tanstack/react-router";
+import { Link, useParams, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Form,
   FormControl,
@@ -129,7 +129,7 @@ export default function EditFixtureFormPage() {
   }
 
   if (mode === "edit" && isLoading) {
-    return <div className="max-w-2xl p-6"><div className="h-40 animate-pulse rounded bg-muted" /></div>;
+    return <div className="mx-auto box-content max-w-3xl px-6 py-10"><div className="h-40 animate-pulse rounded bg-muted" /></div>;
   }
 
   if (mode === "edit" && isError) {
@@ -147,17 +147,19 @@ export default function EditFixtureFormPage() {
   }
 
   return (
-    <div className="max-w-2xl p-6">
+    <div className="mx-auto box-content max-w-3xl px-6 py-10">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit Resource" : "New Tooling Resource"}</h1>
+        <Link to="/editor/tooling"
+          className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="mr-1 h-4 w-4" /> Tooling
+        </Link>
+        <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit tooling resource" : "New tooling resource"}</h1>
         <p className="text-muted-foreground">
           A shared, quantity-limited resource (fixture / cutting tool / die / NC program). The
           scheduler serializes the operations that require it against the quantity available.
         </p>
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <FormField
@@ -297,22 +299,20 @@ export default function EditFixtureFormPage() {
             </FormDescription>
           </FormItem>
 
-          <div className="flex gap-3">
-            <Button type="submit" disabled={create.isPending || update.isPending} className="flex-1">
-              {mode === "edit"
-                ? update.isPending ? "Saving…" : "Save Changes"
-                : create.isPending ? "Creating…" : "Create Resource"}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" asChild>
+              <Link to="/editor/tooling">Cancel</Link>
             </Button>
-            <Button type="button" variant="outline" onClick={() => navigate({ to: "/editor/tooling" })}>
-              Cancel
+            <Button type="submit" disabled={create.isPending || update.isPending}>
+              {mode === "edit"
+                ? update.isPending ? "Saving…" : "Save changes"
+                : create.isPending ? "Creating…" : "Create resource"}
             </Button>
           </div>
         </form>
       </Form>
-        </CardContent>
-      </Card>
         {mode === "edit" && fixtureId && (
-            <div className="max-w-3xl mx-auto py-6">
+            <div className="py-6">
                 <div className="space-y-6"><RecordHistoryCard endpoint="Fixtures" id={fixtureId} model="fixture" /><RecordArchiveCard endpoint="Fixtures" id={fixtureId} model="fixture" /></div>
             </div>
         )}

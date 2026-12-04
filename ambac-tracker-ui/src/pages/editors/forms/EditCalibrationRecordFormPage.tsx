@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { enumLabel } from "@/lib/date-only";
 
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { CalendarIcon } from "lucide-react";
+import { ArrowLeft, CalendarIcon } from "lucide-react";
 import { addDays, format, parseISO } from "date-fns";
 
 import { ReportButton } from "@/components/reports/ReportButton";
@@ -221,14 +221,18 @@ export default function EditCalibrationRecordFormPage() {
     }
 
     if (mode === "edit" && isLoadingRecord) {
-        return <div className="container mx-auto p-6">Loading...</div>;
+        return <div className="mx-auto box-content max-w-3xl px-6 py-10 text-muted-foreground">Loading…</div>;
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-2xl">
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold">
-                    {mode === "edit" ? "Edit Calibration Record" : "New Calibration Record"}
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <Link to="/quality/calibrations/records"
+                className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="mr-1 h-4 w-4" /> Calibration records
+            </Link>
+            <div className="mb-8 flex items-center justify-between gap-4">
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit calibration record" : "New calibration record"}
                 </h1>
                 {mode === "edit" && recordId && (
                     <ReportButton
@@ -548,7 +552,10 @@ export default function EditCalibrationRecordFormPage() {
                         </div>
                     )}
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/quality/calibrations/records">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createRecord.isPending || updateRecord.isPending}
@@ -556,15 +563,8 @@ export default function EditCalibrationRecordFormPage() {
                             {createRecord.isPending || updateRecord.isPending
                                 ? "Saving..."
                                 : mode === "edit"
-                                ? "Update Calibration Record"
-                                : "Create Calibration Record"}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => navigate({ to: "/quality/calibrations/records" })}
-                        >
-                            Cancel
+                                ? "Save changes"
+                                : "Record calibration"}
                         </Button>
                     </div>
                 </form>

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Schema } from "@/lib/api/types";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +30,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
-import { CalendarIcon } from "lucide-react";
+import { ArrowLeft, CalendarIcon } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
 import { useRetrieveTrainingRecord } from "@/hooks/useRetrieveTrainingRecord";
@@ -202,14 +202,20 @@ export default function EditTrainingRecordFormPage() {
     }
 
     if (mode === "edit" && isLoadingRecord) {
-        return <div className="container mx-auto p-6">Loading...</div>;
+        return <div className="mx-auto box-content max-w-3xl px-6 py-10 text-muted-foreground">Loading…</div>;
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-2xl">
-            <h1 className="text-2xl font-bold mb-6">
-                {mode === "edit" ? "Edit Training Record" : "New Training Record"}
-            </h1>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/quality/training/records"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Training records
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit training record" : "New training record"}
+                </h1>
+            </div>
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -431,7 +437,10 @@ export default function EditTrainingRecordFormPage() {
                         </div>
                     )}
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/quality/training/records">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createRecord.isPending || updateRecord.isPending}
@@ -439,15 +448,8 @@ export default function EditTrainingRecordFormPage() {
                             {createRecord.isPending || updateRecord.isPending
                                 ? "Saving..."
                                 : mode === "edit"
-                                ? "Update Training Record"
-                                : "Create Training Record"}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => navigate({ to: "/quality/training/records" })}
-                        >
-                            Cancel
+                                ? "Save changes"
+                                : "Record training"}
                         </Button>
                     </div>
                 </form>

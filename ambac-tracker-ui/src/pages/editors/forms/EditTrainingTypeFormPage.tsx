@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -141,14 +142,20 @@ export default function EditTrainingTypeFormPage() {
     }
 
     if (mode === "edit" && isLoadingType) {
-        return <div className="container mx-auto p-6">Loading...</div>;
+        return <div className="mx-auto box-content max-w-3xl px-6 py-10 text-muted-foreground">Loading…</div>;
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-2xl">
-            <h1 className="text-2xl font-bold mb-6">
-                {mode === "edit" ? "Edit Training Type" : "New Training Type"}
-            </h1>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/quality/training/types"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Training types
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit training type" : "New training type"}
+                </h1>
+            </div>
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -286,7 +293,10 @@ export default function EditTrainingTypeFormPage() {
                         )}
                     />
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/quality/training/types">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createType.isPending || updateType.isPending}
@@ -294,21 +304,14 @@ export default function EditTrainingTypeFormPage() {
                             {createType.isPending || updateType.isPending
                                 ? "Saving..."
                                 : mode === "edit"
-                                ? "Update Training Type"
-                                : "Create Training Type"}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => navigate({ to: "/quality/training/types" })}
-                        >
-                            Cancel
+                                ? "Save changes"
+                                : "Create training type"}
                         </Button>
                     </div>
                 </form>
             </Form>
             {mode === "edit" && typeId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6">{trainingType?.is_current_version !== false && <AllStaffRequirementCard trainingTypeId={typeId} />}<RecordHistoryCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /><RecordArchiveCard endpoint="TrainingTypes" id={typeId} model="trainingtype" /></div>
                 </div>
             )}

@@ -21,7 +21,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useRetrieveDocumentType } from "@/hooks/useRetrieveDocumentType";
 import { useCreateDocumentType } from "@/hooks/useCreateDocumentType";
@@ -143,7 +144,7 @@ export default function DocumentTypeFormPage() {
 
     if (mode === "edit" && isLoadingDocumentType) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -154,10 +155,14 @@ export default function DocumentTypeFormPage() {
     }
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/document-types"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Document types
+                </Link>
                 <h1 className="text-3xl font-bold">
-                    {mode === "edit" ? "Edit Document Type" : "Create Document Type"}
+                    {mode === "edit" ? "Edit document type" : "New document type"}
                 </h1>
                 <p className="text-muted-foreground">
                     {mode === "edit"
@@ -336,25 +341,27 @@ export default function DocumentTypeFormPage() {
                         />
                     )}
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/document-types">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createDocumentType.isPending || updateDocumentType.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateDocumentType.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createDocumentType.isPending
                                     ? "Creating..."
-                                    : "Create Document Type"}
+                                    : "Create document type"}
                         </Button>
                     </div>
                 </form>
             </Form>
             {mode === "edit" && documentTypeId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="DocumentTypes" id={documentTypeId} model="documenttype" /><RecordArchiveCard endpoint="DocumentTypes" id={documentTypeId} model="documenttype" /></div>
                 </div>
             )}

@@ -21,7 +21,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useRetrieveEquipmentType } from "@/hooks/useRetrieveEquipmentType";
 import { useCreateEquipmentType } from "@/hooks/useCreateEquipmentType";
@@ -118,18 +119,23 @@ export default function EquipmentTypeFormPage() {
     const requiresCalibration = form.watch("requires_calibration");
 
     return (
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
         <Form {...form}>
-            <div className="max-w-3xl mx-auto py-6">
-                <h1 className="text-2xl font-semibold tracking-tight">
-                    {mode === "edit" ? "Edit Equipment Type" : "Create Equipment Type"}
+            <div className="mb-8">
+                <Link to="/editor/equipment-types"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Equipment types
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit equipment type" : "New equipment type"}
                 </h1>
-                <p className="text-muted-foreground text-sm mt-1">
+                <p className="text-muted-foreground">
                     Define a category of equipment used in your facility.
                 </p>
             </div>
             <form
                 onSubmit={form.handleSubmit(onSubmit)}
-                className="space-y-8 max-w-3xl mx-auto py-10"
+                className="space-y-8"
             >
                 <FormField
                     control={form.control}
@@ -259,22 +265,27 @@ export default function EquipmentTypeFormPage() {
                     )}
                 />
 
-                <Button
-                    type="submit"
-                    disabled={createEquipmentType.isPending || updateEquipmentType.isPending}
-                >
-                    {mode === "edit"
-                        ? updateEquipmentType.isPending
-                            ? "Saving..."
-                            : "Save Changes"
-                        : createEquipmentType.isPending
-                            ? "Creating..."
-                            : "Create Equipment Type"}
-                </Button>
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" asChild>
+                        <Link to="/editor/equipment-types">Cancel</Link>
+                    </Button>
+                    <Button
+                        type="submit"
+                        disabled={createEquipmentType.isPending || updateEquipmentType.isPending}
+                    >
+                        {mode === "edit"
+                            ? updateEquipmentType.isPending
+                                ? "Saving..."
+                                : "Save changes"
+                            : createEquipmentType.isPending
+                                ? "Creating..."
+                                : "Create equipment type"}
+                    </Button>
+                </div>
             </form>
 
             {mode === "edit" && equipmentTypeId && (
-                <div className="max-w-3xl mx-auto pb-10">
+                <div className="pt-10">
                     <TrainingRequirementsEditor
                         scope={{ equipment_type: equipmentTypeId }}
                         title="Required training to operate"
@@ -283,10 +294,11 @@ export default function EquipmentTypeFormPage() {
                 </div>
             )}
             {mode === "edit" && equipmentTypeId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="Equipment-types" id={equipmentTypeId} model="equipmenttype" /><RecordArchiveCard endpoint="Equipment-types" id={equipmentTypeId} model="equipmenttype" /></div>
                 </div>
             )}
         </Form>
+        </div>
     );
 }

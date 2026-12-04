@@ -22,7 +22,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useRetrieveErrorType } from "@/hooks/useRetrieveErrorType";
 import { useCreateErrorType } from "@/hooks/useCreateErrorType";
@@ -131,7 +132,7 @@ export default function ErrorTypeFormPage() {
     // Show loading state
     if (mode === "edit" && isLoadingErrorType) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -143,10 +144,14 @@ export default function ErrorTypeFormPage() {
 
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/error-types"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Error types
+                </Link>
                 <h1 className="text-3xl font-bold">
-                    {mode === "edit" ? "Edit Error Type" : "Create Error Type"}
+                    {mode === "edit" ? "Edit error type" : "New error type"}
                 </h1>
                 <p className="text-muted-foreground">
                     {mode === "edit"
@@ -250,25 +255,27 @@ export default function ErrorTypeFormPage() {
                         )}
                     />
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/error-types">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createErrorType.isPending || updateErrorType.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateErrorType.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createErrorType.isPending
                                     ? "Creating..."
-                                    : "Create Error Type"}
+                                    : "Create error type"}
                         </Button>
                     </div>
                 </form>
             </Form>
             {mode === "edit" && errorTypeId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="Error-types" id={errorTypeId} model="qualityerrorslist" /><RecordArchiveCard endpoint="Error-types" id={errorTypeId} model="qualityerrorslist" /></div>
                 </div>
             )}
