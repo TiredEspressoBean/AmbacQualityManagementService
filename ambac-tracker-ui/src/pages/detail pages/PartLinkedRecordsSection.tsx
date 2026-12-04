@@ -110,7 +110,7 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
                                         <span className="text-muted-foreground truncate">{stepName}</span>
                                     )}
                                     {createdAt && (
-                                        <span className="ml-auto text-xs text-muted-foreground">
+                                        <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                                             {formatDate(createdAt)}
                                         </span>
                                     )}
@@ -152,7 +152,7 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
                                             <StatusBadge status={severity} size="sm" />
                                         )}
                                         {updatedAt && (
-                                            <span className="ml-auto text-xs text-muted-foreground">
+                                            <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                                                 {formatDate(updatedAt)}
                                             </span>
                                         )}
