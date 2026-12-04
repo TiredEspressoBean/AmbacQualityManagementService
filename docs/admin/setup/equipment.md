@@ -68,7 +68,7 @@ Equipment records represent:
     worked — either four ovens that do not exist, or one wash tank where there are
     four.
 
-4. Click **Create Equipment**
+4. Click **Create equipment**
 
 !!! tip "Schedulable resource"
     Only equipment marked schedulable is planned onto by the scheduler. A gauge
