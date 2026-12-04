@@ -262,7 +262,7 @@ export function WorkOrderPartsTable({
                                                 <StatusBadge status={part.part_status || "PENDING"} />
                                             </TableCell>
                                             <TableCell className="text-muted-foreground">
-                                {part.step_info?.name || part.step_description || "-"}
+                                {part.step_info?.name || part.step_description || "—"}
                                             </TableCell>
                                             <TableCell>
                                                 <Button

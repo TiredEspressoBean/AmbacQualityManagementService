@@ -54,20 +54,20 @@ export function UserEditorPage() {
             modelName="Users"
             useList={useUsersList}
             columns={[
-                col({ header: "Username", renderCell: (user) => user.username || user.email || "-", priority: 1 }),
+                col({ header: "Username", renderCell: (user) => user.username || user.email || "—", priority: 1 }),
                 col({
                     header: "Full Name",
                     renderCell: (user) => {
                         const firstName = user.first_name || "";
                         const lastName = user.last_name || "";
                         const fullName = `${firstName} ${lastName}`.trim();
-                        return fullName || "-";
+                        return fullName || "—";
                     },
                     priority: 1
                 }),
-                col({ header: "Email", renderCell: (user) => user.email || "-", priority: 1 }),
-                col({ header: "Tenant", renderCell: (user) => user.tenant?.name || "-", priority: 3 }),
-                col({ header: "Company", renderCell: (user) => user.parent_company?.name || "-", priority: 5 }),
+                col({ header: "Email", renderCell: (user) => user.email || "—", priority: 1 }),
+                col({ header: "Tenant", renderCell: (user) => user.tenant?.name || "—", priority: 3 }),
+                col({ header: "Company", renderCell: (user) => user.parent_company?.name || "—", priority: 5 }),
                 col({
                     header: "Type",
                     renderCell: (user) => (

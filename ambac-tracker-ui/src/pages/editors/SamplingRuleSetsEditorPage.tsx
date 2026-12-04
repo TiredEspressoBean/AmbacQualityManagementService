@@ -55,11 +55,11 @@ export function SamplingRuleSetsEditorPage() {
             showDetailsLink={true}
             useList={useSamplingRuleList}
             columns={[
-                col({ header: "Rule Set Name", renderCell: (ruleSet) => ruleSet.name || "-", priority: 1 }),
-                col({ header: "Part Type", renderCell: (ruleSet) => ruleSet.part_type_name ?? "-", priority: 2 }),
-                col({ header: "Process", renderCell: (ruleSet) => ruleSet.process_name ?? "-", priority: 3 }),
+                col({ header: "Rule Set Name", renderCell: (ruleSet) => ruleSet.name || "—", priority: 1 }),
+                col({ header: "Part Type", renderCell: (ruleSet) => ruleSet.part_type_name ?? "—", priority: 2 }),
+                col({ header: "Process", renderCell: (ruleSet) => ruleSet.process_name ?? "—", priority: 3 }),
                 col({ header: "Active", renderCell: (ruleSet) => ruleSet.active ? "Yes" : "No", priority: 1 }),
-                col({ header: "Version", renderCell: (ruleSet) => ruleSet.version ?? "-", priority: 5 }),
+                col({ header: "Version", renderCell: (ruleSet) => ruleSet.version ?? "—", priority: 5 }),
                 col({ header: "Created", renderCell: (ruleSet) => <DateCell value={ruleSet.created_at} />, priority: 4 }),
             ]}
             renderActions={(ruleSet) => <EditRuleTypeActionsCell ruleSetId={ruleSet.id} />} // temporary until a dedicated component is created

@@ -302,7 +302,7 @@ export function ApprovalsHistoryPage() {
                                                             {isOverdue && " (Overdue)"}
                                                         </span>
                                                     ) : (
-                                                        <span className="text-muted-foreground">-</span>
+                                                        <span className="text-muted-foreground">—</span>
                                                     )}
                                                 </TableCell>
                                                 <TableCell>

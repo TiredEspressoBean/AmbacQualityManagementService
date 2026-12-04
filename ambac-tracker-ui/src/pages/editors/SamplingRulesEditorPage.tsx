@@ -56,10 +56,10 @@ export function SamplingRulesEditorPage() {
             showDetailsLink={true}
             useList={useSamplingRuleList}
             columns={[
-                col({ header: "Rule Type", renderCell: (rule) => rule.ruletype_name || rule.rule_type || "-", priority: 2 }),
-                col({ header: "Ruleset", renderCell: (rule) => rule.ruleset_name || (rule.ruleset ? `#${rule.ruleset}` : "-"), priority: 3 }),
-                col({ header: "Order", renderCell: (rule) => rule.order ?? "-", priority: 2 }),
-                col({ header: "Value", renderCell: (rule) => rule.value ?? "-", priority: 2 }),
+                col({ header: "Rule Type", renderCell: (rule) => rule.ruletype_name || rule.rule_type || "—", priority: 2 }),
+                col({ header: "Ruleset", renderCell: (rule) => rule.ruleset_name || (rule.ruleset ? `#${rule.ruleset}` : "—"), priority: 3 }),
+                col({ header: "Order", renderCell: (rule) => rule.order ?? "—", priority: 2 }),
+                col({ header: "Value", renderCell: (rule) => rule.value ?? "—", priority: 2 }),
                 col({ header: "Created", renderCell: (rule) => <DateCell value={rule.created_at} />, priority: 4 }),
             ]}
             renderActions={(rule) => rule.ruleset ? (

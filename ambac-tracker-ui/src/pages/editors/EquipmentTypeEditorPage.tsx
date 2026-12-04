@@ -56,7 +56,7 @@ export function EquipmentTypeEditorPage() {
             columns={[
                 col({ header: "ID", renderCell: (equipment) => equipment.id, priority: 1 }),
                 col({ header: "Name", renderCell: (equipment) => equipment.name, priority: 1 }),
-                col({ header: "Description", renderCell: (equipment) => equipment.description || "-", priority: 5 }),
+                col({ header: "Description", renderCell: (equipment) => equipment.description || "—", priority: 5 }),
                 col({ header: "Created", renderCell: (equipment) => <DateCell value={equipment.created_at} />, priority: 4 }),
                 col({ header: "Updated", renderCell: (equipment) => <DateCell value={equipment.updated_at} />, priority: 4 }),
             ]}

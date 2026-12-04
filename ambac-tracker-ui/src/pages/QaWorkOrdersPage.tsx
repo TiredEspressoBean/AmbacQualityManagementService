@@ -166,10 +166,10 @@ export default function QaWorkOrdersPage() {
                                         <StatusBadge status={workOrder.workorder_status} size="sm" />
                                     </TableCell>
                                     <TableCell>
-                                        {asOrderDetailInfo(workOrder.related_order_info)?.name || "-"}
+                                        {asOrderDetailInfo(workOrder.related_order_info)?.name || "—"}
                                     </TableCell>
                                     <TableCell>
-                                        {asOrderDetailInfo(workOrder.related_order_info)?.company_name || "-"}
+                                        {asOrderDetailInfo(workOrder.related_order_info)?.company_name || "—"}
                                     </TableCell>
                                     <TableCell>
                                         {/* TODO(backend): WorkOrderList endpoint does not expose
