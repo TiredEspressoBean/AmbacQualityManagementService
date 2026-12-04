@@ -111,7 +111,7 @@ const CHECKS: CheckRow[] = [
 ];
 
 const PRIORITY_TONE: Record<string, string> = {
-    high: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+    high: "bg-warning/15 text-foreground",
 };
 const CHECK_META: Record<CheckKind, { label: string; icon: typeof Search }> = {
     AWAITING_QA: { label: "Awaiting QA", icon: ClipboardCheck },
@@ -325,7 +325,7 @@ function QaLens({ area, q }: { area: string; q: string }) {
                 if (group.length === 0) return null;
                 return (
                     <section key={h} className="space-y-2">
-                        <div className={`text-[11px] font-medium uppercase tracking-wide ${h === "overdue" ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}>
+                        <div className={`text-[11px] font-medium uppercase tracking-wide ${h === "overdue" ? "text-destructive" : "text-muted-foreground"}`}>
                             {HORIZON_LABEL[h]} · {group.length}
                         </div>
                         {group.map((r) => {

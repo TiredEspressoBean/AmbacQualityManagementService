@@ -121,7 +121,7 @@ const BLOCK_REASONS = [
 const MACHINE_REASONS = ["Machine down / fault", "Needs maintenance", "Setup / changeover issue", "Other"] as const;
 
 const PRIORITY_TONE: Record<string, string> = {
-    high: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+    high: "bg-warning/15 text-foreground",
 };
 
 // KDS-style aging edge: urgency lives on the artifact, read by peripheral vision.
@@ -228,8 +228,8 @@ export function OperatorHomePrototype() {
 
             {/* FIRST-PIECE loop — the setup→run gate as a visible state (ShopPulse
                 FAI pattern): sent → seen by QA → approved/rejected arrives here. */}
-            <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm dark:border-orange-900 dark:bg-orange-950">
-                <Timer className="h-4 w-4 shrink-0 text-orange-600" />
+            <div className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                <Timer className="h-4 w-4 shrink-0 text-warning" />
                 <span className="min-w-0 truncate">
                     <b>{MOCK.firstPiece.step}</b> · first piece sent for check {MOCK.firstPiece.sentAgo} ago
                 </span>
@@ -308,7 +308,7 @@ export function OperatorHomePrototype() {
                 {/* RESUME tile. */}
                 <Tile className="flex flex-col justify-between">
                     <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        <Timer className="h-3.5 w-3.5 text-blue-600" /> In progress
+                        <Timer className="h-3.5 w-3.5 text-info" /> In progress
                     </div>
                     <div className="my-2 min-w-0">
                         <div className="truncate font-medium">{MOCK.inProgress.step}</div>
@@ -345,11 +345,11 @@ export function OperatorHomePrototype() {
                 {/* SHIFT NOTES tile — inbound handoff; blocker RESOLUTIONS arrive here
                     too. Per-note "Got it" (Poka/Epic ack): the acknowledgment is logged,
                     so "the system told a human" is a recorded event, not a pixel. */}
-                <Tile className="md:col-span-2 border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950">
-                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <Tile className="md:col-span-2 border-info/40 bg-info/10">
+                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-info">
                         <Megaphone className="h-3.5 w-3.5" /> Shift notes
                         {notes.length > 0 && (
-                            <Badge className="bg-blue-600 text-white hover:bg-blue-600">{notes.length} new</Badge>
+                            <Badge variant="info">{notes.length} new</Badge>
                         )}
                     </div>
                     <div className="mt-2 space-y-1.5 text-sm">
@@ -428,7 +428,7 @@ export function OperatorHomePrototype() {
                         onClick={() => { setProblemBranch(null); setProblemOpen(true); }}
                         className="flex w-full flex-col items-center justify-center gap-2 rounded-xl p-4 transition-colors hover:bg-accent"
                     >
-                        <AlertTriangle className="h-8 w-8 text-amber-600" />
+                        <AlertTriangle className="h-8 w-8 text-warning" />
                         <span className="text-sm font-medium">Report a problem</span>
                     </button>
                 </Tile>
@@ -449,7 +449,7 @@ export function OperatorHomePrototype() {
                 <div className="space-y-1 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                     {flags.map((f) => (
                         <div key={f.id} className="flex items-center gap-2">
-                            <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
+                            <AlertTriangle className="h-3 w-3 shrink-0 text-warning" />
                             <span className="min-w-0 flex-1 truncate">
                                 <b className="text-foreground">{f.label}</b> · {f.wo} → {f.owner}
                             </span>

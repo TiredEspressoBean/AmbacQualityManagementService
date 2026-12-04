@@ -53,10 +53,10 @@ type Level = 0 | 1 | 2 | 3 | 4;
 
 const LEVEL_META: Record<Level, { label: string; blurb: string; textClass: string }> = {
     0: { label: "None", blurb: "No training on record", textClass: "text-muted-foreground/40" },
-    1: { label: "Trainee", blurb: "In training — supervised only", textClass: "text-red-500 dark:text-red-400" },
-    2: { label: "Assisted", blurb: "Can work; output still checked", textClass: "text-amber-500 dark:text-amber-400" },
-    3: { label: "Qualified", blurb: "Independent, to standard", textClass: "text-green-600 dark:text-green-400" },
-    4: { label: "Expert", blurb: "Independent + can train/sign off others", textClass: "text-blue-500 dark:text-blue-400" },
+    1: { label: "Trainee", blurb: "In training — supervised only", textClass: "text-destructive" },
+    2: { label: "Assisted", blurb: "Can work; output still checked", textClass: "text-warning" },
+    3: { label: "Qualified", blurb: "Independent, to standard", textClass: "text-success" },
+    4: { label: "Expert", blurb: "Independent + can train/sign off others", textClass: "text-info" },
 };
 
 /** Coverage bar: an operator counts as "qualified" on a skill at this level+. */
@@ -293,7 +293,7 @@ function LevelPie({ level, dim }: { level: Level; dim?: boolean }) {
 
 function ExpiryDot({ status }: { status: ExpiryStatus }) {
     if (status !== "expiring" && status !== "expired") return null;
-    const cls = status === "expired" ? "bg-red-500" : "bg-amber-500";
+    const cls = status === "expired" ? "bg-destructive" : "bg-warning";
     return (
         <span
             className={`absolute right-0 top-0 h-2 w-2 rounded-full ring-2 ring-background ${cls}`}
@@ -457,7 +457,7 @@ export function TrainingMatrixPrototype() {
                                         return (
                                             <td
                                                 key={s.key}
-                                                className={`border-b p-1 text-center ${gap ? "bg-red-500/5" : ""}`}
+                                                className={`border-b p-1 text-center ${gap ? "bg-destructive/5" : ""}`}
                                                 style={gap ? { boxShadow: "inset 3px 0 0 0 rgb(239 68 68 / 0.55)" } : undefined}
                                             >
                                                 <Popover>
@@ -486,7 +486,7 @@ export function TrainingMatrixPrototype() {
                                                             <div className="border-t pt-2 text-xs">
                                                                 <div className="font-medium">{op.name} — {s.name}</div>
                                                                 {req > 0 && (
-                                                                    <div className={gap ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}>
+                                                                    <div className={gap ? "text-destructive" : "text-muted-foreground"}>
                                                                         {role?.name} requires {LEVEL_META[req].label} (L{req})
                                                                         {gap ? " — gap" : " — met"}
                                                                     </div>
@@ -504,7 +504,7 @@ export function TrainingMatrixPrototype() {
                                                                             size="sm"
                                                                         />
                                                                         {c.evidence && (
-                                                                            <a className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400" href="#">
+                                                                            <a className="link inline-flex items-center gap-1" href="#">
                                                                                 <FileText className="h-3 w-3" /> {c.evidence}
                                                                             </a>
                                                                         )}
@@ -552,7 +552,7 @@ export function TrainingMatrixPrototype() {
                             </td>
                             {SKILLS.map((s) => {
                                 const n = coverage(s.key, operators);
-                                const tone = n <= 1 ? "text-red-600 dark:text-red-400" : n === 2 ? "text-amber-600 dark:text-amber-400" : "text-foreground";
+                                const tone = n <= 1 ? "text-destructive" : n === 2 ? "text-warning" : "text-foreground";
                                 return (
                                     <td key={s.key} className="border-t-2 bg-muted/50 p-2 text-center">
                                         <div className={`flex items-center justify-center gap-1 font-semibold tabular-nums ${tone}`}>
@@ -563,7 +563,7 @@ export function TrainingMatrixPrototype() {
                                             {Array.from({ length: Math.min(operators.length, 6) }).map((_, i) => (
                                                 <span
                                                     key={i}
-                                                    className={`h-1.5 w-1.5 rounded-full ${i < n ? "bg-green-500" : "bg-muted-foreground/25"}`}
+                                                    className={`h-1.5 w-1.5 rounded-full ${i < n ? "bg-success" : "bg-muted-foreground/25"}`}
                                                 />
                                             ))}
                                         </div>
@@ -584,10 +584,10 @@ export function TrainingMatrixPrototype() {
                         <span>{lvl === 0 ? "None" : `L${lvl} ${LEVEL_META[lvl].label}`}</span>
                     </div>
                 ))}
-                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-amber-500" /><span>Expiring</span></div>
-                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-red-500" /><span>Expired</span></div>
-                <div className="flex items-center gap-2"><span className="inline-block h-4 w-1 rounded bg-red-500/60" /><span>Below role requirement</span></div>
-                <div className="flex items-center gap-2"><AlertTriangle className="h-3 w-3 text-red-600 dark:text-red-400" /><span>Single-point-of-failure (≤1 qualified)</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-warning" /><span>Expiring</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full bg-destructive" /><span>Expired</span></div>
+                <div className="flex items-center gap-2"><span className="inline-block h-4 w-1 rounded bg-destructive/60" /><span>Below role requirement</span></div>
+                <div className="flex items-center gap-2"><AlertTriangle className="h-3 w-3 text-destructive" /><span>Single-point-of-failure (≤1 qualified)</span></div>
             </div>
         </div>
     );
@@ -627,7 +627,7 @@ function OperatorProfile({ op, windowDays }: { op: Operator; windowDays: number 
                             <span className="w-28 shrink-0 truncate">{s.name}</span>
                             <span className="tabular-nums text-muted-foreground">L{c.level}</span>
                             {req > 0 && (
-                                <span className={gap ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}>
+                                <span className={gap ? "text-destructive" : "text-muted-foreground"}>
                                     / needs L{req}
                                 </span>
                             )}
@@ -635,7 +635,7 @@ function OperatorProfile({ op, windowDays }: { op: Operator; windowDays: number 
                                 {(status === "expiring" || status === "expired") && (
                                     <StatusBadge status={status.toUpperCase()} size="sm" />
                                 )}
-                                {c.evidence && <FileText className="h-3 w-3 text-blue-600 dark:text-blue-400" />}
+                                {c.evidence && <FileText className="h-3 w-3 text-info" />}
                             </div>
                         </div>
                     );
@@ -664,9 +664,9 @@ function RoleFitCell({ op }: { op: Operator }) {
             <PopoverTrigger asChild>
                 <button className="mx-auto block" aria-label={`Role fit for ${op.name}`}>
                     {gapCount === 0 ? (
-                        <Badge variant="secondary" className="cursor-pointer bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">meets</Badge>
+                        <Badge variant="secondary" className="cursor-pointer bg-success/15 text-foreground">meets</Badge>
                     ) : (
-                        <Badge variant="secondary" className="cursor-pointer bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">
+                        <Badge variant="secondary" className="cursor-pointer bg-destructive/15 text-foreground">
                             {gapCount} gap{gapCount > 1 ? "s" : ""}
                         </Badge>
                     )}
@@ -694,9 +694,9 @@ function RoleFitCell({ op }: { op: Operator }) {
                                         L{r.held}
                                     </span>
                                     {r.gap ? (
-                                        <Badge variant="secondary" className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">gap</Badge>
+                                        <Badge variant="secondary" className="bg-destructive/15 text-foreground">gap</Badge>
                                     ) : (
-                                        <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">met</Badge>
+                                        <Badge variant="secondary" className="bg-success/15 text-foreground">met</Badge>
                                     )}
                                 </div>
                             </div>
@@ -715,9 +715,9 @@ function RoleFitCell({ op }: { op: Operator }) {
 
 function SummaryTile({ label, value, tone = "neutral" }: { label: string; value: number; tone?: "neutral" | "ok" | "warn" | "danger" }) {
     const toneClass =
-        tone === "danger" ? "text-red-600 dark:text-red-400"
-            : tone === "warn" ? "text-amber-600 dark:text-amber-400"
-                : tone === "ok" ? "text-green-600 dark:text-green-400"
+        tone === "danger" ? "text-destructive"
+            : tone === "warn" ? "text-warning"
+                : tone === "ok" ? "text-success"
                     : "text-foreground";
     return (
         <div className="rounded-md border p-3">

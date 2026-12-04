@@ -85,7 +85,7 @@ const CLAIMABLE = [
 const GAUGE_NAG = { count: 2, detail: "Bore gauge #12 (due Fri) · Micrometer M-04 (due Mon)" };
 
 const DUE_DOT: Record<DueTone, string> = {
-    red: "bg-red-500", orange: "bg-orange-400", green: "bg-emerald-500", gray: "bg-muted-foreground/40",
+    red: "bg-destructive", orange: "bg-warning", green: "bg-success", gray: "bg-muted-foreground/40",
 };
 
 const TYPE_META: Record<InspType, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -124,8 +124,8 @@ export function QaHomePrototype() {
 
             {/* FIRST-PIECE queue-jumper — andon semantics, not a worklist row. A
                 machine and an operator are idle behind this; the timer is the point. */}
-            <div className="flex items-center gap-3 rounded-xl border-2 border-red-300 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
-                <Siren className="h-8 w-8 shrink-0 text-red-600" />
+            <div className="flex items-center gap-3 rounded-xl border-2 border-destructive/50 bg-destructive/10 p-3">
+                <Siren className="h-8 w-8 shrink-0 text-destructive" />
                 <div className="min-w-0 flex-1">
                     <div className="font-semibold">First piece waiting — {FPI_CALL.step}</div>
                     <div className="truncate text-sm text-muted-foreground">
@@ -133,7 +133,7 @@ export function QaHomePrototype() {
                     </div>
                 </div>
                 <div className="shrink-0 text-right">
-                    <div className="font-mono text-lg font-semibold text-red-600">{FPI_CALL.waiting}</div>
+                    <div className="font-mono text-lg font-semibold text-destructive">{FPI_CALL.waiting}</div>
                     <div className="text-xs text-muted-foreground">machine waiting</div>
                 </div>
                 <Button size="lg" className="h-14 shrink-0" onClick={() => say("Would open the first-piece check (operator sees 'in progress' instantly)")}>
@@ -163,7 +163,7 @@ export function QaHomePrototype() {
                         </button>
                     ))}
                     {overdueCount > 0 && (
-                        <span className="ml-auto rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-700 dark:bg-red-900 dark:text-red-300">
+                        <span className="ml-auto rounded-full bg-destructive/15 px-3 py-1 text-sm font-medium text-foreground">
                             Overdue {overdueCount}
                         </span>
                     )}
@@ -172,7 +172,7 @@ export function QaHomePrototype() {
                 <div className="mt-3 space-y-3">
                     {horizons.map((h) => (
                         <div key={h}>
-                            <div className={`text-xs font-medium uppercase tracking-wide ${h === "overdue" ? "text-red-600" : "text-muted-foreground"}`}>
+                            <div className={`text-xs font-medium uppercase tracking-wide ${h === "overdue" ? "text-destructive" : "text-muted-foreground"}`}>
                                 {HORIZON_LABEL[h]}
                             </div>
                             <div className="mt-1 space-y-1">
@@ -196,15 +196,15 @@ export function QaHomePrototype() {
                                                     {r.severity && (
                                                         <Badge
                                                             className={r.severity.label === "Tightened"
-                                                                ? "bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900 dark:text-amber-300"
-                                                                : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900 dark:text-emerald-300"}
+                                                                ? "bg-warning/15 text-foreground hover:bg-warning/15"
+                                                                : "bg-success/15 text-foreground hover:bg-success/15"}
                                                             onClick={(e) => { e.stopPropagation(); say(r.severity!.why); }}
                                                         >
                                                             {r.severity.label}
                                                         </Badge>
                                                     )}
                                                     {r.resume && (
-                                                        <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
+                                                        <span className="flex items-center gap-1 text-xs text-info">
                                                             <PauseCircle className="h-3 w-3" /> {r.resume}
                                                         </span>
                                                     )}
@@ -212,7 +212,7 @@ export function QaHomePrototype() {
                                                 <span className="block truncate text-xs text-muted-foreground">
                                                     {r.subject}{r.wo ? <> · <span className="font-mono">{r.wo}</span></> : null}
                                                     {r.neededBy ? <> · <b className="text-foreground/70">{r.neededBy}</b></> : null}
-                                                    {r.blocked ? <> · <span className="text-amber-700 dark:text-amber-400">⏸ {r.blocked}</span></> : null}
+                                                    {r.blocked ? <> · <span className="text-warning">⏸ {r.blocked}</span></> : null}
                                                 </span>
                                             </span>
                                             {r.plan && (
@@ -291,7 +291,7 @@ export function QaHomePrototype() {
             {/* Quiet state design: when everything above is empty, the page shows a
                 green "audit-ready" confirmation — nobody in the market designs this. */}
             {ROWS.length === 0 && (
-                <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-emerald-700">
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-success/40 bg-success/10 p-6 text-success">
                     <CheckCircle2 className="h-5 w-5" /> All caught up — nothing due, nothing waiting. Audit-ready.
                 </div>
             )}
@@ -302,7 +302,7 @@ export function QaHomePrototype() {
                 <span>Today: <b>6</b> inspections · <b>1</b> NC raised</span>
                 <span>·</span>
                 <button className="underline-offset-4 hover:underline" onClick={() => say("Would show blocked-time detail — 40m waiting on gauges/paperwork today")}>
-                    <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />40m blocked
+                    <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-warning" />40m blocked
                 </button>
             </div>
         </div>
