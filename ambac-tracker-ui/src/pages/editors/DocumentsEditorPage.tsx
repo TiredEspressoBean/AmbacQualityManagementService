@@ -183,15 +183,18 @@ export function DocumentsEditorPage() {
                 }),
                 col({
                     header: "Uploaded",
-                    renderCell: (doc) => <DateCell value={doc.upload_date} />,
+                    // The date with who uploaded it under it: a separate "Uploaded By"
+                    // column was the first to drop and hid at 1440. The name is the
+                    // serializer's (uploaded_by_info has no full_name; it read empty).
+                    renderCell: (doc) => (
+                        <div>
+                            <DateCell value={doc.upload_date} />
+                            {doc.uploaded_by_name && (
+                                <div className="text-xs text-muted-foreground">{doc.uploaded_by_name}</div>
+                            )}
+                        </div>
+                    ),
                     priority: 4,
-                }),
-                col({
-                    header: "Uploaded By",
-                    // The serializer's display name: uploaded_by_info is the user-select
-                    // shape, which has no full_name, so the cell read empty.
-                    renderCell: (doc) => doc.uploaded_by_name || "—",
-                    priority: 5,
                 }),
             ]}
             renderActions={(document) => <EditDocumentsActionsCell documentId={document.id} />}
