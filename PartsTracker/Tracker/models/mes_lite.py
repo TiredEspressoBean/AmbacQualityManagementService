@@ -21,6 +21,9 @@ import uuid
 
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
+
+# __str__ is what history and pickers print: labels, not codes.
+from Tracker.utils.str_display import label as _label
 from django.utils import timezone
 
 from PartsTrackerApp import settings
@@ -1971,7 +1974,7 @@ class OutsideProcessShipment(SecureModel, VoidableModel):
 
     def __str__(self):
         num = self.shipment_number or 'OSP'
-        return f"{num} → {self.supplier} ({self.status})"
+        return f"{num} → {self.supplier} ({_label(self, 'status')})"
 
 
 class CustomerShipment(SecureModel, VoidableModel):

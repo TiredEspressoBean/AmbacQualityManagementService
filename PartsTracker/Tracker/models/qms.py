@@ -22,6 +22,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from django.conf import settings
 
+# __str__ is what history and pickers print: labels and readable times, not codes.
+from Tracker.utils.str_display import label as _label, when as _when
+
 from .core import SecureModel, SecureManager, SecureQuerySet, UnscopedSecureManager, User
 
 
@@ -116,7 +119,7 @@ class QualityReportDefect(models.Model):
         ordering = ['-severity', 'error_type__error_name']
 
     def __str__(self):
-        return f"{self.count}x {self.error_type.error_name} ({self.severity})"
+        return f"{self.count}x {self.error_type.error_name} ({_label(self, 'severity')})"
 
 
 class PersonnelRole(models.TextChoices):
@@ -185,7 +188,7 @@ class QualityReportPersonnel(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user} ({self.role}) → {self.quality_report}"
+        return f"{self.user} ({_label(self, 'role')}) → {self.quality_report}"
 
 
 class EquipmentRole(models.TextChoices):
@@ -247,7 +250,7 @@ class QualityReportEquipment(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.equipment} ({self.role}) → {self.quality_report}"
+        return f"{self.equipment} ({_label(self, 'role')}) → {self.quality_report}"
 
 
 class StepExecutionEquipment(models.Model):
@@ -290,7 +293,7 @@ class StepExecutionEquipment(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.equipment} ({self.role}) → {self.step_execution}"
+        return f"{self.equipment} ({_label(self, 'role')}) → {self.step_execution}"
 
 
 # Whether a failed report needed a CAPA (ISO 9001 10.2.1(b): evaluate the need for
@@ -822,7 +825,7 @@ class StepTransitionLog(SecureModel):
         Return a human-readable summary of the transition event.
         """
         step_name = self.step.name if self.step else "(unknown step)"
-        return f"Step '{step_name}' for {self.subject} completed at {self.timestamp}"
+        return f"Step '{step_name}' for {self.subject} completed {_when(self.timestamp)}"
 
 
 class QaApproval(SecureModel):
@@ -1487,7 +1490,7 @@ class PartApproval(SecureModel):
     def __str__(self):
         pt = self.part_type.name if self.part_type_id else '-'
         sup = self.supplier.name if self.supplier_id else '-'
-        return f"{self.approval_number} - {pt} / {sup} [{self.status}]"
+        return f"{self.approval_number} - {pt} / {sup} [{_label(self, 'status')}]"
 
     def save(self, *args, **kwargs):
         if not self.approval_number:
@@ -2587,7 +2590,7 @@ class GeneratedReport(SecureModel):
 
     def __str__(self):
         user_name = self.generated_by.get_full_name() if self.generated_by else "Unknown"
-        return f"{self.report_type} report by {user_name} at {self.generated_at}"
+        return f"{_label(self, 'report_type')} report by {user_name}, {_when(self.generated_at)}"
 
     def mark_completed(self, document):
         """Thin wrapper — delegates to `services.qms.generated_report.mark_report_completed`."""
@@ -2774,7 +2777,7 @@ class TrainingRecord(SecureModel):
         ]
 
     def __str__(self):
-        return f"{self.user} - {self.training_type} ({self.completed_date})"
+        return f"{self.user} - {self.training_type} ({_when(self.completed_date)})"
 
     # No save() override: the expiry default (completed_date + the training type's
     # validity_period_days) reads another model, so it lives in
@@ -3150,7 +3153,7 @@ class CalibrationRecord(SecureModel):
         get_latest_by = 'calibration_date'
 
     def __str__(self):
-        return f"{self.equipment} - {self.calibration_date} ({self.result})"
+        return f"{self.equipment} - {_when(self.calibration_date)} ({_label(self, 'result')})"
 
     # === STATUS PROPERTIES ===
 

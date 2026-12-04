@@ -22,6 +22,9 @@ from django.conf import settings
 from django.contrib.contenttypes.fields import GenericRelation
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+# __str__ is what history and pickers print: labels and readable times, not codes.
+from Tracker.utils.str_display import label as _label, when as _when
 from django.db.models import Q, CheckConstraint, Index
 
 from .core import SecureModel, SecureManager, SecureQuerySet, User, Companies
@@ -772,7 +775,7 @@ class SamplingSeverityState(SecureModel):
 
     def __str__(self):
         who = self.supplier.name if self.supplier_id else "all suppliers"
-        return f"{self.severity} @ {self.step} / {who}"
+        return f"{_label(self, 'severity')} @ {self.step} / {who}"
 
 
 class SamplingTriggerManager:
@@ -871,7 +874,7 @@ class SamplingAuditLog(SecureModel):
         verbose_name_plural = 'Sampling Audit Logs'
 
     def __str__(self):
-        return f"Sampling decision for {self.part} at {self.timestamp}"
+        return f"Sampling decision for {self.part}, {_when(self.timestamp)}"
 
 
 class SamplingAnalytics(SecureModel):
@@ -1260,7 +1263,7 @@ class DowntimeEvent(SecureModel):
 
     def __str__(self):
         target = self.equipment or self.work_center
-        return f"{target} - {self.category} @ {self.start_time}"
+        return f"{target} - {_label(self, 'category')}, {_when(self.start_time)}"
 
     @property
     def duration(self):
@@ -1305,7 +1308,7 @@ class PlantCalendarException(SecureModel):
         indexes = [models.Index(fields=['tenant', 'start_time'])]
 
     def __str__(self):
-        return f"{self.name} ({self.kind}) {self.start_time:%Y-%m-%d}→{self.end_time:%Y-%m-%d}"
+        return f"{self.name} ({_label(self, 'kind')}) {_when(self.start_time.date())} → {_when(self.end_time.date())}"
 
 
 class LaborCalendarBlock(SecureModel):
@@ -1376,10 +1379,10 @@ class LaborCalendarBlock(SecureModel):
         ]
 
     def __str__(self):
-        who = self.user_id or 'ALL'
-        when = (f"{self.start_time:%Y-%m-%d}" if self.recurrence == 'ONCE' and self.start_time
+        who = self.user or 'Everyone'
+        when = (_when(self.start_time) if self.recurrence == 'ONCE' and self.start_time
                 else f"weekly[{self.days_of_week}]")
-        return f"{who} {self.kind} ({self.recurrence}) {when}"
+        return f"{who}: {_label(self, 'kind')} ({_label(self, 'recurrence')}) {when}"
 
 
 class OvertimeWindow(SecureModel):
@@ -2350,7 +2353,7 @@ class TimeEntry(SecureModel):
         ]
 
     def __str__(self):
-        return f"{self.user} - {self.entry_type} @ {self.start_time}"
+        return f"{self.user} - {_label(self, 'entry_type')}, {_when(self.start_time)}"
 
     @property
     def duration(self):

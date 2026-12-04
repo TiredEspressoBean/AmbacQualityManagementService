@@ -23,6 +23,9 @@ from decimal import Decimal
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+# __str__ is what history and pickers print: labels, not codes.
+from Tracker.utils.str_display import label as _label
+
 from .core import SecureModel
 
 
@@ -197,7 +200,7 @@ class StepEquipmentAffinity(SecureModel):
         indexes = [models.Index(fields=['equipment', 'affinity'])]
 
     def __str__(self):
-        return f"{self.step} @ {self.equipment} ({self.affinity})"
+        return f"{self.step} @ {self.equipment} ({_label(self, 'affinity')})"
 
     def get_additional_data(self):
         """auditlog: a row the setup workbook loaded says so (10b; routing_lock)."""
