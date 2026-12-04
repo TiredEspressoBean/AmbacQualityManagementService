@@ -3,7 +3,7 @@
 **Rough-cut capacity vs committed load, month by month — the long view the
 30-day schedule can't give you.**
 
-**Scheduling** > **Capacity Planning**
+**Scheduling** > **Capacity**
 
 ## What it's for
 

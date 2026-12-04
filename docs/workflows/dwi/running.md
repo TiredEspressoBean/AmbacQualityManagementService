@@ -5,7 +5,7 @@ player. See [Digital Work Instructions](overview.md) for the concepts.
 
 ## Starting work
 
-1. Navigate to **Production** > **Work Orders**
+1. Navigate to **Production** > **Work orders**
 2. Open your assigned work order
 3. Click **Start Work**
 4. In the **Start work on parts** dialog, check the parts you'll work on, *in
@@ -341,6 +341,15 @@ Your entry is saved when you move off it, and the player advances.
       in the step is carried through unchanged when you save, so an operator
       re-saving a step cannot wipe the inspector's slot — or quietly take it
       over.
+
+## Marking defects on the 3D model
+
+A substep with a **Defect annotation (3D)** block shows the part's model
+read-only at first, with a **Start annotating** button under it. Looking at the
+model records nothing. **Start annotating** opens the substep's inspection
+record and turns on marking, so each defect you place belongs to it. If you
+confirm the substep without starting, its inspection record is created then,
+at **Confirm & next**, as for any other inspection substep.
 
 ## Signing a block
 

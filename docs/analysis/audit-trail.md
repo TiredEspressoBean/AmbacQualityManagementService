@@ -19,7 +19,7 @@ The audit trail captures:
 
 ### System Audit Log
 
-Navigate to **Admin** > **Audit Log**
+Navigate to **Admin** > **Audit log**
 
 The audit trail across records — every user, every record type, every action.
 Browsing it needs `view_auditlog`, by default held by **Tenant Admin**,
@@ -41,7 +41,7 @@ View history for specific records:
 
 This needs only `view_logentry`, which every staff role holds by default. It
 shows the history of the record in front of you, and never of a record you
-cannot open. On a Data Management edit form the same history is the **History**
+cannot open. On a Data management edit form the same history is the **History**
 card.
 
 !!! note "A section, not a tab"
@@ -159,7 +159,7 @@ read through the API.
 
 ## Exporting Audit Data
 
-**Admin** > **Audit Log** has an **Export** menu — **Export as Excel** or
+**Admin** > **Audit log** has an **Export** menu — **Export as Excel** or
 **Export as CSV** — for holders of `export_auditlog`. It writes what the list
 shows: the same filters (user, record type, action) and search, only entries
 for records you can open, newest first. The columns are Timestamp, User

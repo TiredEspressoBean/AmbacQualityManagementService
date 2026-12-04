@@ -3,7 +3,7 @@
 **The new builds you expect, by part type and month — what the two-year outlook
 plans beyond firm orders.**
 
-`/production/forecast` — from **Data Management** (**Equipment & scheduling** >
+`/production/forecast` — from **Data management** (**Equipment & scheduling** >
 **Volume Forecast**), or from the forecast line on [Capacity
 Planning](capacity.md). It is not in the sidebar: it is revised about once a
 month, not worked daily.

@@ -12,8 +12,8 @@ Ensure you have:
 
 ## Creating a New Order
 
-1. Navigate to **Data Management** > **Orders**
-2. Click **New Orders** in the top right
+1. Navigate to **Data management** > **Orders**
+2. Click **New Order** in the top right
 3. Complete the order form
 
 ### Required Fields
@@ -38,7 +38,8 @@ be left blank and filled in later.
 | **Order Status** | Current state of the order |
 | **Archive Order** | Archive the order instead of keeping it active |
 
-4. Click **Create Order**
+4. Click **Create order** (or **Cancel**). Editing an order saves with **Save
+   changes**.
 
 !!! note "Priority is set on the work order"
     Orders have no priority field. Priority (**Urgent**, **High**, **Normal**,
@@ -105,11 +106,11 @@ Customers see their lines but not the fulfilment.
 
 Orders need work orders to track production:
 
-1. Go to **Data Management** > **Work Orders** and click **New Work Orders**
+1. Go to **Data management** > **Work Orders** and click **New Work Order**
 2. Enter the **ERP ID** and **Expected Completion Date** — both required
 3. Pick your order as the **Related Order**
 4. Choose the **Process** to apply — only approved processes in force are offered
-5. Click **Submit**. The work order starts **Pending**, with 0 parts started
+5. Click **Create work order**. The work order starts **Pending**, with 0 parts started
 
 See [Creating a Work Order](../work-orders/basics.md#creating-a-work-order) for
 every field, and for how its quantity and parts are set.
@@ -118,7 +119,7 @@ every field, and for how its quantity and parts are set.
 
 For creating multiple orders:
 
-1. Navigate to **Data Management** > **Orders**
+1. Navigate to **Data management** > **Orders**
 2. Click **Import**
 3. Download the CSV template
 4. Fill in order data

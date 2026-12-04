@@ -92,7 +92,7 @@ Serialised units have a location too, not just material lots.
     away.
 
     Organising them — nesting, kinds, codes, retiring the unused — happens in
-    [Data Management](../../admin/data/data-management.md#storage-locations).
+    [Data management](../../admin/data/data-management.md#storage-locations).
 
 **Renaming a location renames it everywhere.** It is one record, so nothing is
 stranded and nothing needs re-tagging.
@@ -105,7 +105,7 @@ nothing needs one: the history keeps both moves, which is what actually happened
 
 ## Cycle counts
 
-**Cycle Counts** in the sidebar, after **Materials** (`/production/cycle-counts`),
+**Cycle counts** in the sidebar, after **Materials** (`/production/cycle-counts`),
 is where counting is worked. Its badge is the number of items due. **Materials** has
 a **Cycle counts** button with the same *N due*.
 

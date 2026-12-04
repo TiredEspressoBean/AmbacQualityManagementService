@@ -5,7 +5,7 @@ defects found, who found it and where. It is the **evidence**. When the result
 is a **Fail**, the part goes on an [NCR](ncrs.md), where the nonconformance is
 described and the part's decision is made.
 
-**Quality** > **Inspection Records**.
+**Quality** > **Inspection records**.
 
 ## Where inspection records come from
 
@@ -25,7 +25,7 @@ instead.
 
 ### Recording one by hand
 
-1. **Quality** > **Inspection Records**, then **Record Inspection**. The form
+1. **Quality** > **Inspection records**, then **Record Inspection**. The form
    reads: *"Record an inspection result. A Fail puts the
    part on an NCR — its open one, or a new one."*
 2. Choose the part. **Process Step** fills in with the part's current step (the
@@ -33,7 +33,7 @@ instead.
    either if it's wrong.
 3. Under **Defects found**, **+ Add defect** for each one: error type, severity,
    location (*e.g. near bore #3*), count and notes. *"A Fail with a defect says
-   what's wrong, for the NCR and defect analysis."* Complete the form and save.
+   what's wrong, for the NCR and defect analysis."* Complete the form and click **Record inspection** (or **Cancel**).
 4. A **Fail** confirms *Inspection recorded · on NCR-…*, with **Open NCR** to go
    straight to it. A Pass confirms *Inspection recorded*.
 
@@ -156,6 +156,10 @@ NCR-… . The decision on the part, and whether a CAPA is needed, are made
 there."* The part's decision is its [disposition](dispositions.md) under that
 NCR, and whether the nonconformance needs a CAPA is the NCR's [CAPA
 decision](ncrs.md#capa).
+
+The page's main action on a failed record is **Open NCR-…**, named for its NCR
+(**Edit Report** sits beside it). There is no **Create CAPA** on an inspection
+record: the CAPA is raised, or decided against, on the NCR.
 
 ## Searching inspection records
 

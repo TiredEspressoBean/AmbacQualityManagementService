@@ -95,7 +95,7 @@ you are signing.**
 **Watch, then do it:** `WO-QA-INSPECT-01`, first piece `INJ-QA-INSPECT-001` at Body
 Inspection.
 
-1. Open the work order's **WO Control** (**Production** > **WO Control Center**,
+1. Open the work order's **WO Control** (**Production** > **WO control center**,
    then `WO-QA-INSPECT-01`) and, on *First piece waiting on QA*, **I'm on it** (the floor sees it
    has been picked up; it decides nothing), then **Sign off**. The home page's *First piece
    waiting* rows carry **I'm on it**, and **Start check**, which opens this card.
@@ -330,7 +330,7 @@ record of it.
 under the loupe: it was a reflection off the bore edge, and the bore is clean. Its
 disposition is open and the part is quarantined.
 
-1. **WO Control Center**, open `WO-QA-INSPECT-06`. Open the part's history, the
+1. **WO control center**, open `WO-QA-INSPECT-06`. Open the part's history, the
    Body Inspection checks, and **Void** the visual inspection. The dialog says what
    happens: the recorded result is marked superseded and kept as recorded, with your
    reason; the re-capture writes a new inspection record; the disposition stays open

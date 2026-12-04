@@ -146,7 +146,7 @@ it again from the shipment's page.
 
 ## The returns list
 
-**Quality** > **Customer Returns** lists every return: **RMA** (with the
+**Quality** > **Customer returns** lists every return: **RMA** (with the
 customer's reference), **Customer**, **Unit**, **Received**, **NCR** and
 **Outcome** (*Open*, *Shipped again*, *Into stock*, *Returned unrepaired*,
 *Scrapped* or *Cancelled*). It shows open returns first; switch to **Closed**

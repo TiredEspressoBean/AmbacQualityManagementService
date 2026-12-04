@@ -10,10 +10,12 @@ to you](#what-a-company-is-to-you) below.
 
 ## Creating a Company
 
-1. Navigate to **Admin** > **Data Management** > **Companies**
-2. Click **New Companies**
-3. Fill in the details
-4. Click **Create Company**
+1. Navigate to **Admin** > **Data management** > **Companies**
+2. Click **New Company**
+3. Fill in the details, turning on **Customer**, **Supplier** or both
+4. Click **Create company** (or **Cancel**)
+
+Editing a company saves with **Save changes**.
 
 ### Company Fields
 
@@ -157,7 +159,7 @@ None of this lives on the company record itself:
 A company can have several **external contacts** — people at the customer who
 receive notifications without being users here. They are their own records, and
 they are **not edited from a tab on the company**: find them under
-**Data Management** > **External Contacts**.
+**Data management** > **External Contacts**.
 
 | Field | Description |
 |-------|-------------|

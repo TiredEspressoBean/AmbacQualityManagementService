@@ -32,8 +32,8 @@ what to create and what to call it, not a set of options to pick from:
 
 ## Creating Error Types
 
-1. Navigate to **Data Management** > **Error Types**
-2. Click **New Error Types**
+1. Navigate to **Data management** > **Error Types**
+2. Click **New Error Type**
 3. Fill in details:
 
 | Field | Description | Required |
@@ -43,7 +43,8 @@ what to create and what to call it, not a set of options to pick from:
 | **Part Type** | Scope this error type to one part type, or leave blank for all | No |
 | **Requires 3D Annotation** | The defect must be marked on the part's 3D model | No |
 
-4. Click **Create Error Type**
+4. Click **Create error type** (or **Cancel**). Editing one saves with **Save
+   changes**.
 
 !!! tip "Requires 3D Annotation"
     Error types with this set appear in the **Part Annotator**, where the
@@ -110,7 +111,7 @@ Error types drive analysis:
 
 Error types can be imported and exported. **Do not build the file from a column
 list written here** — start at
-[Data Management](../data/data-management.md), which carries the Import and
+[Data management](../data/data-management.md), which carries the Import and
 Export links for the defect catalogue, and export first to get the real header.
 
 !!! note "There are no code or parent columns"

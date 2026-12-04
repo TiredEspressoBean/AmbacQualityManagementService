@@ -11,7 +11,7 @@ Parts are the individual items tracked through production. This guide covers add
 
 ### From the Work Orders Control Center
 
-1. Go to **Production** > **WO Control Center**
+1. Go to **Production** > **WO control center**
 2. Tick exactly one work order — the bulk bar appears at the bottom
 3. Click **Add Parts** (it stays disabled until exactly one is selected)
 4. Fill in the dialog:
@@ -25,7 +25,7 @@ Parts are the individual items tracked through production. This guide covers add
 
 5. Click to confirm, and the parts are created attached to that work order
 
-!!! note "Not Production > Work Orders"
+!!! note "Not Production > Work orders"
     That page is a read-only list with no bulk bar. The Control Center is the
     one with the actions.
 
@@ -84,7 +84,7 @@ recorded against it. See [Part History](../tracking/part-history.md).
 
 ## Creating or Editing a Single Part
 
-**Data Management** > **Parts** lists every part. **New Parts** opens the part
+**Data management** > **Parts** lists every part. **New Part** opens the part
 form (`/editor/parts/new`), and a row's edit action opens the same form for that
 part (`/editor/parts/<id>/edit`). Adding parts through a work order, above, is
 the normal route; the form is for one-off corrections.
@@ -100,7 +100,7 @@ the normal route; the form is for one-off corrections.
 | **Work Order** | No | |
 | **Archived** | No | Takes the part out of lists, with its history kept |
 
-Click **Submit**. A refused save shows the server's reason, under the field it is
+Click **Create part**, or **Save changes** when editing (or **Cancel**). A refused save shows the server's reason, under the field it is
 about. **Status** lists the statuses by their readable names — *Ready for Next
 Step*, *Awaiting QA*, *In Stock* and so on.
 

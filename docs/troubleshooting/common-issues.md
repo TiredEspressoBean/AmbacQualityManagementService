@@ -111,7 +111,7 @@ The Tracker lists every order you can see, newest first, loading more as you
 scroll. It has no search or filter.
 
 **Solutions**:
-1. Find it in the orders list in **Data Management**, which searches by order
+1. Find it in the orders list in **Data management**, which searches by order
    number, order name, company or customer name, or open it straight from its
    number (`/orders/ORD-…`). See [Order Status](../workflows/orders/order-status.md#finding-orders)
 2. A customer sees only their own orders, and those shared with them

@@ -10,7 +10,7 @@ serious it is and how it was contained, once for all the parts it covers. The
 disposition is that part's decision. An NCR over five parts has five
 dispositions, decided together from the NCR or one at a time.
 
-A part's disposition opens from **Quality** > **Quarantined Parts** (its row's
+A part's disposition opens from **Quality** > **Quarantined parts** (its row's
 **Edit Disposition**), from your Inbox, or from its NCR.
 
 Dispositions also surface where the nonconformance was found: the work order

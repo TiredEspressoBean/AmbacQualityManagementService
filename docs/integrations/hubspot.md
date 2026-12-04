@@ -169,9 +169,13 @@ feed for the failure.
 
 ## Permissions
 
-Integrations are **administrator-only**, and not through a model permission —
-the endpoints require Django staff access, so there is no
-`view_integrationconfig` or `change_integrationconfig` to grant. Viewing an
-integration and configuring it are the same level of access: if you can open
-the page, you can connect and disconnect it.
+Integrations are managed by **Tenant Admin**, through the integration
+permissions, which can also be granted to other groups:
+
+| Permission | Allows |
+|------------|--------|
+| `view_integrationconfig` | Seeing the **Integrations** tile and an integration's page |
+| `add_integrationconfig` | Connecting an integration |
+| `change_integrationconfig` | Changing its settings, **Test Connection** and **Sync Now** |
+| `delete_integrationconfig` | **Remove** |
 

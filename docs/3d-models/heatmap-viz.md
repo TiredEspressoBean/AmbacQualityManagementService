@@ -42,7 +42,7 @@ Two things shape a defect's contribution before you touch anything:
 
 ### By Part Type
 
-1. Navigate to **Quality** > **Heat Map**
+1. Navigate to **Quality** > **Heat map**
 2. On the **By Part Type** tab, select a part type — only part types with a 3D
    model are listed
 3. Heat map shows the defects annotated on that part type's model, across all

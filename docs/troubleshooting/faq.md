@@ -29,12 +29,12 @@ menu (if you belong to multiple).
 
 ### How do I find an order?
 There is **no application-wide search bar**. Open the list page for what you
-want — **Tracker** for orders, or **Data Management** > **Orders** — and use
+want — **Tracker** for orders, or **Data management** > **Orders** — and use
 that page's own search and filters.
 
 ### How do I add parts to an existing order?
 Not from the order page, which is read-only. Parts are added against the **work
-order**: **Production** > **WO Control Center**, tick exactly one work order,
+order**: **Production** > **WO control center**, tick exactly one work order,
 then **Add Parts** in the bulk bar. See
 [Adding Parts](../workflows/orders/adding-parts.md).
 
@@ -55,7 +55,7 @@ Open the part detail. The **Activity History** section on that page shows the au
 ## Quality
 
 ### How do I record an inspection?
-**Quality** > **Inspection Records** > **Record Inspection**, pick the part on the form, fill in the details and submit. There is no button for it on a part. An inspection step also writes one. See [Inspection Records](../workflows/quality/quality-reports.md).
+**Quality** > **Inspection records** > **Record Inspection**, pick the part on the form, fill in the details and click **Record inspection**. There is no button for it on a part. An inspection step also writes one. See [Inspection Records](../workflows/quality/quality-reports.md).
 
 ### How do I raise an NCR?
 A failed inspection raises one by itself: a **Fail** puts the part on its open NCR, or a new one. To put several parts on one NCR, **Quality** > **NCRs** > **Raise NCR**, or tick the parts on the work order's control page and press **Raise NCR**. See [NCRs](../workflows/quality/ncrs.md).
@@ -76,7 +76,7 @@ Complete all its tasks, then record an **Effective - Confirmed** verification: t
 ## Documents
 
 ### How do I upload a document?
-Navigate to **Documents**, click **Upload Document**, select file, enter metadata, and save.
+Navigate to **Documents**, click **Upload Document**, select file, enter metadata, and click **Upload document**.
 
 ### Why is my document stuck in "Draft"?
 Controlled document types require approval. Click **Submit for Approval** to start the workflow.
@@ -94,10 +94,10 @@ Levels](../workflows/documents/library.md#classification-levels).
 ## Administration
 
 ### How do I add a new user?
-Navigate to **Admin** > **User Management**, click **Add user**, fill in the details, then **Create User**.
+Navigate to **Admin** > **User management**, click **Add user**, fill in the details, then **Create user**.
 
 ### How do I reset someone's password?
-If using SSO, this is handled by your identity provider. Otherwise, **Create reset link** on their row in **User Management** and give them the link. See [Forgotten passwords](../admin/users/adding.md#forgotten-passwords).
+If using SSO, this is handled by your identity provider. Otherwise, **Create reset link** on their row in **User management** and give them the link. See [Forgotten passwords](../admin/users/adding.md#forgotten-passwords).
 
 ### How do I change user permissions?
 Edit the user, modify group membership. Groups determine permissions.
@@ -148,7 +148,7 @@ Trails](../compliance/audit-trails.md#immutability).
 ### How do I export data for an audit?
 It depends what you need.
 
-**Audit log data** — filter **Admin** > **Audit Log** to the audit scope, then
+**Audit log data** — filter **Admin** > **Audit log** to the audit scope, then
 **Export** as Excel or CSV. That needs `export_auditlog`, by default Tenant
 Admin and Document Controller. See
 [Audit Trails](../compliance/audit-trails.md#export-for-auditors).

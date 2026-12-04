@@ -21,7 +21,7 @@ There are exactly **two**, set by the **User type** field on the user:
 
 ### From User Management
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Click **Add user**
 3. Fill in the details:
 
@@ -37,7 +37,7 @@ There are exactly **two**, set by the **User type** field on the user:
 | **Default shift** | Which shift they normally work | No |
 | **Contact for** | Marks them as an outside contact — see [Companies](../setup/companies.md#outside-contacts) | No |
 
-4. Click **Create User**
+4. Click **Create user** (or **Cancel**)
 
 !!! important "Groups and job role are different questions"
     **Groups** decide permissions — what the application lets them do.
@@ -55,7 +55,7 @@ There are exactly **two**, set by the **User type** field on the user:
     Groups](roles.md).
 
 !!! note "User Management is the surface to use"
-    **Data Management > Users** reaches the same records through the generic
+    **Data management > Users** reaches the same records through the generic
     editor, but User Management adds what you normally want — invite status
     filters (Active, Pending invite, Expired invite, Inactive), group
     filtering, and bulk actions.

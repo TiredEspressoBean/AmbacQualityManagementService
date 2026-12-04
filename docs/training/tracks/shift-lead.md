@@ -87,7 +87,7 @@ column with one is a single point of failure. A cell with the **Expiring** dot l
 soon: hover it for the date (*Dimensional Inspection Certification: Trainee — expires
 &lt;date&gt;*). After that date the plan won't give that person the step.
 
-**Scheduling** > **Schedule (Gantt)**, then **People**: one row per operator, with
+**Scheduling** > **Schedule board**, then **People**: one row per operator, with
 the work the plan gives them. Work that needs an operator and has none, when there is
 any, sits in a row of its own, **— Unassigned —**.
 
@@ -126,7 +126,7 @@ from whom, to whom, by you, why, and when.
 
 **You will:** read the exceptions, and record a machine going down.
 
-**Production** > **WO Control Center** > **Exceptions** pairs every open problem
+**Production** > **WO control center** > **Exceptions** pairs every open problem
 with the work it stops: quarantined parts, CAPAs and downtime, each with its age,
 owner and *Impacts N WO*. Work the ones stopping a job first, whatever their
 severity.
@@ -205,12 +205,12 @@ and a reason, and the step is logged against your name. You did this in the
 
 The override is the exception. If they're genuinely trained, write the record:
 
-1. **Quality** > **Training** > **Training Records** > **New Training Records**.
+1. **Quality** > **Training** > **Training Records** > **New Training Record**.
 2. **Trainee**: type a name to search. Ken Adebayo. **Training Type**: Dimensional
    Inspection Certification. **Completion Date**: the day they were assessed.
    **Competency Level**: what they demonstrated, not what the course was. **Trainer**:
    who assessed them.
-3. **Create Training Record**. The expiry comes from the training type's validity.
+3. **Record training**. The expiry comes from the training type's validity.
    Next shift, the gate lets them through.
 
 **Training overrides**, the list of every override, is the QA manager's review,
@@ -233,7 +233,7 @@ Open `/production/shift-notes`. It isn't in the sidebar, so bookmark it.
 
 A note is not a quality record: a part that looked wrong goes in an inspection record, or on an NCR.
 
-Then approve the shift's hours: **Scheduling** > **Operator Hours**. It shows each
+Then approve the shift's hours: **Scheduling** > **Operator hours**. It shows each
 operator's on-shift, direct, rework and unallocated hours. Nobody clocks onto a job:
 direct time comes from the steps they worked, counted while they were on shift. A
 step someone left running stops counting at their next clock-out, so a run left open
@@ -261,7 +261,7 @@ Have Mike finish Machining on all four bodies of `WO-OPS-01` (they move on to
 Precision Grinding together), then find out a gauge he used failed its next
 calibration check: one body needs measuring again.
 
-1. **Production** > **WO Control Center**, open `WO-OPS-01`. On `INJ-OPS-001`'s row,
+1. **Production** > **WO control center**, open `WO-OPS-01`. On `INJ-OPS-001`'s row,
    **Previous step**.
 2. *Roll back 1 part(s) to the previous step?* Give the reason. **Roll back**.
 3. *1 part(s) rolled back.* The body is back at Machining on a second visit; its

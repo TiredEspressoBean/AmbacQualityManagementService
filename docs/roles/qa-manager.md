@@ -29,12 +29,12 @@ As a QA Manager, you:
 | **Quality Dashboard** | Quality > Dashboard | CAPA counts, your approvals, your CAPA tasks |
 | **CAPAs** | Quality > CAPAs | Corrective actions |
 | **NCRs** | Quality > NCRs | All NCRs: what's wrong, containment, each part's decision, the CAPA decision |
-| **Inspection Records** | Quality > Inspection Records | Inspection results, the evidence behind each NCR |
+| **Inspection Records** | Quality > Inspection records | Inspection results, the evidence behind each NCR |
 | **Inbox** | Personal > Inbox | Pending approvals and CAPA tasks |
 | **Approvals** | Approvals > Overview | All pending approval requests |
 | **Analytics** | Analytics | Quality KPIs — yield, scrap, rework — and top defects |
 | **NCR Analysis** | From Analytics or Home, or `/quality/ncr-analysis` | NCR trend, aging, disposition breakdown, NCRs awaiting a CAPA decision |
-| **Dispositions** | Quality > Dispositions | Quarantine management |
+| **Quarantined Parts** | Quality > Quarantined parts | Quarantine management |
 
 ## Daily Workflow
 
@@ -84,7 +84,7 @@ authorized records the decision directly, and recording it **is** the
 authorized act. Your involvement takes one of two forms:
 
 - **You record it yourself** — on the part's NCR (**Quality** > **NCRs**), from
-  **Quality** > **Quarantined Parts**, or the
+  **Quality** > **Quarantined parts**, or the
   *Exceptions on this WO* list on the work order's control page.
 - **You co-sign someone else's.** An inspector without `approve_disposition`
   presses *Update Disposition* (or **Co-sign and record** on an NCR) and **Authorize
@@ -147,14 +147,14 @@ bypass](../workflows/tracking/moving-parts.md#requesting-a-bypass).
 
 For significant issues:
 
-1. Click **New CAPAs**, or **Raise CAPA** on an NCR's CAPA card
+1. Click **New CAPA**, or **Raise CAPA** on an NCR's CAPA card
 2. Fill in:
    - Problem statement
    - **Severity** — Critical, Major or Minor
    - Owner assignment
    - Due date
 3. Assign team members
-4. Submit
+4. Click **Create CAPA**
 
 A **Critical** or **Major** CAPA raises its approval as it is created — work on
 it waits for that approval. See [Creating CAPAs](../workflows/capa/creating.md).
@@ -384,9 +384,9 @@ Templates](../admin/setup/approval-templates.md).
 
 | Task | Location |
 |------|----------|
-| Record a disposition decision | Quality > Dispositions → open it → set the type · or the NCR's page → **Decide all waiting** |
+| Record a disposition decision | Quality > Quarantined parts → open it → set the type · or the NCR's page → **Decide all waiting** |
 | Co-sign someone else's | On *their* screen — they press Update Disposition or Co-sign and record, you enter your email and password and confirm |
-| Create CAPA | Quality > CAPAs → **New CAPAs** |
+| Create CAPA | Quality > CAPAs → **New CAPA** |
 | Close CAPA | CAPA detail → Verification → **Effective - Confirmed** |
 | Approve document | Inbox → Document → **Submit Response** → Approve |
 | View analytics | Analytics |

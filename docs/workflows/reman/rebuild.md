@@ -184,7 +184,7 @@ A repair code with **no component type** means *whatever the component* —
 whole-unit work like a final test, raised by any slot taking that resolution.
 
 !!! info "Where the master data lives"
-    **Repair Codes** and **Rebuild Levels** are authored in **Data Management**
+    **Repair Codes** and **Rebuild Levels** are authored in **Data management**
     › **Supply & reman**. They are what scope resolves against.
 
     A core type with neither is still released to rebuild perfectly well — the
@@ -308,7 +308,7 @@ consume a part the customer is owed.
 
 ## Ready to Rebuild
 
-**Remanufacturing** > **Ready to Rebuild** (`/reman/rebuild-queue`)
+**Remanufacturing** > **Ready to rebuild** (`/reman/rebuild-queue`)
 
 !!! warning "The label is misleading"
     This lists units that are **already in rebuild** — released, with work to

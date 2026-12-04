@@ -3,7 +3,7 @@
 Comprehensive audit logging for regulatory compliance.
 
 !!! example "Following one record"
-    Open **Admin > Audit Log** and filter to a CAPA to see what a complete
+    Open **Admin > Audit log** and filter to a CAPA to see what a complete
     history looks like — who raised it, every field change with its before and
     after values, task assignments, the RCA, and the approval responses, each
     attributed and timestamped.
@@ -148,7 +148,7 @@ Deliberately not `all`: those three classes are the accountability set.
 ## Viewing Audit Data
 
 ### System Audit Log
-Navigate to **Admin** > **Audit Log**
+Navigate to **Admin** > **Audit log**
 
 Browsing needs `view_auditlog` — by default Tenant Admin, QA Manager, Document
 Controller and Auditor — and shows only entries for records the reader can open.
@@ -160,7 +160,7 @@ Filter:
 
 ### Record History
 On any record, open the record's **Activity History** section (the **History**
-card on a Data Management edit form). Every staff role can read the history of a
+card on a Data management edit form). Every staff role can read the history of a
 record they can open:
 - All changes to that record
 - Chronological order
@@ -218,7 +218,7 @@ Audit logs are never auto-deleted.
 
 Preparing data for an external audit:
 
-1. Filter **Admin** > **Audit Log** to the audit scope — user, record type,
+1. Filter **Admin** > **Audit log** to the audit scope — user, record type,
    action, search
 2. **Export** > **Export as Excel** or **Export as CSV**. The file holds what
    the list shows, newest first: Timestamp, User, Action, Record type, Record,

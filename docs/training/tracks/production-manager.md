@@ -158,7 +158,7 @@ scheduled* until the next solve.
 
 **You will:** solve the plan, and find out why work isn't on it.
 
-**Scheduling** > **Schedule (Gantt)** shows every machine's work, one row per
+**Scheduling** > **Schedule board** shows every machine's work, one row per
 machine. The header says whether the solver found a plan (*FEASIBLE*), how many
 orders it makes late, and *stale — re-solve* when the shop has changed since it was
 solved. Read the late orders, not *within N %*: on a re-solve that figure includes
@@ -190,7 +190,7 @@ order. Say why it isn't there. Solve, and check again.
 
 **You will:** see which work must start soon to make its date.
 
-**Scheduling** > **Capacity Planning** > **What to release** works back from each
+**Scheduling** > **Capacity** > **What to release** works back from each
 order's due date to the day it has to start: run hours at each resource, vendor
 turnaround, and the queue measured on your floor.
 
@@ -242,7 +242,7 @@ offers you no response either: you raised it, and a QA Manager decides it.
 
 **You will:** check a workbook before anything is loaded.
 
-**Data Management** > **Master workbook** loads a plant from one spreadsheet, a sheet
+**Data management** > **Master workbook** loads a plant from one spreadsheet, a sheet
 per table, in load order. **Every upload is checked first, and nothing is kept
 until every row loads.**
 
@@ -264,7 +264,7 @@ sheet.* A check never writes, and a load writes nothing unless every row loads.
 Machining. QA decided **Scrap**, and the scrap has been verified. Closing the
 disposition, and replacing the body, are yours.
 
-1. **Production** > **WO Control Center** > **Exceptions**. The disposition for
+1. **Production** > **WO control center** > **Exceptions**. The disposition for
    `WO-PM-MAKEUP-01` is *In progress*: *Failed Machining: Body OD … (limits
    5.99–6.01)*. **Open disposition**.
 2. Read the decision: **Scrap**, who authorised it, and the containment. Set
@@ -286,7 +286,7 @@ would stop it.
 
 Two pages answer two different questions.
 
-**Scheduling** > **Capacity Planning** > **Capacity heatmap** asks *does the plan fit
+**Scheduling** > **Capacity** > **Capacity heatmap** asks *does the plan fit
 the month?* The headline says it, one of *Crew: enough for the planned work ·
 busiest &lt;month&gt; at &lt;n&gt;%*, *Crew: tight in &lt;month&gt; (&lt;n&gt;%)*
 or *Crew: short in &lt;months&gt; (over 100%)*. In the training shop the crew is
@@ -308,7 +308,7 @@ have. The headline counts them: *2 skill bottlenecks — one certified operator 
 schedule*. That counts operators the plan can dispatch; the Training Matrix's
 **Cross-training gaps** counts everyone in the company, so the two can differ.
 
-**Scheduling** > **Schedule (Gantt)** > **People** asks *who is booked?* Each row is
+**Scheduling** > **Schedule board** > **People** asks *who is booked?* Each row is
 one operator's occupied time on the current plan. It doesn't tell you whether the
 month fits.
 
@@ -320,7 +320,7 @@ Open `WO-2024-0042-A`: its actual direct hours sit under the planned hours from 
 route's time standards. Then open `WO-SHOWCASE-01`: actual is over planned, and turns
 amber. The table under the cards says who the hours belong to.
 
-For costing, **Scheduling** > **Operator Hours** > **By work order** gives the same
+For costing, **Scheduling** > **Operator hours** > **By work order** gives the same
 hours per job and operator, to export for the system that prices the work.
 
 **Exercise 11.2.** Say which of the two jobs is over plan, by roughly how much, and
@@ -389,7 +389,7 @@ repairs back so the unit waits to go back unrepaired. A recorded decline is
 `CORE-240216-0012` is an exchange unit (it becomes shop stock, not a customer's own
 unit), released into rebuild. Its nozzle was scrapped at the bench.
 
-1. **Remanufacturing** > **Ready to Rebuild**: *Units released into rebuild and not
+1. **Remanufacturing** > **Ready to rebuild**: *Units released into rebuild and not
    yet planned. Oldest first — a core sitting here is capital on a shelf.* On
    `CORE-240216-0012`, **Plan rebuild**.
 2. The plan is *Proposed, not committed: nothing here is reserved or ordered.* The

@@ -4,7 +4,7 @@ Three tables decide what the scheduler believes about your shop: how long an
 operation takes, which machines can run it, and what it costs to switch a
 machine between jobs.
 
-They are reached from [**Data Management**](../../admin/data/data-management.md)
+They are reached from [**Data management**](../../admin/data/data-management.md)
 (`/admin/data-management`), listed under **Processes** and **Equipment**, rather than from the
 sidebar — they are configuration you revisit occasionally, not a daily surface.
 
@@ -22,7 +22,7 @@ sidebar — they are configuration you revisit occasionally, not a daily surface
 
 ## Step Timings
 
-**Data Management** > **Step Timings** (`/production/step-timings`)
+**Data management** > **Step Timings** (`/production/step-timings`)
 
 *A step's standard times — what the scheduler and rough-cut capacity size every
 operation from. One row per step.*
@@ -105,7 +105,7 @@ can be edited from its form even while the step itself is locked by its process.
 
 ## Machine Eligibility
 
-**Data Management** > **Machine Eligibility** (`/production/step-equipment-affinities`)
+**Data management** > **Machine Eligibility** (`/production/step-equipment-affinities`)
 
 *Which machines can run a step, and how well.*
 
@@ -139,7 +139,7 @@ process uses is shown locked: change the machines on the copy the process uses.
 
 ## Changeovers
 
-**Data Management** > **Changeovers** (`/production/work-center-changeovers`)
+**Data management** > **Changeovers** (`/production/work-center-changeovers`)
 
 *Minutes to reconfigure a machine when it switches from running one step to
 another. One row per machine, from step and to step.*

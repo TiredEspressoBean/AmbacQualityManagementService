@@ -106,7 +106,7 @@ or department fields; organise by type, and find by what it is linked to.
 5. Set **Classification Level** — Public, Internal, Confidential, Restricted or
    Secret. You hold both `classify_documents` and `view_secret_documents`, so
    all five are genuinely yours to use and to read back.
-6. Upload
+6. Click **Upload document**
 
 The document's name comes from the file you upload; there is no title,
 description or document-number field to fill in. See [Uploading
@@ -314,8 +314,8 @@ Matrix](../workflows/tracking/training-matrix.md).
 
 | Task | Steps |
 |------|-------|
-| Upload document | Documents → **Upload Document** → Fill form → Save |
-| Create revision | Open doc → **Create Revision** → file (optional) → reason → Submit |
+| Upload document | Documents → **Upload Document** → Fill form → **Upload document** |
+| Create revision | Open doc → **Create Revision** → file (optional) → reason → **Create Revision** |
 | Submit for approval | Open doc (Draft) → **Approval** tab → **Submit for Approval** |
 | Check approval status | Open doc → View Approvals section |
 | Take back a submission | Open doc → **Approval** tab → **Withdraw request** → reason |

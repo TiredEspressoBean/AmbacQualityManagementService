@@ -233,7 +233,7 @@ Conditional paths through a process, built on the
 ### Process List
 
 The processes list is at `/editor/processes`, reached from the sidebar
-(**Production** > **Processes**) or through **Data Management**. Its columns are
+(**Production** > **Processes**) or through **Data management**. Its columns are
 **Name**, **Status**, **Updated At**, **Number of Steps** and **Reman Process**.
 Each row has:
 

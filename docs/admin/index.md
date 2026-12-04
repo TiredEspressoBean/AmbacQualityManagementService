@@ -31,12 +31,12 @@ Define manufacturing workflows and quality processes.
 - [Step Configuration](processes/steps.md) - Configure process steps
 - [Measurement Definitions](processes/measurements.md) - Define inspection requirements
 
-### Data Management
+### Data management
 
 Bulk data operations for import and export.
 
 - [Import & Export](data/import-export.md) - Bulk data import/export with CSV and Excel
-- [Data Management](data/data-management.md) - The Data Management page and what belongs on it
+- [Data management](data/data-management.md) - The Data management page and what belongs on it
 
 ### System Setup
 
@@ -63,16 +63,16 @@ hosted depends on your deployment, and is documented by whoever runs it.
 The **Admin** section of the sidebar shows whichever of its pages you can use, so
 it isn't for administrators only:
 
-- **Settings** and **User Management**: for user administrators (Tenant Admin)
-- **Data Management**: for anyone who can view at least one of its tables, e.g.
+- **Settings** and **User management**: for user administrators (Tenant Admin)
+- **Data management**: for anyone who can view at least one of its tables, e.g.
   a Production Manager maintaining work centres or step timings
-- **Audit Log**: for anyone holding `view_auditlog`
+- **Audit log**: for anyone holding `view_auditlog`
 
 Someone who can use none of them doesn't see the section.
 
-## Data Management
+## Data management
 
-The **Data Management** page (`/admin/data-management`) provides access to all data editors:
+The **Data management** page (`/admin/data-management`) provides access to all data editors:
 
 | Editor | Purpose |
 |--------|---------|
@@ -116,11 +116,28 @@ See [Import & Export Guide](data/import-export.md) for detailed instructions.
 
 ## Settings
 
+**Admin** > **Settings** (`/settings`) shows a tile for each settings page, and
+each tile only to people who hold that page's permission:
+
+| Tile | Shown to holders of |
+|------|---------------------|
+| **Organization**, **Branding**, **Roles & Permissions**, **Notification Defaults** | `change_tenantgroup` (Tenant Admin) |
+| **Billing & Plans** | `change_tenantgroup`, on hosted (SaaS) deployments only |
+| **Users & Groups** | `view_user` |
+| **Notifications** | `edit_notification_rules` |
+| **External Contacts** | `view_externalcontact` |
+| **Integrations** | `view_integrationconfig` |
+
 ### Integrations
 Self-service integration management lives at **Admin > Settings > Integrations**
 (`/settings/integrations`). The page lists a catalog of available providers;
 connecting one opens a detail page where you configure it, watch **Sync
 Activity**, and remove it.
+
+Integrations are managed by Tenant Admin, through the integration permissions:
+`view_integrationconfig` to see them, `add_integrationconfig` to connect one,
+`change_integrationconfig` to edit one, press **Test Connection** or press
+**Sync Now**, and `delete_integrationconfig` to remove it.
 
 !!! note "Planned Features"
     SSO configuration, API token management, and webhook configuration still

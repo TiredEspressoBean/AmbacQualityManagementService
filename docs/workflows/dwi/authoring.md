@@ -28,8 +28,9 @@ Mode on, and the draft takes its own copy).
    progress rail, so "Measure orifice diameter" beats "Measurement"
 3. Build the body from the node library
 4. Set its behaviour (below)
-5. **Save draft**, at the top of the page. Nothing is stored until you press it;
-   the page warns if you leave with unsaved changes.
+5. **Save draft**, at the top of the page. Nothing is stored until you press it.
+   Leaving with unsaved changes asks *"Discard unsaved changes?"*: **Stay** keeps
+   you in the editor, **Leave and discard** drops the edits.
 
 The **Operator view** pane beside the editor shows the substep as the operator
 will see it, whenever no node is selected (selecting a node shows its

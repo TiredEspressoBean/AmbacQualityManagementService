@@ -16,7 +16,7 @@ This visual approach helps identify:
 
 ## Accessing Heat Maps
 
-Navigate to **Quality** > **Heat Map** (`/heatmap`), titled *Defect Heat Map*.
+Navigate to **Quality** > **Heat map** (`/heatmap`), titled *Defect Heat Map*.
 
 The per-part and per-type links — `/heatMapViewer/part/{id}` and
 `/heatMapViewer/partType/{id}` — open **the same viewer** with that part or part

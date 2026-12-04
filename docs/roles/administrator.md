@@ -53,22 +53,22 @@ For a new uqmes instance:
 | Page | Location | Purpose |
 |------|----------|---------|
 | **Settings** | Admin > Settings | Organization config |
-| **Data Management** | Admin > Data Management | All editors |
-| **Audit Log** | Admin > Audit Log | System activity |
-| **Users** | Admin > User Management | User accounts, invites, bulk actions |
-| **Groups** | Data Management > User Groups | Permission groups |
+| **Data management** | Admin > Data management | All editors |
+| **Audit Log** | Admin > Audit log | System activity |
+| **Users** | Admin > User management | User accounts, invites, bulk actions |
+| **Groups** | Data management > User Groups | Permission groups |
 
 ## User Management
 
 ### Adding Users
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Click **Add user**
 3. Fill in:
    - Username — the login identifier
    - Email, first and last name
    - Groups, and job role
-4. Save
+4. Click **Create user**
 
 Creating a user sends nothing. To let them in, use **Copy access link** on
 their row and send it to them — or **Send invitation**, if this deployment
@@ -76,7 +76,7 @@ sends mail. See [Adding Users](../admin/users/adding.md).
 
 ### Managing Groups
 
-1. Navigate to **Data Management** > **User Groups**
+1. Navigate to **Data management** > **User Groups**
 2. Create/edit groups
 3. Assign permissions to groups
 4. Assign users to groups
@@ -91,7 +91,7 @@ sends mail. See [Adding Users](../admin/users/adding.md).
 ### Deactivating Users
 
 When employees leave:
-1. Go to **Admin** > **User Management**
+1. Go to **Admin** > **User management**
 2. Open their row menu and choose **Deactivate**
 
 Their access to this organisation is suspended; the account and everything they
@@ -101,7 +101,7 @@ recorded is kept. See [Deactivating Users](../admin/users/deactivating.md).
 
 ### Creating Processes
 
-1. Go to **Data Management** > **Processes** and click **New Process**
+1. Go to **Data management** > **Processes** and click **New Process**
 2. Build its steps and their connections in **Process Flow** — a routing is a
    graph, not a numbered list
 3. Configure each step's requirements and measurements
@@ -131,7 +131,7 @@ For each step:
 
 ### Part Types
 
-1. Navigate to **Data Management** > **Part Types**
+1. Navigate to **Data management** > **Part Types**
 2. Create part types for your products
 3. Set attributes
 
@@ -140,14 +140,14 @@ the part type it is for, so you attach processes from **Processes**.
 
 ### Equipment
 
-1. Navigate to **Data Management** > **Equipment**
+1. Navigate to **Data management** > **Equipment**
 2. Create equipment records
 3. Set up equipment types
 4. Configure calibration tracking
 
 ### Error Types
 
-1. Navigate to **Data Management** > **Error Types**
+1. Navigate to **Data management** > **Error Types**
 2. Define defect categories — name, example, the part type it applies to, and
    whether it requires a 3D annotation
 
@@ -156,7 +156,7 @@ each recorded defect rather than defaulted from the catalog.
 
 ### Document Types
 
-1. Navigate to **Data Management** > **Document Types**
+1. Navigate to **Data management** > **Document Types**
 2. For each type set:
    - **Requires approval** — whether documents of this type must be released
      through an approval before they count as current
@@ -175,7 +175,7 @@ rather than starting from nothing.
 
 ### Approval Templates
 
-1. Navigate to **Data Management** > **Approval Templates**
+1. Navigate to **Data management** > **Approval Templates**
 2. Configure the approval **types** the product raises:
    - **Document Release**
    - **Critical CAPA**, **Major CAPA** and the general **CAPA Approval** — the
@@ -219,10 +219,16 @@ Navigate to **Admin > Settings**:
 
 ### Integration Settings
 
-Configure:
-- SSO / Microsoft Entra ID
-- HubSpot connection
-- API access
+**Admin > Settings > Integrations** is yours to manage: Tenant Admin holds the
+integration permissions (`view_`, `add_`, `change_` and
+`delete_integrationconfig`). Connecting a provider such as HubSpot needs
+`add_integrationconfig`; changing it, **Test Connection** and **Sync Now** need
+`change_integrationconfig`; **Remove** needs `delete_integrationconfig`. See
+[HubSpot](../integrations/hubspot.md#permissions).
+
+The **Settings** page shows each tile only to people holding that page's
+permission, so someone without the integration permissions doesn't see
+**Integrations**. See [Administration](../admin/index.md#settings).
 
 ### Notification Settings
 
@@ -236,7 +242,7 @@ See [Notification Rules](../admin/setup/notification-rules.md).
 
 ### Audit Log Review
 
-Regularly review **Admin** > **Audit Log**:
+Regularly review **Admin** > **Audit log**:
 - User activity
 - Permission changes
 - Unusual patterns
@@ -337,13 +343,13 @@ When you can't resolve:
 
 | Task | Location |
 |------|----------|
-| Add user | Admin > User Management > **Add user** |
-| Create group | Data Management > User Groups > **New User Groups** |
+| Add user | Admin > User management > **Add user** |
+| Create group | Data management > User Groups > **New group** |
 | Edit permissions | Groups > [Group] > Permissions |
-| Configure process | Data Management > Processes, then Process Flow |
-| View audit log | Admin > Audit Log |
+| Configure process | Data management > Processes, then Process Flow |
+| View audit log | Admin > Audit log |
 | System settings | Admin > Settings |
-| Put back someone suspended by mistake | User Management → tick their row → **Activate** in the bar above the list |
+| Put back someone suspended by mistake | User management → tick their row → **Activate** in the bar above the list |
 
 ## Related Documentation
 

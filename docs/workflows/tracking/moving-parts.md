@@ -25,7 +25,7 @@ step**.
 
 ### Working a step
 
-1. Navigate to **Production** > **Work Orders**
+1. Navigate to **Production** > **Work orders**
 2. Open your work order
 3. Click **Start Work** and check the parts you'll work on
    (see [Running Work Instructions](../dwi/running.md))

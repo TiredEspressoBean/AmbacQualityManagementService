@@ -116,7 +116,7 @@ A defect you record counts even when every reading is in spec: pitting on a
 sampled bar makes it *Total defective: 1 (a recorded defect: Corrosion pitting)*,
 and under this plan the lot is rejected.
 
-**Incoming Inspection** (in **Supply**) is the same queue with parts back from a
+**Incoming inspection** (in **Supply**) is the same queue with parts back from a
 subcontract vendor mixed in; **Inspect** opens the same runtime for both.
 
 ---
@@ -218,7 +218,7 @@ racks **F1** and **F2**. Each rack and building counts what its shelves hold.
 Count blind when you want an honest number: a counter who can see the figure tends to
 find it.
 
-**What's due.** **Supply** > **Cycle Counts** opens on **Due**: how often something is
+**What's due.** **Supply** > **Cycle counts** opens on **Due**: how often something is
 counted follows its class. **Solenoid Coil** is class **A**, counted every 30 days, and
 is overdue. **Injector Spring** is **B**, every 90 days, and overdue too. **Common Rail
 Injector** is **C** and has never been counted. **Control Valve Assembly** is also A, but
@@ -232,7 +232,7 @@ charts it month by month.
 
 **You will:** put out what the next jobs need.
 
-**Scheduling** > **Staging List** reads the solved schedule and lists, per station,
+**Scheduling** > **Staging** reads the solved schedule and lists, per station,
 what each job consumes, from which lot and where it is.
 
 1. If `WO-TRAIN-BOTTLE` isn't listed, widen it to **next 24h**: the staging list only

@@ -98,7 +98,7 @@ Quarantined parts display:
 
 View all quarantined parts:
 
-1. Navigate to **Quality** > **Quarantined Parts**
+1. Navigate to **Quality** > **Quarantined parts**
 2. See every part with the **Quarantined** status (parts awaiting QA or rework
    have their own queues). Home's *Parts in quarantine* and *Quarantined parts*
    counts are the same number

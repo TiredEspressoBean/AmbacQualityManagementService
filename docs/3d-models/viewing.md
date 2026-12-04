@@ -6,7 +6,7 @@ The 3D model viewer allows you to inspect parts visually and interact with defec
 
 ### From Heat Map Page
 
-1. Navigate to **Quality** > **Heat Map**
+1. Navigate to **Quality** > **Heat map**
 2. Select a Part Type with a 3D model
 3. Viewer loads automatically
 

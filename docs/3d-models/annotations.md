@@ -62,8 +62,11 @@ Annotator** — with its inspection records already selected.
 ### Method 3: As a substep capture
 
 A step can include a **Defect annotation (3D)** capture, so the operator marks the
-model as part of the work instructions. There the inspection record is already
-the substep's own. See [Authoring Work Instructions](../workflows/dwi/authoring.md).
+model as part of the work instructions. The model shows read-only until the
+operator presses **Start annotating**, which opens the substep's own inspection
+record; the annotations belong to it. Opening the screen alone creates nothing.
+See [Running Work Instructions](../workflows/dwi/running.md#marking-defects-on-the-3d-model)
+and [Authoring Work Instructions](../workflows/dwi/authoring.md).
 
 !!! important "Some defects must be annotated before a disposition can close"
     An error type can be marked **Requires 3D Annotation**. A disposition linked

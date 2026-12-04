@@ -151,7 +151,7 @@ release to the constraint wins instead.
     If no work centre is flagged as a constraint it falls back to gating
     everything, since a policy gating on nothing would release the whole pool.
     The settings dialog warns you about this when you pick the policy: mark the
-    governing station as the bottleneck under **Data Management → Work Centers**, or it
+    governing station as the bottleneck under **Data management → Work Centers**, or it
     behaves identically to balancing.
 
 ## Two traps the gate is built to avoid

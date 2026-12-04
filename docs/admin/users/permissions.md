@@ -192,9 +192,9 @@ Export](../data/import-export.md).
 
 Users get permissions through their group memberships:
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Open user record and note their assigned **Groups**
-3. Navigate to **Data Management > User Groups**
+3. Navigate to **Data management > User Groups**
 4. Open each group to view its **Permissions** tab
 5. User has the combined permissions of all their groups
 
@@ -237,7 +237,7 @@ Permission changes are logged:
 - What was added/removed
 - Which group affected
 
-View in Admin > Audit Log, filter by permission changes.
+View in Admin > Audit log, filter by permission changes.
 
 ## Multi-Tenant Permissions
 

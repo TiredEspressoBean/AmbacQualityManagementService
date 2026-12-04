@@ -1,27 +1,27 @@
-# Data Management
+# Data management
 
-**Admin** > **Data Management** (`/admin/data-management`)
+**Admin** > **Data management** (`/admin/data-management`)
 
 One index of every shared-configuration table in the system. If you are setting a
 plant up, or changing something the shop
 relies on rather than something the shop is *doing*, this is where it lives.
 
-## Why things moved here
+## What lives here
 
 The dividing line is **how often you touch it**:
 
 | | Lives in |
 |---|---|
 | Run the business daily or weekly | The **sidebar** |
-| Shared config touched monthly or yearly | **Data Management** only |
+| Shared config touched monthly or yearly | **Data management** only |
 
 So **Step Timings**, **Machine Eligibility**, **Changeovers**, **Repair Codes**,
 **Rebuild Levels**, **Measurements** and **Work Centers** are reached only from
-here. **Processes** and **Receiving Inspection Plans** are also in the sidebar,
+here. **Processes** and **Receiving inspection plans** are also in the sidebar,
 because they are worked on continuously.
 
 !!! tip "This is not an administrators-only page"
-    The Data Management link shows to anyone who can view **at least one** of its
+    The Data management link shows to anyone who can view **at least one** of its
     tables, and the page lists only the tables you can view. A Production Manager
     who maintains work centres or step timings reaches them without needing user
     administration.
@@ -154,7 +154,7 @@ confirms, then returns you to the list, where **Show archived** brings it back.
     Users](../users/deactivating.md#why-deactivate-not-delete).
 
 !!! important "Four things really are irreversible"
-    Almost every delete confirmation in uqmes now says the record is archived,
+    Almost every delete confirmation in uqmes says the record is archived,
     with history kept and restorable from here — because that is what happens.
 
     Four are genuinely permanent, and say so: **cancelling a work order**,
@@ -176,7 +176,7 @@ screens keep the same filters as dropdowns in the toolbar.
 
 ### Getting back
 
-A **Data Management** link at the top of every list page returns you to the index.
+A **Data management** link at the top of every list page returns you to the index.
 
 ## History
 
@@ -208,7 +208,7 @@ you had typed as a search.
 
 ## Storage locations
 
-**Data Management** > **Storage Locations** (`/editor/storage-locations`), under
+**Data management** > **Storage Locations** (`/editor/storage-locations`), under
 Supply & reman.
 
 A location is a **record**, not a piece of text — and locations **nest**: a bin

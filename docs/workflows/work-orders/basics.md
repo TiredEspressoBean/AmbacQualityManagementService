@@ -35,12 +35,12 @@ An order may have multiple work orders if:
 !!! info "Three Work Orders pages, and only one of each does the job"
     | Sidebar entry | What it is for |
     |---|---|
-    | **Production** > **Work Orders** | A read-only list. No create button, no Add Parts. |
-    | **Production** > **WO Control Center** | Where **Add Parts** lives, in the bulk bar |
-    | **Data Management** > **Work Orders** | Where a work order is **created** |
+    | **Production** > **Work orders** | A read-only list. No create button, no Add Parts. |
+    | **Production** > **WO control center** | Where **Add Parts** lives, in the bulk bar |
+    | **Data management** > **Work Orders** | Where a work order is **created** |
 
-1. Navigate to **Data Management** > **Work Orders**
-2. Click **New Work Orders**
+1. Navigate to **Data management** > **Work Orders**
+2. Click **New Work Order**
 3. Fill in the form:
 
 | Field | Description | Required |
@@ -52,7 +52,7 @@ An order may have multiple work orders if:
 | **Related Order** | The customer order, if there is one | No |
 | **Process** | Manufacturing workflow to follow. Only **approved** processes **in force** are offered | No |
 | **Quantity** | How many units to make. On a new work order it creates that many units at the process's first step, the same as **Plan** on an order line | No |
-| **Expected Completion Date** | Target completion | Yes |
+| **Expected Completion Date** | Target completion. Required on a new work order: without it the form says *"Pick the date this work order is due"*. Editing a work order never fills one in: a work order with no date keeps none until you pick one | Yes, on create |
 
 !!! note "Created Pending, and nothing else"
     Any other status on a new work order is refused: *"A new work order starts as
@@ -107,7 +107,8 @@ An order may have multiple work orders if:
 !!! note "Equipment Assignment"
     Equipment is assigned at the step execution level, not on the work order itself. This allows different equipment to be used for different steps. See [Assigning Work Orders](assigning.md) for details.
 
-4. Click **Submit**
+4. Click **Create work order** (or **Cancel**). Editing a work order saves with
+   **Save changes**.
 
 ## Work Order Status
 
@@ -214,7 +215,7 @@ the same way as [Operator Hours](../scheduling/overview.md#where-direct-time-com
 
 Attach documents to work orders:
 
-1. **Data Management** > **Work Orders**, edit the work order
+1. **Data management** > **Work Orders**, edit the work order
 2. Under **Attach Documents**, choose the file and classification and click
    **Upload**
 
@@ -230,7 +231,7 @@ Common work order documents:
 
 ## Work Order Notes
 
-**Notes** is a field on the work order's form in **Data Management**. It shows
+**Notes** is a field on the work order's form in **Data management**. It shows
 on the detail page's **Overview** tab. Changes to it are listed on the form's
 **History** card.
 

@@ -33,8 +33,8 @@ Approval Templates define:
 
 ## Creating Approval Templates
 
-1. Navigate to **Admin** > **Data Management** > **Approval Templates**
-2. Click **New Approval Templates**
+1. Navigate to **Admin** > **Data management** > **Approval Templates**
+2. Click **New Approval Template**
 3. Fill in details:
 
 | Field | Description |
@@ -53,7 +53,8 @@ Approval Templates define:
 
 Add approvers — with **Add Person** and **Add Role** for a **Parallel**
 template, or in **stages** for a **Sequential** one (see [Sequence](#sequence))
-— then click **Create Template**.
+— then click **Create template** (or **Cancel**). Editing a template saves with
+**Save changes**.
 
 ## Who approves
 

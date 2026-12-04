@@ -40,13 +40,13 @@ As a QA Inspector, you:
 | Page | Location | Purpose |
 |------|----------|---------|
 | **Home** | Home | Your inspection queue — first pieces, incoming, OSP returns |
-| **Incoming Inspection** | Supply > Incoming Inspection | Purchased lots **and** OSP returns, one queue |
-| **Work Orders** | Production > Work Orders | Work order detail and history |
+| **Incoming Inspection** | Supply > Incoming inspection | Purchased lots **and** OSP returns, one queue |
+| **Work Orders** | Production > Work orders | Work order detail and history |
 | **NCRs** | Quality > NCRs | Nonconformances, their containment and each part's decision |
-| **Inspection Records** | Quality > Inspection Records | Inspection results, pass and fail |
-| **Dispositions** | Quality > Dispositions | Quarantined parts |
+| **Inspection Records** | Quality > Inspection records | Inspection results, pass and fail |
+| **Quarantined Parts** | Quality > Quarantined parts | Quarantined parts and their dispositions |
 | **Inbox** | Personal > Inbox | CAPA tasks and pending approvals |
-| **Heat Map** | Quality > Heat Map | Visual defect analysis |
+| **Heat Map** | Quality > Heat map | Visual defect analysis |
 
 ## Daily Workflow
 
@@ -102,7 +102,7 @@ When problems are found:
 
 ### At Inspection Steps
 
-1. Open the work order from **Production** > **Work Orders**
+1. Open the work order from **Production** > **Work orders**
 2. See parts waiting at the inspection step — the rule has already decided
    which ones those are
 3. Inspect the parts presented to you
@@ -185,7 +185,7 @@ Based on lot size and AQL level:
 
 ### Recording an Inspection
 
-1. **Quality** > **Inspection Records**, then **Record Inspection**. There is
+1. **Quality** > **Inspection records**, then **Record Inspection**. There is
    no button for it on a part
 2. Pick the part on the form, and fill in the fields:
 
@@ -197,7 +197,7 @@ Based on lot size and AQL level:
 | **Description** | Detailed explanation | No |
 
 3. Attach evidence (photos, data)
-4. Submit
+4. Click **Record inspection**
 
 Record what you found under **Defects found** (**+ Add defect**: error type,
 severity, location, count, notes). The worst defect sets the NCR's severity, and
@@ -445,7 +445,7 @@ Either finish it or say so.
 | Task | Steps |
 |------|-------|
 | Record measurement | On a part: step player → inspection substep → enter value → **Confirm & next** · On an incoming lot: receiving inspection → **Record Measurements** |
-| Record an inspection | Quality → Inspection Records → Record Inspection → pick the part → Submit (a **Fail** puts the part on an NCR) |
+| Record an inspection | Quality → Inspection records → Record Inspection → pick the part → **Record inspection** (a **Fail** puts the part on an NCR) |
 | Raise an NCR over several parts | Quality → NCRs → **Raise NCR**, or tick the parts on the work order's control page → **Raise NCR** |
 | Add annotation | Work order page → select part → QA panel, or **Annotator** → choose the inspection record → click the defect → Save |
 | Buy off a first piece | Home red banner → **Start check** → review captures → **Sign off & pass** (or Fail / Waive) |

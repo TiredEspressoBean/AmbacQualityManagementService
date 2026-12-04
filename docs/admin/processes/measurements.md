@@ -26,7 +26,7 @@ Measurement definitions specify:
     measurements**.
 
 !!! note "There is a list, but no standalone editor"
-    **Data Management** > **Measurement Definitions**
+    **Data management** > **Measurement Definitions**
     (`/quality/measurement-definitions`) lists every definition in one place, and carries **Import** and **Export**.
     It is for finding and bulk-loading them.
 
@@ -168,7 +168,7 @@ these are defaults rather than a restriction.
 
 ## Bulk Import
 
-Import measurements from a spreadsheet through **Data Management** >
+Import measurements from a spreadsheet through **Data management** >
 **Measurement Definitions**. Download the import template first: it lists the
 columns, with the required ones marked `*`. A measurement is matched by its
 **label** at its **step** (*Process > Step*), so re-importing a row updates that

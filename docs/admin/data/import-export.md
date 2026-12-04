@@ -18,7 +18,7 @@ for someone who can add its records.** If a list's toolbar has no **Import**,
 either that model cannot be imported or you don't hold `add_<model>` for it —
 check the table below before reporting it.
 
-1. Navigate to a data editor (e.g., **Admin** > **Data Management** > **Parts**)
+1. Navigate to a data editor (e.g., **Admin** > **Data management** > **Parts**)
 2. The toolbar shows **Import** and **Export** where they apply
 3. Any active search/filter is applied to exports
 
@@ -44,7 +44,7 @@ through the [Master workbook](#loading-a-whole-plant-the-master-workbook).
 
 ### Where to find the buttons
 
-**Start at [Data Management](data-management.md) (`/admin/data-management`).** It lists every
+**Start at [Data management](data-management.md) (`/admin/data-management`).** It lists every
 shared-config table with its **Import** and **Export** links, so it is the
 shortest route to any of them and shows only the tables you can see.
 
@@ -251,7 +251,7 @@ Two places offer the same templates:
 
 - the **Import** dialog: *Download template: **Excel (.xlsx)** | **CSV***
 - the **Export** menu, under **Import Template**: **Excel Template** or **CSV
-  Template** — on list pages and on [Data Management](data-management.md), for
+  Template** — on list pages and on [Data management](data-management.md), for
   any model that can be imported. This one needs no add permission, so it is
   there even when **Import** is not.
 
@@ -275,7 +275,7 @@ valid choice rather than an omission.
 ## Loading a whole plant: the Master workbook
 
 **Admin** > **Master workbook** (`/admin/master-workbook`), also linked from a
-**Master workbook** panel on [Data Management](data-management.md).
+**Master workbook** panel on [Data management](data-management.md).
 
 *"Load a plant from one spreadsheet: a sheet per table, in load order. Every
 upload is checked first, and nothing is kept until every row loads."*

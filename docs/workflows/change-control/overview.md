@@ -4,10 +4,10 @@ Change control governs how a manufacturing process is altered once it has been
 approved — who proposed it, who authorised it, what actually changed, and what
 happened to the jobs already running under the old version.
 
-**Quality** > **Change Control**
+**Quality** > **Change control**
 
 !!! important "Change Control is the register; you raise a change in the process editor"
-    **Quality → Change Control** lists PCRs, PCOs and PCNs. You do not create one
+    **Quality → Change control** lists PCRs, PCOs and PCNs. You do not create one
     there.
 
     Open the process in the **process editor**, use the header menu →

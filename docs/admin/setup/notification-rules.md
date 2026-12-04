@@ -17,12 +17,26 @@ Every rule belongs to one of three scopes, shown as tabs:
 
 | Scope | Authored by | Fires for |
 |-------|-------------|-----------|
-| **Tenant-wide** | Tenant Admin, QA Manager, Production Manager | Any matching event across the organization |
-| **Customer-scoped** | Tenant Admin, QA Manager, Production Manager | Events concerning one specific customer |
+| **Staff** | Tenant Admin, QA Manager, Production Manager | Any matching event across the organization |
+| **Customers** | Tenant Admin, QA Manager, Production Manager | Events concerning one specific customer |
 | **Personal** | The individual user | That user's own notifications |
 
-All three are evaluated for a given event, so a tenant rule and someone's
+All three are evaluated for a given event, so a staff rule and someone's
 personal rule can both fire on the same thing.
+
+### Who can change what
+
+Every staff member can see the **Staff** and **Customers** rules. Changing them
+takes the notification-management permissions the three roles above hold:
+
+- Without them, **New rule** is hidden on those tabs, and each rule is
+  read-only: its **Active** switch is disabled and it has no Edit or Delete
+  button.
+- **Personal** rules are the owner's own. The **Personal** tab lists yours, and
+  you can always add, switch, edit and delete them.
+
+Schedules work the same way: without the permissions, **New schedule** is
+hidden and each schedule's switch is disabled, with no Edit or Delete.
 
 ## Anatomy of a rule
 
@@ -30,7 +44,7 @@ personal rule can both fire on the same thing.
 |-------|--------------|
 | **Name** | How the rule appears in the list |
 | **Event** | Which event it listens for |
-| **Condition** | An optional condition tested against the event — shown in the list's **When** column, as `always` when there is none |
+| **Condition** | An optional condition tested against the event — shown in words in the list's **When** column, as `always` when there is none |
 | **Recipients** | Users, groups, or (customer scope only) external contacts |
 | **Channels** | Where the notification goes — for example in-app, email. Email goes out only where email is switched on for this deployment; otherwise in-app still arrives and the email is skipped |
 | **Active** | Whether it fires at all |
@@ -46,6 +60,11 @@ The **When** column is `always` for an unconditional rule. A conditional rule
 carries an expression evaluated against the event's data, so you can route (for
 example) only high-priority work orders, or only one customer's orders, without
 creating a separate event.
+
+The **When** column says a condition in words, such as *Gate equals equipment
+down*, with the expression itself on hover. A condition written under
+**Advanced condition** that the **Simple** builder can't read shows as the
+expression.
 
 ## Starter rules
 
@@ -129,6 +148,10 @@ and so notifies nobody until someone writes one.
 4. Pick the event, set any condition, choose recipients and channels
 5. Click **Create rule**
 
+Editing a rule saves with **Save changes**. Leaving the editor with unsaved
+changes asks first: **Stay** keeps you on the rule, **Leave and discard**
+drops the changes. A schedule is created with **Create schedule**.
+
 ## Schedules
 
 The **Schedules** tab handles recurring digests rather than event reactions —
@@ -137,7 +160,7 @@ a weekly or monthly summary sent on a timetable. A schedule delivers **in-app**
 Training reminders are schedules too, and are easier to set up from **Quality**
 > **Training** > **Reminders** (see [Training
 Records](../../workflows/quality/training-records.md#reminders)). Schedules have two scope tabs,
-**Tenant-wide** and **Customer-scoped**. A person's own digest is set up from
+**Staff** and **Customers**. A person's own digest is set up from
 **My Notifications** instead (see [below](#your-own-notifications)).
 
 !!! note "Schedules don't deliver reports"

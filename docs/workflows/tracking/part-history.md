@@ -48,7 +48,7 @@ quotes, and who made the change and when. Corrections come from, among others:
 - taking a part out of a shared cycle
 - short-closing a work order
 
-The block appears on the **History** card of a Data Management record, in a
+The block appears on the **History** card of a Data management record, in a
 part's history timeline, and in a detail page's audit trail. It's hidden when
 there are none. Reading it needs `view_recordedit`, which every staff role and
 the Auditor hold by default, and you must be able to open the record itself.

@@ -22,7 +22,7 @@ Common documents attached to orders:
 
 Upload it from the order:
 
-1. Go to **Data Management** > **Orders** and edit the order
+1. Go to **Data management** > **Orders** and edit the order
 2. Under **Attach Documents**, choose the file and classification
 3. Click **Upload**
 

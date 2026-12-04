@@ -52,7 +52,7 @@ document permissions, so the documents you can read are the **Public** and
 
 | Question | Where |
 |----------|-------|
-| Who did what, when, to which record | **Admin > Audit Log** — see [Audit Trails](../compliance/audit-trails.md). It shows only records you can open, so the classified tiers stay out of it too |
+| Who did what, when, to which record | **Admin > Audit log** — see [Audit Trails](../compliance/audit-trails.md). It shows only records you can open, so the classified tiers stay out of it too |
 | Was the person qualified | [Training Matrix](../workflows/tracking/training-matrix.md) |
 | Was the equipment in calibration | Calibrations |
 | What happened to this nonconformance | [Dispositions](../workflows/quality/dispositions.md) |

@@ -29,7 +29,7 @@ As an Operator, you:
 | Page | Location | Purpose |
 |------|----------|---------|
 | **Home** | Home | **Your queue** — Up next, Then, In progress, and the scan box |
-| **Work Orders** | Production > Work Orders | A job's whole picture, when you need it |
+| **Work Orders** | Production > Work orders | A job's whole picture, when you need it |
 | **Inbox** | Personal > Inbox | CAPA tasks and notifications (if assigned) |
 
 ## Daily Workflow
@@ -87,7 +87,7 @@ It takes more than work orders:
 
 Or navigate by hand:
 
-1. Navigate to **Production** > **Work Orders**
+1. Navigate to **Production** > **Work orders**
 2. Search or filter to find the work order
 3. Click to open the work order detail
 4. Review parts at your step
@@ -245,7 +245,7 @@ against it.
 
 ### Viewing Work Order Details
 
-1. Navigate to **Production** > **Work Orders**
+1. Navigate to **Production** > **Work orders**
 2. Find your assigned work order
 3. See parts by step
 4. View work instructions

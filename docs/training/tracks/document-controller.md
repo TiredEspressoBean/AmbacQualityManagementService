@@ -67,7 +67,7 @@ by classification.
    document's name, so name the file properly first (`WI-1004 Seat loupe check`).
    There's no separate title or number field.
 2. **Document Type**: Work Instruction. **Classification Level**: Internal (module
-   7). **Upload Document**: *Document created successfully!* It's *v1 · Draft*.
+   7). **Upload document**: *Document created successfully!* It's *v1 · Draft*.
 3. On its **Approval** tab, **Submit for Approval**. It's *Under Review*, and the
    **Assigned Approvers** are named by the document type's approval template: here,
    the QA manager. *You are not assigned as an approver for this document.*

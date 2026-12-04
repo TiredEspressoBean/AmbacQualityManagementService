@@ -10,7 +10,7 @@ Equipment records represent:
 - **Measurement instruments** - CMMs, calipers, gauges, torque tools
 
 !!! note "Tooling for scheduling, equipment for life"
-    Shared tooling has its own editor — **Data Management** > **Tooling**
+    Shared tooling has its own editor — **Data management** > **Tooling**
     (`/editor/tooling`) — with a kind (Fixture, Cutting tool, Die / mold, NC
     program, Other), a quantity, and the steps that require it. The scheduler
     holds back operations that need a tool while every one of it is in use.
@@ -39,8 +39,8 @@ Equipment records represent:
 
 ## Creating Equipment
 
-1. Navigate to **Admin** > **Data Management** > **Equipment**
-2. Click **New Equipments**
+1. Navigate to **Admin** > **Data management** > **Equipment**
+2. Click **New Equipment**
 3. Fill in details:
 
 | Field | Description | Required |
@@ -85,8 +85,8 @@ torque wrench inherits it.
 
 ### Creating Equipment Types
 
-1. Navigate to **Admin** > **Data Management** > **Equipment Types**
-2. Click **New Equipment Types**
+1. Navigate to **Admin** > **Data management** > **Equipment Types**
+2. Click **New Equipment Type**
 3. Fill in:
 
 | Field | Description |
@@ -98,7 +98,8 @@ torque wrench inherits it.
 | **Portable** | Recorded, but nothing reads it |
 | **Track Downtime** | Off for a type that is not a production resource — handhelds, torque tools. Downtime cannot be recorded against equipment of that type; uqmes refuses the event. Equipment with no type is treated as tracked |
 
-4. Click **Create Equipment Type**
+4. Click **Create equipment type** (or **Cancel**). Editing a type saves with
+   **Save changes**.
 
 ## Equipment Fields
 
@@ -127,7 +128,7 @@ Counts](../../workflows/supply/locations.md).
 !!! note "Equipment import needs the location to exist"
     Unlike a stock import, which creates any location its sheet names, an
     equipment import must name one that is already there. Create it first — from
-    any picker, or in Data Management.
+    any picker, or in Data management.
 
 ### Status
 
@@ -210,8 +211,8 @@ A calibration is its own record, written from **Quality** > **Calibrations**, no
 from the machine:
 
 1. Go to **Quality** > **Calibrations**
-2. Click **Record New Calibration** (or, from **View All Calibration Records**,
-   **New Calibration Records**)
+2. Click **Record a calibration** (or, from **View all calibration records**,
+   **New Calibration Record**)
 3. Pick the equipment and fill in:
 
     | Field | Notes |
@@ -224,7 +225,7 @@ from the machine:
     | **As-Found Status** | Whether it was *in* tolerance when it arrived |
     | **Adjustments made** | Whether it was adjusted |
 
-4. Click **Create Calibration Record**
+4. Click **Record calibration** (or **Cancel**)
 
 The machine's own form carries a **Calibration** card showing its latest records
 read-only, with a link through to record a new one. The next due date comes from

@@ -128,7 +128,7 @@ theirs.
 
 **You will:** send parts to a subcontract vendor and receive them back.
 
-1. **Supply** > **Outside Processing**. **Ready to ship** groups what has reached an
+1. **Supply** > **Outside processing**. **Ready to ship** groups what has reached an
    outside step, by step and vendor: *Nitride Coating · Apex Plating Co*.
 2. **Send out**. Enter the vendor's reference and how many, then **Send … out**. They
    move to **At vendor**.

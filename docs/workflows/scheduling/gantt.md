@@ -3,7 +3,7 @@
 The Gantt board is where the plan lives: what runs on which resource, in what
 order, and what's going to be late.
 
-**Scheduling** > **Schedule (Gantt)**
+**Scheduling** > **Schedule board**
 
 ## Views
 

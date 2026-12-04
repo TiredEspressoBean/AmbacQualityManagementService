@@ -42,9 +42,9 @@ As a Production Manager, you:
 | Page | Location | Purpose |
 |------|----------|---------|
 | **Home** | Home | What is at risk today |
-| **WO Control Center** | Production > WO Control Center | The fleet view, with the bulk actions — release, hold, add parts |
-| **Work Orders** | Production > Work Orders | A read-only list, with search and filters |
-| **Orders** | Data Management > Orders | Customer order management |
+| **WO Control Center** | Production > WO control center | The fleet view, with the bulk actions — release, hold, add parts |
+| **Work Orders** | Production > Work orders | A read-only list, with search and filters |
+| **Orders** | Data management > Orders | Customer order management |
 | **Tracker** | Tracker | Customer-facing order overview |
 | **Shipping** | Supply > Shipping | On-time delivery over the last 90 days |
 | **Analytics** | Analytics | Quality KPIs — yield, scrap, rework |
@@ -68,7 +68,7 @@ As a Production Manager, you:
 ### 3. Handle Exceptions
 
 1. Check **Inbox** for CAPA tasks and approval requests
-2. Address quality holds via **Quality** > **Quarantined Parts** and **Quality** >
+2. Address quality holds via **Quality** > **Quarantined parts** and **Quality** >
    **NCRs**
 3. Resolve resource conflicts
 4. Update customer if needed
@@ -77,8 +77,8 @@ As a Production Manager, you:
 
 ### New Order Entry
 
-1. Navigate to **Data Management** > **Orders**
-2. Click **New Orders**
+1. Navigate to **Data management** > **Orders**
+2. Click **New Order**
 3. Fill in order details:
 
 | Field | Description | Required |
@@ -87,7 +87,7 @@ As a Production Manager, you:
 | **Company** / **Customer** | Who placed it | No |
 | **Estimated Completion** | Target completion | No |
 
-4. Click **Create Order**
+4. Click **Create order**
 
 Notes are added once the order is saved, from its edit page.
 
@@ -100,7 +100,7 @@ priority field** — priority lives on the work order.
     The order detail page is read-only and has no **Add Parts** control. Parts
     are added against the **work order**.
 
-1. Go to **Production** > **WO Control Center**
+1. Go to **Production** > **WO control center**
 2. Tick exactly one work order — the bulk bar appears at the bottom
 3. Click **Add Parts** in the bulk bar
 4. Specify:
@@ -124,15 +124,15 @@ For multiple orders:
 
 ### Linking Order to Process
 
-1. Navigate to **Data Management** > **Work Orders**
-2. Click **New Work Orders**
+1. Navigate to **Data management** > **Work Orders**
+2. Click **New Work Order**
 3. Fill in:
    - **ERP ID** — the work order's number in the system that owns it (required)
    - **Expected Completion Date** (required)
    - **Process** — only approved processes in force are offered (optional)
    - **Priority** — Normal when left empty (optional)
    - **Related Order** — the customer order, if there is one (optional)
-4. Click **Submit**
+4. Click **Create work order**
 
 The work order starts **Pending**, with 0 parts started — the form has no
 quantity field. See [Creating a Work
@@ -220,7 +220,7 @@ locked, and shift leads and operators come to you to push a job up.
 
 When parts are quarantined:
 
-1. View quarantined parts in **Quality** > **Quarantined Parts**
+1. View quarantined parts in **Quality** > **Quarantined parts**
 2. Understand the issue
 3. Coordinate with Quality
 4. Adjust schedule if needed
@@ -263,7 +263,7 @@ Consider:
 ### Order Status Updates
 
 When customers inquire:
-1. Open the order in **Data Management** > **Orders** or view on **Tracker**
+1. Open the order in **Data management** > **Orders** or view on **Tracker**
 2. Review progress and ETD
 3. Check for quality issues
 4. Provide accurate status
@@ -353,11 +353,11 @@ material for one.
 
 | Task | Steps |
 |------|-------|
-| Create order | Data Management > Orders → **New Orders** → Order Name → **Create Order** |
-| Add parts | Production > WO Control Center → tick one → **Add Parts** → Start Step, Quantity, ERP ID Start |
-| Create work order | Data Management > Work Orders → **New Work Orders** → ERP ID, expected completion date, process, priority → **Submit** (starts Pending) |
+| Create order | Data management > Orders → **New Order** → Order Name → **Create order** |
+| Add parts | Production > WO control center → tick one → **Add Parts** → Start Step, Quantity, ERP ID Start |
+| Create work order | Data management > Work Orders → **New Work Order** → ERP ID, expected completion date, process, priority → **Create work order** (starts Pending) |
 | Change priority | Open work order → change priority → **give a reason** → Save |
-| Check status | Production > Work Orders → Find work order → View progress |
+| Check status | Production > Work orders → Find work order → View progress |
 | Close a job short | Work order → **Short-close** → decide each unfinished unit, give a reason, answer the quantity questions |
 | Approve time | Operator Hours → **Awaiting approval** → **Approve** |
 | Labour on a job | Work order → **Labor** tab — actual direct and rework hours against planned |

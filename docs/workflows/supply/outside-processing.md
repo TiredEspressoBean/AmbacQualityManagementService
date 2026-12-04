@@ -2,7 +2,7 @@
 
 **Dispatch parts to subcontract vendors and track what's out.**
 
-**Supply** > **Outside Processing** (`/production/outside-processing`)
+**Supply** > **Outside processing** (`/production/outside-processing`)
 
 This is the shipper's board: every work order's outside processing in one
 place. The same send-out and receive-back are also on each work order's
@@ -60,7 +60,7 @@ When a shipment comes back, use **Receive back** on its row under **At vendor**
 3. Opens the **return inspection**
 
 The inspection itself is the same one purchased material gets, and if you
-leave it, it waits for you in **Supply** > **Incoming Inspection** — both kinds
+leave it, it waits for you in **Supply** > **Incoming inspection** — both kinds
 of arrival share one queue and one inspection runtime. See
 [Supply](overview.md#incoming-inspection).
 

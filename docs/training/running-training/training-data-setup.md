@@ -134,7 +134,7 @@ For basic training exercises, create:
 
 #### 1. Users (one per role being trained)
 
-Navigate to **Admin** > **User Management**:
+Navigate to **Admin** > **User management**:
 
 | User | Groups | Purpose |
 |------|--------|---------|
@@ -144,13 +144,13 @@ Navigate to **Admin** > **User Management**:
 
 #### 2. Customer
 
-Navigate to **Data Management > Companies**:
+Navigate to **Data management > Companies**:
 - Name: Training Customer
-- Type: Customer
+- **Customer** switched on
 
 #### 3. Part Type
 
-Navigate to **Data Management > Part Types**:
+Navigate to **Data management > Part Types**:
 - Name: Training Part
 - ERP ID: TRAIN-001
 
@@ -158,15 +158,15 @@ A part type carries no process; each process names the part type it is for.
 
 #### 4. Order
 
-Navigate to **Data Management > Orders** and create the order (e.g.,
+Navigate to **Data management > Orders** and create the order (e.g.,
 TRAIN-ORD-001).
 
 #### 5. Work Order with Parts
 
-1. **Data Management > Work Orders** > **New Work Orders**: link it to the order
-   and pick an approved process. (**Production > Work Orders** is a read-only
-   list.)
-2. **Production > WO Control Center**: select the work order and **Add Parts**
+1. **Data management > Work Orders** > **New Work Order**: link it to the order,
+   pick an approved process and set the **Expected Completion Date** (required).
+   (**Production > Work orders** is a read-only list.)
+2. **Production > WO control center**: select the work order and **Add Parts**
    from the bulk bar, e.g. 10 parts. Parts belong to a work order, not directly
    to the order. See [Work Orders](../../workflows/work-orders/basics.md#creating-a-work-order).
 
@@ -186,7 +186,7 @@ TRAIN-ORD-001).
 
 #### Scenario: Quarantined Parts
 
-1. Record an inspection for a part (**Quality** > **Inspection Records**)
+1. Record an inspection for a part (**Quality** > **Inspection records**)
 2. Set its status to **Fail**: the part is quarantined and goes on an NCR, with
    a disposition
 3. Part available for disposition practice
@@ -339,10 +339,10 @@ with tenant_context(t.id):
 |-------|-------------|----------|
 | Orders exist | Tracker | See order cards |
 | Parts distributed | Order detail | Parts at various steps |
-| Inspection records | Quality > Inspection Records | Sample records visible, failed ones among them |
+| Inspection records | Quality > Inspection records | Sample records visible, failed ones among them |
 | NCRs | Quality > NCRs | Sample NCRs visible |
 | CAPA active | Quality > CAPAs | At least one open |
-| Equipment | Data Management > Equipment | Items with calibration |
+| Equipment | Data management > Equipment | Items with calibration |
 | SPC data | Analytics > **SPC** (on the FPY Trend card) | Chart displays with points |
 
 ---

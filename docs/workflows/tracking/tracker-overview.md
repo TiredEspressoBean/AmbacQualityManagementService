@@ -46,9 +46,9 @@ in place.
 !!! note "No search or filters here"
     The Tracker has no search box and no filter controls — it is one list of
     cards you scroll, completed and cancelled orders included. To find an
-    **order**, use the orders list in **Data Management**, which searches by
+    **order**, use the orders list in **Data management**, which searches by
     order name, company and customer name. To find a **work order**, use
-    **Production** > **Work Orders**.
+    **Production** > **Work orders**.
 
 !!! note "Orders not yet started"
     Every order you can see is listed. An order with no stages yet says so on

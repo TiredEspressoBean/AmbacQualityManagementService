@@ -18,7 +18,7 @@ Work order progress shows how much work is complete:
 
 ### Work Order List
 
-**Production** > **Work Orders** lists: Work Order, Process, **QA Progress**,
+**Production** > **Work orders** lists: Work Order, Process, **QA Progress**,
 Due Date, Customer, Order, and a Details link.
 
 !!! tip "Status and priority are on the Control Center"
@@ -35,7 +35,7 @@ Due Date, Customer, Order, and a Details link.
     a planning call — ask a planner or production manager."*
 
 !!! important "A priority change asks why, and keeps the answer"
-    Changing priority on **Data Management > Work Orders > edit** requires a
+    Changing priority on **Data management > Work Orders > edit** requires a
     reason — *"Why change priority from Normal to Urgent?"* — and will not save
     without one. The reason is stored with the change, and the edit form lists
     the last five: *Normal → Urgent · who, when*, with the reason beneath.
@@ -208,7 +208,7 @@ see [Assigning](assigning.md) and [Work Order Basics](basics.md).
 ## History
 
 A work order's own changes, including priority with its reasons, are on the
-**History** card of its edit form in **Data Management**.
+**History** card of its edit form in **Data management**.
 
 ## Permissions
 

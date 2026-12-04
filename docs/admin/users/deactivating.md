@@ -17,7 +17,7 @@ Properly offboard users when they leave the organization or no longer need acces
     account survives, and so does everything they recorded. Training, approvals
     and signatures all keep their name.
 
-    **Delete** on the Data Management users list does the same thing as
+    **Delete** on the Data management users list does the same thing as
     **Deactivate** in User Management. Despite the name it destroys nothing, and
     it is reversible from User Management either way.
 
@@ -25,7 +25,7 @@ Properly offboard users when they leave the organization or no longer need acces
 
 ## Removing someone's access
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Find the user
 3. Open their row menu and choose **Deactivate**
 
@@ -44,7 +44,7 @@ and use the bulk bar.
 | **Cannot log in** | Their membership of this organisation is suspended |
 | **Assigned items remain** | Parts, dispositions and the rest keep their assignment |
 | **History preserved** | The audit trail still shows their name |
-| **Still listed** | They are not hidden. User Management badges them **Inactive**; the Data Management users list says **Access removed** |
+| **Still listed** | They are not hidden. User Management badges them **Inactive**; the Data management users list says **Access removed** |
 
 ## SSO Considerations
 
@@ -100,7 +100,7 @@ For urgent access removal:
 
 For multiple users:
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Tick the people in the list
 3. Use **Deactivate** on the bulk bar that appears
 
@@ -117,7 +117,7 @@ Use for:
 
 If user needs access again:
 
-1. Navigate to **Admin** > **User Management**
+1. Navigate to **Admin** > **User management**
 2. Find the user — they are still listed, badged **Inactive**. The **Inactive**
    filter narrows the list to them
 3. Open their row menu and choose **Activate**
@@ -130,7 +130,7 @@ They can log in immediately.
 | Action | Effect | Use When |
 |--------|--------|----------|
 | **Deactivate** | No access to this organisation; history preserved; the row stays, badged *Inactive* | Standard offboarding |
-| **Delete** on the Data Management list | The same thing under a different name | Never deliberately — prefer Deactivate, so the next person reading the audit log is not misled |
+| **Delete** on the Data management list | The same thing under a different name | Never deliberately — prefer Deactivate, so the next person reading the audit log is not misled |
 | **Remove from groups** | Can still log in, but has nothing to do | Temporary restriction, or a change of job |
 
 ## Compliance Considerations
@@ -170,7 +170,7 @@ and the change is in the audit log like any other.
 |------------|--------|
 | `change_user` | Deactivate and reactivate users |
 | `view_user` | See inactive users |
-| `delete_user` | **Delete** on the Data Management list — which suspends membership, exactly as Deactivate does |
+| `delete_user` | **Delete** on the Data management list — which suspends membership, exactly as Deactivate does |
 
 By default only **Tenant Admin** holds these.
 

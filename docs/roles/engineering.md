@@ -16,7 +16,7 @@ work instructions, specifications and the limits parts live under.
 | **Measurement definitions and step requirements** | [Measurements](../admin/processes/measurements.md) |
 | **Digital work instructions (substeps)** | [DWI Authoring](../workflows/dwi/authoring.md) |
 | **Raw materials** | [Supply](../workflows/supply/overview.md#materials) |
-| **Work centres** | [Data Management](../admin/data/data-management.md) — a work centre groups steps; deleting one is manager-tier |
+| **Work centres** | [Data management](../admin/data/data-management.md) — a work centre groups steps; deleting one is manager-tier |
 | **Life limits** | [Life Tracking](../workflows/tracking/life-tracking.md) |
 | **SPC control limits** | [SPC](../analysis/spc.md) |
 
@@ -38,7 +38,10 @@ the old version stays readable because parts were built to it.
 
 !!! important "Propose Change is how you revise"
     An approved process is **locked**. **Process Actions** > **Propose Change**
-    forks an editable Draft and opens a PCR against it. **Duplicate as
+    forks an editable Draft and opens a PCR against it. Its *Edit process* page
+    shows the fields view-only; documents can still be attached there, but
+    **Required training (whole process)** is locked and changes only in a new
+    version. **Duplicate as
     Template** copies it for a new product, with no change trail; it is not a
     revision. A Draft sitting beside the Approved version it will replace is the
     normal working state.
@@ -46,7 +49,7 @@ the old version stays readable because parts were built to it.
 See [Processes Overview](../admin/processes/overview.md).
 
 !!! important "A formal change starts in the process editor, not on the Change Control page"
-    **Quality → Change Control** is the *register* — it lists PCRs, PCOs and PCNs.
+    **Quality → Change control** is the *register* — it lists PCRs, PCOs and PCNs.
     You **raise** one from the process editor: **Propose Change** forks a DRAFT
     process and opens a PCR against it.
 
@@ -69,7 +72,7 @@ are yours, set on the step in a process draft.
 
 | Solver input | Who sets it, by default |
 |--------------|-------------------------|
-| A step's **timing** and **expected duration** | **You**, in the process editor. Production Manager and Tenant Admin can also edit timings under Data Management |
+| A step's **timing** and **expected duration** | **You**, in the process editor. Production Manager and Tenant Admin can also edit timings under Data management |
 | **Machine eligibility** — which machines can run a step | Production Manager, Tenant Admin, on a step that isn't yet in an approved process. On an approved process, through a process change |
 | **Changeovers** | Production Manager, Tenant Admin, Planner |
 

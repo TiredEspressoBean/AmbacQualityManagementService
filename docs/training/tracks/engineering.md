@@ -108,7 +108,7 @@ record, so anyone reading it later sees what happened and when.
 **You will:** add a characteristic to a step.
 
 Definitions are edited in the step, inside a change, so they're versioned with it.
-**Data Management** > **Measurement Definitions** lists them all and imports or
+**Data management** > **Measurement Definitions** lists them all and imports or
 exports them; editing is on the step.
 
 1. **Propose Change** on `Injector Build` again. In the draft, select **Wash** >
@@ -179,9 +179,9 @@ change extends it or it moves back.
 Change control (modules 2–5) revises a routing that's in force. A new product has no
 routing yet, so it starts from a copy instead.
 
-1. **Data Management** > **Part Types** > **New**. **Name** *Unit Injector*, **ERP ID
+1. **Data management** > **Part Types** > **New Part Type**. **Name** *Unit Injector*, **ERP ID
    Prefix** `UI`, **ERP ID** `UI-200`, and how it's sourced: **Made in-house**.
-   **Create Part Type**.
+   **Create part type**.
 2. Open `Injector Build`. **Process Actions** (⋮) > **Duplicate as Template**: *Clone
    for a new product (no change trail)*. You get *Injector Build (Copy)*, a draft.
 3. Turn on **Edit Mode**. In **Process Settings**, rename it *Unit Injector Build* and
@@ -237,7 +237,7 @@ its hard limit, and **PF-2** has pressed about 1200. Assembly starts as long as 
 die is within life, so the floor is running on PF-2. No work starts on PF-1, and no
 supervisor can override that.
 
-1. **Data Management** > **Equipment**, open **Press-fit Die PF-1**. Its **Life**
+1. **Data management** > **Equipment**, open **Press-fit Die PF-1**. Its **Life**
    section reads *Press-fit die life — 5000 used · soft 4500 · hard 5000 bodies
    pressed — EXPIRED*.
 2. **Extend** opens *Request an extension*: raise the hard limit to `5500`, and say

@@ -179,7 +179,7 @@ the same page, already narrowed to match; each row's link opens its part.
 
 ## Other exports
 
-The inspection records list (**Quality** > **Inspection Records**) exports **CSV** or
+The inspection records list (**Quality** > **Inspection records**) exports **CSV** or
 **Excel**, the latter with reference sheets and validation. See [Exporting
 Data](exporting.md).
 

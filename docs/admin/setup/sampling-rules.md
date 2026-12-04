@@ -101,19 +101,19 @@ Three places author sampling:
 
 | Where | What you get |
 |-------|--------------|
-| **Data Management** > **Sampling Rule Sets** (`/editor/sampling-rule-sets`) | The full rule set: scope, method, rules, acceptance plan and gate |
+| **Data management** > **Sampling Rule Sets** (`/editor/sampling-rule-sets`) | The full rule set: scope, method, rules, acceptance plan and gate |
 | The flow editor's step panel, **Sampling Rules** | The step's **Sampling** dialog: primary rules, **Escalation Rules** and the escalate/return counts, or a lot-acceptance plan |
 | The step form (`/editor/steps/$id/edit`) | **Sampling Rules**, **Fallback Rules**, **Fallback Threshold** and **Fallback Duration (number of correct parts)** |
 
 ### On the rule set page
 
-1. **Data Management** > **Sampling Rule Sets** — the page is titled *Sampling
-   Rules* — and click **New Sampling Rules** (`/editor/sampling-rule-sets/new`,
-   *Create New Rule Set*)
+1. **Data management** > **Sampling Rule Sets** — the page is titled *Sampling
+   Rules* — and click **New Sampling Rule** (`/editor/sampling-rule-sets/new`,
+   *New rule set*)
 2. Give it a **Name** and a **Step**, the two required fields, plus anything
    else from [Where a rule set applies](#where-a-rule-set-applies)
 3. Choose the **Sampling method**: **Per-part streaming** or **Lot acceptance**
-4. Click **Submit** — *"Rule set created — add sampling rules below"* — and you
+4. Click **Create rule set** — *"Rule set created — add sampling rules below"* — and you
    land on its edit page
 5. Under **Sampling rules**, pick a **Rule type**, give its **Value** where it
    takes one, and click **Add rule**. Each rule is added after the last, and

@@ -35,10 +35,12 @@ dashboard (`/reman`), as buttons in its header:
 
 The batch page is titled *Receive Cores* — *"Paste from a spreadsheet or enter
 rows manually. All rows are saved together"* — and submits every row at once
-with **Submit N cores**.
+with **Submit N cores**. Leaving the page with rows entered but not submitted
+asks *"Discard this batch?"*: **Stay** keeps the rows, **Leave and discard**
+drops them.
 
-!!! tip "New Cores also takes you here"
-    From **Remanufacturing > Cores**, the **New Cores** button goes straight to
+!!! tip "New Core also takes you here"
+    From **Remanufacturing > Cores**, the **New Core** button goes straight to
     the single receive form rather than opening a blank create dialog.
 
 ### Step 2: Enter Core Information
@@ -134,7 +136,7 @@ be marked issued later, from the core's page.
 
 ### Step 5: Submit
 
-Click **Receive Core**. The core is created at stage **Received**.
+Click **Receive core**. The core is created at stage **Received**.
 
 ## Source Types
 
@@ -147,7 +149,7 @@ Click **Receive Core**. The core is created at stage **Received**.
 
 ## Bulk core lots
 
-**Remanufacturing** > **Core Lots** (`/reman/core-lots`)
+**Remanufacturing** > **Core lots** (`/reman/core-lots`)
 
 **Receive in bulk** takes a lot in: a count of units of a core type, none of
 them yet identified. The dialog is *Receive cores in bulk*; its submit is
@@ -244,7 +246,7 @@ Core numbers must be unique. If the number is already used:
 
 If the returning customer isn't in the system:
 
-- Add the company first via **Data Management > Companies**
+- Add the company first via **Data management > Companies**
 - Check its switches: the picker offers only companies marked **Customer** — or,
   for a **Purchased** core, only those marked **Supplier**. A company that
   exists but is marked only as the other kind will not appear. See

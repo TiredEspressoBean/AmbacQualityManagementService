@@ -46,8 +46,8 @@ Log in as Alex. Home shows every role's blocks at once: what needs attention,
 quality, jobs going late, the inspection queue, approvals in flight, and the docks.
 That's a Tenant Admin seeing everything, not a job to do all of it.
 
-The **Admin** section of the sidebar holds **Settings**, **User Management**, **Data
-Management** and **Audit Log**.
+The **Admin** section of the sidebar holds **Settings**, **User management**, **Data
+management** and **Audit log**.
 
 ---
 
@@ -55,7 +55,7 @@ Management** and **Audit Log**.
 
 **You will:** give a new operator a login.
 
-1. **User Management** > **Add user**. Username (the login, usually their email),
+1. **User management** > **Add user**. Username (the login, usually their email),
    first and last name, email.
 2. **Role**: tick **Operator**. A role is what the person can do in the app; tick
    more than one when someone covers two jobs (`Casey Cross` is QA Inspector and
@@ -63,7 +63,7 @@ Management** and **Audit Log**.
 3. **Position**: **Assembler**. Position is separate from role: it's the job they
    hold, and it decides which competencies the training matrix expects of them.
 4. Leave **Company** and **Contact for** empty: those are for people at a customer
-   or supplier. **Create User**.
+   or supplier. **Create user**.
 
 The new user is listed as *Never signed in*. **Send invitation** or **Copy access
 link** on their row gives them a way in; from then until they accept, they're
@@ -76,7 +76,7 @@ listed as *Pending invite*.
 **You will:** correct a role.
 
 Open the user > **Edit**. Untick the role that's wrong, tick the right one, and
-**Save Changes**: *User updated successfully!*
+**Save changes**: *User updated successfully!*
 
 Every change to a user is on their edit page: field changes under **History**, role
 changes and suspensions under **Access changes**. All of them are also in the audit
@@ -89,7 +89,7 @@ log (module 5).
 **You will:** suspend a user.
 
 Open the user > **Edit**, untick **Active User** (*Uncheck this instead of deleting
-accounts*), and **Save Changes**.
+accounts*), and **Save changes**.
 
 They can no longer log in. Their name stays on every record they signed, and they
 can be reactivated. Users are never deleted: the record of who did the work is
@@ -101,7 +101,7 @@ evidence.
 
 **You will:** read the audit log.
 
-**Audit Log** lists every change made through the app, newest first: when, who, what
+**Audit log** lists every change made through the app, newest first: when, who, what
 action, which record, and the fields before and after. Your last few minutes are
 there: the user created, the role removed and added, *Is Active: True → False*.
 

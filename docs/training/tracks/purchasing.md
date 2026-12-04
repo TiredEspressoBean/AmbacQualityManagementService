@@ -117,7 +117,7 @@ promise, so re-promising can't improve a record.
 
 **You will:** change a bought part's supplier and lead time.
 
-**Data Management** > **Part Types**, and on the `Control Valve Assembly` row the truck
+**Data management** > **Part Types**, and on the `Control Valve Assembly` row the truck
 icon, **Sourcing** (*Sourcing — supplier, lead time, safety stock*): *Who
 it's bought from and how long they take, as the ERP has it, and the safety stock
 planning holds back. The part itself isn't changed.* Set **Preferred supplier** and
@@ -133,7 +133,7 @@ comes from; what the part *is* (its drawing, its specs) is Engineering's.
 
 **You will:** read a scorecard, raise a qualification, and raise a SCAR.
 
-1. **Supplier Quality**: per supplier, the lots received, accepted and rejected, the
+1. **Supplier quality**: per supplier, the lots received, accepted and rejected, the
    reject rate, CoC compliance, on-time delivery and open SCARs. Great Lakes Diesel
    reads *Rating C · Review: suspend*. The recommendation is the useful part.
    Suspending a supplier is the QA manager's decision; you take the recommendation

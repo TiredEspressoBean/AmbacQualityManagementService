@@ -327,8 +327,8 @@ different questions, so they are different sheets:
 | Document | Covers | Printed from | Use it to |
 |----------|--------|--------------|-----------|
 | **Material Requisition** | One work order | The work order's documents, beside **Traveler** and **Part Labels** | Authorise issuing material against a job, and record who handed it over |
-| **Pick Sheet** | Every open job in the window, one row per material, ordered by **location** | **Scheduling** > **Staging List** | Walk the shelves once instead of once per job |
-| **Kit Sheet** | Each bench's next scheduled work | **Scheduling** > **Staging List** | Split what was picked into a kit per station |
+| **Pick Sheet** | Every open job in the window, one row per material, ordered by **location** | **Scheduling** > **Staging** | Walk the shelves once instead of once per job |
+| **Kit Sheet** | Each bench's next scheduled work | **Scheduling** > **Staging** | Split what was picked into a kit per station |
 
 ### The Material Requisition
 
@@ -361,7 +361,7 @@ record of the issue.
 
 ### The Pick Sheet and the Kit Sheet
 
-Both print from **Scheduling** > **Staging List** for the window chosen there (the
+Both print from **Scheduling** > **Staging** for the window chosen there (the
 next 4 to 24 hours), and for one station or all. The **Pick Sheet** is the single
 shelf walk across every job; the **Kit Sheet** then splits what was picked into
 each bench's kit. Recording what was actually staged — **Confirm**, **Took
@@ -772,7 +772,7 @@ somebody made, not an absence of evidence.
 
 ## Receiving Metrics
 
-**Supply** > **Receiving Metrics** (`/production/receiving-metrics`), over the
+**Supply** > **Receiving metrics** (`/production/receiving-metrics`), over the
 last **30, 60 or 90 days**.
 
 This page is about **your dock**, not your suppliers — *"Supplier performance is

@@ -76,7 +76,7 @@ released.
 This shop plans **released work only**. Releasing is a decision: it says the work
 may now take machine and operator time.
 
-1. **Scheduling** > **Schedule (Gantt)**. **Pull in work** (with a count) lists the
+1. **Scheduling** > **Schedule board**. **Pull in work** (with a count) lists the
    work orders waiting to be released: `WO-TRAIN-PM-001` and `WO-ASSESS-PM-001`.
 2. Tick `WO-TRAIN-PM-001` and **Release**. *Released 1 — re-solve to plan them.*
    Releasing doesn't move anything by itself.
@@ -175,7 +175,7 @@ the calendar.
 
 **You will:** re-plan around a breakdown, and read what it can't plan.
 
-1. **Production** > **WO Control Center** > **Exceptions** > **Report exception**.
+1. **Production** > **WO control center** > **Exceptions** > **Report exception**.
    Type **Downtime**, the machine (**Flow Test Stand #1**), *Unplanned /
    breakdown*, a reason (*Pressure transducer failed*). **Record downtime**: it
    starts now. (On the floor the shift lead usually records it; what follows is
@@ -199,7 +199,7 @@ why the new one failed.
 
 **You will:** see what each bench needs before the operator gets there.
 
-**Scheduling** > **Staging List** shows the next 8 hours of scheduled work by
+**Scheduling** > **Staging** shows the next 8 hours of scheduled work by
 station, with the material each job needs and whether it's staged. **Pick Sheet** and
 **Kit Sheet** print it. When the plan is stale it says so: re-solve before staging
 to it.
@@ -269,9 +269,9 @@ can't be planned yet.
 Orders only reach a few months out. Past that, the plan runs on what you expect to
 build: the [volume forecast](../../workflows/scheduling/forecast.md).
 
-1. **Scheduling** > **Capacity Planning**. On the heatmap tab, *Includes &lt;N&gt;
+1. **Scheduling** > **Capacity**. On the heatmap tab, *Includes &lt;N&gt;
    units of unclaimed forecast*, beside the crew's verdict, is the forecast's share of the load. Click it: it
-   opens **Volume Forecast** (also in **Data Management** > **Equipment &
+   opens **Volume Forecast** (also in **Data management** > **Equipment &
    scheduling**).
 2. One row, **Common Rail Injector**, 24 months from this month. This month's
    column is muted. Hover it: *Inside the demand time fence: only orders are

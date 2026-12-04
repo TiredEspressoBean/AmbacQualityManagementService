@@ -38,64 +38,65 @@ Three links sit at the top with no section header:
 - **Inbox** - everything waiting on you, grouped by due date: approvals, CAPA tasks, dispositions, and the other items on your Home page's **Needs you** card (held lots, lots to inspect, late deliveries, your own training due). Work on the floor comes from your queue, not the Inbox
 
 ### Production
-- **Work Orders** - Active work orders and their status
-- **WO Control Center** - Shop-floor control view across work orders
+- **Orders** - The order book (shown to those who can view orders)
+- **Work orders** - Active work orders and their status
+- **WO control center** - Shop-floor control view across work orders
 - **Processes** - Manufacturing workflow definitions
 
 ### Scheduling
-- **Schedule (Gantt)** - The planning board
-- **Calendar** - Working windows and shifts
-- **Capacity Planning** - Coarse long-range capacity
-- **Staging List** - Kits staged for upcoming jobs
-- **Operator Hours** - Labor hours reporting
+- **Schedule board** - The planning board (Gantt)
 - **Requirements** - Sourcing and production requirements
+- **Calendar** - Working windows and shifts
+- **Capacity** - Coarse long-range capacity
+- **Staging** - Kits staged for upcoming jobs
+- **Operator hours** - Labor hours reporting
 
 ### Supply
-- **Incoming Inspection** - Receiving inspection queue
-- **Outside Processing** - Parts out at outside vendors
+- **Incoming inspection** - Receiving inspection queue
+- **Outside processing** - Parts out at outside vendors
 - **Materials** - Material lots by lifecycle status
-- **Cycle Counts** - What's due for counting, and the counts themselves; the badge is the number due
-- **Receiving Metrics** - Dock-to-stock time and supplier delivery
+- **Cycle counts** - What's due for counting, and the counts themselves; the badge is the number due
+- **Receiving metrics** - Dock-to-stock time and supplier delivery
 - **Shipping** - What is ready to go out, and what has gone
 - **Locations** - Where everything is
-- **Receiving Inspection Plans** - Inspection plans applied on receipt
-- **Supplier Quality** - Supplier performance and issues
-- **Approved Suppliers** - Supplier qualifications
-- **Part Approvals** - Part approval records
+- **Receiving inspection plans** - Inspection plans applied on receipt
+- **Supplier quality** - Supplier performance and issues
+- **Approved suppliers** - Supplier qualifications
+- **Part approvals** - Part approval records
 
 ### Remanufacturing
 - **Dashboard** - Reman overview
 - **Cores** - Core receiving and tracking
-- **Core Lots** - Cores received in bulk, not yet identified
-- **Ready to Rebuild** - The rebuild queue
+- **Core lots** - Cores received in bulk, not yet identified
+- **Ready to rebuild** - The rebuild queue
 - **Components** - Harvested components
 
 ### Quality
 - **Dashboard** - CAPA counts, your approvals and your CAPA tasks (yield and defect KPIs are on **Analytics**)
 - **NCRs** - Nonconformances: what's wrong, containment, and each part's decision
+- **Customer returns** - Returns from customers (RMAs)
 - **CAPAs** - Corrective and Preventive Actions
-- **Inspection Records** - Pass/fail inspection results, the evidence behind an NCR
-- **Change Control** - Process change requests, orders, and notices
-- **Dispositions** - Quarantine and disposition management
+- **Inspection records** - Pass/fail inspection results, the evidence behind an NCR
+- **Change control** - Process change requests, orders, and notices
+- **Quarantined parts** - Quarantine and disposition management
 - **Training** - Training records and compliance
 - **Calibrations** - Equipment calibration tracking
-- **Heat Map** - Visual defect analysis
+- **Heat map** - Visual defect analysis
 
 ### Approvals
 - **Overview** - Pending items requiring your approval
 - **History** - Past approval decisions
 
-Three more standalone links follow, again with no section header:
-
+### Tools
 - **Documents** - Document library and management
 - **Analytics** - Dashboards, trends, and analysis
-- **AI Chat** - AI assistant for data exploration
+- **AI chat** - AI assistant for data exploration
 
 ### Admin
 - **Settings** - Organization and system configuration
-- **User Management** - Users, invitations, and roles
-- **Data Management** - Every shared-configuration table, including work centers
-- **Audit Log** - The audit trail across records — by default for Tenant Admin, QA Manager, Document Controller and Auditor
+- **User management** - Users, invitations, and roles
+- **Data management** - Every shared-configuration table, including work centers
+- **Audit log** - The audit trail across records — by default for Tenant Admin, QA Manager, Document Controller and Auditor
 
 !!! info "Section Visibility"
     You'll only see sections you have permission to access. If a section is missing, contact your administrator about your role assignments.
@@ -157,7 +158,14 @@ Create or edit records with:
 
 - **Fields** - Input areas for data
 - **Validation** - Red highlights for errors
-- **Save/Cancel** - Confirm or discard changes
+- **Cancel** and a named action - A create form ends with **Cancel** and a
+  button naming what it does (**Create work order**, **Create company**,
+  **Record inspection**, **Upload document**…); an edit form ends with
+  **Cancel** and **Save changes**
+
+Confirmations, such as leaving a form with unsaved work, open in a dialog whose
+buttons say what each choice does — for example **Stay** and **Leave and
+discard**.
 
 ### Dashboard Pages
 Visual summaries with:
@@ -170,7 +178,7 @@ Visual summaries with:
 
 ### Creating Records
 Most list pages have a **New &lt;record type&gt;** button in the top right - for
-example **New Orders** on the Orders editor, **New CAPAs** on the CAPA list.
+example **New Order** on the Orders editor, **New CAPA** on the CAPA list.
 Click it to create a new record.
 
 ### Editing Records

@@ -31,7 +31,7 @@ order.
     instead of drawing a progress bar. When there are no orders at all, the
     page says *No active orders to display*.
 
-    To find a particular order, use the orders list in **Data Management**,
+    To find a particular order, use the orders list in **Data management**,
     which searches by order number, order name, company, and customer name.
 
 ### Order Detail Page
@@ -158,7 +158,7 @@ Eighteen, in four groups.
 
 ## Finding orders
 
-The **Tracker** has no search. The orders list in **Data Management** searches
+The **Tracker** has no search. The orders list in **Data management** searches
 by **order number**, **order name**, **company name**, and the **customer's first
 or last name** — not by part serial number and not by notes. To get from a serial
 number to its order, look the part up instead.
@@ -174,7 +174,7 @@ Rules](../../admin/setup/notification-rules.md).
 
 ## Exporting Status
 
-1. Open the orders list in **Data Management**
+1. Open the orders list in **Data management**
 2. Search or filter it
 3. Choose **Export**, then **Excel** or **CSV**
 

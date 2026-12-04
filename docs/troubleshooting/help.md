@@ -27,7 +27,7 @@ staring at is often the best query.
 
 ### AI Chat
 
-**AI Chat** in the sidebar can answer questions about your own data and about
+**AI chat** in the sidebar can answer questions about your own data and about
 how features work. It is a way to explore the system, not a support channel —
 nobody is notified by it, and it cannot change anything or escalate on your
 behalf.

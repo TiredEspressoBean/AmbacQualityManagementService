@@ -48,7 +48,7 @@ For large files, consider:
 2. Click **Upload Document**
 3. Drag and drop file, or click to browse
 4. Fill in metadata
-5. Click **Upload Document**
+5. Click **Upload document** (or **Cancel**)
 
 ### From Related Record
 

@@ -17,7 +17,7 @@ Before creating in uqmes:
 ### From the processes list
 
 1. Go to **Production** > **Processes** (`/editor/processes`), or **Processes**
-   in **Data Management**
+   in **Data management**
 2. Click **New Process**. A dialog opens:
 
 | Field | Description | Required |
@@ -232,6 +232,15 @@ work order *is* the trial; plan for that rather than expecting a sandbox.
 ### Revising an approved process
 
 An approved process is locked; it is revised through a process change request.
+
+!!! note "The process's edit page on an approved process"
+    On any process that isn't a draft, the *Edit process* page
+    (`/editor/processes/<id>/edit`) says it *"can't be edited here"* and shows
+    its fields view-only, with
+    **Save changes** disabled. **Attach Documents** still works: documents can
+    be attached to any process. **Required training (whole process)** is locked:
+    *"its training changes only through a new version in the process flow
+    editor."* The server refuses a training change on a non-draft process too.
 
 1. Open the approved process in **Process Flow**
 2. **Process Actions** > **Propose Change** (*File a PCR + fork an editable

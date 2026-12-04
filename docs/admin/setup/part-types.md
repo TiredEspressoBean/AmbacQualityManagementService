@@ -22,8 +22,8 @@ A part type is the definition of a thing you make, buy or recover. It carries:
 
 ## Creating a Part Type
 
-1. Navigate to **Admin** > **Data Management** > **Part Types**
-2. Click **New Part Types**
+1. Navigate to **Admin** > **Data management** > **Part Types**
+2. Click **New Part Type**
 3. Fill in details:
 
 | Field | Description | Required |
@@ -38,7 +38,8 @@ A part type is the definition of a thing you make, buy or recover. It carries:
 | **ECCN** | Export Control Classification Number | No |
 | **USML Category** | US Munitions List category | No |
 
-4. Click **Create Part Type**
+4. Click **Create part type** (or **Cancel**). Editing one saves with **Save
+   changes**.
 
 !!! tip "Make, buy, or both"
     **Made in-house** and **Purchased** are independent, and a type can be both
@@ -217,7 +218,7 @@ Part types can be imported and exported. **Export first and fill in the file you
 get back** rather than building one from a column list. The identity fields are
 **Name**, **ERP ID** and **ERP ID Prefix** — there is no part number field.
 
-Start at [Data Management](../data/data-management.md) for the Import and Export
+Start at [Data management](../data/data-management.md) for the Import and Export
 links, and see [Import & Export](../data/import-export.md) for how references to
 other records are written.
 
@@ -243,7 +244,7 @@ different numbers for the same part type.
     The **delete** icon on the part types list asks *"Archive this part type?"*
     and, on **Archive**, takes the type out of the active lists. Nothing is
     removed: its history is kept, and it can be restored from
-    [Data Management](../data/data-management.md).
+    [Data management](../data/data-management.md).
 
     Archiving is not refused because processes, parts or BOM lines still refer
     to the type — those records keep pointing at it. There is no separate

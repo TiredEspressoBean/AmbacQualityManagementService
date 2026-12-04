@@ -62,8 +62,8 @@ Each is identified by a short **code**. A few, to show the shape:
 
 ## Creating Document Types
 
-1. Navigate to **Data Management** > **Document Types**
-2. Click **New Document Types**
+1. Navigate to **Data management** > **Document Types**
+2. Click **New Document Type**
 3. Fill in details:
 
 | Field | Description |
@@ -76,7 +76,8 @@ Each is identified by a short **code**. A few, to show the shape:
 | **Requires Approval** | Whether documents need approval before release |
 | **Approval template** | Shown once **Requires Approval** is ticked: which approval template a document of this type is routed through. It offers the Document Release templates; its first option, *The default document approval (&lt;name&gt;)*, uses the default one |
 
-4. Click **Create Document Type**
+4. Click **Create document type** (or **Cancel**). Editing a type saves with
+   **Save changes**.
 
 !!! tip "Review period drives the review queue"
     **Review Period** is what populates **Due for review** on **Home**. A type

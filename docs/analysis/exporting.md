@@ -106,7 +106,7 @@ PDF in the background and emails it to you.
 
 ### Running a Table Export
 
-1. Navigate to the data page (e.g., **Quality > Inspection Records**, **Data Management > Orders**)
+1. Navigate to the data page (e.g., **Quality > Inspection records**, **Data management > Orders**)
 2. Apply filters as needed
 3. Click **Export** button
 4. Select format (CSV or Excel)
@@ -125,7 +125,7 @@ cadence. See [Notification Rules](../admin/setup/notification-rules.md).
 
 For bulk data extraction, use the export feature on individual data tables:
 
-1. Navigate to the data page in **Data Management** (Orders, Parts, etc.)
+1. Navigate to the data page in **Data management** (Orders, Parts, etc.)
 2. Apply filters for date range or other criteria
 3. Click **Export**
 4. Download CSV or Excel file
@@ -149,7 +149,7 @@ See [API Overview](../integrations/api.md) for details.
 
 ## Audit Trail Export
 
-The **Admin** > **Audit Log** page exports to Excel or CSV what its filters and
+The **Admin** > **Audit log** page exports to Excel or CSV what its filters and
 search show, for holders of `export_auditlog` (by default Tenant Admin and
 Document Controller). Each export is recorded in the audit log. See [Audit
 Trail](audit-trail.md#exporting-audit-data).

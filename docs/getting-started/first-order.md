@@ -13,8 +13,8 @@ Before starting, ensure you have:
 
 ## Step 1: Create an Order
 
-1. Navigate to **Admin** > **Data Management** > **Orders**
-2. Click **New Orders**
+1. Navigate to **Admin** > **Data management** > **Orders**
+2. Click **New Order**
 3. Fill in the order details:
 
 | Field | Description | Example |
@@ -24,7 +24,7 @@ Before starting, ensure you have:
 | **Customer** | The customer contact on the order | `Tom Bradley` |
 | **Estimated Completion** | When the order should be complete | `2026-03-15` |
 
-4. Click **Create Order**
+4. Click **Create order**
 
 !!! note "Order Name is the only required field"
     Everything else, the company included, can be left blank and filled in
@@ -38,8 +38,8 @@ An order records what the customer asked for. A **work order** is what carries
 the production — and parts are created against it, so this has to come before
 adding parts.
 
-1. Navigate to **Data Management** > **Work Orders**
-2. Click **New Work Orders**
+1. Navigate to **Data management** > **Work Orders**
+2. Click **New Work Order**
 3. Fill in:
 
 | Field | Description | Required |
@@ -50,7 +50,7 @@ adding parts.
 | **Priority** | Urgent, High, Normal, or Low — Normal when left empty | No |
 | **Related Order** | The order you just made | No |
 
-4. Click **Submit**
+4. Click **Create work order**
 
 The work order starts **Pending** — the only status a new one can have.
 
@@ -58,9 +58,9 @@ The work order starts **Pending** — the only status a new one can have.
     The save fails without it. Priority lives here, not on the order — orders
     have no priority field.
 
-!!! note "Production > Work Orders is read-only"
+!!! note "Production > Work orders is read-only"
     It is a list, with no create button. Work orders are created from the Data
-    Management editor above.
+    management editor above.
 
 ## Step 3: Add Parts to the Work Order
 
@@ -68,7 +68,7 @@ Parts are the individual items being tracked, and they are added against the
 **work order** — not from the order page, which is read-only and has no
 **Add Parts** control.
 
-1. Go to **Production** > **WO Control Center**
+1. Go to **Production** > **WO control center**
 2. Tick exactly one work order — the bulk bar appears at the bottom
 3. Click **Add Parts**
 4. Fill in:
@@ -147,9 +147,9 @@ See [Recording Measurements](../workflows/tracking/measurements.md).
 
 If a part has a problem:
 
-1. Go to **Quality** > **Inspection Records** and press **Record Inspection**
+1. Go to **Quality** > **Inspection records** and press **Record Inspection**
 2. Pick the part, describe the issue, and set **Status** to **Fail**
-3. Save. The part enters quarantine and goes on an [NCR](../workflows/quality/ncrs.md),
+3. Click **Record inspection**. The part enters quarantine and goes on an [NCR](../workflows/quality/ncrs.md),
    with a disposition opened for it
 
 !!! note "Pending, then Fail, works the same"

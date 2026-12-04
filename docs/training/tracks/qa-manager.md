@@ -319,7 +319,7 @@ unless the CAPA was set up to allow it.
 
 **You will:** read a supplier's scorecard and act on it.
 
-Open **Supply** > **Supplier Quality**. Each scorecard shows lots received,
+Open **Supply** > **Supplier quality**. Each scorecard shows lots received,
 accepted and rejected, the reject rate, CoC compliance, on-time delivery and open
 SCARs. **Great Lakes Diesel** is rated C, with a recommendation to review for
 suspension.
@@ -384,7 +384,7 @@ Midwest Fleet Services.
    **Rework** (re-wash), and say why.
 5. Decide the returned unit, the quarantined `INJ-ESC-001` row: **Rework**. It's
    worked through its return's work order and ships back to Midwest with an
-   ordinary shipment. Open **Quality** > **Customer Returns**: its return is
+   ordinary shipment. Open **Quality** > **Customer returns**: its return is
    *Open* until it ships.
 
 **Try to break it:** before step 4, press **Decide all waiting** and choose
@@ -418,7 +418,7 @@ inspected at Body Inspection and `INJ-QA-INSPECT-002` wasn't.
 **Tighten a plan:** after the burr found at Body Inspection, you want every second
 body inspected, not every fourth.
 
-2. **Data Management** > **Sampling Rule Sets**: open **Standard Inspection - Body** with
+2. **Data management** > **Sampling Rule Sets**: open **Standard Inspection - Body** with
    the edit button on its row. Change the **Every Nth part** rule's N from 4 to 2. Rule changes save as
    you make them, and the next parts at Body Inspection are sampled under the new
    rule.

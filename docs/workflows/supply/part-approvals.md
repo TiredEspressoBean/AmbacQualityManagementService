@@ -2,7 +2,7 @@
 
 **PPAP / FAI approvals — a supplier approved to produce a specific part type.**
 
-**Supply** > **Part Approvals**
+**Supply** > **Part approvals**
 
 ## What it's for
 

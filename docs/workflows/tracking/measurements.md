@@ -45,7 +45,7 @@ definition — used for inspections, and as the evidence behind an
 ### During Incoming Inspection
 
 Inspecting a received material lot has its own **Record Measurements** action on
-the lot, under **Supply** > **Incoming Inspection**.
+the lot, under **Supply** > **Incoming inspection**.
 
 !!! note "No bulk measurement entry"
     There is no quick-entry or multi-part measurement screen. Values are

@@ -104,7 +104,7 @@ For what each group can actually *do*, see the [Role Guides](../../roles/index.m
 
 ### From Groups Editor
 
-1. Navigate to **Data Management** > **User Groups**
+1. Navigate to **Data management** > **User Groups**
 2. Click **New group**
 3. Enter its **Name**
 4. Pick **Start from**: *Blank — no permissions*, or *&lt;Preset&gt; preset* to
@@ -178,7 +178,7 @@ There is **no aggregate "effective permissions" view** on a user, and nothing
 tells you which group a given permission came from. Work it out group by group:
 
 1. Open the user record and note their assigned **Groups**
-2. Go to **Data Management** > **User Groups**
+2. Go to **Data management** > **User Groups**
 3. Open each group and read its **Permissions** tab
 4. The user holds the union of all of them
 

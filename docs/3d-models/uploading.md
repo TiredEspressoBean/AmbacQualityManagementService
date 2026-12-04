@@ -55,8 +55,8 @@ glTF (GL Transmission Format) is preferred because:
 
 ### From 3D Models Editor
 
-1. Navigate to **Data Management** > **3D Models**
-2. Click **New 3D Models**
+1. Navigate to **Data management** > **3D Models**
+2. Click **New 3D Model**
 3. Select or drag-drop your file
 4. Fill in model details:
 
@@ -69,7 +69,7 @@ glTF (GL Transmission Format) is preferred because:
 
 A model is versioned for you; there is no version field to fill in.
 
-5. Click **Upload Model**
+5. Click **Upload model**
 
 ### File Size Guidelines
 
@@ -149,7 +149,7 @@ intermediate state.
 ## Model Versioning
 
 To change a model, open it from the **3D Models** list (**Edit 3D Model**) and
-**Save Changes**. Any change saved there — its **Model Name**, **Part Type**,
+**Save changes**. Any change saved there — its **Model Name**, **Part Type**,
 **Step**, or a new file under **3D Model File** — creates a new version of the
 model, which is converted again like a fresh upload.
 
