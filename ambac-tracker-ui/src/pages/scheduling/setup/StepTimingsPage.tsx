@@ -24,7 +24,7 @@ function TimingCell({ authored, m, aspect }: { authored: number | undefined; m: 
     return (
         // A floor width: with the auto layout these wrapped to 3–4 lines while the
         // near-empty columns beside them (external setup, Measured) took the room.
-        <div className="min-w-48 space-y-0.5">
+        <div className="min-w-36 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
                 {mins(authored)}
                 <SourceBadge source={aspect === "setup" ? m?.setup_in_use : m?.cycle_in_use} />
@@ -88,17 +88,22 @@ export function StepTimingsPage() {
                 // The process under the step: two "Assembly" rows from different processes
                 // were otherwise indistinguishable (D1, walk 2026-12-02).
                 col({ header: "Step", priority: 1, renderCell: (t) => (
-                    <div>
+                    // A floor width so the name doesn't break; the process list clamps
+                    // to two lines with the whole of it on hover.
+                    <div className="min-w-48">
                         <span className="font-medium">{t.step_name}</span>
                         {(t.process_names?.length ?? 0) > 0 && (
-                            <div className="text-xs text-muted-foreground">{t.process_names!.join(", ")}</div>
+                            <div className="line-clamp-2 text-xs text-muted-foreground" title={t.process_names!.join(", ")}>
+                                {t.process_names!.join(", ")}
+                            </div>
                         )}
                     </div>
                 ) }),
                 col({ header: "Setup", priority: 1, renderCell: (t) => <TimingCell authored={t.setup_minutes} m={measured.get(t.step)} aspect="setup" /> }),
                 col({ header: "Cycle / piece", priority: 1, renderCell: (t) => <TimingCell authored={t.cycle_time_minutes} m={measured.get(t.step)} aspect="cycle" /> }),
                 col({ header: "Load / unload / piece", priority: 2, renderCell: (t) => <span className="whitespace-nowrap">{mins(t.load_unload_per_piece)}</span> }),
-                col({ header: "External setup", priority: 4, renderCell: (t) => <span className="whitespace-nowrap">{mins(t.external_setup_minutes)}</span> }),
+                // Shown from 2xl: the table overflowed at 1440 with it in.
+                col({ header: "External setup", priority: 5, renderCell: (t) => <span className="whitespace-nowrap">{mins(t.external_setup_minutes)}</span> }),
                 col({
                     header: "Measured",
                     priority: 2,

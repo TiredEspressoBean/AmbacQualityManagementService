@@ -24,6 +24,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { ALL_TABLES } from "@/lib/data-management/tables"
 
 export type Page = {
     name: string
@@ -38,6 +39,13 @@ export type Page = {
 
 const hasBadge = (p: Page) => p.badge !== undefined && p.badge !== 0
 
+const DM_URL = "/admin/data-management"
+/** Every Data management table's list and create pages (path only). */
+const DM_PATHS = ALL_TABLES
+    .flatMap((t) => [t.list, t.add, ...(t.children ?? []).flatMap((c) => [c.list, c.add])])
+    .filter((u): u is string => !!u)
+    .map((u) => u.split("?")[0])
+
 /** The url of the group's page the current location is in: the longest url that is the
  *  path or a parent of it, so /quality/training/matrix marks "Training matrix", not
  *  "Training" as well. No item was ever marked active (walk 2026-12-03). */
@@ -49,6 +57,10 @@ function useActiveUrl(pages: Page[]): string | undefined {
         const hit = p.url === "/" ? pathname === "/" : pathname === p.url || pathname.startsWith(`${p.url}/`)
         if (hit && (!best || p.url.length > best.length)) best = p.url
     }
+    // A table page reached from Data management (step timings, shifts…) has no entry of
+    // its own: light Data management, as its breadcrumb does.
+    if (!best && pages.some((p) => p.url === DM_URL) && DM_PATHS.some((u) => pathname === u || pathname.startsWith(`${u}/`)))
+        best = DM_URL
     return best
 }
 
