@@ -40,6 +40,11 @@ export type Page = {
 const hasBadge = (p: Page) => p.badge !== undefined && p.badge !== 0
 
 const DM_URL = "/admin/data-management"
+/** Pages without a sidebar entry, and the entry they belong under: [path prefix, entry url]. */
+const NAV_ALIASES: [string, string][] = [
+    ["/production/receiving-inspection", "/production/incoming"],
+    ["/spc", "/analysis"],
+]
 /** Every Data management table's list and create pages (path only). */
 const DM_PATHS = ALL_TABLES
     .flatMap((t) => [t.list, t.add, ...(t.children ?? []).flatMap((c) => [c.list, c.add])])
@@ -57,10 +62,15 @@ function useActiveUrl(pages: Page[]): string | undefined {
         const hit = p.url === "/" ? pathname === "/" : pathname === p.url || pathname.startsWith(`${p.url}/`)
         if (hit && (!best || p.url.length > best.length)) best = p.url
     }
-    // A table page reached from Data management (step timings, shifts…) has no entry of
-    // its own: light Data management, as its breadcrumb does.
-    if (!best && pages.some((p) => p.url === DM_URL) && DM_PATHS.some((u) => pathname === u || pathname.startsWith(`${u}/`)))
-        best = DM_URL
+    // A page with no entry of its own lights the entry it's reached from.
+    if (!best) {
+        const under = (u: string) => pathname === u || pathname.startsWith(`${u}/`)
+        const alias = NAV_ALIASES.find(([prefix]) => under(prefix))?.[1]
+        if (alias && pages.some((p) => p.url === alias)) best = alias
+        // A table page reached from Data management (step timings, shifts…): light
+        // Data management, as its breadcrumb does.
+        else if (pages.some((p) => p.url === DM_URL) && DM_PATHS.some(under)) best = DM_URL
+    }
     return best
 }
 

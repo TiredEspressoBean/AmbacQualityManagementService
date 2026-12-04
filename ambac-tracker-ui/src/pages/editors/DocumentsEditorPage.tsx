@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FileSignature, X } from "lucide-react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
-import { formatDate } from "@/lib/date-only";
+import { DateCell } from "@/components/date-cell";
 import { classificationLabel } from "@/lib/classification";
 
 const col = createColumnHelper<Schema<"Documents">>();
@@ -183,16 +183,14 @@ export function DocumentsEditorPage() {
                 }),
                 col({
                     header: "Uploaded",
-                    renderCell: (doc) => (
-                        <span className="text-sm">
-                            {formatDate(doc.upload_date)}
-                        </span>
-                    ),
+                    renderCell: (doc) => <DateCell value={doc.upload_date} />,
                     priority: 4,
                 }),
                 col({
                     header: "Uploaded By",
-                    renderCell: (doc) => (doc.uploaded_by_info?.full_name as string | undefined) || (doc.uploaded_by_info?.email as string | undefined) || "—",
+                    // The serializer's display name: uploaded_by_info is the user-select
+                    // shape, which has no full_name, so the cell read empty.
+                    renderCell: (doc) => doc.uploaded_by_name || "—",
                     priority: 5,
                 }),
             ]}
