@@ -88,6 +88,17 @@ def _is_file(model, field) -> bool:
         return False
 
 
+_BOOL_WORDS = {'True': 'Yes', 'False': 'No'}
+
+
+def _is_bool(model, field) -> bool:
+    from django.db import models
+    try:
+        return isinstance(model._meta.get_field(field), models.BooleanField)
+    except Exception:  # noqa: BLE001 - no model, or a field since removed
+        return False
+
+
 def _is_datetime(model, field) -> bool:
     from django.db import models
     try:
@@ -205,6 +216,7 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
         # 2026-12-02, a work order's History).
         choices = _choices(model, field)
         is_file = _is_file(model, field)
+        is_bool = _is_bool(model, field)
 
         def show(v):
             # "Tracker.QualityReports.None" is auditlog's text for an empty related
@@ -218,6 +230,9 @@ def display_changes(entry, names: dict) -> tuple[DisplayChange, ...]:
                 return _plant_time(v, plant_tz())
             if choices and str(v) in choices:
                 return choices[str(v)]
+            # "Is customer: Yes", not auditlog's "True".
+            if is_bool and str(v) in _BOOL_WORDS:
+                return _BOOL_WORDS[str(v)]
             if is_file:
                 # The file's name, not where storage keeps it (tenant/date/uuid path).
                 return str(v).replace('\\', '/').rsplit('/', 1)[-1]

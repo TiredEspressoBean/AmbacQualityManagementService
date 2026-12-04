@@ -28,6 +28,15 @@ from Tracker.services.core.clock import tenant_today
 from .base import TenantScopedMixin
 from .core import ListMetadataMixin
 from .qms import _require_step_content_editable
+
+
+def _require_process_routing_editable(process):
+    """Refuse a change to a non-draft process's whole-process training requirements."""
+    from rest_framework.exceptions import ValidationError
+    if process is not None and not process.is_editable:
+        raise ValidationError({"process": (
+            "This process isn't a draft, so the training it requires changes only through "
+            "a new version. Open a draft of the process to change it.")})
 from .mixins import CSVImportMixin, DataExportMixin, VersionHistoryMixin
 
 
@@ -393,16 +402,22 @@ class TrainingRequirementViewSet(TenantScopedMixin, ListMetadataMixin, CSVImport
         return qs.select_related('training_type', 'step', 'process', 'equipment_type', 'job_role')
 
     # A step's own requirements are step content: an approved version's step keeps its own.
+    # A process's whole-routing requirements are the routing's: only a draft's change
+    # (ruling 2026-12-04); the rest change through a new version.
     def perform_create(self, serializer):
         _require_step_content_editable(serializer.validated_data.get('step'))
+        _require_process_routing_editable(serializer.validated_data.get('process'))
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
         _require_step_content_editable(serializer.instance.step)
+        _require_process_routing_editable(serializer.instance.process)
+        _require_process_routing_editable(serializer.validated_data.get('process'))
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
         _require_step_content_editable(instance.step)
+        _require_process_routing_editable(instance.process)
         super().perform_destroy(instance)
 
     @extend_schema(

@@ -127,3 +127,15 @@ class PartHistoryTests(TenantTestCase):
         self.assertEqual([(c.field, c.old, c.new) for c in changes],
                          [("sampling context", None, "changed"),
                           ("removed field seen at", None, "Dec 3, 2026, 9:14 AM")])
+
+    def test_a_boolean_reads_yes_or_no(self):
+        """Company history read 'Is customer: True' (walk 2026-12-04)."""
+        from types import SimpleNamespace as NS
+        from Tracker.models import Companies
+        from Tracker.services.core.audit_display import display_changes
+        entry = NS(content_type=NS(model_class=lambda: Companies), changes_dict={
+            "is_customer": ["False", "True"],
+        })
+        changes = display_changes(entry, {})
+        self.assertEqual([(c.field, c.old, c.new) for c in changes],
+                         [("is customer", "No", "Yes")])

@@ -1274,3 +1274,63 @@ class TrainingRecordTests(TrainingModuleTestCase):
             tenant=self.tenant
         )
         self.assertEqual(expired.status, 'EXPIRED')
+
+
+class ProcessTrainingRequirementLockTests(TenantContextMixin, TestCase):
+    """A non-draft process's whole-process training changes only through a new version
+    (ruling 2026-12-04): the API refuses adding, changing or removing it."""
+
+    def setUp(self):
+        super().setUp()
+        from Tracker.models import TenantGroup, UserRole
+        from Tracker.models.mes_lite import ProcessStatus
+        from django.contrib.auth.models import Permission
+        from rest_framework.test import APIClient
+
+        self.tenant = Tenant.objects.create(name="Lock Tenant", slug="lock-tenant")
+        self.set_tenant_context(self.tenant)
+        self.user = User.objects.create_user(
+            username="qa-lock", email="qa@lock.test", password="x", tenant=self.tenant,
+        )
+        grp = TenantGroup.objects.create(tenant=self.tenant, name="qa", is_custom=True)
+        grp.permissions.add(*Permission.objects.filter(codename__in=[
+            "add_trainingrequirement", "change_trainingrequirement",
+            "delete_trainingrequirement", "view_trainingrequirement",
+            # As the real presets: without it for_user() row-filters the requirement
+            # out and a delete reads as 404 before the lock is asked.
+            "full_tenant_access",
+        ]))
+        UserRole.objects.create(user=self.user, group=grp)
+        self.user.clear_permission_cache(self.tenant)
+
+        pt = PartTypes.objects.create(tenant=self.tenant, name="Lock Widget")
+        self.draft = Processes.objects.create(tenant=self.tenant, name="Draft", part_type=pt)
+        self.approved = Processes.objects.create(
+            tenant=self.tenant, name="Approved", part_type=pt, status=ProcessStatus.APPROVED,
+        )
+        self.training = TrainingType.objects.create(name="Safety", tenant=self.tenant)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+        self.client.credentials(HTTP_X_TENANT_ID=str(self.tenant.id))
+
+    def _add(self, process):
+        return self.client.post("/api/TrainingRequirements/", {
+            "training_type": str(self.training.id), "process": str(process.id),
+        }, format="json")
+
+    def test_a_draft_process_takes_a_requirement(self):
+        self.assertEqual(self._add(self.draft).status_code, 201)
+
+    def test_an_approved_process_refuses_a_new_requirement(self):
+        resp = self._add(self.approved)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("process", resp.json())
+        self.assertFalse(TrainingRequirement.objects.filter(process=self.approved).exists())
+
+    def test_an_approved_process_keeps_its_existing_requirement(self):
+        req = TrainingRequirement.objects.create(
+            training_type=self.training, process=self.approved, tenant=self.tenant,
+        )
+        resp = self.client.delete(f"/api/TrainingRequirements/{req.id}/")
+        self.assertEqual(resp.status_code, 400)
+        self.assertTrue(TrainingRequirement.objects.filter(pk=req.pk, archived=False).exists())
