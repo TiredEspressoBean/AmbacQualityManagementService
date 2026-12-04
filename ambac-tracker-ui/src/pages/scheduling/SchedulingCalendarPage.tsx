@@ -92,6 +92,14 @@ const KIND_COLOR: Record<string, string> = {
   HEADCOUNT_LOW: "var(--cal-headcount-low)",
   HEADCOUNT_CRIT: "var(--cal-headcount-crit)",
 };
+// The legend's names, one per KIND_COLOR key: the legend is built from KIND_COLOR, so
+// every colour drawn has a key (shutdown and inventory had none).
+const KIND_LABEL: Record<keyof typeof KIND_COLOR, string> = {
+  HOLIDAY: "Holiday", SHUTDOWN: "Shutdown", INVENTORY: "Inventory",
+  PTO: "PTO", SICK: "Sick", TRAINING: "Training", MEETING: "Meeting", BREAK: "Break", OTHER: "Other",
+  OVERTIME: "Overtime",
+  HEADCOUNT_OK: "Headcount (in/rostered)", HEADCOUNT_LOW: "Short", HEADCOUNT_CRIT: "Very short",
+};
 // Day numbering follows the MODEL/solver convention: 0=Monday .. 6=Sunday
 // (Python `date.weekday()`), matching Shift.days_of_week and the shifts tab.
 // NOT JavaScript's getDay() (0=Sunday) — using that here once shifted every
@@ -659,14 +667,12 @@ export function SchedulingCalendarPage() {
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        {[["HOLIDAY", "Closure"], ["PTO", "PTO"], ["SICK", "Sick"], ["TRAINING", "Training"],
-          ["MEETING", "Meeting"], ["BREAK", "Break"], ["OVERTIME", "Overtime"],
-          ...(narrowed ? [] : [["HEADCOUNT_OK", "Headcount (in/rostered)"],
-            ["HEADCOUNT_LOW", "Short"], ["HEADCOUNT_CRIT", "Very short"]]),
-        ].map(([k, label]) => (
+        {Object.keys(KIND_COLOR)
+          .filter((k) => !(narrowed && k.startsWith("HEADCOUNT_")))
+          .map((k) => (
           <span key={k} className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: KIND_COLOR[k] }} />
-            {label}
+            {KIND_LABEL[k] ?? k}
           </span>
         ))}
       </div>
