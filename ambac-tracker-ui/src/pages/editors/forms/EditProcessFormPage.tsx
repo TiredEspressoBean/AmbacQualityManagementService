@@ -10,7 +10,8 @@ import {Button} from "@/components/ui/button";
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from "@/components/ui/form";
 import {Input} from "@/components/ui/input";
 import {Checkbox} from "@/components/ui/checkbox";
-import {useParams} from "@tanstack/react-router";
+import {Link, useParams} from "@tanstack/react-router";
+import {ArrowLeft} from "lucide-react";
 
 import {useRetrieveProcessWithSteps} from "@/hooks/useRetrieveProcessWithSteps.ts";
 import {useCreateProcessWithSteps} from "@/hooks/useCreateProcessWithSteps";
@@ -252,10 +253,16 @@ export default function ProcessFormPage() {
     }
 
     return (<FormProvider {...form}>
-        <div>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/editor/processes"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Processes
+                </Link>
+                <h1 className="text-3xl font-bold">{mode === "edit" ? "Edit process" : "New process"}</h1>
+            </div>
             <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
-                    <h1 className="text-3xl font-bold tracking-tight">{mode === "edit" ? "Edit Process" : "Create Process"}</h1>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                     <FormField
                         control={form.control}
                         name="name"
@@ -344,17 +351,22 @@ export default function ProcessFormPage() {
                         );
                     })}
 
-                    <Button
-                        type="submit"
-                        disabled={createProcess.isPending || updateProcess.isPending}
-                    >
-                        {mode === "edit" ? updateProcess.isPending ? "Saving..." : "Save Changes" : createProcess.isPending ? "Creating..." : "Create Process"}
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/processes">Cancel</Link>
+                        </Button>
+                        <Button
+                            type="submit"
+                            disabled={createProcess.isPending || updateProcess.isPending}
+                        >
+                            {mode === "edit" ? updateProcess.isPending ? "Saving..." : "Save changes" : createProcess.isPending ? "Creating..." : "Create process"}
+                        </Button>
+                    </div>
                 </form>
             </Form>
             {mode === "edit" && processId && (
 
-                <div className="max-w-3xl mx-auto py-6 space-y-6">
+                <div className="py-6 space-y-6">
                     <div>
                         <h3 className="text-lg font-semibold">Attach Documents</h3>
                         <DocumentUploader objectId={processId} contentType="processes" title=""/>

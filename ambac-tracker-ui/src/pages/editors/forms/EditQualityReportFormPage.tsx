@@ -14,7 +14,8 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { ArrowLeft } from "lucide-react"
 import { useInfiniteQuery, infiniteQueryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { invalidateAfterNcrChange } from "@/hooks/ncrs"
 
@@ -259,20 +260,24 @@ export default function EditQualityReportFormPage() {
     }
 
     return (
-        <div>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <Form {...form}>
-                <div className="max-w-3xl mx-auto py-6">
-                    <h1 className="text-2xl font-semibold tracking-tight">
-                        {mode === "edit" ? "Edit Inspection Record" : "Record Inspection"}
+                <div className="mb-8">
+                    <Link to="/editor/quality-reports"
+                        className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                        <ArrowLeft className="mr-1 h-4 w-4" /> Inspection records
+                    </Link>
+                    <h1 className="text-3xl font-bold">
+                        {mode === "edit" ? "Edit inspection record" : "Record inspection"}
                     </h1>
-                    <p className="text-muted-foreground text-sm mt-1">
+                    <p className="text-muted-foreground">
                         {mode === "edit"
                             ? `Update details for inspection record #${qualityReportId ?? ""}`
                             : "Record an inspection result. A Fail puts the part on an NCR — its open one, or a new one."
                         }
                     </p>
                 </div>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                     {/* Status */}
                     <FormField
                         control={form.control}
@@ -530,16 +535,21 @@ export default function EditQualityReportFormPage() {
                         )}
                     />
 
-                    <Button type="submit" disabled={createQualityReport.isPending || updateQualityReport.isPending}>
-                        {createQualityReport.isPending || updateQualityReport.isPending
-                            ? (mode === "edit" ? "Saving..." : "Creating...")
-                            : "Submit"
-                        }
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/quality-reports">Cancel</Link>
+                        </Button>
+                        <Button type="submit" disabled={createQualityReport.isPending || updateQualityReport.isPending}>
+                            {createQualityReport.isPending || updateQualityReport.isPending
+                                ? (mode === "edit" ? "Saving..." : "Recording...")
+                                : (mode === "edit" ? "Save changes" : "Record inspection")
+                            }
+                        </Button>
+                    </div>
                 </form>
             </Form>
             {mode === "edit" && qualityReportId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <RecordHistoryCard endpoint="QualityReports" id={qualityReportId} model="qualityreports" />
                 </div>
             )}

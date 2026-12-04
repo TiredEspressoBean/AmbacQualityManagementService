@@ -34,7 +34,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StepTimingFields } from "@/components/scheduling/StepTimingFields"
 import { MachineEligibilityTable } from "@/components/scheduling/MachineEligibilityTable"
 import { useRetrieveStep } from "@/hooks/useRetrieveStep"
-import { Workflow } from "lucide-react"
+import { ArrowLeft, Workflow } from "lucide-react"
 import { schemas } from "@/lib/api/generated";
 import type { Schema } from "@/lib/api/types";
 import { isFieldRequired } from "@/lib/zod-config";
@@ -272,10 +272,14 @@ export default function StepFormPage() {
 
 
     return (
-        <div className="container mx-auto max-w-3xl p-6">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <Form {...form}>
-                <h1 className="text-3xl font-bold tracking-tight">
-                    {lockedToProcess ? "Step" : mode === "edit" ? "Edit Step" : "Create Step"}
+                <Link to="/editor/steps"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Steps
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {lockedToProcess ? "Step" : mode === "edit" ? "Edit step" : "New step"}
                 </h1>
                 {lockedToProcess && (
                     <div className="max-w-3xl mx-auto mt-6 rounded-md border bg-muted/40 p-4 space-y-3">
@@ -457,15 +461,20 @@ export default function StepFormPage() {
 
                     </fieldset>
                     {!lockedToProcess && (
-                        <Button type="submit" disabled={createStep.isPending || updateStep.isPending}>
-                            {mode === "edit"
-                                ? updateStep.isPending
-                                    ? "Saving..."
-                                    : "Save Changes"
-                                : createStep.isPending
-                                    ? "Creating..."
-                                    : "Create Step"}
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" asChild>
+                                <Link to="/editor/steps">Cancel</Link>
+                            </Button>
+                            <Button type="submit" disabled={createStep.isPending || updateStep.isPending}>
+                                {mode === "edit"
+                                    ? updateStep.isPending
+                                        ? "Saving..."
+                                        : "Save changes"
+                                    : createStep.isPending
+                                        ? "Creating..."
+                                        : "Create step"}
+                            </Button>
+                        </div>
                     )}
                 </form>
             </Form>

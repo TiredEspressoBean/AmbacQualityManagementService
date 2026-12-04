@@ -7,7 +7,8 @@ import { RecordArchiveCard } from "@/components/data-management/RecordArchiveCar
 import { useCreateSamplingRuleSet } from "@/hooks/useCreateSamplingRuleSet"
 import { useUpdateSamplingRuleSet } from "@/hooks/useUpdateSamplingRuleSet"
 import { useRetrieveSamplingRuleSet } from "@/hooks/useRetrieveSamplingRuleSet"
-import { useParams, useNavigate } from "@tanstack/react-router"
+import { Link, useParams, useNavigate } from "@tanstack/react-router"
+import { ArrowLeft } from "lucide-react"
 import { SamplingRuleRowsEditor } from "@/components/sampling/SamplingRuleRowsEditor"
 
 import {useEffect, useState} from "react"
@@ -176,16 +177,21 @@ export default function SamplingRuleSetsFormPage() {
     }
 
     return (
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
         <Form {...form}>
-            <div className="max-w-3xl mx-auto py-6">
-                <h1 className="text-2xl font-semibold tracking-tight">
-                    {mode === "edit" ? "Edit Rule Set" : "Create New Rule Set"}
+            <div className="mb-8">
+                <Link to="/editor/sampling-rule-sets"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Sampling rule sets
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit rule set" : "New rule set"}
                 </h1>
-                <p className="text-muted-foreground text-sm mt-1">
+                <p className="text-muted-foreground">
                     {mode === "edit" ? `Update ${ruleSet?.name ?? "the rule set"}` : "Fill out the details below to create a new rule set."}
                 </p>
             </div>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                 <FormField
                     control={form.control}
                     name="name"
@@ -604,13 +610,21 @@ export default function SamplingRuleSetsFormPage() {
                     )}
                 </div>
 
-                <Button type="submit">Submit</Button>
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" asChild>
+                        <Link to="/editor/sampling-rule-sets">Cancel</Link>
+                    </Button>
+                    <Button type="submit" disabled={createRuleSet.isPending || updateRuleSet.isPending}>
+                        {mode === "edit" ? "Save changes" : "Create rule set"}
+                    </Button>
+                </div>
             </form>
             {mode === "edit" && ruleSetId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <div className="space-y-6"><RecordHistoryCard endpoint="Sampling-rule-sets" id={ruleSetId} model="samplingruleset" /><RuleSetRuleHistory ruleSetId={ruleSetId} /><RecordArchiveCard endpoint="Sampling-rule-sets" id={ruleSetId} model="samplingruleset" /></div>
                 </div>
             )}
         </Form>
+        </div>
     )
 }

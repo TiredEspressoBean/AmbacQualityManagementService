@@ -22,7 +22,8 @@ import {CATALOG_LIMIT} from "@/lib/api/list-limits";
 import {schemas} from "@/lib/api/generated.ts";
 import type {Schema} from "@/lib/api/types";
 import {useRetrievePart, useCreatePart, useUpdatePart} from "@/hooks/parts";
-import {useParams} from "@tanstack/react-router";
+import {Link, useParams} from "@tanstack/react-router";
+import {ArrowLeft} from "lucide-react";
 import { ReportButton } from "@/components/reports/ReportButton";
 import {useRetrieveOrder} from "@/hooks/useRetrieveOrder.ts";
 import {DocumentUploader} from "@/pages/editors/forms/DocumentUploader.tsx";
@@ -184,14 +185,18 @@ export default function PartFormPage() {
         }
     }
 
-    return (<div>
+    return (<div className="mx-auto box-content max-w-3xl px-6 py-10">
             <Form {...form}>
-                <div className="max-w-3xl mx-auto py-6 flex items-start justify-between gap-4">
+                <Link to="/editor/parts"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Parts
+                </Link>
+                <div className="mb-8 flex items-start justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">
-                            {mode === "edit" ? "Edit Part" : "Create New Part"}
+                        <h1 className="text-3xl font-bold">
+                            {mode === "edit" ? "Edit part" : "New part"}
                         </h1>
-                        <p className="text-muted-foreground text-sm mt-1">
+                        <p className="text-muted-foreground">
                             {mode === "edit" ? `Update details for Part #${partId ?? ""}` : "Fill out the details below to create a new part."}
                         </p>
                     </div>
@@ -203,7 +208,7 @@ export default function PartFormPage() {
                         />
                     )}
                 </div>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-3xl mx-auto py-10">
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
 
                     <FormField
                         control={form.control}
@@ -372,17 +377,24 @@ export default function PartFormPage() {
                                 </div>
                             </FormItem>)}
                     />
-                    <Button type="submit">Submit</Button>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/parts">Cancel</Link>
+                        </Button>
+                        <Button type="submit" disabled={createPart.isPending || updatePart.isPending}>
+                            {mode === "edit" ? "Save changes" : "Create part"}
+                        </Button>
+                    </div>
                 </form>
             </Form>
 
             {mode === "edit" && partId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <h3 className="text-lg font-semibold">Attach Documents</h3>
                     <DocumentUploader objectId={partId} contentType="parts" title=""/>
                 </div>)}
             {mode === "edit" && partId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <RecordHistoryCard endpoint="Parts" id={partId} model="parts" />
                 </div>
             )}

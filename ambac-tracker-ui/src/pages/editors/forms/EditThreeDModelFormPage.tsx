@@ -24,8 +24,8 @@ import {
     FileUploaderContent,
     FileUploaderItem,
 } from "@/components/ui/file-upload";
-import { CloudUpload, Paperclip } from "lucide-react";
-import { useParams } from "@tanstack/react-router";
+import { ArrowLeft, CloudUpload, Paperclip } from "lucide-react";
+import { Link, useParams } from "@tanstack/react-router";
 
 import { useRetrieveThreeDModel } from "@/hooks/useRetrieveThreeDModel";
 import { useCreateThreeDModel } from "@/hooks/useCreateThreeDModel";
@@ -179,7 +179,7 @@ export default function ThreeDModelFormPage() {
     // Show loading state
     if (mode === "edit" && isLoadingModel) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -190,14 +190,20 @@ export default function ThreeDModelFormPage() {
     }
 
     return (
-        <div className="container mx-auto max-w-3xl p-6">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
         <Form {...form}>
-            <h1 className="text-3xl font-bold tracking-tight">
-                {mode === "edit" ? "Edit 3D Model" : "Upload 3D Model"}
-            </h1>
+            <div className="mb-8">
+                <Link to="/editor/3d-models"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> 3D models
+                </Link>
+                <h1 className="text-3xl font-bold">
+                    {mode === "edit" ? "Edit 3D model" : "Upload 3D model"}
+                </h1>
+            </div>
             <form
                 onSubmit={form.handleSubmit(onSubmit)}
-                className="space-y-8 py-6"
+                className="space-y-8"
             >
                     <FormField
                         control={form.control}
@@ -361,21 +367,26 @@ export default function ThreeDModelFormPage() {
                         }}
                     />
 
-                    <Button
-                        type="submit"
-                        disabled={createModel.isPending || updateModel.isPending}
-                    >
-                        {mode === "edit"
-                            ? updateModel.isPending
-                                ? "Saving..."
-                                : "Save Changes"
-                            : createModel.isPending
-                                ? "Uploading..."
-                                : "Upload Model"}
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/3d-models">Cancel</Link>
+                        </Button>
+                        <Button
+                            type="submit"
+                            disabled={createModel.isPending || updateModel.isPending}
+                        >
+                            {mode === "edit"
+                                ? updateModel.isPending
+                                    ? "Saving..."
+                                    : "Save changes"
+                                : createModel.isPending
+                                    ? "Uploading..."
+                                    : "Upload model"}
+                        </Button>
+                    </div>
                 </form>
                 {mode === "edit" && modelId && (
-                    <div className="max-w-3xl mx-auto py-6">
+                    <div className="py-6">
                         <div className="space-y-6"><RecordHistoryCard endpoint="ThreeDModels" id={modelId} model="threedmodel" /><RecordArchiveCard endpoint="ThreeDModels" id={modelId} model="threedmodel" /></div>
                     </div>
                 )}

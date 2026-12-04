@@ -22,7 +22,8 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
     Select,
@@ -258,7 +259,7 @@ export default function UserFormPage() {
     // Show loading state
     if (mode === "edit" && isLoadingUser) {
         return (
-            <div className="max-w-3xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -270,11 +271,15 @@ export default function UserFormPage() {
 
 
     return (
-        <div className="max-w-3xl mx-auto py-10">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <Link to="/admin/users"
+                className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="mr-1 h-4 w-4" /> Users
+            </Link>
             <div className="mb-8 flex items-start justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold">
-                        {mode === "edit" ? "Edit User" : "Create User"}
+                        {mode === "edit" ? "Edit user" : "New user"}
                     </h1>
                     <p className="text-muted-foreground">
                         {mode === "edit"
@@ -557,25 +562,27 @@ export default function UserFormPage() {
                         )}
                     </div>
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/admin/users">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createUser.isPending || updateUser.isPending}
-                            className="flex-1"
                         >
                             {mode === "edit"
                                 ? updateUser.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createUser.isPending
                                     ? "Creating..."
-                                    : "Create User"}
+                                    : "Create user"}
                         </Button>
                     </div>
                 </form>
             </Form>
             {mode === "edit" && userId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <RecordHistoryCard endpoint="User" id={String(userId)} model="user" />
                     <div className="mt-6"><AccessHistoryCard userId={String(userId)} /></div>
                 </div>
