@@ -67,14 +67,16 @@ export function StaffOrderPage() {
             </div>
 
             <Card>
-                <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-6 text-sm">
+                {/* No pt-6: the Card already pads its top, and the two stacked. */}
+                <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                     <div>
                         <span className="text-muted-foreground">Promised: </span>
                         <b>{day(book.estimated_completion)}</b>
                         {moved && <span className="text-muted-foreground"> (originally {day(book.original_completion)})</span>}
                     </div>
                     <ProjectionText p={row.projection} />
-                    <BlockerChips blockers={row.blockers} more={row.more_blockers} />
+                    {/* Nothing blocking says nothing here; the list's "—" stood alone. */}
+                    {row.blockers.length > 0 && <BlockerChips blockers={row.blockers} more={row.more_blockers} />}
                     <div className="ml-auto"><ProgressBar p={row.progress} /></div>
                 </CardContent>
             </Card>

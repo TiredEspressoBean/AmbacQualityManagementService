@@ -4,7 +4,7 @@ import { ModelEditorPage, createColumnHelper } from "@/pages/editors/ModelEditor
 import { EditRuleTypeActionsCell } from "@/components/edit-sample-rule-types-action-cell.tsx";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "@/lib/api/types";
-import { formatDateTime } from "@/lib/date-only";
+import { DateCell } from "@/components/date-cell";
 
 const col = createColumnHelper<Schema<"SamplingRuleSet">>();
 
@@ -60,7 +60,7 @@ export function SamplingRuleSetsEditorPage() {
                 col({ header: "Process", renderCell: (ruleSet) => ruleSet.process_name ?? "-", priority: 3 }),
                 col({ header: "Active", renderCell: (ruleSet) => ruleSet.active ? "Yes" : "No", priority: 1 }),
                 col({ header: "Version", renderCell: (ruleSet) => ruleSet.version ?? "-", priority: 5 }),
-                col({ header: "Created At", renderCell: (ruleSet) => formatDateTime(ruleSet.created_at), priority: 4 }),
+                col({ header: "Created", renderCell: (ruleSet) => <DateCell value={ruleSet.created_at} />, priority: 4 }),
             ]}
             renderActions={(ruleSet) => <EditRuleTypeActionsCell ruleSetId={ruleSet.id} />} // temporary until a dedicated component is created
             onCreate={() => navigate({ to: "/editor/sampling-rule-sets/new" })}

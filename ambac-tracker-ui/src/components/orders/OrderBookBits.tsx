@@ -2,7 +2,8 @@
  *  progress bar. */
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/date-only";
+import { startOfToday } from "date-fns";
+import { formatDate, parseDateOnly } from "@/lib/date-only";
 import type { OrderBlocker, OrderBookRow } from "@/hooks/useOrderBook";
 
 type Projection = OrderBookRow["projection"];
@@ -14,6 +15,8 @@ const fmt = (d: string | null | undefined) => formatDate(d, "");
 export function ProjectionText({ p }: { p: Projection }) {
     const due = fmt(p.due);
     const projected = fmt(p.projected);
+    // A due date already gone with nothing scheduled is overdue, not merely unscheduled.
+    const pastDue = !!p.due && parseDateOnly(p.due) < startOfToday();
     return (
         <span className="text-sm">
             {due ? `Due ${due}` : "No due date"}
@@ -28,8 +31,8 @@ export function ProjectionText({ p }: { p: Projection }) {
                 </span>
             )}
             {p.state === "not_scheduled" && (
-                <span className="text-warning">
-                    {projected ? ` · projected ${projected} (part)` : ""} · not scheduled
+                <span className={pastDue ? "font-medium text-destructive" : "text-warning"}>
+                    {projected ? ` · projected ${projected} (part)` : ""} · {pastDue ? "past due, not scheduled" : "not scheduled"}
                 </span>
             )}
         </span>
