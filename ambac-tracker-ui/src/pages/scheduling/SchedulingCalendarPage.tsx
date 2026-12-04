@@ -78,8 +78,9 @@ const KIND_COLOR: Record<string, string> = {
   // Named theme tokens (index.css --cal-*): a categorical set, kept as distinct hues.
   // closures
   HOLIDAY: "var(--cal-holiday)", SHUTDOWN: "var(--cal-shutdown)", INVENTORY: "var(--cal-inventory)",
-  // labor blocks
-  PTO: "var(--cal-pto)", SICK: "var(--cal-sick)", TRAINING: "var(--cal-training)",
+  // labor blocks. PTO and sick are one leave colour: both are "person out", the label
+  // says which, and two oranges didn't tell apart at dot size.
+  PTO: "var(--cal-pto)", SICK: "var(--cal-pto)", TRAINING: "var(--cal-training)",
   MEETING: "var(--cal-meeting)", BREAK: "var(--cal-break)", OTHER: "var(--cal-other)",
   // additive
   OVERTIME: "var(--cal-overtime)",
@@ -104,7 +105,7 @@ const headcountChipStyle = (status: string) => status === "HEADCOUNT_CRIT"
 // every colour drawn has a key (shutdown and inventory had none).
 const KIND_LABEL: Record<keyof typeof KIND_COLOR, string> = {
   HOLIDAY: "Holiday", SHUTDOWN: "Shutdown", INVENTORY: "Inventory",
-  PTO: "PTO", SICK: "Sick", TRAINING: "Training", MEETING: "Meeting", BREAK: "Break", OTHER: "Other",
+  PTO: "Leave (PTO, sick)", SICK: "Sick", TRAINING: "Training", MEETING: "Meeting", BREAK: "Break", OTHER: "Other",
   OVERTIME: "Overtime",
   HEADCOUNT_OK: "Headcount (in/rostered)", HEADCOUNT_LOW: "Short (1 out, or 80%+ in)",
   HEADCOUNT_CRIT: "Very short (under 80% in)",
@@ -684,9 +685,13 @@ export function SchedulingCalendarPage() {
         )}
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      {/* Legend: the kinds on one row, the headcount chips on their own (they wrapped
+          one entry onto a second line). SICK shares PTO's colour and entry. */}
+      <div className="space-y-1.5 text-xs text-muted-foreground">
+      {[false, true].map((headcountRow) => (
+      <div key={String(headcountRow)} className="flex flex-wrap items-center gap-3">
         {Object.keys(KIND_COLOR)
+          .filter((k) => k !== "SICK" && k.startsWith("HEADCOUNT_") === headcountRow)
           .filter((k) => !(narrowed && k.startsWith("HEADCOUNT_")))
           .map((k) => (
           <span key={k} className="flex items-center gap-1.5">
@@ -703,6 +708,8 @@ export function SchedulingCalendarPage() {
             {KIND_LABEL[k] ?? k}
           </span>
         ))}
+      </div>
+      ))}
       </div>
 
       {/* Selection action bar */}
