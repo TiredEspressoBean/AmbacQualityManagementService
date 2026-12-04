@@ -345,7 +345,7 @@ export function TrainingMatrixPage() {
                                             <td
                                                 key={col.id}
                                                 className={`border-b p-1 text-center ${gap ? "bg-destructive/5" : ""} ${dim ? "opacity-40" : ""}`}
-                                                style={gap ? { boxShadow: "inset 3px 0 0 0 color-mix(in oklch, var(--destructive) 55%, transparent)" } : undefined}
+                                                style={gap ? { boxShadow: "inset 3px 0 0 0 color-mix(in oklch, var(--destructive) 75%, transparent)" } : undefined}
                                             >
                                                 <CellButton op={op} column={col} cell={cell} />
                                             </td>
