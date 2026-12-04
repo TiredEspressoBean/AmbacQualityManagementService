@@ -62,7 +62,7 @@ export function StepToolingEditor({ stepId, stepName, processId, open, onOpenCha
                     </DialogDescription>
                 </DialogHeader>
                 {rows.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No tooling is set up yet (Tooling, under Data Management).</p>
+                    <p className="text-sm text-muted-foreground">No tooling is set up yet (Tooling, under Data management).</p>
                 ) : (
                     <ul className="max-h-80 space-y-1 overflow-y-auto">
                         {rows.map((f) => (

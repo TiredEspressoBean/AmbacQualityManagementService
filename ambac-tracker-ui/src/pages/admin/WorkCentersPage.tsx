@@ -175,7 +175,7 @@ export default function WorkCentersPage() {
     return (
         <div className="mx-auto max-w-6xl space-y-4 p-4">
             <Link to="/admin/data-management"className="text-sm text-muted-foreground hover:text-foreground hover:underline">
-                Data Management
+                Data management
             </Link>
             <div className="flex items-center gap-3">
                 <h1 className="flex min-w-0 flex-1 items-center gap-2 truncate text-2xl font-semibold tracking-tight">

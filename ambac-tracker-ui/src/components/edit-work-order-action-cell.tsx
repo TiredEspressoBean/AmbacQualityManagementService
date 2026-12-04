@@ -82,7 +82,7 @@ export function EditWorkOrderActionsCell({workOrderId}: Props) {
                         Delete Work Order #{workOrderId}?
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                        It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                        It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                         The work order will be removed from active tracking.
                     </AlertDialogDescription>
                 </AlertDialogHeader>

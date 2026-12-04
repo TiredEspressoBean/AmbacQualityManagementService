@@ -220,7 +220,7 @@ export default function EditLandingPage() {
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="space-y-1.5">
                     <p className="text-sm text-muted-foreground">Admin</p>
-                    <h1 className="text-3xl font-bold tracking-tight">Data Management</h1>
+                    <h1 className="text-3xl font-bold tracking-tight">Data management</h1>
                     <p className="text-muted-foreground">
                         Every shared table the plant is set up with — to browse, add, correct, archive and bulk-load.
                     </p>

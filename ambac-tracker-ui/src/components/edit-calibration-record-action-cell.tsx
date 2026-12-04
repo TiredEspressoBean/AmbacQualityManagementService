@@ -74,7 +74,7 @@ export function EditCalibrationRecordActionCell({ recordId }: Props) {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Archive calibration record?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

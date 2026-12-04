@@ -70,7 +70,7 @@ export function EditTrainingTypeActionCell({ typeId }: Props) {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete Training Type?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                             Any training records using this type will be affected.
                         </AlertDialogDescription>
                     </AlertDialogHeader>

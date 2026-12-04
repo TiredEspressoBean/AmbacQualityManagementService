@@ -320,6 +320,7 @@ export function AppSidebar({
                                     icon={FileSignature}
                                     pages={approvalsPagesWithBadge}
                                     defaultOpen={false}
+                                    openWhenWaiting
                                 />
                             )}
 

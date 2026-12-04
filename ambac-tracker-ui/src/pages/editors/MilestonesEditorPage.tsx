@@ -304,7 +304,7 @@ export function MilestonesEditorPage() {
             <div className="mb-6">
                 <Link to="/admin/data-management"className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
                     <ArrowLeft className="h-4 w-4 mr-1" />
-                    Back to Data Management
+                    Back to Data management
                 </Link>
                 <div className="flex items-start justify-between gap-4">
                     <div>

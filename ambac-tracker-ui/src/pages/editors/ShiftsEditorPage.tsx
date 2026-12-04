@@ -10,7 +10,7 @@ export function ShiftsEditorPage() {
             <div>
                 <Link to="/admin/data-management"className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
                     <ArrowLeft className="mr-1 h-4 w-4" />
-                    Data Management
+                    Data management
                 </Link>
                 <h1 className="text-2xl font-bold">Shifts</h1>
                 <p className="text-sm text-muted-foreground">

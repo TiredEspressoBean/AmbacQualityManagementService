@@ -70,7 +70,7 @@ export function EditTrainingRecordActionCell({ recordId }: Props) {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete Training Record?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

@@ -79,7 +79,7 @@ export function EditQualityReportActionsCell({ qualityReportId, reportNumber }: 
                             Archive {name}?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                             It no longer shows in the lists.
                         </AlertDialogDescription>
                     </AlertDialogHeader>

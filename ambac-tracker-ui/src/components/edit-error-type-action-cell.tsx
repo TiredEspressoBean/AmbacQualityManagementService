@@ -72,7 +72,7 @@ export function EditErrorTypeActionsCell({ errorTypeId }: Props) {
                             Delete Error Type #{errorTypeId}?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                             The error type will be removed from the associated process.
                         </AlertDialogDescription>
                     </AlertDialogHeader>

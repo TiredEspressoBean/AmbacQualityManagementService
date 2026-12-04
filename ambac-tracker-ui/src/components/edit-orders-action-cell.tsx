@@ -72,7 +72,7 @@ export function EditOrderActionsCell({ orderId }: Props) {
                             Archive Order #{orderId}?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data Management.
+                            It&rsquo;s archived, not erased: its history is kept and it can be restored from Data management.
                             The order will be removed from active tracking.
                         </AlertDialogDescription>
                     </AlertDialogHeader>

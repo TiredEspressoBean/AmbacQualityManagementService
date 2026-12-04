@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { Link } from "@tanstack/react-router"
+import { useEffect, useState } from "react"
+import { Link, useRouterState } from "@tanstack/react-router"
 import { ChevronDown, type LucideIcon } from "lucide-react"
 
 import {
@@ -38,9 +38,23 @@ export type Page = {
 
 const hasBadge = (p: Page) => p.badge !== undefined && p.badge !== 0
 
+/** The url of the group's page the current location is in: the longest url that is the
+ *  path or a parent of it, so /quality/training/matrix marks "Training matrix", not
+ *  "Training" as well. No item was ever marked active (walk 2026-12-03). */
+function useActiveUrl(pages: Page[]): string | undefined {
+    const pathname = useRouterState({ select: (s) => s.location.pathname })
+    let best: string | undefined
+    for (const p of pages) {
+        if (p.external) continue
+        const hit = p.url === "/" ? pathname === "/" : pathname === p.url || pathname.startsWith(`${p.url}/`)
+        if (hit && (!best || p.url.length > best.length)) best = p.url
+    }
+    return best
+}
+
 /** One nav item. In the icon-only sidebar the badge (hidden there) becomes a dot on
  *  the icon, and the item's name is its tooltip (visual sweep 2026-12-02). */
-function NavItem({ item }: { item: Page }) {
+function NavItem({ item, active = false }: { item: Page; active?: boolean }) {
     const inner = (
         <>
             <span className="relative">
@@ -55,7 +69,7 @@ function NavItem({ item }: { item: Page }) {
     )
     return (
         <SidebarMenuItem>
-            <SidebarMenuButton asChild
+            <SidebarMenuButton asChild isActive={active}
                 tooltip={hasBadge(item) ? `${item.name} · ${item.badgeTitle ?? item.badge}` : item.name}>
                 {item.external ? (
                     <a href={item.url} target="_blank" rel="noopener noreferrer">{inner}</a>
@@ -78,11 +92,12 @@ export function NavPages({
     title?: string
     pages: Page[]
 }) {
+    const activeUrl = useActiveUrl(pages)
     return (
         <SidebarGroup>
             {title && <SidebarGroupLabel>{title}</SidebarGroupLabel>}
             <SidebarMenu>
-                {pages.map((item) => <NavItem key={item.name} item={item} />)}
+                {pages.map((item) => <NavItem key={item.name} item={item} active={item.url === activeUrl} />)}
             </SidebarMenu>
         </SidebarGroup>
     )
@@ -136,14 +151,24 @@ export function NavPagesCollapsible({
     pages,
     icon,
     defaultOpen = true,
+    openWhenWaiting = false,
 }: {
     title: string
     pages: Page[]
     /** The section's icon in the icon-only rail. */
     icon?: LucideIcon
     defaultOpen?: boolean
+    /** Open the section when any of its pages has a count (Approvals: something waits
+     *  on the user, so don't hide it behind a closed header). */
+    openWhenWaiting?: boolean
 }) {
     const [isOpen, setIsOpen] = useState(defaultOpen)
+    const activeUrl = useActiveUrl(pages)
+    const waiting = pages.some((p) => typeof p.badge === "number" && p.badge > 0)
+    // A closed section mustn't hide the page you're on, nor (opted in) work waiting.
+    // On the change only, so the user can still close it afterwards.
+    useEffect(() => { if (activeUrl) setIsOpen(true) }, [activeUrl])
+    useEffect(() => { if (openWhenWaiting && waiting) setIsOpen(true) }, [openWhenWaiting, waiting])
     const iconOnly = useSidebar().state === "collapsed"
     if (iconOnly) {
         return <RailSection title={title} icon={icon ?? pages[0]?.icon ?? ChevronDown} pages={pages} />
@@ -187,7 +212,7 @@ export function NavPagesCollapsible({
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                     <SidebarMenu>
-                        {pages.map((item) => <NavItem key={item.name} item={item} />)}
+                        {pages.map((item) => <NavItem key={item.name} item={item} active={item.url === activeUrl} />)}
                     </SidebarMenu>
                 </CollapsibleContent>
             </Collapsible>
