@@ -403,10 +403,16 @@ export default function ProcessFormPage() {
                         <h3 className="text-lg font-semibold">Attach Documents</h3>
                         <DocumentUploader objectId={processId} contentType="processes" title=""/>
                     </div>
+                    {/* Documents stay attachable on any process; the training it requires
+                        is part of the routing, so on a non-draft it changes only through a
+                        new version (ruling 12/04; the server refuses it too). */}
                     <TrainingRequirementsEditor
                         scope={{process: processId}}
                         title="Required training (whole process)"
-                        description="Competencies required across this routing — applied to every step in it (e.g. ITAR awareness, general safety)."
+                        description={locked
+                            ? "Competencies required across this routing. Locked: this process isn't a draft, so its training changes only through a new version in the process flow editor."
+                            : "Competencies required across this routing — applied to every step in it (e.g. ITAR awareness, general safety)."}
+                        readOnly={locked}
                     />
                     <RecordHistoryCard endpoint="Processes" id={processId} model="processes" />
                 </div>)}
