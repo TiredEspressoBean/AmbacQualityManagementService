@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRetrieveAuditLogEntries } from "@/hooks/useRetrieveAuditLogEntries";
 import { useRetrieveContentTypes } from "@/hooks/useRetrieveContentTypes";
 import { formatDistanceToNow } from "date-fns";
 import { formatDateTime } from "@/lib/date-only";
+import { fieldLabel } from "@/lib/field-label";
 import { CorrectionReasons } from "@/components/audit/CorrectionReasons";
 
 type Props = {
@@ -167,27 +168,40 @@ export function renderChanges(
     changes: { field: string; old?: string | null; new?: string | null }[],
     action: number
 ): React.ReactNode {
-    // A create lists only the first few fields set; an update lists every change.
-    const shown = action === 0 ? changes.slice(0, 3) : changes;
+    return <ChangeList changes={changes} action={action} />;
+}
+
+/** A create lists the first few fields set, with "+N more" to show the rest (it
+ *  stopped at three with no way to see the others); an update lists every change. */
+function ChangeList({ changes, action }: {
+    changes: { field: string; old?: string | null; new?: string | null }[];
+    action: number;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const capped = action === 0 && !expanded;
+    const shown = capped ? changes.slice(0, 3) : changes;
     if (shown.length === 0) {
         return <span className="italic text-muted-foreground">No significant changes</span>;
     }
     return (
-        <ul className="space-y-0.5 list-disc list-inside">
-            {shown.map((c) => (
-                <li key={c.field}>
-                    <span className="font-medium">{formatFieldName(c.field)}:</span>{" "}
-                    <span className="text-muted-foreground">
-                        {action === 0 || c.old == null ? (c.new ?? "—") : `${c.old} → ${c.new ?? "—"}`}
-                    </span>
-                </li>
-            ))}
-        </ul>
+        <>
+            <ul className="space-y-0.5 list-disc list-inside">
+                {shown.map((c) => (
+                    <li key={c.field}>
+                        <span className="font-medium">{fieldLabel(c.field)}:</span>{" "}
+                        <span className="text-muted-foreground">
+                            {action === 0 || c.old == null ? (c.new ?? "—") : `${c.old} → ${c.new ?? "—"}`}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {capped && changes.length > 3 && (
+                <button type="button" className="link mt-1 text-xs" onClick={() => setExpanded(true)}>
+                    +{changes.length - 3} more
+                </button>
+            )}
+        </>
     );
-}
-
-function formatFieldName(field: string): string {
-    return field.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
 }
 
 

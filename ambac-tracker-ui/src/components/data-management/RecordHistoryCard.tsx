@@ -10,7 +10,7 @@
  */
 import { HOLD_LABELS } from "@/components/receiving/lotStatus";
 import { getStatusLabel } from "@/components/ui/status-badge";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 
@@ -23,6 +23,7 @@ import { api } from "@/lib/api/generated";
 import { endpointFn } from "@/lib/api/endpoint-fn";
 import { CorrectionReasons } from "@/components/audit/CorrectionReasons";
 import { formatDateTime } from "@/lib/date-only";
+import { fieldLabel } from "@/lib/field-label";
 import type { components } from "@/lib/api/generated-types";
 
 type Version = components["schemas"]["VersionSummary"];
@@ -38,7 +39,6 @@ const MAX_VERSIONS = 12;
 const norm = (v: unknown) => (v === "None" || v === undefined || v === "" ? null : v);
 /** Relation managers are logged as their repr, which says nothing. */
 const meaningless = (v: unknown) => typeof v === "string" && v.startsWith("<");
-const fieldLabel = (f: string) => f.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/;
 const show = (v: unknown) => {
     const n = norm(v);
@@ -113,6 +113,8 @@ export function RecordHistoryCard({ endpoint, id, model }: {
         [versionsData, id],
     );
 
+    // Events whose full change list is shown ("+N more" clicked).
+    const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
     const { getContentTypeId } = useContentTypeMapping();
     const contentType = getContentTypeId(model);
     const { data: locations } = useQuery(locationSummaryOptions());
@@ -208,7 +210,7 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                     <p className="text-sm text-muted-foreground">No recorded changes.</p>
                 ) : (
                     <ol className="divide-y">
-                        {events.map((ev) => (
+                        {events.map((ev, evIdx) => (
                             <li key={ev.key} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                                 <div className="w-28 shrink-0 space-y-1">
                                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label[ev.kind]}</div>
@@ -226,7 +228,7 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                                             The revision before this one predates the audit trail, so what changed isn't known.
                                         </div>
                                     )}
-                                    {ev.changes.slice(0, 6).map((c) => (
+                                    {(expanded.has(evIdx) ? ev.changes : ev.changes.slice(0, 6)).map((c) => (
                                         <div key={c.field} className="flex flex-wrap gap-1">
                                             <span className="font-medium">{fieldLabel(c.field)}:</span>
                                             <span className="text-muted-foreground line-through">{c.shown ? (c.shown.old ?? "—") : showField(c.field, c.from, locationNames, partNames)}</span>
@@ -234,8 +236,12 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                                             <span>{c.shown ? (c.shown.new ?? "—") : showField(c.field, c.to, locationNames, partNames)}</span>
                                         </div>
                                     ))}
-                                    {ev.changes.length > 6 && (
-                                        <div className="text-xs text-muted-foreground">+{ev.changes.length - 6} more</div>
+                                    {/* A way to see the rest: "+N more" was text only. */}
+                                    {ev.changes.length > 6 && !expanded.has(evIdx) && (
+                                        <button type="button" className="link text-xs"
+                                                onClick={() => setExpanded((s) => new Set(s).add(evIdx))}>
+                                            +{ev.changes.length - 6} more
+                                        </button>
                                     )}
                                 </div>
                             </li>

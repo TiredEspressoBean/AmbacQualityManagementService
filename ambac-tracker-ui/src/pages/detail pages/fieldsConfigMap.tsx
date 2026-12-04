@@ -870,6 +870,12 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     id: { label: 'Company ID' },
                     name: { label: 'Company Name' },
                     description: { label: 'Description' },
+                    is_customer: { label: 'Customer' },
+                    is_supplier: { label: 'Supplier' },
+                    address: { label: 'Address' },
+                    requires_coc_on_shipment: { label: 'Certificate of conformance on shipment' },
+                    default_outside_process_turnaround_days: { label: 'Outside-process turnaround (days)' },
+                    default_core_fulfilment_mode: { label: 'Core fulfilment' },
                     created_at: { label: 'Created At' },
                     updated_at: { label: 'Last Updated' },
                     archived: { label: 'Archived' },
@@ -878,13 +884,27 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     created_at: commonRenderers.datetime,
                     updated_at: commonRenderers.datetime,
                     archived: commonRenderers.boolean,
+                    is_customer: commonRenderers.boolean,
+                    is_supplier: commonRenderers.boolean,
+                    requires_coc_on_shipment: (value: boolean) => value ? 'Required' : 'Not required',
+                    // Kept line breaks: an address reads as lines.
+                    address: (value: string) => value
+                        ? <span className="whitespace-pre-line">{value}</span>
+                        : '—',
+                    default_core_fulfilment_mode: (value: string) => enumLabel(value),
                 },
+                // Who the company is to us, where it is, and what shipping to it needs —
+                // the page showed only its name (walk 2026-12-03).
                 sections: [
                     {
                         title: 'Company Information',
-                        fields: ['id', 'name', 'description'],
+                        fields: ['name', 'description', 'is_customer', 'is_supplier', 'address'],
                     },
-                    createSystemInfoSection(['archived', 'created_at', 'updated_at']),
+                    {
+                        title: 'Shipping and supply',
+                        fields: ['requires_coc_on_shipment', 'default_outside_process_turnaround_days', 'default_core_fulfilment_mode'],
+                    },
+                    createSystemInfoSection(['id', 'archived', 'created_at', 'updated_at']),
                 ],
                 apiPath: 'api_Companies_retrieve',
             });
