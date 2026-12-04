@@ -368,14 +368,14 @@
   opacity: 0.8 !important;
 }
 
-.react-flow__minimap-node {
-  fill: var(--primary) !important;
-  stroke: var(--border) !important;
-}
-
-.react-flow__edge-path {
-  stroke: var(--muted-foreground) !important;
-  stroke-width: 2 !important;
+/* Defaults through xyflow's own variables, not !important rules: a node's or edge's
+   inline colour (pass, fail, rework, node kind) must win. xyflow's stylesheet loads
+   lazily after this one, so a plain class rule here would lose to its grey. */
+.react-flow {
+  --xy-minimap-node-background-color: var(--primary);
+  --xy-minimap-node-stroke-color: var(--border);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-width: 2;
 }
 
 .react-flow__edge.selected .react-flow__edge-path {
