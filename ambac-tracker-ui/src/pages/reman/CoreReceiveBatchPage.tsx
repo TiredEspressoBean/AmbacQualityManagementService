@@ -477,7 +477,7 @@ export function CoreReceiveBatchPage() {
         <div className="space-y-6 p-6">
             <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" className="-ml-2.5" asChild>
-                    <Link to="/reman/cores">
+                    <Link to="/reman/cores" aria-label="Back to cores">
                         <ArrowLeft className="h-4 w-4" />
                     </Link>
                 </Button>

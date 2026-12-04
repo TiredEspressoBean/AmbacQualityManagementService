@@ -825,6 +825,7 @@ function SsoDomainsCard({ isLoading, allowedDomains, newDomain, setNewDomain, ha
                                             {domain}
                                             <button
                                                 type="button"
+                                                aria-label={`Remove ${domain}`}
                                                 onClick={() => handleRemoveDomain(domain)}
                                                 className="ml-2 hover:text-destructive"
                                             >
