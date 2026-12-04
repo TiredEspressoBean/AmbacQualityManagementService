@@ -209,10 +209,13 @@ function EditorBody({
     };
     const switchToAdvanced = () => setMode("advanced");
 
-    const englishParts = useMemo(
-        () => (mode === "simple" ? rootToEnglish(root, fields) : null),
-        [mode, root, fields],
-    );
+    // The header's plain-English summary in both modes: in Advanced it's read from the
+    // expression when the form builder can parse it (it vanished on switching).
+    const englishParts = useMemo(() => {
+        if (mode === "simple") return rootToEnglish(root, fields);
+        const parsed = parseCelToRoot(draft.conditionsSource, fields);
+        return parsed ? rootToEnglish(parsed, fields) : null;
+    }, [mode, root, fields, draft.conditionsSource]);
 
     // Leaving with edits asks first (walk 2026-12-03). The condition is compared as
     // the tree in simple mode — the text is regenerated from it on mount, so a text
@@ -346,12 +349,20 @@ function EditorBody({
                     </span>
                     <Badge variant="secondary">{SCOPE_LABELS[draft.scope]}</Badge>
                 </div>
-                {mode === "simple" && englishParts ? (
+                {englishParts ? (
                     <HeadlineReadback parts={englishParts} eventLabel={event?.label} />
                 ) : (
-                    <p className="text-xl font-semibold leading-tight">
-                        {draft.name || "Untitled rule"}
-                    </p>
+                    <>
+                        <p className="text-xl font-semibold leading-tight">
+                            {draft.name || "Untitled rule"}
+                        </p>
+                        {/* An expression the builder can't read: say so rather than nothing. */}
+                        {mode === "advanced" && draft.conditionsSource.trim() && (
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                When {event?.label ?? "the event"} happens and its custom condition holds.
+                            </p>
+                        )}
+                    </>
                 )}
             </div>
 

@@ -1,12 +1,11 @@
 import { useState, useMemo } from "react"
 import { Link, useSearch } from "@tanstack/react-router"
-import { formatDate } from "@/lib/date-only"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { enumLabel, formatDate } from "@/lib/date-only"
+import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
     Select,
     SelectContent,
@@ -26,7 +25,6 @@ import {
     ArrowLeft,
     Search,
     Loader2,
-    Filter,
     X,
     ChevronLeft,
     ChevronRight,
@@ -114,113 +112,85 @@ export function ApprovalsHistoryPage() {
                 <h1 className="text-2xl font-bold">Approval History</h1>
             </div>
 
-            {/* Filters */}
-            <Card className="mb-6">
-                <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <Filter className="h-4 w-4" />
-                            Filters
-                        </CardTitle>
-                        {hasActiveFilters && (
-                            <Button variant="ghost" size="sm" onClick={clearFilters}>
-                                <X className="h-4 w-4 mr-1" />
-                                Clear
-                            </Button>
-                        )}
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-                        <div className="space-y-2">
-                            <Label>Search</Label>
-                            <div className="relative">
-                                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                                <Input
-                                    placeholder="Search approvals..."
-                                    value={search}
-                                    onChange={(e) => {
-                                        setSearch(e.target.value)
-                                        setPage(0)
-                                    }}
-                                    className="pl-8"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label>Status</Label>
-                            <Select
-                                value={statusFilter}
-                                onValueChange={(v) => {
-                                    setStatusFilter(v as StatusFilter)
-                                    setPage(0)
-                                }}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="All statuses" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Statuses</SelectItem>
-                                    {APPROVAL_STATUSES.map((status) => (
-                                        <SelectItem key={status} value={status}>
-                                            {status.replace(/_/g, " ")}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label>Type</Label>
-                            <Select
-                                value={typeFilter}
-                                onValueChange={(v) => {
-                                    setTypeFilter(v as TypeFilter)
-                                    setPage(0)
-                                }}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="All types" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Types</SelectItem>
-                                    {APPROVAL_TYPES.map((type) => (
-                                        <SelectItem key={type} value={type}>
-                                            {type.replace(/_/g, " ")}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label>Scope</Label>
-                            <Select
-                                value={showMyRequestsOnly ? "mine" : "all"}
-                                onValueChange={(v) => {
-                                    setShowMyRequestsOnly(v === "mine")
-                                    setPage(0)
-                                }}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Approvals</SelectItem>
-                                    <SelectItem value="mine">My Requests Only</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="flex items-end">
-                            <div className="text-sm text-muted-foreground">
-                                {totalCount} result{totalCount !== 1 ? "s" : ""}
-                            </div>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+            {/* Filters: one toolbar sized to its controls, as the list pages have. A
+                titled card of labelled fields stood 240px tall over the table. */}
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+                <div className="relative w-64">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        aria-label="Search approvals"
+                        placeholder="Search approvals..."
+                        value={search}
+                        onChange={(e) => {
+                            setSearch(e.target.value)
+                            setPage(0)
+                        }}
+                        className="pl-8"
+                    />
+                </div>
+                <Select
+                    value={statusFilter}
+                    onValueChange={(v) => {
+                        setStatusFilter(v as StatusFilter)
+                        setPage(0)
+                    }}
+                >
+                    <SelectTrigger className="w-44" aria-label="Status">
+                        <SelectValue placeholder="All statuses" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All statuses</SelectItem>
+                        {APPROVAL_STATUSES.map((status) => (
+                            <SelectItem key={status} value={status}>
+                                {enumLabel(status)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
+                    value={typeFilter}
+                    onValueChange={(v) => {
+                        setTypeFilter(v as TypeFilter)
+                        setPage(0)
+                    }}
+                >
+                    <SelectTrigger className="w-48" aria-label="Type">
+                        <SelectValue placeholder="All types" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All types</SelectItem>
+                        {APPROVAL_TYPES.map((type) => (
+                            <SelectItem key={type} value={type}>
+                                {enumLabel(type)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select
+                    value={showMyRequestsOnly ? "mine" : "all"}
+                    onValueChange={(v) => {
+                        setShowMyRequestsOnly(v === "mine")
+                        setPage(0)
+                    }}
+                >
+                    <SelectTrigger className="w-44" aria-label="Whose">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All approvals</SelectItem>
+                        <SelectItem value="mine">My requests only</SelectItem>
+                    </SelectContent>
+                </Select>
+                {hasActiveFilters && (
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                        <X className="h-4 w-4 mr-1" />
+                        Clear
+                    </Button>
+                )}
+                <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+                    {totalCount} result{totalCount !== 1 ? "s" : ""}
+                </span>
+            </div>
 
             {/* Results Table */}
             <Card>
