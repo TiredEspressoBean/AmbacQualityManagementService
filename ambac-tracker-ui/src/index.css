@@ -132,8 +132,8 @@
      one hue each so a day's mix reads at a glance. Mid-tones used as markers and
      tints, so one value serves both themes. */
   --cal-holiday: oklch(0.637 0.237 25.331);
-  --cal-shutdown: oklch(0.577 0.245 27.325);
-  --cal-inventory: oklch(0.705 0.213 47.604);
+  --cal-shutdown: oklch(0.591 0.293 322.896);
+  --cal-inventory: oklch(0.704 0.14 182.503);
   --cal-pto: oklch(0.769 0.188 70.08);
   --cal-sick: oklch(0.75 0.183 55.934);
   --cal-training: oklch(0.606 0.25 292.717);
