@@ -569,7 +569,7 @@ function CreateCapaForm() {
                                     name="assigned_to"
                                     render={({ field }) => {
                                         return (
-                                            <FormItem className="flex flex-col">
+                                            <FormItem>
                                                 <FormLabel>Assigned To</FormLabel>
                                                 <FormControl>
                                                     <Combobox
@@ -599,7 +599,7 @@ function CreateCapaForm() {
                                     control={form.control}
                                     name="due_date"
                                     render={({ field }) => (
-                                        <FormItem className="flex flex-col">
+                                        <FormItem>
                                             <FormLabel>Due Date</FormLabel>
                                             <Popover>
                                                 <PopoverTrigger asChild>
@@ -653,7 +653,7 @@ function CreateCapaForm() {
                                         name="part"
                                         render={({ field }) => {
                                             return (
-                                                <FormItem className="flex flex-col">
+                                                <FormItem>
                                                     <FormLabel>Part</FormLabel>
                                                     <FormControl>
                                                         <Combobox
@@ -680,7 +680,7 @@ function CreateCapaForm() {
                                         name="step"
                                         render={({ field }) => {
                                             return (
-                                                <FormItem className="flex flex-col">
+                                                <FormItem>
                                                     <FormLabel>Process Step</FormLabel>
                                                     <FormControl>
                                                         <Combobox
@@ -705,7 +705,7 @@ function CreateCapaForm() {
                                         name="work_order"
                                         render={({ field }) => {
                                             return (
-                                                <FormItem className="flex flex-col">
+                                                <FormItem>
                                                     <FormLabel>Work Order</FormLabel>
                                                     <FormControl>
                                                         <Combobox
@@ -817,7 +817,8 @@ function CreateCapaForm() {
                             {/* Initial Root Cause Analysis Section */}
                             <Collapsible open={rcaOpen} onOpenChange={setRcaOpen}>
                                 <CollapsibleTrigger asChild>
-                                    <Button variant="ghost" className="w-full justify-between p-4 h-auto">
+                                    {/* Flush left like the other section headings (p-4 indented it). */}
+                                    <Button variant="ghost" className="h-auto w-full justify-between px-0 py-2 hover:bg-transparent">
                                         <div className="text-left">
                                             <h3 className="text-lg font-medium">Initial Root Cause Analysis</h3>
                                             <p className="text-sm text-muted-foreground font-normal">

@@ -1,6 +1,7 @@
 "use client";
 
 import { Combobox } from "@/components/ui/combobox";
+import { RecordHistoryCard } from "@/components/data-management/RecordHistoryCard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useForm, type Resolver } from "react-hook-form";
@@ -569,6 +570,12 @@ export default function EditCalibrationRecordFormPage() {
                     </div>
                 </form>
             </Form>
+            {/* Who changed the record and when: a regulated record an auditor asks about. */}
+            {mode === "edit" && recordId && (
+                <div className="py-6">
+                    <RecordHistoryCard endpoint="CalibrationRecords" id={recordId} model="calibrationrecord" />
+                </div>
+            )}
         </div>
     );
 }

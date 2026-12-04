@@ -85,6 +85,13 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
     const queryClient = useQueryClient()
     const { has: hasPerm } = usePermissionSet()
     const { data: authUser } = useAuthUser()
+    // The RCA is plan work: it waits while a Major/Critical CAPA's plan is pending or
+    // rejected (services/qms/capa.capa_plan_refusal), so say so instead of offering it.
+    const planHeld = capa?.approval_status === "PENDING"
+        ? "The root-cause analysis waits until a QA Manager approves the plan (Approval tab)."
+        : capa?.approval_status === "REJECTED"
+            ? "The plan was rejected: revise it and request approval again before the root-cause analysis."
+            : null
     // Approving an RCA verifies its root cause (services/qms/rca.approve_rca), under
     // the independence rule: its conductor may approve it only where the CAPA allows
     // self-verification, and then with a justification on record.
@@ -358,11 +365,12 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
                     </CardHeader>
                     {/* Gated like Add RCA below — a read-only role (Auditor) was offered it. */}
                     {hasPerm("add_rcarecord") && (
-                        <CardContent>
-                            <Button onClick={handleOpenDialog}>
+                        <CardContent className="space-y-2">
+                            <Button onClick={handleOpenDialog} disabled={!!planHeld}>
                                 <Plus className="h-4 w-4 mr-2" />
                                 Start RCA
                             </Button>
+                            {planHeld && <p className="text-sm text-muted-foreground">{planHeld}</p>}
                         </CardContent>
                     )}
                 </Card>
@@ -378,7 +386,8 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
                     <h3 className="text-lg font-semibold">Root Cause Analysis Records</h3>
                     {/* Only for those who may create one — a read-only role was offered it. */}
                     {hasPerm("add_rcarecord") && (
-                        <Button variant="outline" size="sm" onClick={handleOpenDialog}>
+                        <Button variant="outline" size="sm" onClick={handleOpenDialog}
+                                disabled={!!planHeld} title={planHeld ?? undefined}>
                             <Plus className="h-4 w-4 mr-2" />
                             Add RCA
                         </Button>

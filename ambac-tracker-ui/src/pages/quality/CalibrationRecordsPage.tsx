@@ -68,7 +68,8 @@ export function CalibrationRecordsPage() {
                 col({
                     header: "Result",
                     renderCell: (record) => (
-                        <div className="space-y-1">
+                        // A column, left-aligned: the badge is inline, so the link sat loose under it.
+                        <div className="flex flex-col items-start gap-1">
                             <StatusBadge
                                 status={record.result?.toUpperCase() || 'PASS'}
                                 label={record.result_display}
