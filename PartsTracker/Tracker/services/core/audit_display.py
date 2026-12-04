@@ -109,7 +109,10 @@ def _plant_time(value, tz) -> str:
         # auditlog writes a datetime as naive UTC.
         from datetime import timezone as dt_timezone
         dt = dt.replace(tzinfo=dt_timezone.utc)
-    return dt.astimezone(tz).strftime('%b %d, %Y %H:%M')
+    # The app's date-time shape ("Oct 27, 2026, 9:03 AM", formatDateTime on the page),
+    # so a history entry reads like the card beside it, not "Oct 27, 2026 09:03".
+    local = dt.astimezone(tz)
+    return f"{local:%b} {local.day}, {local.year}, {local.hour % 12 or 12}:{local:%M} {local:%p}"
 
 
 def _is_structured(value) -> bool:

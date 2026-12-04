@@ -107,8 +107,8 @@ class PartHistoryTests(TenantTestCase):
         with tenant_context(self.tenant_a):
             changes = display_changes(entry, {})
         self.assertEqual([(c.field, c.old, c.new) for c in changes],
-                         [("exited at", None, "Oct 27, 2026 09:03"),  # CDT, not raw UTC
-                          ("started at", None, "Oct 27, 2026 08:00")])
+                         [("exited at", None, "Oct 27, 2026, 9:03 AM"),  # CDT, not raw UTC
+                          ("started at", None, "Oct 27, 2026, 8:00 AM")])
 
     def test_a_json_value_reads_as_changed_and_a_stray_timestamp_as_a_time(self):
         """The audit log page reads these (walk 2026-12-03): a JSON blob was dumped raw
@@ -126,4 +126,4 @@ class PartHistoryTests(TenantTestCase):
             changes = display_changes(entry, {})
         self.assertEqual([(c.field, c.old, c.new) for c in changes],
                          [("sampling context", None, "changed"),
-                          ("removed field seen at", None, "Dec 03, 2026 09:14")])
+                          ("removed field seen at", None, "Dec 3, 2026, 9:14 AM")])
