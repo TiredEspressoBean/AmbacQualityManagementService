@@ -28,12 +28,15 @@ const OPEN_ZOOM = 0.8;
 /** MiniMap color based on node type — the node kinds' own tokens (the minimap sets
  *  fill through `style`, so a CSS variable resolves). */
 function getNodeColor(node: Node): string {
+  // Node types are the flowNodeTypes keys: uppercase.
   switch (node.type) {
-    case 'start': return 'var(--flow-start)';
-    case 'decision': return 'var(--flow-decision)';
-    case 'terminal': return 'var(--success)';
-    case 'rework': return 'var(--flow-rework)';
-    case 'timer': return 'var(--flow-timer)';
+    case 'START': return 'var(--flow-start)';
+    case 'DECISION': return 'var(--flow-decision)';
+    case 'TERMINAL': return 'var(--success)';
+    case 'REWORK': return 'var(--flow-rework)';
+    case 'TIMER': return 'var(--flow-timer)';
+    case 'RECEIVING': return 'var(--flow-receiving)';
+    case 'REPAIR': return 'var(--flow-repair)';
     default: return 'var(--muted-foreground)';
   }
 }
