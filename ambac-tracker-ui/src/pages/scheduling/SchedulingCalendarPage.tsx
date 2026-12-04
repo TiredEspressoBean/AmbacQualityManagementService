@@ -92,13 +92,22 @@ const KIND_COLOR: Record<string, string> = {
   HEADCOUNT_LOW: "var(--cal-headcount-low)",
   HEADCOUNT_CRIT: "var(--cal-headcount-crit)",
 };
+const CLOSURE_KINDS = new Set(["HOLIDAY", "SHUTDOWN", "INVENTORY"]);
+// The headcount chip: a 12% tint with coloured text, and "very short" a solid chip,
+// so the two fuchsias differ by weight as well as shade. One function for the cell
+// and its legend swatch.
+const headcountChipStyle = (status: string) => status === "HEADCOUNT_CRIT"
+  ? { color: "var(--background)", backgroundColor: KIND_COLOR[status] }
+  // color-mix, not a hex alpha suffix: the colour is a theme var.
+  : { color: KIND_COLOR[status], backgroundColor: `color-mix(in oklch, ${KIND_COLOR[status]} 12%, transparent)` };
 // The legend's names, one per KIND_COLOR key: the legend is built from KIND_COLOR, so
 // every colour drawn has a key (shutdown and inventory had none).
 const KIND_LABEL: Record<keyof typeof KIND_COLOR, string> = {
   HOLIDAY: "Holiday", SHUTDOWN: "Shutdown", INVENTORY: "Inventory",
   PTO: "PTO", SICK: "Sick", TRAINING: "Training", MEETING: "Meeting", BREAK: "Break", OTHER: "Other",
   OVERTIME: "Overtime",
-  HEADCOUNT_OK: "Headcount (in/rostered)", HEADCOUNT_LOW: "Short", HEADCOUNT_CRIT: "Very short",
+  HEADCOUNT_OK: "Headcount (in/rostered)", HEADCOUNT_LOW: "Short (1 out, or 80%+ in)",
+  HEADCOUNT_CRIT: "Very short (under 80% in)",
 };
 // Day numbering follows the MODEL/solver convention: 0=Monday .. 6=Sunday
 // (Python `date.weekday()`), matching Shift.days_of_week and the shifts tab.
@@ -301,6 +310,16 @@ export function SchedulingCalendarPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closures, blocks, overtimes, users, shifts, viewedYear, viewedMonth,
       narrowed, shiftFilter, wcFilter, personFilter, wcMemberIds]);
+
+  // Plant-closure days tint their whole cell in the closure kind's colour: a closure
+  // is a state of the day, and hue alone (a lone dot) didn't carry it (walk b39-3).
+  const closureTint = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of features) {
+      if (CLOSURE_KINDS.has(f.status.id)) map.set(dayKey(new Date(f.endAt)), f.status.color);
+    }
+    return map;
+  }, [features]);
 
   // ── Net headcount per day (company lens corner badge) ─────────────────────
   // "avail/rostered" for every WORKING day of the viewed month — the question
@@ -671,7 +690,16 @@ export function SchedulingCalendarPage() {
           .filter((k) => !(narrowed && k.startsWith("HEADCOUNT_")))
           .map((k) => (
           <span key={k} className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: KIND_COLOR[k] }} />
+            {/* Each swatch drawn the way the grid draws its kind: closures a tinted
+                cell, headcount a chip, everything else a dot. */}
+            {k.startsWith("HEADCOUNT_") ? (
+              <span className="rounded px-1 text-[10px] font-medium tabular-nums" style={headcountChipStyle(k)}>n/n</span>
+            ) : CLOSURE_KINDS.has(k) ? (
+              <span className="h-3 w-4 rounded-sm border" style={{
+                backgroundColor: `color-mix(in oklch, ${KIND_COLOR[k]} 16%, transparent)`, borderColor: KIND_COLOR[k] }} />
+            ) : (
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: KIND_COLOR[k] }} />
+            )}
             {KIND_LABEL[k] ?? k}
           </span>
         ))}
@@ -736,14 +764,14 @@ export function SchedulingCalendarPage() {
                   features={features}
                   onDayClick={toggleDay}
                   selectedDates={selectedDates}
+                  dayTint={(date) => closureTint.get(dayKey(date))}
                   dayBadge={headcount ? (date) => {
                     const hc = headcount.get(dayKey(date));
                     if (!hc) return null;
                     return (
                       <span
                         className="rounded px-1 text-[10px] font-medium tabular-nums"
-                        // color-mix, not a hex alpha suffix: the colour is a theme var now.
-                        style={{ color: KIND_COLOR[hc.status], backgroundColor: `color-mix(in oklch, ${KIND_COLOR[hc.status]} 12%, transparent)` }}
+                        style={headcountChipStyle(hc.status)}
                         title={`${hc.avail} of ${hc.total} rostered available${hc.out ? ` · ${hc.out} out` : ""}`}
                       >
                         {hc.avail}/{hc.total}

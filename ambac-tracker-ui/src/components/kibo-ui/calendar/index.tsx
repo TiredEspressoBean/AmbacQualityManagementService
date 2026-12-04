@@ -196,6 +196,9 @@ export type CalendarBodyProps = {
   // Additive (UQMES): corner badge (top-right, opposite the day number) for
   // day-level metrics (e.g. net headcount). Return null for no badge.
   dayBadge?: (date: Date) => ReactNode;
+  // Additive (UQMES): a colour that tints the whole day cell (plant closures), so a
+  // day-level state reads by form rather than by an 8px dot's hue. Null for none.
+  dayTint?: (date: Date) => string | null | undefined;
 };
 
 export const CalendarBody = ({
@@ -204,6 +207,7 @@ export const CalendarBody = ({
   onDayClick,
   selectedDates,
   dayBadge,
+  dayTint,
 }: CalendarBodyProps) => {
   const [month] = useCalendarMonth();
   const [year] = useCalendarYear();
@@ -275,6 +279,8 @@ export const CalendarBody = ({
     const featuresForDay = featuresByDay[day] || [];
     const cellDate = new Date(year, month, day);
     const isSelected = selectedDates?.some((d) => isSameDay(d, cellDate));
+    // The selection's own background wins over a tint.
+    const tint = isSelected ? null : dayTint?.(cellDate);
 
     days.push(
       <div
@@ -283,6 +289,7 @@ export const CalendarBody = ({
           onDayClick && "cursor-pointer hover:bg-accent/50",
           isSelected && "bg-primary/15 ring-1 ring-inset ring-primary"
         )}
+        style={tint ? { backgroundColor: `color-mix(in oklch, ${tint} 16%, transparent)` } : undefined}
         key={day}
         onClick={onDayClick ? (event) => onDayClick(cellDate, event) : undefined}
       >
