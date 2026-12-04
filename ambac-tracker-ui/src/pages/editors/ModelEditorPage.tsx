@@ -346,8 +346,32 @@ const SWITCH_FILTERS = new Set(["exclude_terminal"]);
 
 // The sticky right-hand cell draws its own row separator (the inset shadow): with
 // collapsed borders the row's border-b broke at the sticky column (walk 2026-12-03).
+// Its edge shadow shows only while the table scrolls sideways: with everything in view
+// it made the pinned column read as a separate box (walk 2026-12-03). The wrapper
+// carries data-overflowing (see useHorizontalOverflow).
 const STICKY_BODY_CELL =
-    "sticky right-0 z-10 bg-background shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1),inset_0_-1px_0_var(--color-border)]";
+    "sticky right-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--color-border)] group-data-[overflowing=true]/scroll:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1),inset_0_-1px_0_var(--color-border)]";
+const STICKY_HEAD_CELL =
+    "sticky right-0 z-10 bg-background group-data-[overflowing=true]/scroll:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]";
+
+/** Whether the element is wider inside than it shows (scrolls sideways), kept current
+ *  as it or its content resizes. */
+function useHorizontalOverflow<T extends HTMLElement>() {
+    // A callback ref (an element in state): the wrapper may mount after the first
+    // render (loading, empty), and a plain ref's effect would never see it.
+    const [el, ref] = useState<T | null>(null);
+    const [overflowing, setOverflowing] = useState(false);
+    useEffect(() => {
+        if (!el) return;
+        const check = () => setOverflowing(el.scrollWidth > el.clientWidth + 1);
+        check();
+        const ro = new ResizeObserver(check);
+        ro.observe(el);
+        if (el.firstElementChild) ro.observe(el.firstElementChild);
+        return () => ro.disconnect();
+    }, [el]);
+    return [ref, overflowing] as const;
+}
 
 function filterHeading(display: string): string {
     const renamed = FILTER_RENAMES[display.trim().toLowerCase()];
@@ -527,6 +551,7 @@ export function ModelEditorPage<T extends { id: string | number }>({
     const bulkEnabled = inDataManagement && typeof destroyFn === "function"
         && allows(metadata?.permissions?.delete) && !columns.some((c) => c.headerCell);
     const [selected, setSelected] = useState<Set<string | number>>(new Set());
+    const [scrollRef, overflowing] = useHorizontalOverflow<HTMLDivElement>();
     const [archiving, setArchiving] = useState(false);
     useEffect(() => { setSelected(new Set()); }, [offset, debouncedSearch, ordering, activeFilters, showArchived]);
     const archiveSelected = async () => {
@@ -864,7 +889,8 @@ export function ModelEditorPage<T extends { id: string | number }>({
                 is sticky-right so it stays visible while scrolling. */}
             <div className="flex items-start gap-6">
             <div className="min-w-0 flex-1 space-y-4">
-            <div className="relative w-full overflow-x-auto rounded-md border">
+            <div ref={scrollRef} data-overflowing={overflowing}
+                 className="group/scroll relative w-full overflow-x-auto rounded-md border">
                 <Table>
                     <TableCaption className="sr-only">{title} list</TableCaption>
                     <TableHeader>
@@ -890,16 +916,14 @@ export function ModelEditorPage<T extends { id: string | number }>({
                                     className={
                                         // Sticky-right only when there's no Actions column
                                         // to its right — otherwise the Actions column wins.
-                                        renderActions
-                                            ? undefined
-                                            : "sticky right-0 z-10 bg-background shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]"
+                                        renderActions ? undefined : STICKY_HEAD_CELL
                                     }
                                 >
                                     Details
                                 </TableHead>
                             )}
                             {renderActions && (
-                                <TableHead className="sticky right-0 z-10 bg-background text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
+                                <TableHead className={`${STICKY_HEAD_CELL} text-right`}>
                                     Actions
                                 </TableHead>
                             )}
