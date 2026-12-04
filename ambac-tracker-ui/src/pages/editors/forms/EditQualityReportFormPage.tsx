@@ -512,8 +512,8 @@ export default function EditQualityReportFormPage() {
                         )}
                     />
 
-                    {/* Archived */}
-                    <FormField
+                    {/* Archived: an existing record's; a new one is never created archived. */}
+                    {mode === "edit" && <FormField
                         control={form.control}
                         name="archived"
                         render={({ field }) => (
@@ -533,7 +533,7 @@ export default function EditQualityReportFormPage() {
                                 </div>
                             </FormItem>
                         )}
-                    />
+                    />}
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" asChild>

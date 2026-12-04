@@ -79,7 +79,10 @@ function FormItem({ className, ...props }: React.ComponentProps<"div">) {
     <FormItemContext.Provider value={{ id }}>
       <div
         data-slot="form-item"
-        className={cn("grid gap-2", className)}
+        // content-start (UQMES): stretched to a taller neighbour in a two-column row,
+        // the default align-content spread label/control/hint apart and the controls
+        // fell out of line across the row (New CAPA, equipment form).
+        className={cn("grid content-start gap-2", className)}
         {...props}
       />
     </FormItemContext.Provider>

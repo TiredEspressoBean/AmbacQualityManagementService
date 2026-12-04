@@ -93,7 +93,11 @@ export function CalibrationExposurePage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1">
                             <h1 className="text-2xl font-semibold">What {data.equipment_name} measured</h1>
-                            <p className="text-balance text-muted-foreground">{data.window_sentence}</p>
+                            {/* The server's sentence carries ISO dates (it also goes in the
+                                export); shown here, they read in the app's date format. */}
+                            <p className="text-balance text-muted-foreground">
+                                {data.window_sentence.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => formatDate(iso, iso))}
+                            </p>
                         </div>
                         <div className="flex gap-2">
                             {mayRaiseNcr && unitIds.length > 0 && (

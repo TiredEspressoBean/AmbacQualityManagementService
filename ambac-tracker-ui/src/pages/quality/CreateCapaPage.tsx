@@ -456,8 +456,10 @@ function CreateCapaForm() {
 
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-                            {/* Type and Severity Row */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Type and Severity Row. items-start: stretched to the taller
+                                column (Severity's two-line hint), a FormItem's own grid
+                                spread its rows and dropped Type's select ~7px. */}
+                            <div className="grid grid-cols-1 items-start md:grid-cols-2 gap-6">
                                 <FormField
                                     control={form.control}
                                     name="capa_type"
@@ -466,7 +468,7 @@ function CreateCapaForm() {
                                             <FormLabel required={required.capa_type}>CAPA Type</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue placeholder="Select type" />
                                                     </SelectTrigger>
                                                 </FormControl>
@@ -494,7 +496,7 @@ function CreateCapaForm() {
                                             <FormLabel required={required.severity}>Severity</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className="w-full">
                                                         <SelectValue placeholder="Select severity" />
                                                     </SelectTrigger>
                                                 </FormControl>
@@ -563,7 +565,7 @@ function CreateCapaForm() {
                             <Separator />
 
                             {/* Assignment Row */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="grid grid-cols-1 items-start md:grid-cols-2 gap-6">
                                 <FormField
                                     control={form.control}
                                     name="assigned_to"
@@ -646,7 +648,7 @@ function CreateCapaForm() {
                                     </p>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="grid grid-cols-1 items-start md:grid-cols-3 gap-6">
                                     {/* Part */}
                                     <FormField
                                         control={form.control}
@@ -845,7 +847,7 @@ function CreateCapaForm() {
                                                     value={field.value || undefined}
                                                 >
                                                     <FormControl>
-                                                        <SelectTrigger>
+                                                        <SelectTrigger className="w-full">
                                                             <SelectValue placeholder="Select analysis method" />
                                                         </SelectTrigger>
                                                     </FormControl>

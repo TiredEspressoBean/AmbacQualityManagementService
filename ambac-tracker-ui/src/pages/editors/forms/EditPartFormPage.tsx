@@ -359,7 +359,8 @@ export default function PartFormPage() {
                     />
 
 
-                    <FormField
+                    {/* Archiving is for an existing record; a new one is never created archived. */}
+                    {mode === "edit" && <FormField
                         control={form.control}
                         name="archived"
                         render={({field}) => (
@@ -376,7 +377,7 @@ export default function PartFormPage() {
                                     <FormMessage/>
                                 </div>
                             </FormItem>)}
-                    />
+                    />}
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" asChild>
                             <Link to="/editor/parts">Cancel</Link>

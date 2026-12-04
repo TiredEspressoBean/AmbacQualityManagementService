@@ -448,7 +448,8 @@ function OrderFormBody({ isEditing, orderId, order }: {
                     />
                     )}
 
-                    <FormField
+                    {/* Archiving is for an existing order; a new one is never created archived. */}
+                    {isEditing && <FormField
                         control={form.control}
                         name="archived"
                         render={({ field }) => (
@@ -469,7 +470,7 @@ function OrderFormBody({ isEditing, orderId, order }: {
                                 </div>
                             </FormItem>
                         )}
-                    />
+                    />}
 
                     {/* Order lines — the order's contents, edited with its header rather
                         than on a page of their own. Header-plus-lines is one document:
