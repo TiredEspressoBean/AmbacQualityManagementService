@@ -213,7 +213,8 @@ export function RecordHistoryCard({ endpoint, id, model }: {
                         {events.map((ev, evIdx) => (
                             <li key={ev.key} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                                 <div className="w-28 shrink-0 space-y-1">
-                                    <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label[ev.kind]}</div>
+                                    {/* Sentence case, not CSS caps: "CREATED" read as a raw code. */}
+                                    <div className="text-xs font-medium text-muted-foreground">{label[ev.kind]}</div>
                                     {versionsData && versionsData.length > 1 && (
                                         <Badge variant="outline" className="tabular-nums">rev {ev.version}</Badge>
                                     )}

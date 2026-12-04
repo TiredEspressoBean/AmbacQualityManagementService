@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { QRMeasurementsSection } from "./QRMeasurementsSection";
 import { CAPA_DECISION_LABEL } from "@/lib/quality-labels";
 
@@ -14,8 +15,9 @@ function NcrCard({ report }: { report: Record<string, unknown> }) {
     const ncrId = report.ncr ? String(report.ncr) : null;
     const decision = (report.capa_decision as string | null) ?? null;
     return (
-        <Card>
-            <CardHeader className="pb-2">
+        // Compact: the card's default gap and padding left ~40px of air around a line.
+        <Card className="gap-2 py-4">
+            <CardHeader className="pb-0">
                 <CardTitle className="flex items-center gap-2 text-base">
                     NCR
                     {ncrId && (decision
@@ -44,10 +46,15 @@ function NcrCard({ report }: { report: Record<string, unknown> }) {
 /** The inspection record's lower section: its NCR (failures only), then the
  *  measurements. */
 export function QRDetailSections({ modelData }: { modelData: Record<string, unknown> }) {
+    const hasNcr = modelData.status === "FAIL";
+    const hasMeasurements = ((modelData.measurements as unknown[] | undefined) ?? []).length > 0;
+    if (!hasNcr && !hasMeasurements) return null;
+    // Above the fields: one divider under the block, none above it.
     return (
         <div className="space-y-4">
-            {modelData.status === "FAIL" && <NcrCard report={modelData} />}
+            {hasNcr && <NcrCard report={modelData} />}
             <QRMeasurementsSection modelData={modelData} />
+            <Separator />
         </div>
     );
 }

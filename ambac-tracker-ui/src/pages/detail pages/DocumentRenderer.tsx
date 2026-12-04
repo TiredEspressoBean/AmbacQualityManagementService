@@ -41,8 +41,12 @@ const DocumentRenderer: React.FC<Props> = ({ modelData, loading = false }) => {
         );
     }
 
+    // No dot, no extension: a bare name ("Cert flow test results SHP-…") came back
+    // whole and was shown as the "extension".
     const getFileExtension = (filename: string) => {
-        return filename.split(".").pop()?.toLowerCase() || "";
+        const base = filename.split("/").pop() ?? "";
+        const dot = base.lastIndexOf(".");
+        return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
     };
 
     // Use URL pathname for extension detection to ignore query strings
@@ -53,7 +57,8 @@ const DocumentRenderer: React.FC<Props> = ({ modelData, loading = false }) => {
     } catch {
         pathname = modelData.file;
     }
-    const fileExtension = getFileExtension(modelData.file_name ?? pathname);
+    // The display name may carry no extension; the stored file's path then says.
+    const fileExtension = getFileExtension(modelData.file_name ?? "") || getFileExtension(pathname);
 
     const renderFileContent = () => {
         // Images
@@ -87,7 +92,9 @@ const DocumentRenderer: React.FC<Props> = ({ modelData, loading = false }) => {
             <div className="flex flex-col items-center justify-center h-[400px] text-center space-y-4">
                 <div className="text-4xl">📄</div>
                 <div className="space-y-2">
-                    <p className="text-sm font-medium">Preview not available for .{fileExtension} files</p>
+                    <p className="text-sm font-medium">
+                        {fileExtension ? `Preview not available for .${fileExtension} files` : "Preview not available for this file"}
+                    </p>
                     <p className="text-xs text-muted-foreground">Click the download link above to view this file</p>
                 </div>
             </div>

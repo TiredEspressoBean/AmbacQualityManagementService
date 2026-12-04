@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useQualityReports } from "@/hooks/useQualityReports";
 import { useRetrieveQuarantineDispositions } from "@/hooks/useRetrieveQuarantineDispositions";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge, getStatusLabel } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
 import { PartBlockersCard } from "@/components/parts/PartBlockersCard";
 import { PartReservationNotice } from "@/components/parts/PartReservationNotice";
@@ -146,9 +147,9 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
                                     >
                                         <span className="font-mono text-primary">{dispNumber}</span>
                                         <DispositionStateBadge state={state} />
-                                        {type && <span className="text-muted-foreground">{type}</span>}
+                                        {type && <span className="text-muted-foreground">{getStatusLabel(type)}</span>}
                                         {severity && severity !== "—" && (
-                                            <Badge variant="outline" className="text-xs">{severity}</Badge>
+                                            <StatusBadge status={severity} size="sm" />
                                         )}
                                         {updatedAt && (
                                             <span className="ml-auto text-xs text-muted-foreground">
@@ -166,27 +167,12 @@ function LinkedRecords({ modelData }: { modelData: { id?: string | number } }) {
     );
 }
 
-// Colour-coded status pill for a QR row — mirrors the shop-floor convention
-// (green = pass, red = fail, gray = pending). Keeps this file self-contained
-// rather than importing a shared StatusBadge whose exact API varies.
+// The app's StatusBadge: words and the shared colours ("Fail", not FAIL — these
+// were local pills printing the raw code).
 function QRStatusBadge({ status }: { status: string }) {
-    const tone =
-        status === "PASS"
-            ? "bg-success/15 text-foreground"
-            : status === "FAIL"
-                ? "bg-destructive/15 text-foreground"
-                : status === "REPAIR"
-                    ? "bg-info/15 text-foreground"
-                    : "bg-muted text-muted-foreground";
-    return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}>{status}</span>;
+    return <StatusBadge status={status} size="sm" />;
 }
 
 function DispositionStateBadge({ state }: { state: string }) {
-    const tone =
-        state === "CLOSED"
-            ? "bg-success/15 text-foreground"
-            : state === "IN_PROGRESS"
-                ? "bg-warning/15 text-foreground"
-                : "bg-muted text-muted-foreground";
-    return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}>{state}</span>;
+    return <StatusBadge status={state} size="sm" />;
 }

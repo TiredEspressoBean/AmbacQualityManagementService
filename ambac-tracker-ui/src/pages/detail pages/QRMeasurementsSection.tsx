@@ -1,6 +1,5 @@
 import { formatDateTime } from "@/lib/date-only";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
     Table,
     TableBody,
@@ -22,7 +21,8 @@ export function QRMeasurementsSection({ modelData }: { modelData: Record<string,
 
     return (
         <>
-            <Separator />
+            {/* No divider of its own: it leads the page now, and the one it drew above
+                sat stray at the top when there was no NCR card. */}
             <section className="space-y-3">
                 <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">

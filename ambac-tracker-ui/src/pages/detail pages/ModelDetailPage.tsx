@@ -3,6 +3,7 @@ import React, { useState, useMemo } from "react";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { classificationLabel } from "@/lib/classification";
 import { useRetrieveDocuments } from "@/hooks/useRetrieveDocuments";
 import type { components } from "@/lib/api/generated-types";
 type ApiDocument = components["schemas"]["Documents"];
@@ -12,7 +13,7 @@ import { api } from "@/lib/api/generated";
 import { CATALOG_LIMIT } from "@/lib/api/list-limits";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import AuditTrailComponent from "@/pages/detail pages/AuditTrail";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
 type InfoSection = {
     title: string;
@@ -117,8 +118,6 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                                                              RendererSidebarComponent,
                                                          }) => {
     const [selectedDocument, setSelectedDocument] = useState<DocumentWithSource | null>(null);
-    const navigate = useNavigate();
-    const goTo = (href: string) => navigate(splitHref(href) as Parameters<typeof navigate>[0]);
 
     // Filter action buttons based on their conditions
     const { has } = usePermissionSet();
@@ -248,14 +247,18 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                                 <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
                                     {fieldsConfig.headerExtras?.(modelData)}
                                     {visibleActionButtons.map((button, idx) => (
+                                        // Links, not buttons that navigate: they go somewhere,
+                                        // so they open in a new tab and show their target.
                                         <Button
                                             key={idx}
                                             variant={button.variant || "default"}
                                             size="sm"
-                                            onClick={() => goTo(button.getUrl(modelData))}
+                                            asChild
                                         >
-                                            {button.icon}
-                                            {button.getLabel?.(modelData) ?? button.label}
+                                            <Link {...(splitHref(button.getUrl(modelData)) as Parameters<typeof Link>[0])}>
+                                                {button.icon}
+                                                {button.getLabel?.(modelData) ?? button.label}
+                                            </Link>
                                         </Button>
                                     ))}
                                 </div>
@@ -349,7 +352,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                                                                         </a>
                                                                     </div>
                                                                     <div className="text-xs text-muted-foreground">
-                                                                        v{doc.version || 1} • {doc.classification || 'internal'}
+                                                                        v{doc.version || 1} • {classificationLabel(doc.classification || 'internal')}
                                                                     </div>
                                                                 </div>
                                                             </div>

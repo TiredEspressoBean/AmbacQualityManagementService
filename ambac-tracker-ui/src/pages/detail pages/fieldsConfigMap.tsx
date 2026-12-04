@@ -9,6 +9,7 @@ import { PartLinkedRecordsSection } from './PartLinkedRecordsSection';
 import { QRDetailSections } from './QRCapaDecisionSection';
 import { Link } from '@tanstack/react-router';
 import { enumLabel, formatDate, formatDateTime } from '@/lib/date-only';
+import { classificationLabel } from '@/lib/classification';
 
 // List of model types that have detail page configurations
 export const SUPPORTED_MODELS = [
@@ -19,10 +20,21 @@ export const SUPPORTED_MODELS = [
     'Documents', 'AuditLog'
 ];
 
+/** How an inspection record was sampled, in words: the values the services write. */
+const SAMPLING_METHOD_LABEL: Record<string, string> = {
+    receiving_aql: "Receiving AQL",
+    dwi_substep_submit: "DWI substep",
+    inline_dwi: "Inline DWI capture",
+    fpi_fail: "First-piece failure",
+    STATISTICAL: "Statistical",
+    manual: "Manual",
+};
+
 // Helper functions for common field renderers
 export const commonRenderers = {
-    date: (value: any) => formatDate(value),
-    datetime: (value: any) => formatDateTime(value),
+    // One line: in a narrow panel "Dec 2, / 2026" wrapped.
+    date: (value: any) => <span className="whitespace-nowrap">{formatDate(value)}</span>,
+    datetime: (value: any) => <span className="whitespace-nowrap">{formatDateTime(value)}</span>,
     boolean: (value: any) => value ? 'Yes' : 'No',
     percentage: (value: any) => value ? `${Number(value).toFixed(1)}%` : '—',
     // Handle UUID fields that might come as URLs, objects, or plain IDs
@@ -249,7 +261,8 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                             latest_status?: string | null;
                             error_count?: number;
                         };
-                        const status = info.latest_status ?? '—';
+                        // "Fail", not FAIL.
+                        const status = info.latest_status ? getStatusLabel(info.latest_status) : '—';
                         const count = info.error_count ?? 0;
                         if (status === '—' && count === 0) return '—';
                         const text = count > 0
@@ -1056,8 +1069,16 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                                 : 'bg-warning/15 text-foreground';
                         return <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${tone}`}>{value || status}</span>;
                     },
-                    part_info: (info) => {
-                        if (!info) return '—';
+                    part_info: (info, data) => {
+                        // A receiving report is about a material lot, not a part: name the lot.
+                        if (!info) {
+                            if (!data?.material_lot) return '—';
+                            return (
+                                <Link to="/production/material-lots/$lotId" params={{ lotId: String(data.material_lot) }} className="link font-medium">
+                                    {data.part_display || 'Material lot'}
+                                </Link>
+                            );
+                        }
                         const label = info.erp_id || `#${info.id}`;
                         // "Quarantined", not QUARANTINED.
                         const suffix = info.status ? ` · ${enumLabel(info.status)}` : '';
@@ -1082,8 +1103,10 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         if (!info) return '—';
                         return info.type ? `${info.name} (${info.type})` : info.name;
                     },
-                    // "Manual", not manual.
-                    sampling_method: (value) => value ? enumLabel(String(value)) : '—',
+                    // Named, not de-snaked ("Receiving aql" lost its acronym).
+                    sampling_method: (value) => value
+                        ? (SAMPLING_METHOD_LABEL[String(value)] ?? enumLabel(String(value)))
+                        : '—',
                     detected_by_info: (info) => info ? (info.full_name || info.username) : '—',
                     verified_by_info: (info) => info ? (info.full_name || info.username) : '—',
                     operators_info: (operators) => {
@@ -1410,6 +1433,7 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     created_at: commonRenderers.datetime,
                     updated_at: commonRenderers.datetime,
                     is_image: commonRenderers.boolean,
+                    classification: (value) => value ? classificationLabel(String(value)) : '—',
                     file_size: (value) => value ? `${(value / 1024).toFixed(2)} KB` : '—',
                 },
                 fetcher: (id) => api.api_Documents_retrieve({ params: { id } }),
