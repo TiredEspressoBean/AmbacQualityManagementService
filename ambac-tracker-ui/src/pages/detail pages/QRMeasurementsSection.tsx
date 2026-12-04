@@ -93,7 +93,9 @@ type MeasurementRow = {
 
 function formatValue(m: MeasurementRow): string {
     if (m.definition_info?.type === "PASS_FAIL") {
-        return m.value_pass_fail ?? "—";
+        // Words, as the Result badge beside it ("Fail", not FAIL).
+        const v = m.value_pass_fail;
+        return v === "PASS" ? "Pass" : v === "FAIL" ? "Fail" : (v ?? "—");
     }
     if (m.value_numeric == null) return "—";
     const unit = m.definition_info?.unit ?? "";
