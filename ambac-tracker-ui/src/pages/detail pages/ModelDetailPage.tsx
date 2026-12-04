@@ -37,6 +37,8 @@ function splitHref(href: string): { to: string; search?: Record<string, string> 
 
 type ActionButton = {
     label: string;
+    /** A label from the record ("Open NCR-2026-0012"), over `label` when given. */
+    getLabel?: (modelData: ModelData) => string;
     icon?: React.ReactNode;
     variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
     // Function that returns the URL to navigate to, receives modelData
@@ -68,6 +70,9 @@ export type FieldsConfig = {
     relatedModels?: RelatedModel[];
     // Action buttons to display in the header
     actionButtons?: ActionButton[];
+    // Linked records above the fields, for a record whose headline is what it links
+    // to (an inspection record's NCR and readings).
+    linkedRecordsFirst?: boolean;
     // Anything else for the header's right side that isn't a navigation button —
     // e.g. the part page's as-built Traveler report.
     headerExtras?: (modelData: any) => React.ReactNode;
@@ -250,7 +255,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                                             onClick={() => goTo(button.getUrl(modelData))}
                                         >
                                             {button.icon}
-                                            {button.label}
+                                            {button.getLabel?.(modelData) ?? button.label}
                                         </Button>
                                     ))}
                                 </div>
@@ -258,14 +263,18 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                         </div>
                     </div>
 
-                    {/* Content sections */}
-                    <div className="px-6 py-4 space-y-6">
+                    {/* Content sections. A container: the fields go two-up when the panel
+                        is wide enough, not one long label/value column. */}
+                    <div className="@container px-6 py-4 space-y-6">
+                        {fieldsConfig.linkedRecordsFirst && fieldsConfig.subcomponents?.LinkedRecordsComponent && (
+                            <fieldsConfig.subcomponents.LinkedRecordsComponent modelData={modelData} />
+                        )}
                         {fieldsConfig.sections.info.map((section, idx) => (
                             <section key={idx} className="space-y-3">
                                 <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                                     {section.title}
                                 </h3>
-                                <div className="grid grid-cols-1 gap-y-2">
+                                <div className="grid grid-cols-1 gap-x-6 gap-y-2 @xl:grid-cols-2">
                                     {section.fields.map((field) =>
                                         field in modelData ? (
                                             <div key={field} className="flex flex-col gap-0.5 text-sm min-w-0">
@@ -284,7 +293,7 @@ const ModelDetailPage: React.FC<ModelDetailPageProps> = ({
                         ))}
 
                         {/* Linked records section — QRs, dispositions, etc. — for models that opt in. */}
-                        {fieldsConfig.subcomponents?.LinkedRecordsComponent && (
+                        {!fieldsConfig.linkedRecordsFirst && fieldsConfig.subcomponents?.LinkedRecordsComponent && (
                             <fieldsConfig.subcomponents.LinkedRecordsComponent modelData={modelData} />
                         )}
 

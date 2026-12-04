@@ -124,7 +124,8 @@ function trimTrailingZeros(s: string): string {
 }
 
 function SpecBadge({ inSpec, type }: { inSpec: boolean; type?: string }) {
-    const label = type === "PASS_FAIL" ? (inSpec ? "PASS" : "FAIL") : inSpec ? "IN SPEC" : "OUT OF SPEC";
+    // Words, as the app's other badges ("Pass", not PASS).
+    const label = type === "PASS_FAIL" ? (inSpec ? "Pass" : "Fail") : inSpec ? "In spec" : "Out of spec";
     const tone = inSpec
         ? "bg-success/15 text-foreground"
         : "bg-destructive/15 text-foreground";

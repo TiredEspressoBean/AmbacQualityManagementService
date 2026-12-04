@@ -287,9 +287,9 @@ function HeatMapSelection({
                         </p>
                     </div>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        <span>{totalPartTypes} part types</span>
-                        <span>{totalModels} models</span>
-                        <span>{totalAnnotations} defects</span>
+                        <span>{totalPartTypes} part type{totalPartTypes !== 1 ? "s" : ""}</span>
+                        <span>{totalModels} model{totalModels !== 1 ? "s" : ""}</span>
+                        <span>{totalAnnotations} defect{totalAnnotations !== 1 ? "s" : ""}</span>
                     </div>
                 </div>
             </div>
@@ -499,7 +499,9 @@ function HeatMapViewerContent({
     const containerRef = useRef<HTMLDivElement>(null);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [annotationsExpanded, setAnnotationsExpanded] = useState(true);
+    // Starts closed: the panel overlays the canvas, and open on load it sat over the
+    // model it lists defects for. The list button (with its count) opens it.
+    const [annotationsExpanded, setAnnotationsExpanded] = useState(false);
 
     // Editing state
     const [isEditing, setIsEditing] = useState(false);

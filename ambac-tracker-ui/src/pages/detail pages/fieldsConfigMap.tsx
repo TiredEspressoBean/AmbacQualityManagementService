@@ -8,7 +8,7 @@ import { ReportButton } from '@/components/reports/ReportButton';
 import { PartLinkedRecordsSection } from './PartLinkedRecordsSection';
 import { QRDetailSections } from './QRCapaDecisionSection';
 import { Link } from '@tanstack/react-router';
-import { formatDate, formatDateTime } from '@/lib/date-only';
+import { enumLabel, formatDate, formatDateTime } from '@/lib/date-only';
 
 // List of model types that have detail page configurations
 export const SUPPORTED_MODELS = [
@@ -69,12 +69,15 @@ export const createModelConfig = (config: {
     }>;
     actionButtons?: Array<{
         label: string;
+        getLabel?: (modelData: any) => string;
         variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
         getUrl: (modelData: any) => string;
         condition?: (modelData: any) => boolean;
         permission?: string;
     }>;
     linkedRecordsComponent?: React.FC<{ modelData: any }>;
+    /** Render the linked records above the fields rather than under them. */
+    linkedRecordsFirst?: boolean;
 }): FieldsConfig => {
     const {
         fields,
@@ -87,6 +90,7 @@ export const createModelConfig = (config: {
         relatedModels = [],
         actionButtons = [],
         linkedRecordsComponent,
+        linkedRecordsFirst = false,
     } = config;
 
     return {
@@ -103,6 +107,7 @@ export const createModelConfig = (config: {
         },
         relatedModels,
         actionButtons,
+        linkedRecordsFirst,
         subcomponents: {
             ...(includeDocuments && { DocumentsSectionComponent: DocumentsSection }),
             ...(includeAudit && { AuditTrailComponent: AuditTrail }),
@@ -1034,7 +1039,8 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     part_info: (info) => {
                         if (!info) return '—';
                         const label = info.erp_id || `#${info.id}`;
-                        const suffix = info.status ? ` · ${info.status}` : '';
+                        // "Quarantined", not QUARANTINED.
+                        const suffix = info.status ? ` · ${enumLabel(info.status)}` : '';
                         if (!info.id) return `${label}${suffix}`;
                         return (
                             <Link to="/details/$model/$id" params={{ model: 'Parts', id: String(info.id) }} className="link font-medium">
@@ -1056,6 +1062,8 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         if (!info) return '—';
                         return info.type ? `${info.name} (${info.type})` : info.name;
                     },
+                    // "Manual", not manual.
+                    sampling_method: (value) => value ? enumLabel(String(value)) : '—',
                     detected_by_info: (info) => info ? (info.full_name || info.username) : '—',
                     verified_by_info: (info) => info ? (info.full_name || info.username) : '—',
                     operators_info: (operators) => {
@@ -1122,13 +1130,16 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                     // No single-machine documents link — equipment is role-tagged
                     // on equipment_links, not a single FK.
                 ],
+                // A failure's next step is its NCR (every FAIL is on one, and the CAPA
+                // call is made there), so that's the primary action; no "Create CAPA"
+                // here, and a pass has nothing to raise.
                 actionButtons: [
                     {
-                        label: 'Create CAPA',
+                        label: 'Open NCR',
+                        getLabel: (modelData) => modelData.ncr_number ? `Open ${modelData.ncr_number}` : 'Open NCR',
                         variant: 'default',
-                        getUrl: (modelData) => `/quality/capas/new?quality_reports=${modelData.id}`,
-                        condition: (modelData) => modelData.status === 'FAIL',
-                        permission: 'initiate_capa',
+                        getUrl: (modelData) => `/quality/ncrs/${modelData.ncr}`,
+                        condition: (modelData) => modelData.status === 'FAIL' && !!modelData.ncr,
                     },
                     {
                         label: 'Edit Report',
@@ -1136,7 +1147,9 @@ export const getFieldsConfigForModel = (modelType: string): FieldsConfig => {
                         getUrl: (modelData) => `/editor/quality-reports/${modelData.id}/edit`,
                     },
                 ],
+                // The NCR and the readings are the record's headline: above the fields.
                 linkedRecordsComponent: QRDetailSections,
+                linkedRecordsFirst: true,
             });
 
         case 'quarantinedisposition':

@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ChevronDown, List } from "lucide-react";
 
@@ -24,16 +25,6 @@ export function AnnotationsList({
     onToggleExpanded,
     onAnnotationClick
 }: AnnotationsListProps) {
-    const getSeverityBadgeVariant = (severity?: string | null) => {
-        switch (severity) {
-            case "CRITICAL": return "destructive";
-            case "HIGH": return "destructive";
-            case "MEDIUM": return "secondary";
-            case "LOW": return "outline";
-            default: return "outline";
-        }
-    };
-
     return (
         <>
             {/* Floating List Button */}
@@ -89,9 +80,10 @@ export function AnnotationsList({
                                         <span className="font-medium text-sm">
                                             {annotation.defect_type || "Unknown"}
                                         </span>
-                                        <Badge variant={getSeverityBadgeVariant(annotation.severity)} className="text-xs">
-                                            {annotation.severity || "N/A"}
-                                        </Badge>
+                                        {/* The app's severity badge (words, one colour scale), not raw caps. */}
+                                        {annotation.severity
+                                            ? <StatusBadge status={annotation.severity.toUpperCase()} size="sm" />
+                                            : <span className="text-xs text-muted-foreground">No severity</span>}
                                     </div>
                                     {annotation.notes && (
                                         <p className="text-xs text-muted-foreground line-clamp-2">
