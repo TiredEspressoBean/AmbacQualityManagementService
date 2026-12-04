@@ -1,6 +1,5 @@
 import { Combobox } from "@/components/ui/combobox";
 import { useState, useEffect, useMemo, useRef, useCallback, type ComponentProps } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
