@@ -292,6 +292,8 @@ export default function ProcessFormPage() {
             </div>
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+                    {/* View-only when locked: typing into a form that can't save misleads. */}
+                    <fieldset disabled={locked} className="min-w-0 space-y-8">
                     <FormField
                         control={form.control}
                         name="name"
@@ -379,6 +381,7 @@ export default function ProcessFormPage() {
                             />
                         );
                     })}
+                    </fieldset>
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" asChild>
