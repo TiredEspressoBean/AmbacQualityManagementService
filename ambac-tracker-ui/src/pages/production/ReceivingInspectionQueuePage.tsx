@@ -35,7 +35,10 @@ export function ReceivingInspectionQueuePage() {
                 col({ header: "Lot #", renderCell: (l) => <span className="font-mono font-medium">{l.lot_number}</span> }),
                 col({ header: "Material", renderCell: (l) => l.material_type_name ?? l.material_description ?? "—" }),
                 col({ header: "Supplier", renderCell: (l) => l.supplier_name ?? "—" }),
-                col({ header: "Qty", renderCell: (l) => `${l.quantity ?? "—"} ${l.unit_of_measure ?? ""}`.trim() }),
+                // One line: "300 EA" wrapped its unit under the number.
+                col({ header: "Qty", renderCell: (l) => (
+                    <span className="whitespace-nowrap tabular-nums">{`${l.quantity ?? "—"} ${l.unit_of_measure ?? ""}`.trim()}</span>
+                ) }),
                 col({
                     header: "Status",
                     renderCell: (l) => (
@@ -49,7 +52,9 @@ export function ReceivingInspectionQueuePage() {
                 }),
             ]}
             renderActions={(l) => (
-                <div className="flex items-center gap-2">
+                // Right-aligned, the primary at one width: "Inspect" and "Review hold"
+                // sat at ragged edges down the column.
+                <div className="flex items-center justify-end gap-2">
                     {canExtend(l) && (
                         <Button size="sm" variant="outline" onClick={() => setExtendLot(l)}>
                             Extend shelf life
@@ -57,6 +62,7 @@ export function ReceivingInspectionQueuePage() {
                     )}
                     <Button
                         size="sm"
+                        className="min-w-28"
                         onClick={() => navigate({ to: "/production/receiving-inspection/$lotId", params: { lotId: String(l.id) } })}
                     >
                         {/* One action per state, as on Materials: a held lot is reviewed. */}

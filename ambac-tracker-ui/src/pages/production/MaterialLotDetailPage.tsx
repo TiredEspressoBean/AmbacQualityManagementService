@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatDate } from "@/lib/date-only";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileText, MapPin, Pencil, Tag } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileText, MapPin, Pencil, Tag } from "lucide-react";
 import { api } from "@/lib/api/generated";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,9 +83,12 @@ export function MaterialLotDetailPage() {
         <div className="mx-auto max-w-5xl space-y-4 p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <div className="text-sm text-muted-foreground">
-                        <Link to="/production/material-lots" className="hover:underline">Materials</Link> / lot
-                    </div>
+                    {/* A back link, as the other detail pages ("Materials / lot" read as a
+                        half-breadcrumb). */}
+                    <Link to="/production/material-lots"
+                          className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                        <ArrowLeft className="mr-1 h-4 w-4" /> Material lots
+                    </Link>
                     <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
                         <span className="font-mono">{l.lot_number}</span>
                         <Badge variant="outline">{STATUS_LABEL[l.status ?? ""] ?? l.status}</Badge>
@@ -251,7 +254,9 @@ export function MaterialLotDetailPage() {
 
             <div className="grid gap-4 md:grid-cols-2">
                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    {/* min-h-8 on both headers: the button made this one taller, and its
+                        centred title sat ~4px below "Reached" beside it. */}
+                    <CardHeader className="flex min-h-8 flex-row items-center justify-between pb-2">
                         <CardTitle className="text-base">Came from</CardTitle>
                         {/* Keyed wrong at receipt, and nothing taken from it yet. */}
                         {hasPerm("change_materiallot") && l.status !== "ON_ORDER"
@@ -302,7 +307,7 @@ export function MaterialLotDetailPage() {
                 </Card>
 
                 <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-base">Reached</CardTitle></CardHeader>
+                    <CardHeader className="flex min-h-8 flex-row items-center pb-2"><CardTitle className="text-base">Reached</CardTitle></CardHeader>
                     <CardContent className="space-y-2 text-sm">
                         {(trace?.customers.length ?? 0) === 0 ? (
                             <p className="text-muted-foreground">No customer yet — nothing drawn from this lot has reached an order.</p>
