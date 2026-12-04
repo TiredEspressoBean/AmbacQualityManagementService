@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "@/lib/api/generated";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,7 +28,7 @@ import { useRetrievePartTypes } from "@/hooks/useRetrievePartTypes";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { CoreOrderSelect, ORDER_NONE } from "@/components/reman/CoreOrderSelect";
 import { DatePicker } from "@/components/ui/date-picker";
-import { ArrowLeft, Loader2, Package } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { matchKey } from "@/lib/query-filters";
 import { todayLocal } from "@/lib/date-only";
@@ -154,36 +153,20 @@ export function CoreReceiveFormPage() {
         createMutation.mutate(data);
     };
 
-    // A single-record form: the centred max-w-3xl card, as New work order.
+    // A single-record form: the shared create-form shell, as New work order.
     return (
-        <div className="container mx-auto max-w-3xl space-y-6 p-6">
-            <div className="flex items-center gap-4">
-                {/* Pulled left by the icon button's own padding, so the arrow lines up
-                    with the card's edge. */}
-                <Button variant="ghost" size="icon" className="-ml-2.5" asChild>
-                    <Link to="/reman/cores" aria-label="Back to cores">
-                        <ArrowLeft className="h-4 w-4" />
-                    </Link>
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold flex items-center gap-2">
-                        <Package className="h-6 w-6" />
-                        Receive Core
-                    </h1>
-                    <p className="text-muted-foreground">
-                        Log an incoming core for remanufacturing
-                    </p>
-                </div>
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/reman/cores"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Cores
+                </Link>
+                <h1 className="text-3xl font-bold">Receive core</h1>
+                <p className="text-muted-foreground">
+                    Log an incoming core for remanufacturing.
+                </p>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Core Information</CardTitle>
-                    <CardDescription>
-                        Enter the details of the incoming core
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                             <div className="grid grid-cols-2 items-start gap-4">
@@ -466,19 +449,17 @@ export function CoreReceiveFormPage() {
                                 )}
                             />
 
-                            <div className="flex justify-end gap-4">
+                            <div className="flex justify-end gap-2">
                                 <Button type="button" variant="outline" asChild>
                                     <Link to="/reman/cores">Cancel</Link>
                                 </Button>
                                 <Button type="submit" disabled={isSubmitting}>
                                     {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                    Receive Core
+                                    Receive core
                                 </Button>
                             </div>
                         </form>
                     </Form>
-                </CardContent>
-            </Card>
         </div>
     );
 }

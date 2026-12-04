@@ -10,7 +10,7 @@ import { z } from "zod";
 import { Link, useMatchRoute, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
-import { CalendarIcon, Send, ChevronDown, Eye, EyeOff, Settings } from "lucide-react";
+import { ArrowLeft, CalendarIcon, Send, ChevronDown, Eye, EyeOff, Settings } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -119,7 +119,7 @@ export default function OrderFormPage() {
     // Without this a refused or missing order sat on the skeleton for good.
     if (isEditing && !order && isError) {
         return (
-            <div className="max-w-4xl mx-auto py-10 text-center">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10 text-center">
                 {isNotFound(error) ? (
                     <p className="font-medium">This order doesn&rsquo;t exist, or you don&rsquo;t have access to it.</p>
                 ) : (
@@ -140,7 +140,7 @@ export default function OrderFormPage() {
     // onValueChange("") during the swap), and a save from there overwrote them.
     if (isEditing && !order) {
         return (
-            <div className="max-w-4xl mx-auto py-10">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <div className="animate-pulse">
                     <div className="h-8 bg-muted rounded mb-4"></div>
                     <div className="h-4 bg-muted rounded mb-8"></div>
@@ -239,10 +239,14 @@ function OrderFormBody({ isEditing, orderId, order }: {
     }
 
     return (
-        <div className="max-w-4xl mx-auto py-10">
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
             <div className="mb-8">
+                <Link to="/editor/orders"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Orders
+                </Link>
                 <h1 className="text-3xl font-bold">
-                    {isEditing ? `Edit ${order?.name ?? `Order #${orderId}`}` : 'Create New Order'}
+                    {isEditing ? `Edit ${order?.name ?? `Order #${orderId}`}` : 'New order'}
                 </h1>
                 <p className="text-muted-foreground">
                     {isEditing ? "Update the order information below" : "Create a new order in the system"}
@@ -566,19 +570,21 @@ function OrderFormBody({ isEditing, orderId, order }: {
                         </Card>
                     )}
 
-                    <div className="flex gap-4">
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" asChild>
+                            <Link to="/editor/orders">Cancel</Link>
+                        </Button>
                         <Button
                             type="submit"
                             disabled={createOrder.isPending || updateOrder.isPending}
-                            className="flex-1"
                         >
                             {isEditing
                                 ? updateOrder.isPending
                                     ? "Saving..."
-                                    : "Save Changes"
+                                    : "Save changes"
                                 : createOrder.isPending
                                     ? "Creating..."
-                                    : "Create Order"}
+                                    : "Create order"}
                         </Button>
                     </div>
                 </form>
@@ -591,7 +597,7 @@ function OrderFormBody({ isEditing, orderId, order }: {
                 </div>
             )}
             {isEditing && orderId && (
-                <div className="max-w-3xl mx-auto py-6">
+                <div className="py-6">
                     <RecordHistoryCard endpoint="Orders" id={orderId} model="orders" />
                 </div>
             )}

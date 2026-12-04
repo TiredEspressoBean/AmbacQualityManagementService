@@ -174,7 +174,7 @@ export function CreateCapaPage() {
     if (isLoading) return null
     if (!has("initiate_capa")) {
         return (
-            <div className="container mx-auto max-w-2xl p-6">
+            <div className="mx-auto box-content max-w-3xl px-6 py-10">
                 <Card>
                     <CardHeader>
                         <CardTitle>Not authorized</CardTitle>
@@ -431,35 +431,29 @@ function CreateCapaForm() {
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-4xl">
-            <div className="mb-6">
-                <Button asChild variant="ghost" size="sm">
-                    <Link to="/quality/capas">
-                        <ArrowLeft className="h-4 w-4 mr-1" />
-                        Back to CAPAs
-                    </Link>
-                </Button>
+        // The shared create-form shell, as the editor forms.
+        <div className="mx-auto box-content max-w-3xl px-6 py-10">
+            <div className="mb-8">
+                <Link to="/quality/capas"
+                    className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> CAPAs
+                </Link>
+                <h1 className="text-3xl font-bold">New CAPA</h1>
+                <p className="text-muted-foreground">
+                    A Corrective and Preventive Action to address a quality issue.
+                </p>
+                {sourceNcr && (
+                    <p className="mt-2 text-sm font-medium">
+                        Raised for{" "}
+                        <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(sourceNcr.id) }}
+                              className="font-mono link">
+                            {sourceNcr.ncr_number}
+                        </Link>
+                        {" "}— started from what it says; change anything that's wrong.
+                    </p>
+                )}
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Create New CAPA</CardTitle>
-                    {sourceNcr && (
-                        <p className="text-sm font-medium">
-                            Raised for{" "}
-                            <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(sourceNcr.id) }}
-                                  className="font-mono link">
-                                {sourceNcr.ncr_number}
-                            </Link>
-                            {" "}— started from what it says; change anything that's wrong.
-                        </p>
-                    )}
-                    <CardDescription>
-                        Create a Corrective and Preventive Action to address quality issues.
-                        Required fields are marked with *.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                             {/* Type and Severity Row */}
@@ -1081,7 +1075,7 @@ function CreateCapaForm() {
                             </div>
 
                             {/* Submit */}
-                            <div className="flex justify-end gap-4">
+                            <div className="flex justify-end gap-2">
                                 <Button type="button" variant="outline" asChild>
                                     <Link to="/quality/capas">Cancel</Link>
                                 </Button>
@@ -1091,8 +1085,6 @@ function CreateCapaForm() {
                             </div>
                         </form>
                     </Form>
-                </CardContent>
-            </Card>
         </div>
     )
 }
