@@ -83,6 +83,34 @@ class NotificationTaskTestCase(TenantTestCase):
         # Should be in the future
         self.assertGreater(next_send, timezone.now() - timedelta(minutes=1))
 
+    def test_a_one_off_fixed_task_is_sent_once(self):
+        """Prod 2026-12-07: a FIXED task with no interval_weeks (an approval email) raised
+        TypeError in mark_sent after sending and before saving, so it stayed PENDING and
+        beat resent it every 5 minutes. It now ends SENT with no next send."""
+        notification = NotificationTask.objects.create(
+            notification_type='APPROVAL_REQUEST',
+            recipient=self.user,
+            channel_type='EMAIL',
+            interval_type='FIXED',
+            status='PENDING',
+            next_send_at=timezone.now() - timedelta(minutes=1),
+        )
+        before = notification.next_send_at
+        notification.mark_sent(success=True, sent_at=timezone.now())
+        notification.refresh_from_db()
+        self.assertEqual(notification.status, 'SENT')
+        self.assertEqual(notification.attempt_count, 1)
+        self.assertEqual(notification.next_send_at, before)
+        self.assertFalse(notification.should_send())
+
+    def test_approval_emails_are_queued_to_send_once(self):
+        """The creator says so too: max_attempts=1, whatever the interval."""
+        from Tracker.services.core.notification import enqueue_approval_notification
+        # Any model instance stands in for the approval request: only its id and
+        # content type are read.
+        task = enqueue_approval_notification(self.user, self.user)
+        self.assertEqual(task.max_attempts, 1)
+
     def test_should_send_future(self):
         """Test should_send returns False when next_send_at is in future"""
         notification = NotificationTask.objects.create(

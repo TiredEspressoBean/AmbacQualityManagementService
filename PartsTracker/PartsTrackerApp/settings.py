@@ -638,6 +638,15 @@ if os.getenv("AWS_S3_ENDPOINT_URL"):
     AWS_S3_SIGNATURE_VERSION = 's3v4'
 
 AUDITLOG_INCLUDE_ALL_MODELS = True
+# Machinery, not records: Celery's task results and beat bookkeeping, and the
+# notification outbox, write on every task run. Audited, they were 93% of the prod
+# database (200k entries on taskresult alone, 2026-12-07). None is a record anyone is
+# accountable for. Existing entries are left in place (a purge is a separate decision).
+AUDITLOG_EXCLUDE_TRACKING_MODELS = (
+    "django_celery_results",
+    "django_celery_beat",
+    "Tracker.NotificationOutbox",
+)
 # Credentials never enter the audit trail. With every model logged, a password change
 # stored the old and new hash, and an integration's EncryptedCharField would be logged
 # DECRYPTED (auditlog records the Python value). Excluded rather than masked: the mask

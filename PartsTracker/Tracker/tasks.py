@@ -156,7 +156,10 @@ def run_solve_task(self, tenant_id: str, time_limit_seconds: int | None = None,
             'is_draft': result.is_draft}
 
 
-@shared_task
+# ignore_result on the routine beat tasks (this, the ticks, the notification dispatch
+# and sends): nothing reads their results, and each run wrote a TaskResult row, one a
+# minute for tick_escalations alone (2026-12-07).
+@shared_task(ignore_result=True)
 def tick_auto_resolve():
     """Periodic: queue a live re-solve for each tenant whose live schedule has
     drifted stale and who opted into automatic rescheduling
@@ -423,7 +426,7 @@ def _prepare_order_data(orders):
 # NEW NOTIFICATION SYSTEM TASKS
 # ============================================================================
 
-@shared_task(bind=True, base=RetryableEmailTask)
+@shared_task(bind=True, base=RetryableEmailTask, ignore_result=True)
 def send_notification_task(self, notification_id: int):
     """
     Celery task to send a single notification.
@@ -563,7 +566,7 @@ def send_invitation_email_task(self, invitation_id: int):
     }
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def tick_notification_schedules():
     """
     Celery Beat task: scan enabled NotificationSchedules and queue fires
@@ -609,7 +612,7 @@ def tick_notification_schedules():
     return {'status': 'success', 'scanned': scanned, 'queued': queued}
 
 
-@shared_task(bind=True, max_retries=3)
+@shared_task(bind=True, max_retries=3, ignore_result=True)
 def fire_one_schedule(self, schedule_id):
     """Worker task: fire a single NotificationSchedule by ID.
 
@@ -630,7 +633,7 @@ def fire_one_schedule(self, schedule_id):
         raise self.retry(exc=exc, countdown=60) from exc
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def tick_escalations():
     """Celery Beat task: scan pending EscalationInstances whose timer has
     elapsed and queue one `fire_one_escalation` per due instance.
@@ -705,7 +708,7 @@ def _queue_notification_send(notification_id):
     send_notification_task.delay(notification_id)
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def dispatch_pending_notifications():
     """
     Celery Beat scheduled task to find and dispatch pending notifications.
@@ -1106,6 +1109,7 @@ def escalate_approvals():
                     recipient=approval.escalate_to,
                     channel_type='EMAIL',
                     interval_type='FIXED',
+                    max_attempts=1,  # sent once, not a recurring report
                     status='PENDING',
                     next_send_at=timezone.now(),
                     related_content_type=approval_ct,

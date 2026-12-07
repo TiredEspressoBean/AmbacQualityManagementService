@@ -37,6 +37,12 @@ def calculate_next_send(task: NotificationTask):
     base_time = task.last_sent_at or task.created_at
 
     if task.interval_type == 'FIXED':
+        # FIXED with no interval is a one-off (the approval emails): no next send. It
+        # raised TypeError after the send and before the save, so the task stayed
+        # PENDING with a past next_send_at and beat resent it every 5 minutes (prod,
+        # 2026-12-07). The caller marks it SENT on None.
+        if task.last_sent_at and not task.interval_weeks:
+            return None
         if task.last_sent_at:
             next_date = task.last_sent_at.date() + timedelta(weeks=task.interval_weeks)
         else:
@@ -78,8 +84,11 @@ def mark_notification_sent(
     if success:
         task.status = 'SENT'
         if task.max_attempts is None or task.attempt_count < task.max_attempts:
-            task.status = 'PENDING'
-            task.next_send_at = calculate_next_send(task)
+            next_send = calculate_next_send(task)
+            # None: a one-off with nothing to repeat; it stays SENT.
+            if next_send is not None:
+                task.status = 'PENDING'
+                task.next_send_at = next_send
     else:
         task.status = 'FAILED'
 
@@ -108,6 +117,8 @@ def _enqueue_for_approval_request(
         recipient=recipient,
         channel_type='EMAIL',
         interval_type='FIXED',
+        # Sent once: an approval email isn't a recurring report.
+        max_attempts=1,
         related_content_type=ContentType.objects.get_for_model(approval_request.__class__),
         related_object_id=approval_request.id,
         next_send_at=timezone.now(),
