@@ -2417,6 +2417,9 @@ class NotificationTask(SecureModel):
         ('SENT', 'Sent'),
         ('FAILED', 'Failed'),
         ('CANCELLED', 'Cancelled'),
+        # Due but not sent: the deployment sends no email (EMAIL_ENABLED off). Not a
+        # delivery; never rescheduled or retried.
+        ('SKIPPED', 'Skipped'),
     ]
 
     # Channel types (email only for now, but structured for extension)

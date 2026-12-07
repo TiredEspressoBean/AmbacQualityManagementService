@@ -738,6 +738,54 @@ class SendNotificationTaskTestCase(TenantTestCase):
     # handler is gone; coverage moves to fire_schedule tests in
     # Tracker.tests.notifications.test_schedule_dispatcher.
 
+    def _due_capa_reminder(self):
+        capa = CAPA.objects.create(
+            tenant=self.tenant_a, capa_type='CORRECTIVE', severity='MAJOR',
+            problem_statement='Test CAPA', initiated_by=self.user_a, assigned_to=self.user_a,
+            due_date=timezone.now().date() + timedelta(days=5), status='OPEN',
+        )
+        return NotificationTask.objects.create(
+            notification_type='CAPA_REMINDER', recipient=self.user_a, channel_type='EMAIL',
+            interval_type='DEADLINE_BASED', status='PENDING',
+            next_send_at=timezone.now() - timedelta(minutes=1),
+            related_content_type=ContentType.objects.get_for_model(CAPA),
+            related_object_id=str(capa.id),
+        )
+
+    @override_settings(EMAIL_ENABLED=False)
+    @patch('Tracker.notifications.handlers.send_mail')
+    def test_email_off_skips_without_counting_a_delivery(self, mock_send_mail):
+        """With no email on the deployment, nothing is attempted and the task ends
+        SKIPPED: not SENT, not rescheduled, not picked up again (2026-12-07)."""
+        from Tracker.tasks import send_notification_task
+        notification = self._due_capa_reminder()
+        result = send_notification_task(notification.id)
+        notification.refresh_from_db()
+        self.assertEqual(result['status'], 'skipped')
+        self.assertEqual(notification.status, 'SKIPPED')
+        self.assertEqual(notification.attempt_count, 0)
+        self.assertIsNone(notification.last_sent_at)
+        mock_send_mail.assert_not_called()
+        self.assertFalse(notification.should_send())
+
+    @override_settings(EMAIL_ENABLED=True)
+    @patch('Tracker.notifications.handlers.send_mail')
+    def test_a_misconfigured_mail_server_fails_cleanly(self, mock_send_mail):
+        """Email on but the server refuses: one logged error, the task ends FAILED, and
+        nothing reschedules it."""
+        from smtplib import SMTPAuthenticationError
+        from Tracker.tasks import send_notification_task
+        mock_send_mail.side_effect = SMTPAuthenticationError(535, b"bad credentials")
+        notification = self._due_capa_reminder()
+        with self.assertLogs('Tracker.notifications.handlers', level='ERROR') as logs:
+            result = send_notification_task(notification.id)
+        notification.refresh_from_db()
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(notification.status, 'FAILED')
+        self.assertEqual(len(logs.records), 1)
+        self.assertFalse(notification.should_send())
+
+    @override_settings(EMAIL_ENABLED=True)
     @patch('Tracker.notifications.handlers.send_mail')
     def test_send_capa_reminder_notification(self, mock_send_mail):
         """Test sending a CAPA reminder notification"""

@@ -447,6 +447,7 @@ def send_notification_task(self, notification_id: int):
     from django.utils import timezone
     from Tracker.models import NotificationTask as NotificationTaskModel
     from Tracker.notifications import get_notification_handler
+    from Tracker.notifications.handlers import SKIPPED
 
     # Initial lookup runs without tenant context (Celery worker). Use
     # all_tenants to bypass SecureManager auto-scoping; tenant_context is
@@ -483,6 +484,12 @@ def send_notification_task(self, notification_id: int):
 
         # Send the notification - autoretry handles transient failures
         success = handler.send(task)
+        if success == SKIPPED:
+            # The channel is off (no email on this deployment): not delivered, so not
+            # marked sent; terminal, so not rescheduled or picked up again.
+            task.status = 'SKIPPED'
+            task.save(update_fields=['status'])
+            return {'status': 'skipped', 'notification_id': notification_id, 'reason': 'channel off'}
         task.mark_sent(success=success, sent_at=timezone.now())
 
         if success:

@@ -19,6 +19,11 @@ from Tracker.services.core.clock import plant_tz, tenant_today
 
 logger = logging.getLogger(__name__)
 
+# A sender's "not attempted" result: the channel is off for this deployment (email with
+# EMAIL_ENABLED off). Not True: a send to the dummy backend reported success, so a
+# notification that went nowhere was recorded as delivered (2026-12-07).
+SKIPPED = "SKIPPED"
+
 
 def get_frontend_url() -> str:
     """Get the frontend URL for links in notifications."""
@@ -251,8 +256,12 @@ def send_via_email(task, context: Dict[str, Any], template_base: str) -> bool:
         template_base: Base template path (e.g., 'emails/weekly_customer_update')
 
     Returns:
-        True if sent successfully, False otherwise
+        True if sent, False if the send failed (a misconfigured server: logged once,
+        the task ends FAILED), SKIPPED if this deployment sends no email.
     """
+    if not getattr(settings, 'EMAIL_ENABLED', False):
+        logger.info(f"Email is off: {task.notification_type} to {task.recipient.email} not sent")
+        return SKIPPED
     try:
         # Render email templates
         subject = render_to_string(f'{template_base}_subject.txt', context).strip()
@@ -313,8 +322,8 @@ class NotificationHandler:
         """Check if notification should send."""
         return self.send_validator(task)
 
-    def send(self, task) -> bool:
-        """Send notification via appropriate channel."""
+    def send(self, task) -> bool | str:
+        """Send notification via appropriate channel: True, False, or SKIPPED."""
         # Build fresh context
         context = self.context_builder(task)
         if not context:
