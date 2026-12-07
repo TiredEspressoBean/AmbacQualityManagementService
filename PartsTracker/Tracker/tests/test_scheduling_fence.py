@@ -204,7 +204,18 @@ class FrozenFenceTests(TenantContextMixin, TestCase):
         """Two lots planned side by side, both slots gone by unstarted, and one operator
         on shift now: they can't both slide to "now", so one is re-planned — and the
         planner is told its slot passed unstarted, not that the crew is busy
-        (user decision 2026-10-27)."""
+        (user decision 2026-10-27).
+
+        Clock pinned to midday. The shift runs 00:00–23:59, so it leaves a minute off-shift
+        before midnight: run late in the evening, the slots slid to "now" ran into that
+        minute and were refused as `machine_blocked` — which the rule says (a machine
+        off-shift in the slot still says so), so the test was clock-dependent, not the
+        code (proved against pre-hunt code, 2026-12-07)."""
+        noon = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        with mock.patch.object(timezone, 'now', return_value=noon):
+            self._slot_passed_case()
+
+    def _slot_passed_case(self):
         from Tracker.models import Shift
         from datetime import time as dtime
         self._wo("WO-SP1", 1, due_days=5)
