@@ -286,16 +286,8 @@ def send_via_email(task, context: Dict[str, Any], template_base: str) -> bool:
         return False
 
 
-def send_via_in_app(task, context: Dict[str, Any], notification_data: Dict[str, Any]) -> bool:
-    """
-    Send in-app notification.
-
-    For now, this is a placeholder. In the future, this would create
-    an InAppNotification record that the frontend polls/subscribes to.
-    """
-    logger.info(f"In-app notification placeholder for {task.recipient.email}: {notification_data.get('title')}")
-    # TODO: Implement in-app notification storage when ready
-    return True
+# No in-app sender here: these tasks are email only. In-app delivery is the rules and
+# outbox system's InAppChannel (services/core/notifications/channels/in_app.py).
 
 
 # ============================================================================
@@ -353,12 +345,6 @@ NOTIFICATION_HANDLERS = {
         send_validator=validate_capa_send,
         senders={
             'EMAIL': lambda task, ctx: send_via_email(task, ctx, 'emails/capa_reminder'),
-            'IN_APP': lambda task, ctx: send_via_in_app(task, ctx, {
-                'type': 'warning' if ctx.get('is_overdue') else 'info',
-                'title': f"CAPA Action Required: {ctx['disposition_number']}",
-                'message': f"Due in {ctx['days_until_due']} days" if not ctx['is_overdue'] else f"OVERDUE by {abs(ctx['days_until_due'])} days",
-                'link': f"/qa/quarantine/{ctx['capa_id']}/",
-            }),
         }
     ),
 
@@ -367,12 +353,6 @@ NOTIFICATION_HANDLERS = {
         send_validator=validate_approval_request_send,
         senders={
             'EMAIL': lambda task, ctx: send_via_email(task, ctx, 'emails/approval_request'),
-            'IN_APP': lambda task, ctx: send_via_in_app(task, ctx, {
-                'type': 'info',
-                'title': f"Approval Required: {ctx['content_title']}",
-                'message': f"Requested by {ctx['requested_by']}",
-                'link': '/inbox',
-            }),
         }
     ),
 
@@ -381,12 +361,6 @@ NOTIFICATION_HANDLERS = {
         send_validator=validate_approval_decision_send,
         senders={
             'EMAIL': lambda task, ctx: send_via_email(task, ctx, 'emails/approval_decision'),
-            'IN_APP': lambda task, ctx: send_via_in_app(task, ctx, {
-                'type': 'success' if ctx['status'] == 'APPROVED' else 'warning',
-                'title': f"Approval {ctx['status']}: {ctx['content_title']}",
-                'message': f"Your request has been {ctx['status'].lower()}",
-                'link': '/inbox',
-            }),
         }
     ),
 
@@ -395,12 +369,6 @@ NOTIFICATION_HANDLERS = {
         send_validator=validate_approval_escalation_send,
         senders={
             'EMAIL': lambda task, ctx: send_via_email(task, ctx, 'emails/approval_escalation'),
-            'IN_APP': lambda task, ctx: send_via_in_app(task, ctx, {
-                'type': 'danger',
-                'title': f"ESCALATION: {ctx['content_title']}",
-                'message': f"{ctx['days_overdue']} days overdue",
-                'link': '/inbox',
-            }),
         }
     ),
 }

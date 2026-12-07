@@ -2422,10 +2422,10 @@ class NotificationTask(SecureModel):
         ('SKIPPED', 'Skipped'),
     ]
 
-    # Channel types (email only for now, but structured for extension)
+    # Channel types. Every creator sets EMAIL; in-app delivery is the rules/outbox
+    # system's (NotificationOutbox, channel 'in_app'), not this model's.
     CHANNEL_TYPES = [
         ('EMAIL', 'Email'),
-        ('IN_APP', 'In-App Notification'),
         ('SMS', 'SMS'),
     ]
 
