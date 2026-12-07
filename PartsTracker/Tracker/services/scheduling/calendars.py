@@ -81,7 +81,9 @@ def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tupl
     """
     tz = tz or timezone.get_current_timezone()
     windows: list[tuple] = []
-    day = timezone.localtime(start, tz).date()
+    # From the day BEFORE: last night's overnight shift is still running at `start` (a
+    # solve at 02:00 otherwise gave the night crew nothing until 22:00).
+    day = timezone.localtime(start, tz).date() - timedelta(days=1)
     last = timezone.localtime(end, tz).date()
     while day <= last:
         weekday = day.weekday()  # 0=Monday
@@ -167,7 +169,6 @@ def _overtime_intervals(o, shift, horizon, tz=None) -> list[tuple]:
     the horizon. Hours come from the referenced shift (overnight handled by the shift
     expander)."""
     from types import SimpleNamespace
-    from datetime import time as _time
 
     if o.recurrence == 'WEEKLY':
         if not (o.days_of_week or '').strip():
@@ -180,14 +181,22 @@ def _overtime_intervals(o, shift, horizon, tz=None) -> list[tuple]:
         return []
     # The overtime DATES are plant-local calendar days too: "Saturday the 4th" is a day
     # on the shop's wall calendar, not a UTC one.
+    # Each run STARTS on a date in the range and runs its full hours — an overnight one
+    # into the next morning. Clipping the range at 23:59 on the last date cut a 22:00
+    # run to two hours, and expanding over the range would also pick up the run that
+    # began the evening before it.
     _tz = tz or timezone.get_current_timezone()
-    lo = max(_combine_in(_tz, o.start_date, _time.min), horizon.start)
-    hi = min(_combine_in(_tz, o.end_date, _time.max), horizon.end)
-    if lo >= hi:
-        return []
-    shim = SimpleNamespace(days_of_week='',  # every date in the range
-                           start_time=shift.start_time, end_time=shift.end_time)
-    return _expand_shifts([shim], lo, hi, tz)
+    windows = []
+    d = o.start_date
+    while d <= o.end_date:
+        w_start = _combine_in(_tz, d, shift.start_time)
+        end_day = d + timedelta(days=1) if shift.end_time <= shift.start_time else d
+        w_start = max(w_start, horizon.start)
+        w_end = min(_combine_in(_tz, end_day, shift.end_time), horizon.end)
+        if w_start < w_end:
+            windows.append((w_start, w_end))
+        d += timedelta(days=1)
+    return _merge_intervals(windows)
 
 
 def get_overtime_windows(tenant, horizon) -> dict[int, list[tuple]]:
@@ -273,9 +282,15 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
     from Tracker.models import Shift, User
     from Tracker.services.scheduling.data import _shop_floor_user_ids
 
+    from Tracker.models import TenantMembership
+
+    # An ACTIVE member only, as get_dispatchable_operators requires: a suspended one
+    # isn't crew, and counting their shift added capacity nobody could fill.
     roster = dict(
         User.objects.filter(tenant=tenant, is_active=True, user_type='INTERNAL',
-                            default_shift__isnull=False)
+                            default_shift__isnull=False,
+                            id__in=TenantMembership.objects.filter(
+                                tenant=tenant, status='ACTIVE').values('user_id'))
         .values_list('id', 'default_shift_id')
     )
     shop_ids = _shop_floor_user_ids(tenant)  # gate to shop-floor groups when configured

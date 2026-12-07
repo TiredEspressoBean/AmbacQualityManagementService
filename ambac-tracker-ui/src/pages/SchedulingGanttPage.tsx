@@ -1469,7 +1469,7 @@ export function SchedulingGanttPage() {
               variant="outline"
               onClick={() => undoEdit.mutate()}
               disabled={undoEdit.isPending}
-              title="Undo the last manual move, including everything it pushed"
+              title="Undo the last change made on the board — a move (with everything it pushed), pin, machine or operator change, merge or split"
             >
               <Undo2 className="mr-1 h-4 w-4" />
               Undo

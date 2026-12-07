@@ -221,24 +221,36 @@ def flag_override(execution, user, reason: str):
     return execution
 
 
-def training_override_rows(executions, *, since=None, until=None, limit=500) -> list[dict]:
+def _aware(dt):
+    """A stored timestamp as aware: `_iso` writes aware ones; an older naive one is UTC."""
+    from datetime import timezone as dt_timezone
+    return dt if timezone.is_aware(dt) else timezone.make_aware(dt, dt_timezone.utc)
+
+
+def training_override_rows(executions, *, since=None, until=None, limit=500,
+                           tz=None) -> list[dict]:
     """Supervisor training overrides across `executions` (already narrowed to what the
     reader may see), newest first, for review. `since`/`until` are ISO dates and bound
     the override's own time; the part's arrival at the step pre-filters (an override
-    is given at start, which is never before arrival)."""
+    is given at start, which is never before arrival). The dates are the plant's days
+    (`tz`, default the current tenant's): on the UTC day an evening override in New York
+    was reported on the day after."""
     from datetime import date, datetime, time, timedelta
+    from Tracker.services.core.clock import plant_tz
+    tz = tz or plant_tz()
     qs = executions.filter(training_authorization__has_key='override')
     lo = date.fromisoformat(since) if since else None
     hi = date.fromisoformat(until) if until else None
     if hi:
-        qs = qs.filter(entered_at__lt=timezone.make_aware(datetime.combine(hi + timedelta(days=1), time.min)))
+        qs = qs.filter(entered_at__lt=timezone.make_aware(
+            datetime.combine(hi + timedelta(days=1), time.min), tz))
     rows = []
     for ex in qs.select_related('part', 'part__work_order', 'step').order_by('-entered_at')[:limit * 2]:
         summary = override_summary(ex)
         if summary is None:
             continue
         at = summary['at']
-        day = datetime.fromisoformat(at).date() if at else None
+        day = timezone.localtime(_aware(datetime.fromisoformat(at)), tz).date() if at else None
         if day and ((lo and day < lo) or (hi and day > hi)):
             continue
         wo = ex.part.work_order if ex.part_id else None

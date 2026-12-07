@@ -1201,7 +1201,7 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
         try:
-            moved = move_batch(tasks, body.validated_data['start_time'])
+            moved = move_batch(tasks, body.validated_data['start_time'], user=request.user)
         except MoveRejected as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response({'moved': moved})
@@ -1215,7 +1215,7 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         tasks = list(self.get_queryset().filter(pk__in=body.validated_data['task_ids']))
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
-        pinned = pin_batch(tasks, body.validated_data['is_pinned'])
+        pinned = pin_batch(tasks, body.validated_data['is_pinned'], user=request.user)
         return Response({'pinned': pinned})
 
     @extend_schema(request=BatchMembershipRequestSerializer, responses={200: OpenApiTypes.OBJECT})

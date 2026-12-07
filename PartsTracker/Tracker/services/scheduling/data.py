@@ -392,7 +392,9 @@ def get_step_secondary_resources(tenant) -> dict[UUID, frozenset]:
     result: dict[UUID, set] = {}
     for md in (
         MeasurementDefinition.objects
-        .filter(archived=False, tenant=tenant, default_equipment__is_schedulable=True)
+        # The current version only: a superseded one still reserved its old gauge.
+        .filter(archived=False, tenant=tenant, is_current_version=True,
+                default_equipment__is_schedulable=True)
         .values('step_id', 'default_equipment_id')
     ):
         result.setdefault(md['step_id'], set()).add(md['default_equipment_id'])

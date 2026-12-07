@@ -29,6 +29,10 @@ from datetime import timedelta
 # LIVE auto-resolve isn't re-solving every night for no reason.
 _ROLL_COVERAGE_FRACTION = 2 / 3
 
+# After a solve that found no plan, wait this many anti-churn intervals before trying
+# again: the same inputs fail the same way, and each attempt is a full solve.
+_FAILED_BACKOFF = 4
+
 
 def due_auto_resolve_tenant_ids():
     """Tenant ids that opted into LIVE auto-resolve and are due a re-solve — because
@@ -44,12 +48,27 @@ def due_auto_resolve_tenant_ids():
         AutoResolveMode, OptimizationConfig, ScheduleResult,
     )
 
+    from Tracker.services.scheduling.run_status import _is_stale
+
     now = timezone.now()
     due = []
     for cfg in OptimizationConfig.all_tenants.filter(auto_resolve=AutoResolveMode.LIVE):
+        # A solve already in flight (a long overnight one): another queued behind it
+        # would only redo it. Not once the marker has gone stale — that worker died.
+        if cfg.active_run_task_id and not _is_stale(cfg, now):
+            continue
+        interval = timedelta(minutes=cfg.auto_resolve_min_interval_minutes)
+        # Back off after a failed attempt: a failed solve keeps the live plan, stale,
+        # so without this the same failing plan was re-solved every tick.
+        last = (ScheduleResult.all_tenants
+                .filter(tenant_id=cfg.tenant_id, is_draft=False)
+                .order_by('-created_at').values('is_active', 'created_at').first())
+        if (last is not None and not last['is_active']
+                and last['created_at'] > now - interval * _FAILED_BACKOFF):
+            continue
         # created_at is the schedule's last solve time; wait the interval past it so
         # a stale flag that flipped seconds after the solve doesn't re-solve at once.
-        cutoff = now - timedelta(minutes=cfg.auto_resolve_min_interval_minutes)
+        cutoff = now - interval
         schedule = (
             ScheduleResult.all_tenants.filter(
                 tenant_id=cfg.tenant_id, is_active=True, is_draft=False,
@@ -86,10 +105,20 @@ def run_due_auto_resolves(queue=None):
     one-arg callable taking the tenant id string. It exists so tests need not
     patch the Celery task object, which corrupts eager-result state for the run.
     """
+    from Tracker.models.scheduling import OptimizationConfig
+    from Tracker.services.scheduling.run_status import mark_started
+
     if queue is None:
         # At the planner's time limit, like a solve from the board.
         from Tracker.tasks import queue_solve as queue
     ids = due_auto_resolve_tenant_ids()
     for tenant_id in ids:
-        queue(str(tenant_id))
+        task = queue(str(tenant_id))
+        # Recorded like a board solve, so every client sees it running and the next
+        # tick doesn't queue another behind it.
+        task_id = getattr(task, 'id', None)
+        if task_id:
+            cfg = OptimizationConfig.all_tenants.filter(tenant_id=tenant_id).first()
+            if cfg is not None:
+                mark_started(cfg, task_id, 'solve')
     return ids

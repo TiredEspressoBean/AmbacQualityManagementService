@@ -36,12 +36,18 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
         return
     # tenant-safe: explicit tenant filter
     prior = (ScheduledTask.objects.filter(tenant=schedule.tenant, id__in=ids)
-             .values('id', 'start_time', 'end_time', 'is_pinned'))
+             .values('id', 'start_time', 'end_time', 'is_pinned', 'machine_id',
+                     'assigned_operator_id'))
+    # Machine and operator too: every board edit is recorded (moves, batches, pins,
+    # reassignments, regroups), so Undo reverses the last one — it used to see only
+    # single moves and, after a reassignment, undid an older move instead.
     payload = [{
         'task': str(r['id']),
         'start_time': r['start_time'].isoformat() if r['start_time'] else None,
         'end_time': r['end_time'].isoformat() if r['end_time'] else None,
         'is_pinned': r['is_pinned'],
+        'machine': str(r['machine_id']) if r['machine_id'] else None,
+        'operator': r['assigned_operator_id'],
     } for r in prior]
     if not payload:
         return
@@ -86,7 +92,12 @@ def undo_last(schedule, *, user=None) -> dict:
             task.start_time = parse_datetime(row['start_time']) if row['start_time'] else None
             task.end_time = parse_datetime(row['end_time']) if row['end_time'] else None
             task.is_pinned = row['is_pinned']
-            task.save(update_fields=['start_time', 'end_time', 'is_pinned'])
+            fields = ['start_time', 'end_time', 'is_pinned']
+            if 'machine' in row:   # recorded since 2026-12-07; older edits didn't carry it
+                task.machine_id = row['machine']
+                task.assigned_operator_id = row['operator']
+                fields += ['machine', 'assigned_operator']
+            task.save(update_fields=fields)
             restored += 1
 
         edit.undone_at = timezone.now()

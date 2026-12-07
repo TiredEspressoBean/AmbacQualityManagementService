@@ -409,3 +409,257 @@ class PlantClockDataTests(_NewYorkTenant, TestCase):
         release, short, _ = data.get_material_gates(self.tenant, hz)
         self.assertNotIn((wo.id, step.id), short)
         self.assertEqual(release.get((wo.id, step.id)), 0)
+
+
+# --- Batch 3: edge cases and diagnostics ------------------------------------------
+
+def _shift(start, end, days=""):
+    from types import SimpleNamespace
+    return SimpleNamespace(days_of_week=days, start_time=start, end_time=end)
+
+
+class OvernightShiftTests(TestCase):
+
+    def test_a_night_shift_already_running_at_the_start_is_emitted(self):
+        """#17: a solve at 02:00 gave the night crew nothing until 22:00 — the day loop
+        began on the start's own day, so last night's shift was never expanded."""
+        from Tracker.services.scheduling.calendars import _expand_shifts
+        start = datetime(2027, 3, 10, 2, 0, tzinfo=NY)
+        wins = _expand_shifts([_shift(dtime(22, 0), dtime(6, 0))], start,
+                              start + timedelta(days=1), NY)
+        self.assertEqual(wins[0], (start, datetime(2027, 3, 10, 6, 0, tzinfo=NY)))
+
+    def test_a_one_off_overnight_overtime_runs_its_whole_night(self):
+        """#18: ONCE overtime was clipped at 23:59 on its last date — an overnight run
+        lasted 2 h, not 8."""
+        from types import SimpleNamespace
+        from Tracker.services.scheduling.calendars import _overtime_intervals
+        from Tracker.services.scheduling.data import HorizonData
+        d = date(2027, 3, 13)
+        o = SimpleNamespace(recurrence="ONCE", start_date=d, end_date=d, days_of_week="")
+        hs = datetime(2027, 3, 12, tzinfo=NY)
+        hz = HorizonData(start=hs, end=hs + timedelta(days=5), frozen_end=hs, slushy_end=hs)
+        wins = _overtime_intervals(o, _shift(dtime(22, 0), dtime(6, 0)), hz, NY)
+        self.assertEqual(wins, [(datetime(2027, 3, 13, 22, 0, tzinfo=NY),
+                                 datetime(2027, 3, 14, 6, 0, tzinfo=NY))])
+
+
+class SuspendedCrewTests(_ShopFixture, TestCase):
+    """#20: a suspended member still counted as crew (shift windows had no membership
+    gate; the dispatchable-operator list has one)."""
+
+    def test_a_suspended_member_has_no_shift_windows(self):
+        from Tracker.models import Shift, TenantMembership
+        from Tracker.services.scheduling import calendars, data
+        shift = Shift.objects.create(tenant=self.tenant, name="Day", code="D",
+                                     start_time=dtime(0, 0), end_time=dtime(23, 59),
+                                     days_of_week="", is_active=True)
+        self.user.default_shift = shift
+        self.user.save(update_fields=["default_shift"])
+        TenantMembership.objects.update_or_create(
+            tenant=self.tenant, user=self.user, defaults={"status": "SUSPENDED"})
+        hz = data.get_schedule_horizon(self.tenant)
+        self.assertNotIn(self.user.id, calendars.get_operator_shift_windows(self.tenant, hz))
+
+
+class SupersededGaugeTests(_ShopFixture, TestCase):
+    """#21: a superseded measurement version still reserved its old gauge."""
+
+    def test_only_the_current_measurement_reserves_its_gauge(self):
+        from Tracker.models import MeasurementDefinition
+        from Tracker.services.scheduling import data
+        gauge = Equipments.objects.create(tenant=self.tenant, name="CMM", is_schedulable=True)
+        md = MeasurementDefinition.objects.create(
+            tenant=self.tenant, step=self.step1, label="Bore", type="PASS_FAIL",
+            default_equipment=gauge)
+        MeasurementDefinition.objects.filter(pk=md.pk).update(is_current_version=False)
+        self.assertNotIn(self.step1.id, data.get_step_secondary_resources(self.tenant))
+
+
+class AutoResolveInFlightTests(TenantContextMixin, TestCase):
+    """#22: auto-resolve queued a duplicate solve every tick during a long solve, and
+    re-solved a failing plan every tick."""
+
+    def setUp(self):
+        super().setUp()
+        from Tracker.models import OptimizationConfig
+        from Tracker.models.scheduling import AutoResolveMode
+        self.tenant = Tenant.objects.create(name="AR", slug="hunt-ar", tier="PRO")
+        self.set_tenant_context(self.tenant)
+        self.cfg = OptimizationConfig.objects.create(
+            tenant=self.tenant, auto_resolve=AutoResolveMode.LIVE,
+            auto_resolve_min_interval_minutes=15)
+        now = timezone.now()
+        live = ScheduleResult.objects.create(
+            tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=30),
+            is_active=True, is_stale=True)
+        ScheduleResult.objects.filter(pk=live.pk).update(created_at=now - timedelta(hours=2))
+
+    def _due(self):
+        from Tracker.services.scheduling.auto_resolve import due_auto_resolve_tenant_ids
+        return self.tenant.id in due_auto_resolve_tenant_ids()
+
+    def test_stale_and_idle_is_due(self):
+        self.assertTrue(self._due())
+
+    def test_no_second_solve_while_one_is_running(self):
+        from Tracker.services.scheduling.run_status import mark_started
+        mark_started(self.cfg, "task-1", "solve")
+        self.assertFalse(self._due())
+
+    def test_a_solve_that_just_failed_is_not_retried_at_once(self):
+        now = timezone.now()
+        failed = ScheduleResult.objects.create(
+            tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=30),
+            is_active=False, solver_status=SolverStatus.INFEASIBLE)
+        ScheduleResult.objects.filter(pk=failed.pk).update(created_at=now - timedelta(minutes=20))
+        self.assertFalse(self._due())
+
+
+class _BoardFixture(_ShopFixture):
+    """A live schedule with one unit's tasks on it."""
+
+    def _schedule(self):
+        now = timezone.now().replace(microsecond=0)
+        self.now = now
+        return ScheduleResult.objects.create(
+            tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=30),
+            is_active=True)
+
+    def _task(self, sched, part, step, start_h, end_h, machine=None):
+        return ScheduledTask.objects.create(
+            tenant=self.tenant, schedule=sched, part=part, step=step,
+            machine=machine if machine is not None else self.machine,
+            start_time=self.now + timedelta(hours=start_h),
+            end_time=self.now + timedelta(hours=end_h))
+
+
+class UndoRecordsEveryEditTests(_BoardFixture, TestCase):
+    """#23: only a single move was recorded, so Undo after a machine reassignment
+    reversed an older move and left the reassignment."""
+
+    def test_undo_reverses_the_reassignment_not_the_move_before_it(self):
+        from Tracker.services.scheduling.edits import record_edit, undo_last
+        from Tracker.services.scheduling.manual_move import reassign_machine
+        other = Equipments.objects.create(tenant=self.tenant, name="CNC-2", is_schedulable=True)
+        sched = self._schedule()
+        _wo, parts = self._wo("WO-U", 1)
+        t = self._task(sched, parts[0], self.step1, 0, 1)
+        record_edit(sched, [t], kind="move")           # an earlier move ...
+        t.start_time = self.now + timedelta(hours=3)
+        t.end_time = self.now + timedelta(hours=4)
+        t.save(update_fields=["start_time", "end_time"])
+        reassign_machine(t, other)                       # ... then a reassignment
+        undo_last(sched)
+        t.refresh_from_db()
+        self.assertEqual(t.machine_id, self.machine.id)
+        self.assertEqual(t.start_time, self.now + timedelta(hours=3), "the move stays")
+
+
+class RippleThroughAMergeTests(_BoardFixture, TestCase):
+    """#24: split → merge. Once the short branch pushed the merge step, the long branch
+    couldn't push it again (`seen`), and the merge started before it ended."""
+
+    def test_the_merge_step_waits_for_its_longest_branch(self):
+        from Tracker.models import StepEdge
+        from Tracker.services.scheduling.manual_move import ripple_forward
+        a, b, c, d = (self._step(n, i, 30) for i, n in enumerate("ABCD", start=10))
+        ProcessStep.objects.filter(process=self.process, step__in=[self.step1, self.step2]).delete()
+        # Either branch may be walked first: try both edge orders.
+        for first, second in ((b, c), (c, b)):
+            StepEdge.objects.filter(process=self.process).delete()
+            for f, to in ((a, first), (a, second), (first, d), (second, d)):
+                StepEdge.objects.create(process=self.process, from_step=f, to_step=to,
+                                        edge_type="DEFAULT")
+            sched = self._schedule()
+            _wo, parts = self._wo(f"WO-R{first.name}", 1, step=a)
+            ta = self._task(sched, parts[0], a, 2, 3)          # A moved 2 h later
+            tb = self._task(sched, parts[0], b, 1, 5)          # long branch
+            tc = self._task(sched, parts[0], c, 1, 2)          # short branch
+            td = self._task(sched, parts[0], d, 2.5, 3.5)
+            moved = {t.step_id: t for t in ripple_forward(ta, sched)}
+            end_b = moved.get(b.id, tb).end_time
+            end_c = moved.get(c.id, tc).end_time
+            self.assertGreaterEqual(moved.get(d.id, td).start_time, max(end_b, end_c),
+                                    f"{first.name} walked first")
+
+
+class LotSiblingsAreNotAClashTests(_BoardFixture, TestCase):
+    """#25/#26: one lot is one row per part at the same machine and time; those rows
+    were reported as double-bookings and their lateness blamed on machine contention."""
+
+    def _lot(self):
+        sched = self._schedule()
+        _wo, parts = self._wo("WO-LOT", 3, expected_completion=date(2000, 1, 1))
+        return sched, [self._task(sched, p, self.step1, 1, 4) for p in parts]
+
+    def test_a_lot_is_not_a_double_booking(self):
+        from Tracker.services.scheduling.violations import find_machine_overlaps
+        sched, _ = self._lot()
+        self.assertEqual(find_machine_overlaps(sched), [])
+
+    def test_a_late_lot_alone_on_its_machine_is_not_contention(self):
+        from Tracker.services.scheduling.late_cause import attribute_late_causes
+        sched, tasks = self._lot()
+        # Machine-only: "Uncovered" would otherwise outrank the cause under test.
+        ScheduledTask.objects.filter(schedule=sched).update(requires_operator=False)
+        attribute_late_causes(sched)
+        for t in tasks:
+            t.refresh_from_db()
+            self.assertNotIn("contention", t.late_cause)
+
+
+class DiagnosticsArchivedPartTests(_BoardFixture, TestCase):
+    """#28: an archived part counted as an open unit, so a fully planned order read as
+    'Not placed by the last solve'."""
+
+    def test_an_archived_part_is_not_an_open_unit(self):
+        from Tracker.services.scheduling.diagnostics import diagnose_unscheduled
+        sched = self._schedule()
+        _wo, parts = self._wo("WO-ARCH", 2)
+        Parts.objects.filter(pk=parts[1].pk).update(archived=True)
+        self._task(sched, parts[0], self.step1, 0, 1)
+        self._task(sched, parts[0], self.step2, 1, 2)
+        out = diagnose_unscheduled(self.tenant)
+        self.assertEqual([r["erp_id"] for r in out["work_orders"]], [])
+
+
+class PlantDayOutsideSchedulingTests(_NewYorkTenant, TestCase):
+    """The two server-zone dates the plant-clock lint found outside scheduling (user
+    approved fixing both, 2026-12-07)."""
+
+    def test_an_evening_override_is_reported_on_its_plant_day(self):
+        """22:00 in New York on the 10th is 02:00 UTC on the 11th. Asked for the 10th,
+        the report dropped it; asked for the 11th, it showed it."""
+        from Tracker.models import StepExecution
+        from Tracker.services.mes.lifecycle import training_override_rows
+        pt = PartTypes.objects.create(tenant=self.tenant, name="X")
+        step = Steps.objects.create(tenant=self.tenant, part_type=pt, name="Fit", step_type="TASK")
+        at = datetime(2027, 3, 10, 22, 0, tzinfo=NY)
+        ex = StepExecution.objects.create(
+            tenant=self.tenant, step=step,
+            training_authorization={"override": {"at": at.astimezone(ZoneInfo("UTC")).isoformat(),
+                                                 "reason": "short-handed"}})
+        StepExecution.objects.filter(pk=ex.pk).update(entered_at=at)
+        qs = StepExecution.objects.filter(tenant=self.tenant)
+        self.assertEqual(len(training_override_rows(qs, since="2027-03-10", until="2027-03-10")), 1)
+        self.assertEqual(training_override_rows(qs, since="2027-03-11", until="2027-03-11"), [])
+
+    def test_a_lots_age_runs_from_the_plants_midnight(self):
+        """Its age ran from UTC midnight of the received date: five hours too old in
+        New York."""
+        from django.contrib.auth import get_user_model
+        from Tracker.services.core.clock import tenant_today
+        from Tracker.services.qms.inspection_inbox import build_inbox_rows
+        user = get_user_model().objects.create_user(
+            username="rcv", email="rcv@c.test", password="x", tenant=self.tenant)
+        received = tenant_today(self.tenant) - timedelta(days=2)
+        MaterialLot.objects.create(
+            tenant=self.tenant, lot_number="L-AGE", material=Material.objects.create(
+                tenant=self.tenant, name="Bar"),
+            received_date=received, received_by=user, quantity=5, quantity_remaining=5,
+            unit_of_measure="EA", status="RECEIVED")
+        row = [r for r in build_inbox_rows() if r["type"] == "receiving"][0]
+        expected = (timezone.now() - datetime.combine(received, dtime.min, tzinfo=NY)
+                    ).total_seconds() / 3600
+        self.assertAlmostEqual(row["age_hours"], expected, delta=0.1)

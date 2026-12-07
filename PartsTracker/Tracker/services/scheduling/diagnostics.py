@@ -108,8 +108,10 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
 
     timings = data.get_step_timings(tenant)
     release_keys, short_keys, gate_detail = data.get_material_gates(tenant, horizon)
-    # `find_unstaffable_steps` keys by str(step_id); route ids are UUIDs.
-    unstaffable = {g['step_id']: g for g in find_unstaffable_steps(tenant)}
+    # `find_unstaffable_steps` keys by str(step_id); route ids are UUIDs. Per process too,
+    # as the solver keys it: a step's training can differ by process, and one process's
+    # gap reported every order through the step as cut short.
+    unstaffable = {(g['step_id'], g['process_id']): g for g in find_unstaffable_steps(tenant)}
     # Steps every eligible machine is down for the whole horizon: the solve plans up to them.
     unrunnable = data.get_unrunnable_steps(tenant, horizon)
 
@@ -130,8 +132,10 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
     total_open = 0
     open_route: set = set()   # every step some open unit still has to pass
     for wo in wos:
+        # Not archived: the solver skips a deleted part, so counting it as open read a
+        # fully planned order as "not placed by the last solve".
         live = [p for p in wo.parts.all()
-                if p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
+                if not p.archived and p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
         # A unit at a terminal step (Ship) has no route left — nothing for the solver
         # to place. Counted as open, it read "not placed by the last solve → re-solve
         # longer" (PM walk 2026-10-21). It's waiting to ship, not to be scheduled.
@@ -154,7 +158,8 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
         open_route |= wo_route
         # The solve plans a unit only up to a step nobody rostered can run, so a unit
         # with tasks can still have the rest of its route waiting — report it.
-        cut_short = any(str(sid) in unstaffable or sid in unrunnable for sid in wo_route)
+        cut_short = any((str(sid), wo.process_id) in unstaffable or sid in unrunnable
+                        for sid in wo_route)
         if open_units and covered >= open_units and not doomed and not cut_short:
             continue  # fully on the board — nothing to explain
 
@@ -349,7 +354,8 @@ def _classify(wo, open_parts, open_units, covered, schedule, horizon_end_date,
                 f"setup or expected duration — every operation would size to zero.",
                 "Author StepTiming (or an expected duration) for the route.")
 
-    blocked = [unstaffable[str(sid)] for sid in route_ids if str(sid) in unstaffable]
+    blocked = [unstaffable[(str(sid), wo.process_id)] for sid in route_ids
+               if (str(sid), wo.process_id) in unstaffable]
     if blocked:
         g = blocked[0]
         more = f" (+{len(blocked) - 1} more step(s))" if len(blocked) > 1 else ""

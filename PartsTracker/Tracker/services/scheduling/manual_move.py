@@ -117,12 +117,18 @@ def ripple_forward(task, schedule) -> list:
     succ = _route_successors(wo)
     siblings = _unit_sibling_tasks(task)
 
-    moved, seen, queue = [], {task.step_id}, [task]
+    # A step is pushed again whenever a predecessor ends after it starts — not only the
+    # first time it's reached. At a merge (split → parallel → merge) the short branch
+    # pushed it once; marking it done there left the longer branch unable to push it,
+    # and the merge started before its predecessor ended. Pushes only ever go later, so
+    # on an acyclic route this ends; the origin step is never re-entered (cycle guard).
+    moved: dict = {}
+    queue = [task]
     while queue:
         cur = queue.pop(0)
         for sid in succ.get(cur.step_id, ()):
-            if sid in seen:
-                continue            # cycle guard; a well-formed route is acyclic
+            if sid == task.step_id:
+                continue
             nb = siblings.get(sid)
             if nb is None or nb.start_time is None or nb.end_time is None:
                 continue
@@ -141,10 +147,9 @@ def ripple_forward(task, schedule) -> list:
                 raise MoveRejected(
                     f"That would push '{nb.step.name}' past the schedule horizon."
                 )
-            seen.add(sid)
-            moved.append(nb)
+            moved[nb.pk] = nb
             queue.append(nb)
-    return moved
+    return list(moved.values())
 
 
 def _validate_move(task, new_start: datetime, schedule, *, check_successors=True) -> datetime:
@@ -233,7 +238,7 @@ def move_task(task, new_start: datetime, *, ripple: bool = True, user=None):
     return task, rippled
 
 
-def move_batch(tasks, new_start: datetime):
+def move_batch(tasks, new_start: datetime, user=None):
     """Re-anchor a work-order batch (many parts of one WO at one operation) so its
     earliest part starts at `new_start`; every part shifts by the same delta, keeping
     the batch's internal spacing. Validates each part against its own neighbours and
@@ -252,7 +257,9 @@ def move_batch(tasks, new_start: datetime):
         ne = _validate_move(task, ns, schedule)
         planned.append((task, ns, ne))
 
+    from .edits import record_edit
     with transaction.atomic():
+        record_edit(schedule, tasks, user=user, kind='batch move')
         for task, ns, ne in planned:
             task.start_time = ns
             task.end_time = ne
@@ -263,14 +270,16 @@ def move_batch(tasks, new_start: datetime):
     return len(planned)
 
 
-def pin_batch(tasks, is_pinned: bool):
+def pin_batch(tasks, is_pinned: bool, user=None):
     """Pin or unpin every part of a batch and mark the schedule stale. Returns the
     count."""
+    from .edits import record_edit
     tasks = _lock_order(tasks)
     if not tasks:
         return 0
     schedule = tasks[0].schedule
     with transaction.atomic():
+        record_edit(schedule, tasks, user=user, kind='pin' if is_pinned else 'unpin')
         for task in tasks:
             task.is_pinned = is_pinned
             task.save(update_fields=['is_pinned'])
@@ -286,14 +295,17 @@ def reassign_machine(task, machine, user=None) -> dict:
     (planner override). Marks the schedule stale. Returns {'warning': str | None}."""
     from Tracker.models import StepEquipmentAffinity
 
+    from .edits import record_edit
     eligible = StepEquipmentAffinity.objects.filter(archived=False,
         step_id=task.step_id, equipment=machine).exists()
-    task.machine = machine
-    task.is_pinned = True
-    task.save(update_fields=['machine', 'is_pinned'])
     schedule = task.schedule
-    schedule.is_stale = True
-    schedule.save(update_fields=['is_stale'])
+    with transaction.atomic():
+        record_edit(schedule, [task], user=user, kind='machine change')
+        task.machine = machine
+        task.is_pinned = True
+        task.save(update_fields=['machine', 'is_pinned'])
+        schedule.is_stale = True
+        schedule.save(update_fields=['is_stale'])
     warning = None if eligible else (
         f"{machine.name} isn't an authored machine for '{task.step.name}' — it'll run "
         f"there while pinned, but isn't in the step's eligible list."
@@ -320,11 +332,14 @@ def reassign_operator(task, operator, user=None) -> dict:
             name = operator.get_full_name() or operator.username
             warning = (f"{name} isn't trained for '{task.step.name}' — assigned anyway; "
                        f"verify qualification.")
-    task.assigned_operator = operator
-    task.save(update_fields=['assigned_operator'])
+    from .edits import record_edit
     schedule = task.schedule
-    schedule.is_stale = True
-    schedule.save(update_fields=['is_stale'])
+    with transaction.atomic():
+        record_edit(schedule, [task], user=user, kind='operator change')
+        task.assigned_operator = operator
+        task.save(update_fields=['assigned_operator'])
+        schedule.is_stale = True
+        schedule.save(update_fields=['is_stale'])
     return {'warning': warning}
 
 
@@ -379,6 +394,16 @@ def _break_group(schedule, group, step_id) -> int:
     return len(group)
 
 
+def _record_by_schedule(tasks, user, kind) -> None:
+    """One undo record per schedule a multi-selection touches (see edits.record_edit)."""
+    from .edits import record_edit
+    by_schedule: dict = {}
+    for t in tasks:
+        by_schedule.setdefault(t.schedule_id, (t.schedule, []))[1].append(t)
+    for schedule, group in by_schedule.values():
+        record_edit(schedule, group, user=user, kind=kind)
+
+
 def bulk_reassign_machine(tasks, machine, user=None) -> dict:
     """Reassign several tasks onto `machine` at once (planner override) + pin them, like
     `reassign_machine` applied across a multi-selection. Applies immediately; collects one
@@ -397,6 +422,7 @@ def bulk_reassign_machine(tasks, machine, user=None) -> dict:
     )
     schedules, warned, warnings = {}, set(), []
     with transaction.atomic():
+        _record_by_schedule(tasks, user, 'machine change')
         for t in tasks:
             t.machine = machine
             t.is_pinned = True
@@ -424,15 +450,25 @@ def bulk_reassign_operator(tasks, operator, user=None) -> dict:
         return {'changed': 0, 'warnings': []}
     warnings = []
     if operator is not None:
+        from Tracker.services.mes.parts import authored_machine
         from Tracker.services.training import get_qualified_users_for_step
-        steps = {t.step_id: t.step for t in tasks}
         tenant = tasks[0].tenant
-        unqualified = {
-            step.name
-            for sid, step in steps.items()
-            if not get_qualified_users_for_step(step, tenant=tenant)
-            .filter(pk=operator.pk).exists()
-        }
+        # Judged as `reassign_operator` judges one task: for the order's process and on
+        # the task's machine, whose type may need its own training (item 9). Asking of
+        # the step alone missed both, so the bulk path said nothing the single one would.
+        checked: dict = {}
+        unqualified = set()
+        for t in tasks:
+            process = getattr(t.part.work_order, 'process', None) if t.part_id else None
+            machine = t.machine or authored_machine(t.step_id)
+            eq_type = getattr(machine, 'equipment_type', None)
+            key = (t.step_id, getattr(process, 'id', None), getattr(eq_type, 'id', None))
+            if key not in checked:
+                checked[key] = get_qualified_users_for_step(
+                    t.step, process=process, equipment_type=eq_type, tenant=tenant,
+                ).filter(pk=operator.pk).exists()
+            if not checked[key]:
+                unqualified.add(t.step.name)
         if unqualified:
             name = operator.get_full_name() or operator.username
             warnings.append(
@@ -440,6 +476,7 @@ def bulk_reassign_operator(tasks, operator, user=None) -> dict:
             )
     schedules = {}
     with transaction.atomic():
+        _record_by_schedule(tasks, user, 'operator change')
         for t in tasks:
             t.assigned_operator = operator
             t.save(update_fields=['assigned_operator'])
@@ -483,6 +520,9 @@ def regroup_batch(tasks, merge: bool, user=None) -> int:
 
     changed = 0
     with transaction.atomic():
+        # Merging snaps the cohort's slot from rows outside the selection, but writes only
+        # the selection: snapshotting it is enough to undo.
+        _record_by_schedule(tasks, user, 'merge' if merge else 'split')
         for (wo_id, step_id), group in grouped.items():
             group.sort(key=lambda t: t.start_time)
             if merge:

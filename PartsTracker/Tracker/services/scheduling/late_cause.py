@@ -46,15 +46,20 @@ def attribute_late_causes(schedule) -> int:
                .values('part_id', 'step_id', 'last_refused_at', 'last_refusal_message')}
 
     # Immediately-preceding op end per task on the same machine (for contention detection).
-    by_machine: dict = defaultdict(list)
+    # Per LOT, not per row: a lot is one row per part at one machine and time, and its own
+    # siblings read as the job before it — every late multi-part lot blamed contention.
+    by_machine: dict = defaultdict(dict)
     for t in tasks:
         if t.machine_id:
-            by_machine[t.machine_id].append(t)
+            key = (t.part.work_order_id if t.part_id else t.id, t.step_id,
+                   t.start_time, t.end_time)
+            by_machine[t.machine_id].setdefault(key, []).append(t)
     prev_end: dict = {}
-    for mt in by_machine.values():
-        mt.sort(key=lambda x: x.start_time)
-        for i in range(1, len(mt)):
-            prev_end[mt[i].id] = mt[i - 1].end_time
+    for lots in by_machine.values():
+        ordered = sorted(lots.values(), key=lambda lot: lot[0].start_time)
+        for i in range(1, len(ordered)):
+            for t in ordered[i]:
+                prev_end[t.id] = ordered[i - 1][0].end_time
 
     def _wo(t):
         return t.part.work_order if t.part_id else None
