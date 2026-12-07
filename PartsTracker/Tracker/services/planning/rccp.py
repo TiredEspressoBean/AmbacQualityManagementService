@@ -142,6 +142,8 @@ def load_and_capacity(tenant, bucket: Bucket) -> dict:
 
     work_centers = []
     for wc_id, required in wc_req.items():
+        if wc_id not in ref.wc_with_machines:
+            continue   # a bench: no machine hours to overload — labour, above, governs it
         lights_out, attended = ref.wc_machine_hours.get(wc_id, (0, 0))
         available = lights_out * bucket.calendar_hours + attended * bucket.working_hours
         work_centers.append(_entry(ref.wc_names.get(wc_id, str(wc_id)), required, available))
@@ -217,6 +219,12 @@ class _RefData:
     crew_windows: dict = field(default_factory=dict)   # user_id -> [(start, end)]
     crew_ids: frozenset = frozenset()
     now: datetime | None = None
+    # Work centres with a schedulable, non-deleted machine. One without (a bench, hand
+    # tools only) has no machine capacity to check: labour governs it — in release,
+    # capable-to-promise, lead time and the infeasibility figures alike.
+    wc_with_machines: frozenset = frozenset()
+    # As wc_machine_hours, but also off for open downtime: the near-term release window.
+    wc_machine_hours_now: dict = field(default_factory=dict)
 
 
 def _load_reference(tenant) -> _RefData:
@@ -241,26 +249,33 @@ def _load_reference(tenant) -> _RefData:
     # Per work center: split its schedulable equipment into lights-out vs attended
     # so machine capacity uses calendar vs shift hours correctly.
     wc_machine_hours: dict = {}
+    wc_machine_hours_now: dict = {}
+    wc_with_machines: set = set()
     wc_names: dict = {}
     wc_critical: set = set()
     for wc in WorkCenter.objects.filter(archived=False, tenant=tenant, is_current_version=True).prefetch_related('equipment'):
         wc_names[wc.id] = wc.name
         if wc.is_critical:
             wc_critical.add(wc.id)
-        lights_out = attended = 0
+        counts = {'view': [0, 0], 'now': [0, 0]}
         for eq in wc.equipment.all():
-            # A deleted machine keeps its work-centre link; it is no capacity.
+            # A deleted machine keeps its work-centre link; it is no capacity. A hand tool
+            # (not schedulable) is no machine: a centre holding only those is a bench.
             if eq.archived or not getattr(eq, 'is_schedulable', False):
                 continue
-            # A machine out of service or past its calibration can't run work (the start
-            # gate refuses it), so it's no capacity (scheduling review 2026-11-13).
-            if machine_refusal(eq) is not None:
-                continue
-            if eq.id in attended_only:
-                attended += 1
-            else:
-                lights_out += 1
-        wc_machine_hours[wc.id] = (lights_out, attended)
+            wc_with_machines.add(wc.id)
+            kind = 1 if eq.id in attended_only else 0
+            # Out of service or past its calibration: no capacity over the view (the
+            # start gate refuses it — scheduling review 2026-11-13). Open downtime is
+            # not: it ends, and a machine down today was taken out of a 24–60-month
+            # view (downtime isn't subtracted here at all, as `_open_hours` says). The
+            # near-term release window does count it (`wc_machine_hours_now`).
+            if not _out_of_service(eq):
+                counts['view'][kind] += 1
+                if machine_refusal(eq) is None:
+                    counts['now'][kind] += 1
+        wc_machine_hours[wc.id] = tuple(counts['view'])
+        wc_machine_hours_now[wc.id] = tuple(counts['now'])
     # Vendor turnaround, resolved by the same four-tier chain the solver uses. It costs
     # no capacity but consumes calendar time, which is exactly what a back-scheduled
     # start date has to account for.
@@ -290,7 +305,16 @@ def _load_reference(tenant) -> _RefData:
 
     return _RefData(timings, labor_models, step_wc, osp_steps, osp_days, flow,
                     wc_machine_hours, crew_size, wc_names, wc_critical,
-                    step_pools, step_training, crew_ids=crew_ids)
+                    step_pools, step_training, crew_ids=crew_ids,
+                    wc_with_machines=frozenset(wc_with_machines),
+                    wc_machine_hours_now=wc_machine_hours_now)
+
+
+def _out_of_service(eq) -> bool:
+    """Not in service, or past its calibration: off for planning as well as for a start.
+    Open downtime is the start gate's alone (`machine_refusal`) — it ends."""
+    return (eq.status != 'IN_SERVICE'
+            or getattr(eq, 'calibration_status', None) in ('OVERDUE', 'FAILED'))
 
 
 def _with_crew_windows(ref: _RefData, tenant, start: datetime, end: datetime) -> _RefData:
@@ -473,7 +497,8 @@ def _lead_days(due: Bucket, ref, labor_hrs: float, wc_hrs: dict, counts: dict) -
         rate = _bucket_capacity(ref, due) / days_in
         work_days = max(work_days, labor_hrs / rate if rate > 0 else days_in)
     for wc_id, hrs in wc_hrs.items():
-        if hrs <= 0:
+        # A bench (no machines) has no machine rate: its zero charged a month of lead.
+        if hrs <= 0 or wc_id not in ref.wc_with_machines:
             continue
         rate = _bucket_capacity(ref, due, wc_id) / days_in
         work_days = max(work_days, hrs / rate if rate > 0 else days_in)
@@ -1116,9 +1141,15 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             lo, hi = window(i)
             whole = _hours(lo, buckets[i].end)
             return 1.0 if whole <= 0 else max(0.0, _hours(lo, hi)) / whole
+        def balance(cap, load) -> float:
+            """Free hours through the window as a running balance, floored only at the
+            end: a month's excess load is still owed, and works off in the hours that
+            follow (user ruling 2026-12-07). Floored per month, an overloaded month's
+            excess vanished and the next months read free."""
+            return max(0.0, sum(cap(i) - load(i) * share(i) for i in range(upto + 1)))
+
         if cand_labor > 0:
-            free = sum(max(0.0, _people_hours(ref, *window(i)) - labor_load[i] * share(i))
-                       for i in range(upto + 1))
+            free = balance(lambda i: _people_hours(ref, *window(i)), lambda i: labor_load[i])
             if cand_labor > free:
                 binding.append({'resource': 'Labor', 'need': round(cand_labor, 1),
                                 'free_through_target': round(free, 1),
@@ -1130,9 +1161,8 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         for pool, need in cand_pool.items():
             if need <= 0:
                 continue
-            free = sum(max(0.0, _people_hours(ref, *window(i), pool)
-                                - pool_load[pool][i] * share(i))
-                       for i in range(upto + 1))
+            free = balance(lambda i: _people_hours(ref, *window(i), pool),
+                           lambda i: pool_load[pool][i])
             if need > free:
                 names = sorted({n for sid, p in ref.step_pools.items() if p == pool
                                 for n in ref.step_training.get(sid, ())})
@@ -1143,13 +1173,12 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
                     'load_by_band': _by_band({b: v[pool] for b, v in band_pool.items()
                                               if pool in v}, upto)})
         for wc_id, need in cand_wc.items():
-            if need <= 0:
+            # No machine check where there are no machines: labour governs a bench.
+            if need <= 0 or wc_id not in ref.wc_with_machines:
                 continue
             lights_out, attended = ref.wc_machine_hours.get(wc_id, (0, 0))
-            free = sum(
-                max(0.0, lights_out * usable[i][1]
-                    + attended * usable[i][0] - wc_load[wc_id][i] * share(i))
-                for i in range(upto + 1))
+            free = balance(lambda i: lights_out * usable[i][1] + attended * usable[i][0],
+                           lambda i: wc_load[wc_id][i])
             if need > free:
                 binding.append({'resource': ref.wc_names.get(wc_id, str(wc_id)),
                                 'need': round(need, 1), 'free_through_target': round(free, 1),

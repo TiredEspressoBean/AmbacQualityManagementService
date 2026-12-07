@@ -104,23 +104,31 @@ def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tupl
 
 # --- Plant closures -------------------------------------------------------------
 
-def _yearly_closure_occurrences(e, horizon) -> list[tuple]:
+def _yearly_closure_occurrences(e, horizon, tz=None) -> list[tuple]:
     """A YEARLY closure recurs on its stored month/day span every year. Emit the
     occurrence(s) landing in the horizon — every year it spans, not just its first and
     last: RCCP's labor window runs 6–60 months, and a 24-month view from November
     covered 2026 and 2028 but skipped 2027's closures, overstating its capacity. From
     the year BEFORE the horizon's: a Dec 24 – Jan 2 shutdown that began last December
-    still closes the first days of a January horizon."""
-    span = e.end_time - e.start_time
+    still closes the first days of a January horizon.
+
+    It recurs on the PLANT's wall clock (`tz`): moved a year on the stored UTC time, it
+    shifted an hour whenever the two years' daylight-saving dates fell differently — a
+    closure from midnight began at 23:00 the day before."""
+    tz = tz or timezone.get_current_timezone()
+    local_start = timezone.localtime(e.start_time, tz)
+    local_end = timezone.localtime(e.end_time, tz)
+    years_spanned = local_end.year - local_start.year
     out = []
-    for year in range(horizon.start.year - 1, horizon.end.year + 1):
+    for year in range(timezone.localtime(horizon.start, tz).year - 1,
+                      timezone.localtime(horizon.end, tz).year + 1):
         try:
-            occ_start = e.start_time.replace(year=year)
+            occ_start = local_start.replace(year=year)
+            occ_end = local_end.replace(year=year + years_spanned)
         except ValueError:
             continue  # Feb 29 in a non-leap year — skip this year
         if occ_start < e.start_time:
             continue  # before the first one it was entered with: it didn't recur yet
-        occ_end = occ_start + span
         if occ_start < horizon.end and occ_end >= horizon.start:
             out.append((max(occ_start, horizon.start), min(occ_end, horizon.end)))
     return out
@@ -134,9 +142,10 @@ def get_calendar_closures(tenant, horizon) -> list[tuple]:
     from Tracker.models import PlantCalendarException
 
     out: list[tuple] = []
+    tz = plant_tz(tenant)
     for e in PlantCalendarException.objects.filter(archived=False, tenant=tenant, is_active=True):
         if e.recurrence == 'YEARLY':
-            out.extend(_yearly_closure_occurrences(e, horizon))
+            out.extend(_yearly_closure_occurrences(e, horizon, tz))
         elif e.start_time < horizon.end and e.end_time >= horizon.start:
             out.append((max(e.start_time, horizon.start), min(e.end_time, horizon.end)))
     return _merge_intervals(out)

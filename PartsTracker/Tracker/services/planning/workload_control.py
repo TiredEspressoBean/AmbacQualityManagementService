@@ -201,13 +201,12 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
     # breached it, and starvation release skips norm-0 resources — held for good. The
     # labour norm still governs it. A centre whose machines are all down keeps its 0:
     # nothing can run there. Machines are what capacity counts — schedulable ones; a
-    # bench holding only a hand tool (not schedulable, the default) is still a bench.
-    from Tracker.models import WorkCenter
-    with_machines = set(WorkCenter.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, equipment__archived=False, equipment__is_schedulable=True,
-    ).values_list('id', flat=True))
-    for wc_id, (lights_out, attended) in ref.wc_machine_hours.items():
-        if wc_id not in with_machines:
+    # bench holding only a hand tool is still a bench (`ref.wc_with_machines`, the set
+    # capable-to-promise, lead time and the infeasibility figures use too). This is the
+    # near-term window, so a machine in open downtime counts as down here
+    # (`wc_machine_hours_now`), unlike in the months-long capacity view.
+    for wc_id, (lights_out, attended) in ref.wc_machine_hours_now.items():
+        if wc_id not in ref.wc_with_machines:
             continue
         capacity[wc_id] = (lights_out * bucket.calendar_hours
                            + attended * bucket.working_hours)

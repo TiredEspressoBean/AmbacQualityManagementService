@@ -353,11 +353,11 @@ class RccpSeesBeyondDetailedHorizonTests(_RccpFixture, TestCase):
     def test_ctp_counts_far_dated_load_against_free_capacity(self):
         """A promise made blind to committed far-dated work is worse than no promise.
 
-        Measured on `free_through_target` rather than on `feasible`, because feasible
-        cannot show this: `_fits` clamps each bucket's free capacity at zero, so one
-        overloaded bucket never drags the cumulative total negative and a small order
-        still fits around it. Free capacity, though, drops by exactly the load counted
-        — which is the thing under test.
+        Measured on `free_through_target`: free capacity through the target drops by
+        exactly the load counted — the thing under test. (`_fits` keeps a running
+        balance floored only at the end, so an overloaded month's excess carries into
+        the months after it — see test_scheduling_hunt_round4_1207 — and a far-dated
+        load can tip `feasible` too; the free hours show it directly.)
         """
         far = self._far_start()
         target = far + timedelta(days=10)
