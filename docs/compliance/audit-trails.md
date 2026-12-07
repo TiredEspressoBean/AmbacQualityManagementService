@@ -39,6 +39,10 @@ commands) are logged too. On a record's own **History** they show, as made by
 access history. The tenant-wide **Audit Log** browse lists only changes made by
 someone in the tenant. System changes are read on the record they're about.
 
+The machinery that runs those jobs is not logged: the job scheduler's own
+bookkeeping, each job's result, and the delivery queue for notifications. What a
+job changes is logged on the record it changes; the job's own housekeeping is not.
+
 ### Authentication events are **not** logged
 
 !!! danger "There is no authentication audit trail in uqmes"
