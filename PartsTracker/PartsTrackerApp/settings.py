@@ -1112,8 +1112,8 @@ if not DEBUG:
 # routed to the `mail_admins` handler -- which needs ADMINS set and a working
 # mail path. With neither configured, production 500s were logged nowhere at all
 # (Railway returned an empty log stream, which made a handful of 5xx impossible
-# to attribute). This sends them to stdout, where gunicorn --error-logfile - and
-# the platform log collector pick them up.
+# to attribute). This sends them to the console (ERROR and above on stderr, the
+# rest on stdout), where the platform log collector picks them up.
 #
 # Silent under `manage.py test`, which preserves current behaviour: tests already
 # run with DEBUG=False, so the default console handler is filtered off and the
@@ -1121,7 +1121,7 @@ if not DEBUG:
 # every run noisy. Mirrors the test-mode switch used for PASSWORD_HASHERS above.
 
 _LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
-_LOG_TARGET = ["null"] if 'test' in _sys.argv else ["console"]
+_LOG_TARGET = ["null"] if 'test' in _sys.argv else ["console", "console_errors"]
 
 LOGGING = {
     "version": 1,
@@ -1132,11 +1132,23 @@ LOGGING = {
             "style": "{",
         },
     },
+    "filters": {
+        "below_error": {"()": "PartsTrackerApp.logging_filters.MaxLevelFilter", "level": "WARNING"},
+    },
+    # Split by level: the platform labels every stderr line an error, so INFO/WARNING
+    # go to stdout and only ERROR and above (with tracebacks) to stderr.
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
             "stream": "ext://sys.stdout",
             "formatter": "app",
+            "filters": ["below_error"],
+        },
+        "console_errors": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stderr",
+            "formatter": "app",
+            "level": "ERROR",
         },
         "null": {"class": "logging.NullHandler"},
     },
@@ -1175,5 +1187,19 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        # Celery's own lines (task received / succeeded, worker and beat start-up).
+        # Celery no longer sets up logging itself (the setup_logging receiver in
+        # celery_app.py): its setup wrote everything to stderr, so prod showed every
+        # routine line as an error.
+        "celery": {
+            "handlers": _LOG_TARGET,
+            "level": _LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+    # Everything not named above (django_celery_beat, integrations, libraries).
+    "root": {
+        "handlers": _LOG_TARGET,
+        "level": _LOG_LEVEL,
     },
 }
