@@ -302,3 +302,110 @@ class LightsOutCalibrationTests(_ShopFixture, TestCase):
         shop, gaps = self._blocked_from({"runs_unattended": False}, today)
         covered = sum(e - s for s, e in gaps)
         self.assertGreater(covered, shop.H - 24 * 60 * 2)
+
+
+# --- Batch 2: the plant's clock ---------------------------------------------------
+#
+# Dates were made aware with `timezone.make_aware(datetime.combine(d, ...))`, which uses
+# the server zone (TIME_ZONE='UTC'), not the plant's. For a plant behind UTC every such
+# "midnight" landed at 19:00 or 20:00 the evening before.
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+NY = ZoneInfo("America/New_York")
+
+
+class _NewYorkTenant(TenantContextMixin):
+    def setUp(self):
+        super().setUp()
+        self.tenant = Tenant.objects.create(name="NY", slug="hunt-ny", tier="PRO",
+                                            default_timezone="America/New_York")
+        self.set_tenant_context(self.tenant)
+
+
+class PlantClockBucketTests(_NewYorkTenant, TestCase):
+    """#10: a date on the 1st landed in the previous month's bucket (UTC midnight is
+    the evening before in New York)."""
+
+    def test_the_first_of_the_month_is_in_that_months_bucket(self):
+        from Tracker.services.planning import rccp
+        buckets = rccp._month_buckets(self.tenant, timezone.now(), 3)
+        first_of_next = buckets[1].start.date()
+        self.assertEqual(rccp._bucket_index(buckets, first_of_next), 1)
+
+    def test_a_date_is_made_aware_at_plant_midnight(self):
+        """#11: the CTP window for a due date ended at UTC midnight."""
+        from Tracker.services.planning import rccp
+        self.assertEqual(rccp._as_aware(date(2027, 3, 10), NY),
+                         datetime(2027, 3, 10, tzinfo=NY))
+
+
+class PlantClockSolverTermTests(TestCase):
+    """#12: a due date ended, and a release began, at UTC midnight."""
+
+    def test_due_and_release_are_plant_days(self):
+        from Tracker.services.scheduling.solver_terms import _due_minutes, _release_minutes
+        start = datetime(2027, 3, 1, 8, 0, tzinfo=NY)
+        H = 30 * 24 * 60
+        self.assertEqual(_release_minutes(date(2027, 3, 2), start, H, NY), 16 * 60)
+        # Due end of day: 23:59:59.999 on the 1st, plant time.
+        self.assertEqual(_due_minutes(date(2027, 3, 1), start, H, NY), 16 * 60 - 1)
+
+
+class PlantClockDataTests(_NewYorkTenant, TestCase):
+
+    def test_calibration_lapses_at_plant_midnight(self):
+        """#13: calibration good through its due date lapsed at 19:00 that day."""
+        from Tracker.models import CalibrationRecord
+        from Tracker.services.scheduling import data
+        eq = Equipments.objects.create(tenant=self.tenant, name="Gauge",
+                                       _requires_calibration_override=True)
+        hz = data.get_schedule_horizon(self.tenant)
+        due = (hz.start + timedelta(days=5)).astimezone(NY).date()
+        CalibrationRecord.objects.create(
+            tenant=self.tenant, equipment=eq, calibration_date=due - timedelta(days=30),
+            due_date=due, result=CalibrationRecord.CalibrationResult.PASS)
+        lapse = data.get_calibration_lapses(self.tenant, hz)[eq.id]
+        self.assertEqual(lapse, datetime.combine(due + timedelta(days=1), dtime.min, tzinfo=NY))
+
+    def test_a_deviation_ends_at_plant_midnight(self):
+        """#14: a deviation good through a date stopped at 19:00 that day."""
+        from types import SimpleNamespace
+        from Tracker.services.scheduling import data
+        pt = PartTypes.objects.create(tenant=self.tenant, name="X")
+        proc = Processes.objects.create(tenant=self.tenant, name="Dev", part_type=pt,
+                                        is_temporary=True, temporary_until=date(2027, 3, 10))
+        ends = data.get_deviation_ends(self.tenant, [SimpleNamespace(wo_id="w", process_id=proc.id)])
+        self.assertEqual(ends["w"], datetime(2027, 3, 11, tzinfo=NY))
+
+    def test_an_evening_solve_still_counts_todays_receipt(self):
+        """#16: at 20:00 in New York the UTC date is already tomorrow, so a receipt due
+        today read as past — the op was flagged short instead of gated on it."""
+        from Tracker.services.scheduling import data
+        from Tracker.services.scheduling.data import HorizonData
+        from django.contrib.auth import get_user_model
+        user = get_user_model().objects.create_user(
+            username="ny", email="ny@c.test", password="x", tenant=self.tenant)
+        pt = PartTypes.objects.create(tenant=self.tenant, name="Asm")
+        proc = Processes.objects.create(tenant=self.tenant, name="P", part_type=pt)
+        step = Steps.objects.create(tenant=self.tenant, part_type=pt, name="Fit", step_type="TASK")
+        ProcessStep.objects.create(process=proc, step=step, order=1)
+        comp = Material.objects.create(tenant=self.tenant, name="Seal")
+        bom = BOM.objects.create(tenant=self.tenant, part_type=pt, revision="A",
+                                 bom_type="ASSEMBLY", status="RELEASED", is_current_version=True)
+        BOMLine.objects.create(tenant=self.tenant, bom=bom, material=comp, quantity=1,
+                               source="BUY", consumed_at_step=step, line_number=1)
+        # In UTC, as get_schedule_horizon builds it from timezone.now().
+        evening = datetime(2027, 3, 10, 20, 0, tzinfo=NY).astimezone(ZoneInfo("UTC"))
+        MaterialLot.objects.create(
+            tenant=self.tenant, lot_number="L-TODAY", material=comp,
+            received_date=date(2027, 3, 1), received_by=user, quantity=5,
+            quantity_remaining=5, unit_of_measure="EA", status="RECEIVED",
+            promised_date=date(2027, 3, 10))
+        wo = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-NY", quantity=2,
+                                      workorder_status=WorkOrderStatus.IN_PROGRESS, process=proc)
+        hz = HorizonData(start=evening, end=evening + timedelta(days=30),
+                         frozen_end=evening, slushy_end=evening)
+        release, short, _ = data.get_material_gates(self.tenant, hz)
+        self.assertNotIn((wo.id, step.id), short)
+        self.assertEqual(release.get((wo.id, step.id)), 0)

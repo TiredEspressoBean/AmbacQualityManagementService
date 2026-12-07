@@ -684,24 +684,25 @@ def get_machine_availability(tenant, horizon: HorizonData) -> dict[UUID, list[Ma
         # the affinity filter; truncating to `horizon.start` here keeps availability
         # self-consistent with that.
         if eq.requires_calibration:
-            expiry = _calibration_expiry(eq, horizon)
-            free = [(s, min(e, expiry)) for (s, e) in free if s < expiry]
+            expiry = _calibration_expiry(eq, horizon, tz)
+            free =[(s, min(e, expiry)) for (s, e) in free if s < expiry]
         result[eq.id] = [MachineWindow(equipment_id=eq.id, start=s, end=e) for s, e in free]
     return result
 
 
-def _calibration_expiry(equipment, horizon: HorizonData) -> datetime:
+def _calibration_expiry(equipment, horizon: HorizonData, tz) -> datetime:
     """The datetime a machine's calibration lapses, clamped for scheduling.
     Returns `horizon.start` (i.e. no availability) when calibration is not current
     or has never been recorded; otherwise the end of the calibration due date (the
-    gauge is usable through the due date, unavailable the following day)."""
+    gauge is usable through the due date, unavailable the following day) — the plant's
+    midnight (`tz`), not the server's."""
     if not equipment.is_calibration_current:
         return horizon.start
     from datetime import time as _time
     due = equipment.next_calibration_due  # a date, or None
     if due is None:
         return horizon.start
-    return timezone.make_aware(datetime.combine(due + timedelta(days=1), _time.min))
+    return timezone.make_aware(datetime.combine(due + timedelta(days=1), _time.min), tz)
 
 
 def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]:
@@ -714,9 +715,10 @@ def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]
     from Tracker.models import Equipments
 
     out: dict = {}
+    tz = plant_tz(tenant)
     for eq in Equipments.objects.filter(archived=False, is_current_version=True, tenant=tenant):
         if eq.requires_calibration:
-            expiry = _calibration_expiry(eq, horizon)
+            expiry = _calibration_expiry(eq, horizon, tz)
             if expiry < horizon.end:
                 out[eq.id] = expiry
     return out
@@ -894,8 +896,9 @@ def get_deviation_ends(tenant, wos) -> dict:
     by_process = {p_id: until for p_id, until in Processes.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, id__in={w.process_id for w in wos if w.process_id},
         is_temporary=True, temporary_until__isnull=False).values_list('id', 'temporary_until')}
+    tz = plant_tz(tenant)   # "through that date" is the plant's day
     return {w.wo_id: timezone.make_aware(datetime.combine(by_process[w.process_id] + timedelta(days=1),
-                                                          _time.min))
+                                                          _time.min), tz)
             for w in wos if w.process_id in by_process}
 
 
@@ -916,6 +919,7 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
     if not pools:
         return {}
     today = tenant_today(tenant)
+    tz = plant_tz(tenant)   # lapsed from the plant's next midnight
     lineage = training_type_lineage(tenant.id)
     out: dict = {}
     for step in Steps.objects.filter(tenant=tenant, id__in=list(pools)):
@@ -938,7 +942,7 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
             for uid, d in best.items():
                 if d is None:
                     continue
-                lapse = timezone.make_aware(datetime.combine(d + timedelta(days=1), _time.min))
+                lapse = timezone.make_aware(datetime.combine(d + timedelta(days=1), _time.min), tz)
                 if lapse >= horizon.end:
                     continue
                 prev = out.setdefault(step.id, {}).get(uid)
@@ -1071,7 +1075,10 @@ def get_material_gates(tenant, horizon: HorizonData):
     release: dict = {}
     short: set = set()
     detail: dict = {}  # (wo_id, step_id|None) -> [human shortage lines]
-    hstart_date = horizon.start.date()
+    # Receipt dates are the plant's days. The horizon starts in UTC: on a New York
+    # evening its UTC date is already tomorrow, and a receipt due today read as past.
+    tz = plant_tz(tenant)
+    hstart_date = timezone.localtime(horizon.start, tz).date()
     open_wos = list(WorkOrder.objects.filter(archived=False, tenant=tenant, process__isnull=False)
                     .exclude(workorder_status__in=excluded)
                     .select_related('process').prefetch_related('parts__core_role'))
@@ -1113,8 +1120,7 @@ def get_material_gates(tenant, horizon: HorizonData):
             future = [d for d in receipts.get(item, []) if d >= hstart_date]
             if future:
                 d = min(future)
-                naive = _dt.combine(d, _time.min)
-                aware = timezone.make_aware(naive) if timezone.is_naive(naive) else naive
+                aware = timezone.make_aware(_dt.combine(d, _time.min), tz)
                 rmin = max(0, int((aware - horizon.start).total_seconds() // 60))
                 # Capped at the horizon end, as `_release_minutes` caps a start date: the
                 # model's start variables stop at 3 × the horizon, so a receipt promised

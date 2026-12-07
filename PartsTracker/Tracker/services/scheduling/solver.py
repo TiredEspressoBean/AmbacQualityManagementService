@@ -214,8 +214,8 @@ class _Phase:
 
     def _add_work_order(self, wo):
         shop = self.shop
-        due_minutes = _due_minutes(wo.expected_completion, shop.horizon.start, shop.H)
-        release_min = _release_minutes(wo.expected_start, shop.horizon.start, shop.H)
+        due_minutes = _due_minutes(wo.expected_completion, shop.horizon.start, shop.H, shop.tz)
+        release_min = _release_minutes(wo.expected_start, shop.horizon.start, shop.H, shop.tz)
         penalty = _penalty_cents_per_min(shop.config, wo.priority)
         for lot in _lots(wo, shop.prev_map):
             self._add_lot(wo, lot, due_minutes, release_min, penalty)

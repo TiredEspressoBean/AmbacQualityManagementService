@@ -136,20 +136,21 @@ def _penalty_cents_per_min(config, priority: int) -> int:
     return max(0, round(float(dollars_per_day) * 100 / _MINUTES_PER_DAY))
 
 
-def _due_minutes(due_date, horizon_start, H) -> int | None:
+def _due_minutes(due_date, horizon_start, H, tz) -> int | None:
+    """Minutes to the end of the due date — the PLANT's day (`tz`), not the server's."""
     if due_date is None:
         return None
-    due_dt = timezone.make_aware(datetime.combine(due_date, dtime.max))
+    due_dt = timezone.make_aware(datetime.combine(due_date, dtime.max), tz)
     minutes = int((due_dt - horizon_start).total_seconds() // 60)
     return max(-H, minutes)
 
 
-def _release_minutes(start_date, horizon_start, H) -> int:
-    """Earliest a WO's work may begin: start-of-day of its expected_start, clamped
-    to [0, H]. 0 (already releasable) when unset or in the past."""
+def _release_minutes(start_date, horizon_start, H, tz) -> int:
+    """Earliest a WO's work may begin: start of its expected_start day in the plant's
+    zone (`tz`), clamped to [0, H]. 0 (already releasable) when unset or in the past."""
     if start_date is None:
         return 0
-    rel_dt = timezone.make_aware(datetime.combine(start_date, dtime.min))
+    rel_dt = timezone.make_aware(datetime.combine(start_date, dtime.min), tz)
     return max(0, min(H, int((rel_dt - horizon_start).total_seconds() // 60)))
 
 

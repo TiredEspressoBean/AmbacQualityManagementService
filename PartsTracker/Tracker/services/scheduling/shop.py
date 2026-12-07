@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from uuid import UUID
 
+from Tracker.services.core.clock import plant_tz
 from Tracker.services.scheduling import calendars, data
 from Tracker.services.scheduling.solver_terms import (
     _SLUSHY_MACHINE_MINUTES, SLUSHY_STICKINESS, _OTWindow, _covered, _earliest_slot,
@@ -25,6 +26,7 @@ class Shop:
         from Tracker.models.scheduling import OptimizationConfig
 
         self.tenant = tenant
+        self.tz = plant_tz(tenant)   # the plant's zone: due and release dates are its days
         # A step in the active work that needs a certification no rostered operator
         # holds can't be executed, so nothing is planned from it onward — but the rest
         # of the shop still gets a plan (user decision 2026-10-22: one leaver or one
