@@ -145,10 +145,10 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
         ScheduleResult.objects.filter(tenant=tenant, is_draft=True).delete()
     elif failed:
         ScheduleResult.objects.filter(tenant=tenant, is_active=True).update(is_stale=True)
-    else:
-        ScheduleResult.objects.filter(tenant=tenant, is_active=True).update(
-            is_active=False, is_stale=True)
 
+    # Created not yet live; `go_live` then swaps it in under the tenant's lock. Retiring
+    # the old one first and creating this one after left a gap another solve could
+    # finish in, and both went live.
     result = ScheduleResult.objects.create(
         tenant=tenant,
         horizon_start=horizon.start, horizon_end=horizon.end,
@@ -165,9 +165,12 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
         relative_gap=relative_gap,
         infeasible_reason=infeasible_reason,
         past_horizon=past_horizon,
-        is_active=not draft and not failed,
+        is_active=False,
         is_draft=draft,
     )
+    if not draft and not failed:
+        from Tracker.services.scheduling.scenario import go_live
+        go_live(tenant, result)
 
     if tasks and placed:
         # Write back per PART (and per core) so tracking, pins, and pegging stay

@@ -4956,6 +4956,12 @@ class EquipmentViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin
                 ).exclude(_requires_calibration_override=False)
         return qs.select_related('equipment_type', 'location').prefetch_related('calibration_records')
 
+    def perform_destroy(self, instance):
+        """Deleting a machine archives it and its step eligibility (the service), not
+        the machine alone — its affinities kept it schedulable."""
+        from Tracker.services.mes.equipment import archive_equipment
+        archive_equipment(instance, user=self.request.user)
+
 
 class EquipmentTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExportMixin,
                            viewsets.ModelViewSet):

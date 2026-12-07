@@ -62,8 +62,10 @@ class UnscheduledDiagnosisTests(TenantContextMixin, TestCase):
         return wo
 
     def _schedule(self, cover=()):
-        """An active schedule covering exactly the given parts."""
+        """An active schedule covering exactly the given parts — the only live one, as a
+        solve leaves it (one active schedule per tenant)."""
         now = timezone.now()
+        ScheduleResult.objects.filter(tenant=self.tenant, is_active=True).update(is_active=False)
         sched = ScheduleResult.objects.create(
             tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=30),
             is_active=True)

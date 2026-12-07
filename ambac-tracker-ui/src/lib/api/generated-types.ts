@@ -35326,6 +35326,7 @@ export interface components {
             /** Format: date */
             due_date: string | null;
             overdue: boolean;
+            asap: boolean;
             is_estimate: boolean;
             released: boolean;
         };

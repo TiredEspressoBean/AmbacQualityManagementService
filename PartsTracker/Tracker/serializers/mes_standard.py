@@ -68,7 +68,8 @@ class WorkCenterSerializer(SecureModelMixin):
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_equipment_names(self, obj):
-        return [eq.name for eq in obj.equipment.all()]
+        # A deleted machine keeps its membership row (archive_equipment) but isn't shown.
+        return [eq.name for eq in obj.equipment.all() if not eq.archived]
 
     @extend_schema_field(serializers.IntegerField())
     def get_step_count(self, obj):

@@ -788,14 +788,19 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *
         # about it. Only work whose release is genuinely still ahead of us or already
         # overdue — an order that started is not a release decision any more.
         if planned_start and not any(getattr(p, 'at_step', False) for p in wo.parts):
+            # No dates at all means "as soon as possible": its due date fell back to
+            # today and its release to today less the lead time, so it always read as
+            # already late. It goes now, not late.
+            asap = wo.expected_start is None and wo.expected_completion is None
             releases.append({
                 'work_order_id': str(wo.wo_id),
                 'erp_id': wo.erp_id,
-                'planned_start': planned_start,
+                'planned_start': today if asap else planned_start,
                 'due_date': wo.expected_completion,
                 # Its release date has passed and nothing has started: it is late before
                 # it begins, which is the one thing on this page worth acting on today.
-                'overdue': planned_start < today,
+                'overdue': not asap and planned_start < today,
+                'asap': asap,
                 'is_estimate': wo.expected_start is None,
                 # Already authorised: the row is then informational, not a decision.
                 'released': wo.wo_id in released_ids,
@@ -1089,17 +1094,30 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         Both used to count. An order due on the 7th was credited the whole of that
         month plus every day already past in this one, which over-reported free
         capacity by ~3x on a mid-month quote and told planners an order fit when it
-        could not. Load needs no matching clip: `_load_span` already refuses to place
-        remaining work earlier than the current bucket, so what has not been done
-        pushes forward and competes for the hours that are actually left.
+        could not. Load needs no clip at the near end: `_load_span` already refuses to
+        place remaining work earlier than the current bucket, so what has not been done
+        pushes forward and competes for the hours that are actually left. At the far
+        end it does (`share`): the due month's load is prorated to the due date.
         """
         binding = []
         usable = [_window_hours(tenant, buckets[i], start, window_end)
                   for i in range(upto + 1)]
         def window(i):
             return max(buckets[i].start, start), min(buckets[i].end, window_end)
+
+        def share(i) -> float:
+            """How much of bucket i's load competes for the window: all of it before the
+            due month, and in the due month only the part falling before the due date.
+            The whole month's load against hours clipped at the due date counted work
+            due after it against this promise. Load is kept per month, not per order,
+            so it's prorated by the clipped share of the month's remaining time."""
+            if i < upto:
+                return 1.0
+            lo, hi = window(i)
+            whole = (buckets[i].end - lo).total_seconds()
+            return 1.0 if whole <= 0 else max(0.0, (hi - lo).total_seconds()) / whole
         if cand_labor > 0:
-            free = sum(max(0.0, _people_hours(ref, *window(i)) - labor_load[i])
+            free = sum(max(0.0, _people_hours(ref, *window(i)) - labor_load[i] * share(i))
                        for i in range(upto + 1))
             if cand_labor > free:
                 binding.append({'resource': 'Labor', 'need': round(cand_labor, 1),
@@ -1112,7 +1130,8 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         for pool, need in cand_pool.items():
             if need <= 0:
                 continue
-            free = sum(max(0.0, _people_hours(ref, *window(i), pool) - pool_load[pool][i])
+            free = sum(max(0.0, _people_hours(ref, *window(i), pool)
+                                - pool_load[pool][i] * share(i))
                        for i in range(upto + 1))
             if need > free:
                 names = sorted({n for sid, p in ref.step_pools.items() if p == pool
@@ -1129,7 +1148,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             lights_out, attended = ref.wc_machine_hours.get(wc_id, (0, 0))
             free = sum(
                 max(0.0, lights_out * usable[i][1]
-                    + attended * usable[i][0] - wc_load[wc_id][i])
+                    + attended * usable[i][0] - wc_load[wc_id][i] * share(i))
                 for i in range(upto + 1))
             if need > free:
                 binding.append({'resource': ref.wc_names.get(wc_id, str(wc_id)),

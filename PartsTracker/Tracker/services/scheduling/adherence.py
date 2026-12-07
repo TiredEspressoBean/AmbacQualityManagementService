@@ -75,10 +75,13 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
         })
 
     # Due and never started: judged by the schedule live when the op fell due — from
-    # its creation until the next one replaced it (now, for the live one).
+    # when it went live until the next one did (now, for the live one). Went live, not
+    # solved: a committed draft governed nothing before its commit, and a solve that
+    # found no plan never went live, so it ends nobody's window.
     schedules = list(ScheduleResult.objects  # tenant-safe: explicit tenant filter
-                     .filter(tenant=tenant, is_draft=False, created_at__lte=now)
-                     .order_by('created_at').values_list('id', 'created_at'))
+                     .filter(tenant=tenant, is_draft=False, activated_at__isnull=False,
+                             activated_at__lte=now)
+                     .order_by('activated_at').values_list('id', 'activated_at'))
     # Started, not merely arrived: a part waiting in the queue past its slot is missed.
     # A visit advanced without ever being started counts as worked.
     entered = set(StepExecution.objects  # tenant-safe: explicit tenant filter

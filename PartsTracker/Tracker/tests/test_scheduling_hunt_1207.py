@@ -522,6 +522,8 @@ class _BoardFixture(_ShopFixture):
     def _schedule(self):
         now = timezone.now().replace(microsecond=0)
         self.now = now
+        # The only live one, as a solve leaves it (one active schedule per tenant).
+        ScheduleResult.objects.filter(tenant=self.tenant, is_active=True).update(is_active=False)
         return ScheduleResult.objects.create(
             tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=30),
             is_active=True)

@@ -1805,6 +1805,7 @@ export type PlannedRelease = {
   planned_start: string;
   due_date: string | null;
   overdue: boolean;
+  asap: boolean;
   is_estimate: boolean;
   released: boolean;
 };
@@ -26810,6 +26811,7 @@ const PlannedRelease = z.object({
   planned_start: z.string(),
   due_date: z.string().nullable(),
   overdue: z.boolean(),
+  asap: z.boolean(),
   is_estimate: z.boolean(),
   released: z.boolean(),
 });

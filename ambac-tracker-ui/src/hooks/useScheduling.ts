@@ -517,6 +517,8 @@ export type PlannedRelease = {
   planned_start: string;
   due_date: string | null;
   overdue: boolean;
+  /** No dates at all: release as soon as possible (never shown late). */
+  asap: boolean;
   is_estimate: boolean;
   released: boolean;
 };

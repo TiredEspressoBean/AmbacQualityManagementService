@@ -78580,11 +78580,14 @@ components:
           nullable: true
         overdue:
           type: boolean
+        asap:
+          type: boolean
         is_estimate:
           type: boolean
         released:
           type: boolean
       required:
+      - asap
       - due_date
       - erp_id
       - is_estimate

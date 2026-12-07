@@ -169,6 +169,7 @@ class _Phase:
         self.machine_tasks: dict = defaultdict(list)   # equip_id -> [(present, start, end, step_id, setup, wo_id)]
         self.gauge_intervals: dict = defaultdict(list)
         self.fixture_intervals: dict = defaultdict(list)
+        self.running_held: set = set()   # ('g'|'f', id) a running op already holds
         self.lateness_cost = []
         self.lateness_terms = []   # (lateness_var, penalty) — for the isolated lateness total
         self.affinity_cost = []    # small penalties nudging toward preferred/dialed-in machines
@@ -380,8 +381,21 @@ class _Phase:
         n, buyoff, scope = fp
         state = shop.fp_state.get((wo.wo_id, step_id), {})
         eligible_ids = {a.equipment_id for a in op['eligible']}
-        standing = (state.get('standing')
-                    or (scope == 'PER_EQUIPMENT' and bool(eligible_ids & state.get('standing_machines', set()))))
+        # Standing only where it's valid wherever the run could land (user ruling
+        # 2026-12-07: at worst an unneeded buy-off wait, never a start the gate refuses).
+        # Per Equipment: on EVERY eligible machine — one on CNC-1 let a run the solver
+        # put on CNC-2 skip its first piece. Per Shift: this shift's first piece holds
+        # only for a run starting in this shift (`shift_cut` below); a later one makes
+        # its own.
+        if scope == 'PER_EQUIPMENT':
+            standing = bool(eligible_ids) and eligible_ids <= state.get('standing_machines', set())
+        else:
+            standing = bool(state.get('standing'))
+        shift_cut = None
+        if scope == 'PER_SHIFT' and standing:
+            shift_cut = next((b for b in shop.shift_changes if b > 0), None)
+            if shift_cut is not None:
+                standing = False   # split below; the wait applies unless it starts now
         if state.get('pending'):
             # Its first piece is made and waiting: these parts wait for its buy-off.
             task = self._planned_op(**op)
@@ -400,7 +414,15 @@ class _Phase:
             first = self._planned_op(**{**op, 'lot': head_lot, 'key': f"{key}_fp", 'end': e_h})
             last = self._planned_op(**{**op, 'lot': tail_lot, 'key': f"{key}_rest",
                                        'start': s_t, 'end': e_t})
-            model.Add(s_t >= e_h + buyoff)
+            if shift_cut is None:
+                model.Add(s_t >= e_h + buyoff)
+            else:
+                # This shift's first piece stands: no wait if the whole run starts before
+                # the shift changes; otherwise the next shift's first piece and its wait.
+                this_shift = model.NewBoolVar(f"fpcur_{key}")
+                model.Add(op['start'] < shift_cut).OnlyEnforceIf(this_shift)
+                model.Add(s_t < shift_cut).OnlyEnforceIf(this_shift)
+                model.Add(s_t >= e_h + buyoff).OnlyEnforceIf(this_shift.Not())
             last['preds'].append(first)
             if scope == 'PER_EQUIPMENT':
                 tail_lits = {eid: lit for lit, eid in last['choices']}
@@ -521,6 +543,7 @@ class _Phase:
             choices.append((lit, fixed_m))
         else:
             model.NewIntervalVar(start, remaining, end, f"ipi_{key}")
+        self._running_occupancy(step_id, key, start, end)
         self.tasks.append({'part_ids': lot['part_ids'], 'wo_id': wo.wo_id,
                            'step_id': step_id, 'start': start, 'end': end,
                            'choices': choices, 'pinned': True,
@@ -620,6 +643,27 @@ class _Phase:
                 self.gauge_intervals[gauge_id].append(occ)
             for fixture_id in shop.fixture_by_step.get(step_id, ()):
                 self.fixture_intervals[fixture_id].append(occ)
+
+    def _running_occupancy(self, step_id, key, start, end):
+        """A running op holds its gauges and fixtures until it ends, as a planned op does
+        (`_occupancy`): without it, an op waiting for the same gauge was planned on top
+        of the running one. Each resource is reserved by the first running op only —
+        two already running on one gauge is the floor's fact, and pinning both at "now"
+        on a no-overlap would make the whole solve infeasible."""
+        shop, model = self.shop, self.model
+        held = self.running_held
+        gauges = [g for g in shop.secondary.get(step_id, ()) if ('g', g) not in held]
+        fixtures = [f for f in shop.fixture_by_step.get(step_id, ()) if ('f', f) not in held]
+        if not (gauges or fixtures):
+            return
+        occ = model.NewIntervalVar(start, model.NewIntVar(1, shop.H, f"sz_{key}"), end,
+                                   f"occ_{key}")
+        for g in gauges:
+            held.add(('g', g))
+            self.gauge_intervals[g].append(occ)
+        for f in fixtures:
+            held.add(('f', f))
+            self.fixture_intervals[f].append(occ)
 
     def _labor(self, step_id, timing, key, start, end, count, choices=()):
         """Labor demand: ONE operator tends the lot at this operation (not one per

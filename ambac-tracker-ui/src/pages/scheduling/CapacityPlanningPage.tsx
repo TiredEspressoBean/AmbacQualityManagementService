@@ -314,9 +314,9 @@ function ReleaseRow({ r }: { r: PlannedRelease }) {
       </td>
       <td className="px-3 py-2 text-xs tabular-nums">
         <span className={r.overdue ? "font-semibold text-destructive" : ""}>
-          {fmtDate(r.planned_start)}
+          {r.asap ? "ASAP" : fmtDate(r.planned_start)}
         </span>
-        {r.is_estimate && (
+        {r.is_estimate && !r.asap && (
           <span
             className="ml-1.5 text-[10px] text-muted-foreground"
             title="Derived from the due date and lead time — no release date was set on this order."
@@ -326,7 +326,7 @@ function ReleaseRow({ r }: { r: PlannedRelease }) {
         )}
       </td>
       <td className="px-3 py-2 text-right text-xs tabular-nums text-muted-foreground">
-        {days < 0 ? `${-days}d late` : days === 0 ? "today" : `in ${days}d`}
+        {r.asap ? "no dates" : days < 0 ? `${-days}d late` : days === 0 ? "today" : `in ${days}d`}
       </td>
       <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">
         {fmtDate(r.due_date)}

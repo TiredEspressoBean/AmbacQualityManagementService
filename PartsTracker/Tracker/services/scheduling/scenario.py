@@ -24,6 +24,40 @@ def _active(tenant):
             .order_by('-created_at').first())
 
 
+def _lock(tenant) -> None:
+    """Serialise changes to which schedule is live: the tenant's row, locked to the end
+    of the caller's transaction."""
+    from Tracker.models import Tenant
+    Tenant.objects.select_for_update().filter(pk=tenant.pk).first()
+
+
+def go_live(tenant, schedule, *, superseded=None):
+    """Make `schedule` the tenant's live one: retire whatever is live, then activate it
+    and stamp when it went live (`activated_at`, which plan-vs-actual judges by).
+
+    Serialised on the tenant's row, so two solves (or a solve and a commit) finishing
+    together can't both go live — each retired the other's predecessor and both stayed
+    active. The one-active constraint backs this up. `superseded`, when given, records
+    the plan this one replaced (a commit, so it can be taken back)."""
+    from django.utils import timezone
+    from Tracker.models.scheduling import ScheduleResult
+
+    with transaction.atomic():
+        _lock(tenant)
+        ScheduleResult.objects.filter(tenant=tenant, is_active=True).exclude(
+            pk=schedule.pk).update(is_active=False, is_stale=True)
+        schedule.is_active = True
+        schedule.is_draft = False
+        schedule.is_stale = False
+        schedule.activated_at = timezone.now()
+        fields = ['is_active', 'is_draft', 'is_stale', 'activated_at']
+        if superseded is not None:
+            schedule.superseded = superseded
+            fields.append('superseded')
+        schedule.save(update_fields=fields)
+    return schedule
+
+
 def commit_draft(tenant):
     """Promote the current draft to the live schedule, superseding the previous live
     one. Returns the promoted ScheduleResult, or None when there's no draft.
@@ -39,16 +73,12 @@ def commit_draft(tenant):
         raise ValueError("This what-if found no plan, so there is nothing to commit. "
                          "Discard it, or solve again.")
     with transaction.atomic():
+        _lock(tenant)
         live = _active(tenant)
-        ScheduleResult.objects.filter(tenant=tenant, is_active=True).update(
-            is_active=False, is_stale=True)
         # Any stray older drafts are dropped on commit (scratch, cascade-deletes tasks).
         ScheduleResult.objects.filter(tenant=tenant, is_draft=True).exclude(pk=draft.pk).delete()
-        draft.is_draft = False
-        draft.is_active = True
-        draft.is_stale = False
-        draft.superseded = live
-        draft.save(update_fields=['is_draft', 'is_active', 'is_stale', 'superseded'])
+        # Live from now: a draft governs nothing between its solve and its commit.
+        go_live(tenant, draft, superseded=live)
     return draft
 
 
@@ -67,6 +97,7 @@ def restore_previous(tenant, user, reason: str):
     if not reason:
         raise ValueError("Say why the previous plan is being restored.")
     with transaction.atomic():
+        _lock(tenant)
         live = _active(tenant)
         previous = live.superseded if live is not None else None
         if previous is None or previous.archived:
@@ -82,11 +113,10 @@ def restore_previous(tenant, user, reason: str):
         live.is_draft = True
         live.superseded = None  # one step back: the restored plan isn't undone again
         live.save(update_fields=['is_active', 'is_draft', 'superseded'])
-        previous.is_active = True
-        previous.is_stale = False
+        go_live(tenant, previous)   # live again from now
         # One step back: restoring again would reach further into the past.
         previous.superseded = None
-        previous.save(update_fields=['is_active', 'is_stale', 'superseded'])
+        previous.save(update_fields=['superseded'])
     return previous
 
 

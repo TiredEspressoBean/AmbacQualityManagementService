@@ -66,6 +66,30 @@ def create_new_equipment_version(equipment, *, user=None, change_description=Non
     return new
 
 
+# The marker an affinity archived with its machine carries (ArchiveReason.notes), so a
+# restore can bring back exactly those — not ones a person archived on their own.
+ARCHIVED_WITH_MACHINE = "Machine archived: {id}"
+
+
+def archive_equipment(equipment, *, user=None) -> None:
+    """Delete (archive) a machine, and close the links that make it a candidate for
+    work: its `StepEquipmentAffinity` rows, archived in the same transaction, each
+    marked `ARCHIVED_WITH_MACHINE`. A deleted machine left them open, so it stayed
+    eligible — and ran lights-out, since the attended-only list skips deleted machines
+    (scheduling hunt 2026-12-07; the schedulers also filter it on read).
+
+    Work-centre membership is kept: it is a plain M2M with no archive flag or audit of
+    its own, so removing it would lose the record of what the centre held, and every
+    reader of it skips a deleted machine. History (calibration, downtime, executions,
+    scheduled tasks) stays where it happened."""
+    notes = ARCHIVED_WITH_MACHINE.format(id=equipment.id)
+    with transaction.atomic():
+        # tenant-safe: reverse FK from an in-tenant Equipments row.
+        for a in equipment.step_affinities.filter(archived=False):
+            a.archive(reason="obsolete", user=user, notes=notes)
+        equipment.archive(reason="user_request", user=user)
+
+
 def gauge_refusal(equipment) -> str | None:
     """Why a reading may not be recorded against `equipment`, or None if it may.
 

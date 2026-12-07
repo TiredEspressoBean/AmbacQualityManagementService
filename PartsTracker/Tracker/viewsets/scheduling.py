@@ -826,6 +826,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                     'planned_start': serializers.DateField(),
                     'due_date': serializers.DateField(allow_null=True),
                     'overdue': serializers.BooleanField(),
+                    # No dates at all: release as soon as possible — not late.
+                    'asap': serializers.BooleanField(),
                     'is_estimate': serializers.BooleanField(),
                     'released': serializers.BooleanField()}),
             # Orders containing an operation with no timing at all. Such a step costs

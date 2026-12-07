@@ -20,7 +20,8 @@ def _overlapping_lots(schedule) -> list[tuple]:
 
     A lot is written back as one row per part, all on the same machine at the same
     times (write_back), so the rows of a WO + step + slot are one booking, not a clash —
-    counted as tasks, every multi-part lot read as a double-booking.
+    counted as tasks, every multi-part lot read as a double-booking. A machine that runs
+    several jobs at once (`batch_capacity`, concurrent) clashes only past that many.
 
     A sweep per machine rather than a pairwise scan: sort by start, and a lot overlaps
     only its immediate predecessors in that order, so this is O(n log n) in the number of
@@ -49,12 +50,33 @@ def _overlapping_lots(schedule) -> list[tuple]:
     out = []
     for machine_id, mlots in by_machine.items():
         mlots.sort(key=lambda lot: lot[0].start_time)
+        cap = _concurrent_capacity(mlots[0][0].machine)
         for i, la in enumerate(mlots):
             for lb in mlots[i + 1:]:
                 if lb[0].start_time >= la[0].end_time:
                     break        # sorted by start: nothing later can overlap `la` either
+                if cap > 1 and _peak(mlots, max(la[0].start_time, lb[0].start_time),
+                                     min(la[0].end_time, lb[0].end_time)) <= cap:
+                    continue     # within what the machine runs at once
                 out.append((machine_id, la, lb))
     return out
+
+
+def _concurrent_capacity(machine) -> int:
+    """How many jobs a machine runs at once: `batch_capacity` for a concurrent batch
+    resource (parallel stations), else 1. A CYCLE machine runs one load at a time."""
+    from Tracker.models import Equipments
+    if machine is None or machine.batch_mode == Equipments.BatchMode.CYCLE:
+        return 1
+    return max(1, machine.batch_capacity or 1)
+
+
+def _peak(lots, start, end) -> int:
+    """Most lots on the machine at once anywhere in [start, end): the count only rises
+    where a lot starts, so checking `start` and each start inside the span is enough."""
+    points = [start] + [lot[0].start_time for lot in lots if start < lot[0].start_time < end]
+    return max(sum(1 for lot in lots if lot[0].start_time <= p < lot[0].end_time)
+               for p in points)
 
 
 def find_machine_overlaps(schedule) -> list[dict]:

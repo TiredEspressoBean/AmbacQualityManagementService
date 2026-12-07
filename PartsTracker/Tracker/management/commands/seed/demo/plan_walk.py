@@ -224,8 +224,9 @@ class DemoPlanWalkSeeder(DemoQaWalkSeeder):
             delta += timedelta(days=1)
         ScheduledTask.objects.filter(schedule=schedule).update(
             start_time=F('start_time') - delta, end_time=F('end_time') - delta)
+        # activated_at too: plan vs actual judges each op by the plan live when it ran.
         ScheduleResult.objects.filter(pk=schedule.pk).update(
-            created_at=F('created_at') - delta,
+            created_at=F('created_at') - delta, activated_at=F('activated_at') - delta,
             horizon_start=F('horizon_start') - delta, horizon_end=F('horizon_end') - delta)
         return delta
 

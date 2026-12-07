@@ -196,7 +196,17 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
     # What the crew can actually work in the window — their own shifts, less booked
     # PTO, sickness and training — not headcount × the plant's working hours.
     capacity: dict = {LABOR: _people_hours(ref, horizon.start, horizon.end)}
+    # No machine norm where there are no machines (user ruling 2026-12-07): a bench
+    # work centre's capacity of 0 made its norm 0, every order with hours there
+    # breached it, and starvation release skips norm-0 resources — held for good. The
+    # labour norm still governs it. A centre whose machines are all down keeps its 0:
+    # nothing can run there.
+    from Tracker.models import WorkCenter
+    with_machines = set(WorkCenter.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, equipment__archived=False).values_list('id', flat=True))
     for wc_id, (lights_out, attended) in ref.wc_machine_hours.items():
+        if wc_id not in with_machines:
+            continue
         capacity[wc_id] = (lights_out * bucket.calendar_hours
                            + attended * bucket.working_hours)
 

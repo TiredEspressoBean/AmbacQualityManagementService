@@ -50,11 +50,13 @@ def record_execution_actuals(step_execution) -> None:
     # live at its start, which a re-solve since may have replaced — a running op is
     # re-pinned at "now" with a new end, and the finish is judged against the old one.
     if started is not None:
+        # The plan LIVE at its start: by when each went live, not when it was solved —
+        # a draft committed after the start wasn't the plan it ran under.
         started_on = (ScheduledTask.all_tenants
                       .filter(tenant_id=tenant_id, step_id=step_execution.step_id,
                               schedule__is_draft=False,
-                              schedule__created_at__lte=started, **unit)
-                      .order_by('-schedule__created_at')
+                              schedule__activated_at__lte=started, **unit)
+                      .order_by('-schedule__activated_at')
                       .values('start_time', 'end_time').first())
         # None: it started before any plan had it. There is no honest plan to judge it
         # against — the live task was solved around it — so the plan stays unset and the

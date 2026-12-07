@@ -1092,6 +1092,15 @@ def get_material_gates(tenant, horizon: HorizonData):
     open_wos = list(WorkOrder.objects.filter(archived=False, tenant=tenant, process__isnull=False)
                     .exclude(workorder_status__in=excluded)
                     .select_related('process').prefetch_related('parts__core_role'))
+    # On-hand stock is ALLOCATED, not offered whole to every order: each claims what it
+    # needs in due-date order (undated first — "as soon as possible"), priority breaking
+    # ties, and only the orders left short are gated or flagged (user ruling
+    # 2026-12-07). Netted against the full quantity each, 15 on hand covered two orders
+    # of 10. The material outlook nets cumulatively by date the same way.
+    open_wos.sort(key=lambda w: (w.expected_completion is not None,
+                                 w.expected_completion or date.min,
+                                 w.priority if w.priority is not None else 99, w.ERP_id or ''))
+    remaining = dict(onhand)
     # What each job's units have already drawn: gone from on-hand, so gone from what the
     # job still needs — the Requirements report's rule (services/mes/consumption).
     # Counting it again flagged a part-built job short of parts it already has (audit A).
@@ -1119,9 +1128,11 @@ def get_material_gates(tenant, horizon: HorizonData):
                 continue  # BUY line with no purchasable component — nothing to net
             required = net_of_drawn(drawn, wo.id, item,
                                     float(line['quantity'] * share) * wo.quantity)
-            have = onhand.get(item, 0.0)
+            have = remaining.get(item, 0.0)
             if have >= required:
+                remaining[item] = have - required
                 continue  # enough on hand → no gate
+            remaining[item] = 0.0   # it takes what's left; the rest it waits for
             key = (wo.id, line['consumed_at_step_id'])  # step_id, or None = whole WO
             comp = (line['material__name'] if item[0] == 'MATERIAL'
                     else line['component_type__name']) or "component"

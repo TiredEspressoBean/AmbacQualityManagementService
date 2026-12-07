@@ -595,6 +595,14 @@ class ScheduleResult(SecureModel):
         'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
         help_text="The live schedule this one replaced on commit; restoring brings it back.",
     )
+    # When it went live — not when it was solved. A draft solved at 9:00 and committed
+    # at 11:00 governed nothing before 11:00, and a solve that found no plan never went
+    # live at all (None). Plan-vs-actual judges each op by the plan live at the time.
+    activated_at = models.DateTimeField(
+        null=True, blank=True, db_index=True,
+        help_text="When this schedule went live (solved live, committed or restored); "
+                  "empty for one that never did.",
+    )
 
     class Meta:
         verbose_name = 'Schedule Result'
@@ -604,6 +612,20 @@ class ScheduleResult(SecureModel):
             models.Index(fields=['is_active', 'is_stale']),
             models.Index(fields=['is_draft']),
         ]
+        constraints = [
+            # One live schedule per tenant. Two solves finishing together each
+            # deactivated the other's predecessor and both went live.
+            models.UniqueConstraint(fields=['tenant'], condition=models.Q(is_active=True),
+                                    name='one_active_schedule_per_tenant'),
+        ]
+
+    def save(self, *args, **kwargs):
+        # Auto-fill: one created already live went live now. (Going live later —
+        # a solve, a commit, a restore — is stamped by scenario.go_live.)
+        if self._state.adding and self.is_active and self.activated_at is None:
+            from django.utils import timezone
+            self.activated_at = timezone.now()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Schedule {self.created_at:%Y-%m-%d %H:%M} ({self.solver_status})"
