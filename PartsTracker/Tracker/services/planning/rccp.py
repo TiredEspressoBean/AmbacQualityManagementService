@@ -599,6 +599,40 @@ def _due_month(buckets, due, now_idx) -> int:
     return _month_index(buckets, due)
 
 
+def _reman_route(part_type_id) -> tuple[list, str]:
+    """The steps a remanufacture of this part type runs, or `([], why)`: its reman route
+    — one approved disassembly process holding teardown and rebuild — resolved the way
+    the reman side picks it for a teardown (the core type's default, else the single
+    approved one). Never the new-build routing: costing a repair as a new build charged
+    the build's hours and a full kit per unit."""
+    from Tracker.models import PartTypes
+    from Tracker.services.reman.teardown import (
+        _resolve_teardown_process, eligible_disassembly_processes_for,
+    )
+    pt = PartTypes.objects.filter(pk=part_type_id).first()  # tenant-safe: .objects auto-scopes
+    if pt is None or not eligible_disassembly_processes_for(pt).exists():
+        return [], 'No approved reman process for this part type'
+    try:
+        proc = _resolve_teardown_process(pt, None)
+    except ValueError:
+        return [], 'Several approved reman processes and none set as the default'
+    return _route_of(proc)
+
+
+def _route_of(proc) -> tuple[list, str]:
+    """A process's schedulable route from its head, along DEFAULT edges."""
+    from Tracker.services.scheduling.data import process_graph
+    from Tracker.services.scheduling.routing import resolve_route
+    nodes, edges = process_graph(proc.id)
+    if not nodes:
+        return [], 'The part type has a process but no routing steps.'
+    head = min(nodes, key=lambda nd: nd.order).step_id
+    steps, _ = resolve_route(head, nodes, edges)
+    if not steps:
+        return [], 'The routing has no schedulable (non-terminal) steps.'
+    return steps, ''
+
+
 def _candidate_route(part_type_id) -> tuple[list, str]:
     """The steps a NEW work order for this part type would run, or `([], why)`.
 
@@ -612,16 +646,7 @@ def _candidate_route(part_type_id) -> tuple[list, str]:
     proc, why_not = _build_process(part_type_id)
     if proc is None:
         return [], f'No approved process/routing defined for that part type ({why_not}).'
-    from Tracker.services.scheduling.data import process_graph
-    from Tracker.services.scheduling.routing import resolve_route
-    nodes, edges = process_graph(proc.id)
-    if not nodes:
-        return [], 'The part type has a process but no routing steps.'
-    head = min(nodes, key=lambda nd: nd.order).step_id
-    steps, _ = resolve_route(head, nodes, edges)
-    if not steps:
-        return [], 'The routing has no schedulable (non-terminal) steps.'
-    return steps, ''
+    return _route_of(proc)
 
 
 def _order_line_demand(tenant, ref: _RefData, buckets, now) -> dict:
@@ -656,7 +681,14 @@ def _order_line_demand(tenant, ref: _RefData, buckets, now) -> dict:
                'part_type': ln.part_type.name if ln.part_type else '', 'quantity': qty,
                # An RFI is a deal not yet won: planned for, shaded apart (2026-11-02).
                'band': 'tentative' if ln.order.order_status == 'RFI' else 'firm'}
-        entry, why = _place_demand(ref, buckets, now, ln.part_type_id, qty, ln.due_date, routes)
+        # Repair & return or exchange: a remanufacture of the customer's core, costed on
+        # the reman route. Its material comes per core once the cores are in (reman.demand),
+        # so it carries no BOM kit here — `reman` keeps it out of the material lane.
+        reman = ln.fulfilment != 'NEW_BUILD'
+        entry, why = _place_demand(ref, buckets, now, ln.part_type_id, qty, ln.due_date, routes,
+                                   reman=reman)
+        if entry is not None:
+            entry['reman'] = reman
         if entry is None and why is None:
             continue  # due beyond the horizon: not this view's load
         units += qty
@@ -669,16 +701,19 @@ def _order_line_demand(tenant, ref: _RefData, buckets, now) -> dict:
             'units': units, 'labor_hours': round(labor_total, 1)}
 
 
-def _place_demand(ref: _RefData, buckets, now, part_type_id, qty, due, routes: dict):
+def _place_demand(ref: _RefData, buckets, now, part_type_id, qty, due, routes: dict,
+                  reman: bool = False):
     """Place `qty` of a part type due on `due` like an undated work order: its work
     starts `_lead_days` before the due date on the approved routing and spreads from
     there to the due month. Returns `(entry, None)`, `(None, reason)` when it can't be
     placed, or `(None, None)` when it is due beyond the horizon."""
     import math
 
-    if part_type_id not in routes:
-        routes[part_type_id] = _candidate_route(part_type_id)
-    steps, why = routes[part_type_id]
+    # A reman line runs the reman route (`_reman_route`), never the build routing.
+    route_key = (part_type_id, reman)
+    if route_key not in routes:
+        routes[route_key] = _reman_route(part_type_id) if reman else _candidate_route(part_type_id)
+    steps, why = routes[route_key]
     if due is None:
         return None, 'No due date'
     if not steps:
@@ -851,6 +886,8 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *
         _add_spread_load(p['labor'], p['wc'], p['lo'], p['hi'], n,
                          band_wc[p['band']], band_labor[p['band']],
                          p['pool'], band_pool[p['band']])
+        if p.get('reman'):
+            continue   # no BOM kit for a remanufacture: its material comes per core
         extra_material.append({'part_type_id': p['part_type_id'], 'quantity': p['quantity'],
                                'idx': p['lo'], 'band': p['band']})
 

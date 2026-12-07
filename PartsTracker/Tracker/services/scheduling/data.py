@@ -1140,6 +1140,12 @@ def get_material_gates(tenant, horizon: HorizonData):
             short_qty = int(round(required - have))
             need = int(round(required))
             future = [d for d in receipts.get(item, []) if d >= hstart_date]
+            # Promised before today and not here: still expected, just late. It can't
+            # gate (a start can't wait for a date gone by, and it may arrive any
+            # minute), and it isn't "no incoming receipt" or not-yet-ordered: the order
+            # is short now, waiting on it.
+            overdue = [d for d in receipts.get(item, []) if d < hstart_date]
+            late = (f" — receipt late (was due {max(overdue):%b %d})" if overdue else "")
             if future:
                 d = min(future)
                 aware = timezone.make_aware(_dt.combine(d, _time.min), tz)
@@ -1152,7 +1158,10 @@ def get_material_gates(tenant, horizon: HorizonData):
                 horizon_min = max(1, int((horizon.end - horizon.start).total_seconds() // 60))
                 rmin = min(rmin, horizon_min)
                 release[key] = max(release.get(key, 0), rmin)
-                msg = f"{comp}: short {short_qty} of {need} (due {d:%b %d})"
+                msg = f"{comp}: short {short_qty} of {need} (due {d:%b %d}){late}"
+            elif overdue:
+                short.add(key)
+                msg = f"{comp}: short {short_qty} of {need}{late}"
             else:
                 # Time-phased: a short BUY line with no incoming receipt is only a
                 # shortage EXCEPTION once we're at/after the order-by date

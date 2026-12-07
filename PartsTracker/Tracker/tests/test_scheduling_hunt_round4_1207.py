@@ -138,3 +138,120 @@ class YearlyClosureLocalTimeTests(TenantContextMixin, TestCase):
         hz = HorizonData(start=start, end=start + timedelta(days=30), frozen_end=start, slushy_end=start)
         closures = calendars.get_calendar_closures(self.tenant, hz)
         self.assertEqual(closures, [(datetime(2027, 3, 10, tzinfo=NY), datetime(2027, 3, 11, tzinfo=NY))])
+
+
+class RemanOrderLineTests(_RccpFixture, TestCase):
+    """Batch 8 (user ruling, option 1): a repair-and-return or exchange line was costed
+    as a NEW BUILD — the build routing's hours and a full BOM kit per unit — when the
+    work it represents is a remanufacture of the customer's core."""
+
+    def setUp(self):
+        super().setUp()
+        from decimal import Decimal
+        from Tracker.models import BOM, BOMLine, Material
+        self.oring = Material.objects.create(tenant=self.tenant, name="O-Ring")
+        bom = BOM.objects.create(tenant=self.tenant, part_type=self.pt, revision="A",
+                                 bom_type="ASSEMBLY", status="RELEASED", is_current_version=True)
+        BOMLine.objects.create(tenant=self.tenant, bom=bom, material=self.oring,
+                               quantity=Decimal(2), source="BUY", line_number=1)
+
+    def _reman_process(self):
+        # The reman route: one approved disassembly process (teardown + rebuild),
+        # 30 min a unit here against the build's 60.
+        proc = Processes.objects.create(tenant=self.tenant, name="W Reman", part_type=self.pt,
+                                        status=ProcessStatus.APPROVED, is_disassembly=True,
+                                        is_remanufactured=True)
+        step = Steps.objects.create(tenant=self.tenant, part_type=self.pt, name="Strip and rebuild",
+                                    step_type="TASK", work_center=self.wc)
+        StepTiming.objects.create(tenant=self.tenant, step=step, cycle_time_minutes=30)
+        ProcessStep.objects.create(process=proc, step=step, order=1)
+
+    def _line(self, fulfilment="REPAIR_RETURN", qty=20):
+        from Tracker.models import OrderLine, Orders
+        order = Orders.objects.create(tenant=self.tenant, name="Overhauls")
+        OrderLine.objects.create(tenant=self.tenant, order=order, line_number=1, part_type=self.pt,
+                                 quantity=qty, fulfilment=fulfilment,
+                                 due_date=timezone.now().date() + timedelta(days=60))
+        return rccp.build_capacity_load(self.tenant, months=12)
+
+    def test_a_repair_line_is_costed_on_the_reman_route_with_no_kit(self):
+        self._reman_process()
+        out = self._line()
+        self.assertAlmostEqual(out["unplanned_demand"]["labor_hours"], 10.0, places=1)  # 20 × 30 min
+        oring = [m for m in out["materials"] if m["name"] == "O-Ring"]
+        self.assertEqual(sum(b["demand"] for m in oring for b in m["series"]), 0.0,
+                         "a reman line's material comes with its cores, not a BOM kit")
+
+    def test_an_exchange_line_too(self):
+        self._reman_process()
+        out = self._line(fulfilment="EXCHANGE")
+        self.assertAlmostEqual(out["unplanned_demand"]["labor_hours"], 10.0, places=1)
+
+    def test_with_no_reman_route_it_is_unplaceable_not_a_new_build(self):
+        out = self._line()
+        demand = out["unplanned_demand"]
+        self.assertEqual(demand["labor_hours"], 0.0)
+        self.assertEqual([u["reason"] for u in demand["unplaceable"]],
+                         ["No approved reman process for this part type"])
+
+
+class LateReceiptGateTests(_RccpFixture, TestCase):
+    """Batch 8: a lot promised before today and not here yet was dropped as a receipt,
+    so a short order read "(no incoming receipt)" — false: one is expected, late — and
+    went through the order-by test, which could clear a far-dated order as not yet short."""
+
+    def setUp(self):
+        super().setUp()
+        from decimal import Decimal
+        from Tracker.models import BOM, BOMLine, Material
+        self.oring = Material.objects.create(tenant=self.tenant, name="O-Ring")
+        bom = BOM.objects.create(tenant=self.tenant, part_type=self.pt, revision="A",
+                                 bom_type="ASSEMBLY", status="RELEASED", is_current_version=True)
+        BOMLine.objects.create(tenant=self.tenant, bom=bom, material=self.oring,
+                               quantity=Decimal(2), source="BUY", consumed_at_step=self.step,
+                               line_number=1)
+
+    def _lot(self, promised):
+        from Tracker.models import MaterialLot
+        return MaterialLot.objects.create(
+            tenant=self.tenant, lot_number=f"L-{promised}", material=self.oring,
+            received_date=timezone.now().date(), received_by=self.user, quantity=50,
+            quantity_remaining=50, unit_of_measure="EA", status="ON_ORDER",
+            promised_date=promised)
+
+    def _gates(self):
+        from Tracker.services.scheduling import data
+        return data.get_material_gates(self.tenant, data.get_schedule_horizon(self.tenant))
+
+    def test_a_late_lot_marks_the_order_short_and_says_so(self):
+        from Tracker.services.core.clock import tenant_today
+        was_due = tenant_today(self.tenant) - timedelta(days=3)
+        self._lot(was_due)
+        wo = self._wo(3, due=None, erp="WO-LATE-LOT")
+        release, short, detail = self._gates()
+        key = (wo.id, self.step.id)
+        self.assertNotIn(key, release, "can't gate on a date already gone")
+        self.assertIn(key, short)
+        self.assertIn(f"receipt late (was due {was_due:%b %d})", detail[key])
+        self.assertNotIn("no incoming receipt", detail[key])
+
+    def test_a_late_lot_is_short_even_before_the_order_by_date(self):
+        """A far-dated order with no receipt hasn't been ordered yet — normal. With a
+        receipt that is late, it isn't 'not yet ordered': it's short now."""
+        from Tracker.services.core.clock import tenant_today
+        self._lot(tenant_today(self.tenant) - timedelta(days=3))
+        wo = self._wo(3, due=timezone.now().date() + timedelta(days=300), erp="WO-FAR-LATE")
+        _release, short, _detail = self._gates()
+        self.assertIn((wo.id, self.step.id), short)
+
+    def test_a_late_and_a_future_lot_gate_on_the_future_one_and_name_the_late(self):
+        from Tracker.services.core.clock import tenant_today
+        today = tenant_today(self.tenant)
+        self._lot(today - timedelta(days=3))
+        self._lot(today + timedelta(days=5))
+        wo = self._wo(3, due=None, erp="WO-BOTH")
+        release, _short, detail = self._gates()
+        key = (wo.id, self.step.id)
+        self.assertGreater(release.get(key, 0), 0)
+        self.assertIn(f"due {today + timedelta(days=5):%b %d}", detail[key])
+        self.assertIn("late", detail[key])
