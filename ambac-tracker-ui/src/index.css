@@ -272,8 +272,14 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Every corner follows the theme's --radius (the :root value below wins over the
+     theme layer). The derived ones floor at 0 so a small --radius can't go negative. */
+  --radius-xs: max(0px, calc(var(--radius) - 6px));
+  /* Bare `rounded` reads this key; Tailwind's default was a fixed 0.25rem, so ~270
+     `rounded` corners ignored the theme. Same 4px at the default 10px --radius. */
+  --radius: max(0px, calc(var(--radius) - 6px));
+  --radius-sm: max(0px, calc(var(--radius) - 4px));
+  --radius-md: max(0px, calc(var(--radius) - 2px));
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
