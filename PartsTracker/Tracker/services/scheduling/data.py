@@ -367,7 +367,10 @@ def get_step_equipment_affinities(tenant) -> dict[UUID, list[AffinityData]]:
 
     result: dict[UUID, list[AffinityData]] = {}
     for a in (
-        StepEquipmentAffinity.objects.filter(archived=False, tenant=tenant)
+        # The machine's own archive flag too: a deleted machine stayed eligible, and —
+        # missing from the attended-only list, which skips deleted ones — ran 24/7.
+        StepEquipmentAffinity.objects.filter(archived=False, tenant=tenant,
+                                             equipment__archived=False)
         .select_related('equipment__equipment_type')
     ):
         if not a.equipment.is_operational:
@@ -665,7 +668,8 @@ def get_machine_availability(tenant, horizon: HorizonData) -> dict[UUID, list[Ma
     base_cache: dict[tuple, list] = {}
 
     def _base_for(eq):
-        own = [s for s in eq.operating_shifts.all() if s.is_active]
+        # Not a deleted shift: it still set when the machine could run.
+        own = [s for s in eq.operating_shifts.all() if s.is_active and not s.archived]
         if not own:
             return tenant_base
         key = tuple(sorted(str(s.id) for s in own))
@@ -832,7 +836,7 @@ def get_unrunnable_steps(tenant, horizon: HorizonData) -> dict:
                           start_time__lt=horizon.end)
                       .order_by('-start_time').first())
                 why = f" ({ev.reason})" if ev is not None and ev.reason else ""
-                until = (f" until {timezone.localtime(ev.end_time):%b %d}"
+                until = (f" until {timezone.localtime(ev.end_time, plant_tz(tenant)):%b %d}"
                          if ev is not None and ev.end_time else "")
                 reasons.append(f"{names.get(e, 'a machine')} is down{until}{why}")
             out[sid] = ('machine_down', "; ".join(reasons))
@@ -1044,8 +1048,12 @@ def get_material_gates(tenant, horizon: HorizonData):
                                    quantity_remaining__gt=0)
         # Not held stock either: a lot under a hold (a whole-lot reject requested, an
         # unqualified supplier) isn't supply anyone can count on, and planning on it
-        # over-promised.
-        .exclude(status__in=('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'QUARANTINE', 'CANCELLED', 'SHIPPED'))
+        # over-promised. Nor stock already received: an accepted lot keeps its promised
+        # date, and counted as on hand AND as a delivery to come it gated the op on a
+        # delivery that had happened and hid the shortage. The two sets stay disjoint,
+        # as the material outlook keeps them (material_load).
+        .exclude(status__in=('ACCEPTED', 'IN_USE', 'CONSUMED', 'SCRAPPED', 'REJECTED',
+                             'RETURNED', 'QUARANTINE', 'CANCELLED', 'SHIPPED'))
         .values('material_id', 'material_type_id', 'promised_date')
     ):
         k = _lot_key(lot)

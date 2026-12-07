@@ -118,6 +118,8 @@ def _yearly_closure_occurrences(e, horizon) -> list[tuple]:
             occ_start = e.start_time.replace(year=year)
         except ValueError:
             continue  # Feb 29 in a non-leap year — skip this year
+        if occ_start < e.start_time:
+            continue  # before the first one it was entered with: it didn't recur yet
         occ_end = occ_start + span
         if occ_start < horizon.end and occ_end >= horizon.start:
             out.append((max(occ_start, horizon.start), min(occ_end, horizon.end)))
@@ -211,7 +213,8 @@ def get_overtime_windows(tenant, horizon) -> dict[int, list[tuple]]:
     for o in (OvertimeWindow.objects.filter(archived=False, tenant=tenant, is_active=True)
               .select_related('shift')):
         sh = o.shift
-        if sh is None or not sh.is_active:
+        # A deleted shift runs no overtime (it kept opening machines, crew and hours).
+        if sh is None or sh.archived or not sh.is_active:
             continue
         iv = _overtime_intervals(o, sh, horizon, plant_tz(tenant))
         if iv:

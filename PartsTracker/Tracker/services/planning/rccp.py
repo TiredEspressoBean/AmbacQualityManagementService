@@ -237,7 +237,8 @@ def _load_reference(tenant) -> _RefData:
             wc_critical.add(wc.id)
         lights_out = attended = 0
         for eq in wc.equipment.all():
-            if not getattr(eq, 'is_schedulable', False):
+            # A deleted machine keeps its work-centre link; it is no capacity.
+            if eq.archived or not getattr(eq, 'is_schedulable', False):
                 continue
             # A machine out of service or past its calibration can't run work (the start
             # gate refuses it), so it's no capacity (scheduling review 2026-11-13).
@@ -408,11 +409,13 @@ def _add_spread_load(labor_hrs, wc_hrs: dict, lo, hi, n_buckets, wc_load, labor_
     if lo is None and hi is None:
         return
     lo = 0 if lo is None else max(0, lo)
-    hi = (n_buckets - 1) if hi is None else min(n_buckets - 1, hi)
+    hi = (n_buckets - 1) if hi is None else hi
     if hi < lo:
         lo, hi = hi, lo
+    # `hi` may lie past the view (an order due after it, `_beyond_the_view`): the span
+    # counts those months, and only the ones in view are loaded.
     span = hi - lo + 1
-    for i in range(lo, hi + 1):
+    for i in range(lo, min(n_buckets - 1, hi) + 1):
         labor_load[i] += labor_hrs / span
         for wc_id, h in wc_hrs.items():
             wc_load[wc_id][i] += h / span
@@ -521,12 +524,18 @@ def _load_span(buckets, wo, ref, labor_hrs: float, wc_hrs: dict, now,
         # load (and, with an overdue date, all of it) and its material out of the view.
         if lo is None and wo.expected_start < opens:
             lo = now_idx
+        # Never before the planner's start: with no due date (or an overdue one) hi is
+        # now, and the spread swapped the two and loaded the months before it.
+        if lo is not None and hi is not None:
+            hi = max(lo, hi)
         return lo, hi, wo.expected_start
 
     # Any part at a step, running or queued there: the work is in hand now.
     started = any(getattr(p, 'at_step', False) for p in wo.parts)
-    if started or hi is None:
+    if started:
         return now_idx, hi, today
+    if hi is None:
+        return _beyond_the_view(buckets, wo, ref, labor_hrs, wc_hrs, counts, now_idx)
 
     lead = _lead_days(buckets[hi], ref, labor_hrs, wc_hrs, counts or {})
     due_date = wo.expected_completion or today
@@ -536,6 +545,33 @@ def _load_span(buckets, wo, ref, labor_hrs: float, wc_hrs: dict, now,
     if lo is None:
         # Before the horizon opens: it should already be running.
         lo = 0 if planned_start < buckets[0].start.date() else hi
+    lo = max(0 if now_idx is None else now_idx, lo)
+    return lo, hi, planned_start
+
+
+def _beyond_the_view(buckets, wo, ref, labor_hrs, wc_hrs, counts, now_idx) -> tuple:
+    """`_load_span` for an unstarted order due after the view's last month.
+
+    Back-scheduled like any other: it starts its lead time before the due date. If that
+    is past the view too, none of its work is this view's load. Otherwise it spreads
+    from there to the due month as usual, and only the months inside the view are
+    loaded — `hi` is the due month's index counted past the end, which
+    `_add_spread_load` uses for the span. Spread from today to the view's end instead,
+    it read as starting today, and the same order loaded a 12-month view differently
+    from a 24-month one."""
+    import math
+
+    due = wo.expected_completion
+    first = buckets[0].start.date()
+    hi = (due.year - first.year) * 12 + (due.month - first.month)
+    # The last month in view stands in for the due month's rate.
+    lead = _lead_days(buckets[-1], ref, labor_hrs, wc_hrs, counts or {})
+    planned_start = due - timedelta(days=int(math.ceil(lead)))
+    if planned_start >= buckets[-1].end.date():
+        return None, None, planned_start
+    lo = _bucket_index(buckets, planned_start)
+    if lo is None:
+        lo = 0    # before the view opens: it should already be running
     lo = max(0 if now_idx is None else now_idx, lo)
     return lo, hi, planned_start
 

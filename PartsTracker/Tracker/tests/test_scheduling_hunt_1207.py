@@ -663,3 +663,158 @@ class PlantDayOutsideSchedulingTests(_NewYorkTenant, TestCase):
         expected = (timezone.now() - datetime.combine(received, dtime.min, tzinfo=NY)
                     ).total_seconds() / 3600
         self.assertAlmostEqual(row["age_hours"], expected, delta=0.1)
+
+
+# --- Batch 4: the re-hunt of the fixed slice ---------------------------------------
+
+class DeletedMachineTests(_ShopFixture, TestCase):
+
+    def test_a_deleted_machine_is_not_eligible(self):
+        """#B4-1: the affinity's own archive flag was checked, not the machine's, so a
+        deleted machine stayed eligible — and, absent from the attended-only list, ran
+        lights-out around the clock."""
+        from Tracker.services.scheduling import data
+        Equipments.objects.filter(pk=self.machine.pk).update(archived=True)
+        eligible = {a.equipment_id for affs in data.get_step_equipment_affinities(self.tenant).values()
+                    for a in affs}
+        self.assertNotIn(self.machine.id, eligible)
+
+
+class DeletedMachineCapacityTests(_RccpFixture, TestCase):
+
+    def test_a_deleted_machine_is_no_capacity(self):
+        """#B4-2: a work centre's deleted machine still counted as machine hours."""
+        from Tracker.services.planning import rccp
+        gone = Equipments.objects.create(tenant=self.tenant, name="M-gone", is_schedulable=True,
+                                         runs_unattended=False)
+        self.wc.equipment.add(gone)
+        Equipments.objects.filter(pk=gone.pk).update(archived=True)
+        self.assertEqual(rccp._load_reference(self.tenant).wc_machine_hours[self.wc.id], (0, 1))
+
+
+class DeletedShiftTests(_ShopFixture, TestCase):
+
+    def test_overtime_on_a_deleted_shift_opens_nothing(self):
+        """#B4-3: overtime on a deleted shift still opened machines, crew and hours."""
+        from Tracker.models import OvertimeWindow, Shift
+        from Tracker.services.scheduling import calendars, data
+        night = Shift.objects.create(tenant=self.tenant, name="Night", code="N",
+                                     start_time=dtime(22, 0), end_time=dtime(6, 0),
+                                     days_of_week="", is_active=True)
+        OvertimeWindow.objects.create(tenant=self.tenant, shift=night, recurrence="WEEKLY",
+                                      days_of_week="0,1,2,3,4,5,6")
+        Shift.objects.filter(pk=night.pk).update(archived=True)
+        hz = data.get_schedule_horizon(self.tenant)
+        self.assertEqual(calendars.get_overtime_windows(self.tenant, hz), {})
+
+    def test_a_machines_deleted_operating_shift_is_not_its_calendar(self):
+        """#B4-3 (data.py side): a machine's own calendar read its operating shifts by
+        is_active only — a deleted one still set when it could run."""
+        from Tracker.models import Shift
+        from Tracker.services.scheduling import data
+        day = Shift.objects.create(tenant=self.tenant, name="Day", code="D",
+                                   start_time=dtime(8, 0), end_time=dtime(16, 0),
+                                   days_of_week="", is_active=True)
+        night = Shift.objects.create(tenant=self.tenant, name="Night", code="N",
+                                     start_time=dtime(22, 0), end_time=dtime(23, 0),
+                                     days_of_week="", is_active=True)
+        self.machine.operating_shifts.add(night)
+        Shift.objects.filter(pk=night.pk).update(archived=True)
+        hz = data.get_schedule_horizon(self.tenant)
+        tz = data.plant_tz(self.tenant)
+        starts = {timezone.localtime(w.start, tz).time()
+                  for w in data.get_machine_availability(self.tenant, hz)[self.machine.id]
+                  if w.start > hz.start}
+        self.assertEqual(starts, {day.start_time})
+
+
+class FarDueOrderTests(_RccpFixture, TestCase):
+
+    def test_an_order_due_past_the_view_is_back_scheduled_not_smeared_from_today(self):
+        """#B4-4: unstarted, no start date, due beyond the view: it was spread from now
+        to the view's end and listed as starting today."""
+        from Tracker.services.planning import rccp
+        today = timezone.now().date()
+        self._wo(20, due=today + timedelta(days=500), erp="WO-FAR")
+        out = rccp.build_capacity_load(self.tenant, months=12)
+        self.assertEqual([b["load_hours"] for b in out["labor"]["series"]], [0.0] * 12)
+        row = next(r for r in out["planned_releases"] if r["erp_id"] == "WO-FAR")
+        self.assertGreater(row["planned_start"], today + timedelta(days=365))
+
+    def test_a_start_date_with_no_due_date_loads_from_the_start(self):
+        """#B4-5: a planner-set start and no due date put hi before lo; the spread
+        swapped them and loaded the months before the start."""
+        from Tracker.services.planning import rccp
+        today = timezone.now().date()
+        self._wo(20, due=None, start=today + timedelta(days=70), erp="WO-LATER")
+        series = [b["load_hours"] for b in
+                  rccp.build_capacity_load(self.tenant, months=12)["labor"]["series"]]
+        self.assertEqual(series[:2], [0.0, 0.0], series)
+        self.assertAlmostEqual(sum(series), 20.0, places=1)
+
+
+class ReceivedLotIsNotIncomingTests(_ShopFixture, TestCase):
+
+    def test_a_lot_already_received_is_not_also_a_future_receipt(self):
+        """#B4-6: an accepted lot keeps its promised date, so it counted as on hand AND
+        as a delivery still to come — the op was gated on a delivery that had already
+        happened, and the real shortage hidden."""
+        from Tracker.services.scheduling import data
+        comp = Material.objects.create(tenant=self.tenant, name="Oring")
+        bom = BOM.objects.create(tenant=self.tenant, part_type=self.pt, revision="A",
+                                 bom_type="ASSEMBLY", status="RELEASED", is_current_version=True)
+        BOMLine.objects.create(tenant=self.tenant, bom=bom, material=comp, quantity=2,
+                               source="BUY", consumed_at_step=self.step2, line_number=1)
+        MaterialLot.objects.create(
+            tenant=self.tenant, lot_number="L-EARLY", material=comp,
+            received_date=timezone.now().date(), received_by=self.user, quantity=3,
+            quantity_remaining=3, unit_of_measure="EA", status="ACCEPTED",
+            promised_date=(timezone.now() + timedelta(days=5)).date())
+        wo, _ = self._wo("WO-EARLY", 3)                    # needs 6, has 3
+        release, short, detail = data.get_material_gates(self.tenant, data.get_schedule_horizon(self.tenant))
+        self.assertNotIn((wo.id, self.step2.id), release, detail)
+        self.assertIn((wo.id, self.step2.id), short)
+
+
+class UnrunnableUntilPlantDayTests(_NewYorkTenant, TestCase):
+
+    def test_down_until_names_the_plants_day(self):
+        """#B4-7: 'down until <date>' was the UTC date."""
+        from Tracker.models import DowntimeEvent
+        from Tracker.services.scheduling import data
+        pt = PartTypes.objects.create(tenant=self.tenant, name="X")
+        step = Steps.objects.create(tenant=self.tenant, part_type=pt, name="Turn", step_type="TASK")
+        m = Equipments.objects.create(tenant=self.tenant, name="CNC-NY", is_schedulable=True)
+        StepEquipmentAffinity.objects.create(tenant=self.tenant, step=step, equipment=m,
+                                             affinity=StepEquipmentAffinity.Affinity.PREFERRED)
+        hz = data.get_schedule_horizon(self.tenant)
+        # 02:00 UTC: the evening before in New York.
+        end = datetime.combine((hz.end + timedelta(days=3)).date(), dtime(2, 0),
+                               tzinfo=ZoneInfo("UTC"))
+        from django.contrib.auth import get_user_model
+        user = get_user_model().objects.create_user(
+            username="ny-maint", email="nym@c.test", password="x", tenant=self.tenant)
+        DowntimeEvent.objects.create(tenant=self.tenant, equipment=m, category="PLANNED",
+                                     reason="rebuild", start_time=hz.start - timedelta(hours=1),
+                                     end_time=end, reported_by=user)
+        _kind, why = data.get_unrunnable_steps(self.tenant, hz)[step.id]
+        self.assertIn(f"until {end.astimezone(NY):%b %d}", why)
+
+
+class YearlyClosureFirstOccurrenceTests(TenantContextMixin, TestCase):
+
+    def test_a_yearly_closure_does_not_start_before_its_first_date(self):
+        """#B4-8 (regression from #4): starting a year early also produced the closure's
+        occurrence BEFORE the first one it was entered with."""
+        from Tracker.services.scheduling import calendars
+        from Tracker.services.scheduling.data import HorizonData
+        self.tenant = Tenant.objects.create(name="Cal2", slug="hunt-cal2", tier="PRO")
+        self.set_tenant_context(self.tenant)
+        tz = timezone.get_current_timezone()
+        PlantCalendarException.objects.create(
+            tenant=self.tenant, name="New shutdown", recurrence="YEARLY", is_active=True,
+            start_time=datetime(2027, 12, 24, tzinfo=tz), end_time=datetime(2028, 1, 2, tzinfo=tz))
+        start = datetime(2027, 1, 1, tzinfo=tz)
+        hz = HorizonData(start=start, end=start + timedelta(days=30),
+                         frozen_end=start, slushy_end=start)
+        self.assertEqual(calendars.get_calendar_closures(self.tenant, hz), [])
