@@ -843,6 +843,13 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = os.environ.get(
 # ---------------- Celery core ----------------
 # Railway provides REDIS_URL, local dev uses CELERY_BROKER_URL or defaults to localhost
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL") or os.getenv("REDIS_URL") or "redis://localhost:6379/0"
+# Tests publish to an in-process broker. On dev's Redis their tasks piled up for the
+# next dev worker (about 1,000 dispatch_outbox_row for rows in a dropped test DB,
+# 2026-12-07), and a running dev worker took tests' tasks and ran them against the dev
+# database. Nothing consumes the memory broker: a task runs in a test only when the
+# test runs it eagerly or calls it directly, as before.
+if 'test' in _sys.argv:
+    CELERY_BROKER_URL = "memory://"
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "django-db")
 
 CELERY_TIMEZONE = "America/New_York"
