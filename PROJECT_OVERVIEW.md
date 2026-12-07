@@ -614,8 +614,8 @@ Unified manager for all models providing:
 Supports:
 - **Fixed Interval:** Weekly, daily, monthly recurring notifications
 - **Deadline-Based:** Escalating reminders as deadline approaches
-- **Multi-Channel:** Email, in-app, SMS (structure ready, email implemented)
-- **Status Tracking:** Pending, sent, failed, cancelled
+- **Email only:** in-app notifications go through the notification rules and the Inbox, not this model
+- **Status Tracking:** Pending, sent, failed, cancelled, skipped (email switched off: never sent, not retried)
 
 ---
 
