@@ -1,6 +1,6 @@
 "use client"
 
-import { queryOptions, useQueries } from "@tanstack/react-query"
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api/generated"
 import { MultiPicker } from "@/components/ui/multi-picker";
 import { Combobox } from "@/components/ui/combobox";
@@ -11,7 +11,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { format } from "date-fns"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { useNcr } from "@/hooks/ncrs"
+import { ncrOptions } from "@/hooks/ncrs"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -313,7 +313,9 @@ function CreateCapaForm() {
     // Raised from an NCR: start from what the NCR already says. Only empty fields are
     // filled, once, so nothing typed is overwritten.
     const ncrIds = (searchParams.ncrs ?? "").split(",").map((id) => id.trim()).filter(Boolean)
-    const { data: sourceNcr } = useNcr(ncrIds.length === 1 ? ncrIds[0] : undefined)
+    // Not useNcr: that one is quiet because the NCR page shows its own error. Here a
+    // failed prefill would show nothing at all, so the global toast says why.
+    const { data: sourceNcr } = useQuery({ ...ncrOptions(ncrIds[0] ?? ""), enabled: ncrIds.length === 1 })
     // Its one part, held or not (an escape's shipped part isn't held).
     const ncrPart = sourceNcr?.members.filter((m) => m.part_id)
     const ncrPartId = ncrPart?.length === 1 ? String(ncrPart[0]!.part_id) : null

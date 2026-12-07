@@ -30,6 +30,7 @@ import { cn, getCookie } from "@/lib/utils";
 import { ALL_TABLES } from "@/lib/data-management/tables";
 import { useQuery, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { endpointFn } from "@/lib/api/endpoint-fn";
+import { isForbidden } from "@/lib/api/describeApiError";
 import { DataExportMenu } from "@/components/data-export-menu";
 import { DataImportDialog } from "@/components/data-import-dialog";
 
@@ -89,6 +90,9 @@ const modelEditorMetadataOptions = (modelName: string | undefined, apiEndpoint: 
         }
         return null;
     },
+    // The list beside it reports a refusal (one toast, and the page's no-access state);
+    // the filters' metadata failing on the same permission isn't a second message.
+    meta: { suppressGlobalError: true },
 });
 
 /**
@@ -729,7 +733,10 @@ export function ModelEditorPage<T extends { id: string | number }>({
     );
     if (error) return (
         <div className="p-6">
-            <p className="text-sm text-destructive">Couldn't load {listNoun(title)}. Try refreshing.</p>
+            {/* A refusal isn't fixed by refreshing: say it's access. */}
+            {isForbidden(error)
+                ? <p className="text-sm text-muted-foreground">You don't have access to {listNoun(title)}.</p>
+                : <p className="text-sm text-destructive">Couldn't load {listNoun(title)}. Try refreshing.</p>}
         </div>
     );
 

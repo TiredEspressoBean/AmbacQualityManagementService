@@ -145,7 +145,8 @@ function SentRow({
                 toast.success(`${s.shipment_number ?? "Shipment"} received — return inspection opened`);
                 // Best-effort deep link; if it can't resolve, the inspection is
                 // still reachable from Incoming Inspection.
-                try { await openReturnInspection(String(s.id), navigate); } catch { /* noop */ }
+                try { await openReturnInspection(String(s.id), navigate); }
+                catch { toast.info("Open the return inspection from Incoming inspection."); }
             },
             onError: () => toast.error("Couldn't receive the shipment back."),
         });

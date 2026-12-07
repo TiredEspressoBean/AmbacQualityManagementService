@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { LoadFailed } from "@/components/common/LoadFailed";
+import { isForbidden } from "@/lib/api/describeApiError";
 import { recordedDefectReason, withRecordedDefects } from "@/lib/receiving-tally";
 import { Link, useParams, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,18 @@ type Char = NonNullable<Schema<"SamplePlanResponse">["characteristics"]>[number]
 function QualificationBanner({ supplierId, partTypeId, held }: {
     supplierId?: string | null; partTypeId?: string | null; held: boolean;
 }) {
-    const { data: q } = useSupplierQualificationStatus(supplierId ?? undefined, partTypeId ?? undefined);
+    const { data: q, error } = useSupplierQualificationStatus(supplierId ?? undefined, partTypeId ?? undefined);
+    // A refused or failed check showed nothing, which read as "qualified": an unqualified
+    // lot that isn't held lost its only warning.
+    if (supplierId && error) {
+        return (
+            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                {isForbidden(error)
+                    ? "Couldn't check supplier qualification: you don't have access to it."
+                    : "Couldn't check supplier qualification."}
+            </div>
+        );
+    }
     if (!supplierId || !q || q.qualified) return null;
     return (
         <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">

@@ -202,7 +202,10 @@ function ShipmentRow({
         receiveBack.mutate({ id: shipmentId }, {
             onSuccess: async () => {
                 toast.success(`${label} received — return inspection opened`);
-                try { await openInspectionRuntime(shipmentId, navigate); } catch { /* reachable from the queue */ }
+                // Best-effort deep link; if it can't open (no access, nothing open yet),
+                // say where the inspection is rather than nothing.
+                try { await openInspectionRuntime(shipmentId, navigate); }
+                catch { toast.info("Open the return inspection from Incoming inspection."); }
             },
         });
     };

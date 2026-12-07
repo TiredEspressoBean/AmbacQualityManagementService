@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useQueries } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { isForbidden } from "@/lib/api/describeApiError";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
 import { supplierScorecardOptions, useSupplierScorecard } from "@/hooks/useSupplierScorecard";
 import { useSupplierQualificationStatus } from "@/hooks/useSupplierQualifications";
@@ -20,7 +21,10 @@ function Metric({ label, value, tone }: { label: string; value: string; tone?: "
 }
 
 function QualificationBadge({ supplierId }: { supplierId: string }) {
-    const { data: q } = useSupplierQualificationStatus(supplierId);
+    const { data: q, error } = useSupplierQualificationStatus(supplierId);
+    // Refused: say so. Nothing here read as "no qualification on file". The query stays
+    // quiet (a toast per supplier row would be noise).
+    if (isForbidden(error)) return <Badge variant="outline" className="text-muted-foreground">No access</Badge>;
     if (!q) return null;
     if (!q.qualified) {
         return <Badge variant="outline" className="text-muted-foreground">Not qualified</Badge>;

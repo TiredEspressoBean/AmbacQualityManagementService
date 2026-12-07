@@ -111,8 +111,14 @@ export function CycleCountPage() {
         }
         let counted: string | null = kind === "PART" ? "1" : null;
         if (kind === "LOT") {
-            const lot = await api.api_MaterialLots_retrieve({ params: { id: hit.id } });
-            counted = String(lot.quantity_remaining ?? "");
+            // Caught: a refused or failed lookup said nothing (an unhandled rejection).
+            try {
+                const lot = await api.api_MaterialLots_retrieve({ params: { id: hit.id } });
+                counted = String(lot.quantity_remaining ?? "");
+            } catch (e) {
+                toast.error(apiErrorMessage(e) ?? "Couldn't look the lot up — try again.");
+                return;
+            }
         }
         record.mutate({ id: c.id, entries: [...entries(), {
             kind, id: hit.id, counted, ...(itemCount ? { found_at: foundAt.trim() } : {}),

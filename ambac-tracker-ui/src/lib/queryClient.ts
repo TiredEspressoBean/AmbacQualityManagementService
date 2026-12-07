@@ -1,7 +1,7 @@
 import { QueryClient, QueryCache, MutationCache } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { recordCaughtError } from './error-log'
-import { apiErrorMessage, describeApiError } from './api/describeApiError'
+import { apiErrorMessage, describeApiError, isForbidden } from './api/describeApiError'
 
 /**
  * Enrich the error-log buffer (and, in dev, the console) with a source-locating
@@ -50,15 +50,49 @@ type MutationMeta = {
     suppressGlobalSuccess?: boolean;
 };
 
+/** Pages a signed-out visitor reads: a refused background read there isn't news. */
+const PUBLIC_PATHS = ['/login', '/signup', '/password-reset-request', '/reset-password'];
+
+function onPublicPathOrSignedOut(): boolean {
+    const path = window.location.pathname;
+    return path === '/' || PUBLIC_PATHS.some((p) => path.startsWith(p))
+        || queryClient.getQueryData(['authUser']) == null;
+}
+
+/** A refused read's toast. It lived in App.tsx's axios interceptor, which runs before
+ *  the query layer and can't see a query's meta, so a page with its own "no access"
+ *  state still got it, and a page without one got it plus "Failed to load data". Here:
+ *  one toast, none for a query that says it handles its errors. The id collapses
+ *  identical toasts (two queries refused for the same reason show one). */
+function toastQueryError(error: unknown, meta: QueryMeta | undefined) {
+    const body = (error as { response?: { data?: { detail?: unknown; code?: unknown } } } | null)
+        ?.response?.data;
+    if (isForbidden(error)) {
+        // tenant_access_denied is the interceptor's (a toast and the /forbidden redirect).
+        if (body?.code === 'tenant_access_denied') return;
+        if (onPublicPathOrSignedOut()) return;
+        const detail = typeof body?.detail === 'string' ? body.detail : undefined;
+        toast.error("Permission Denied", {
+            id: `403:${detail ?? ""}`,
+            description: detail ?? "You don't have access to this.",
+        });
+        return;
+    }
+    const title = meta?.errorMessage ?? "Failed to load data";
+    const description = error instanceof Error ? error.message : undefined;
+    toast.error(title, { id: `query-error:${title}:${description ?? ""}`, description });
+}
+
 export const queryClient = new QueryClient({
     queryCache: new QueryCache({
         onError: (error, query) => {
             reportApiError("query", JSON.stringify(query.queryKey), error);
             const meta = query.meta as QueryMeta | undefined;
             if (meta?.suppressGlobalError) return;
-            toast.error(meta?.errorMessage ?? "Failed to load data", {
-                description: error instanceof Error ? error.message : undefined,
-            });
+            // Nobody is looking: a prefetch (hovering a link to a page you can't open)
+            // or a background read of something no longer on screen.
+            if (query.getObserversCount() === 0) return;
+            toastQueryError(error, meta);
         },
     }),
     mutationCache: new MutationCache({

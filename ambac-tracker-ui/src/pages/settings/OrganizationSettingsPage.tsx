@@ -150,7 +150,9 @@ export function OrganizationSettingsPage() {
 }
 
 function OrganizationSettingsBody() {
-    const { data: settings, isLoading, isError } = useTenantSettings();
+    // Same meta as the page's: a query's meta comes from its last observer, so without
+    // it a background refetch here would toast what the page already says.
+    const { data: settings, isLoading, isError } = useTenantSettings({ meta: { suppressGlobalError: true } });
     const updateSettings = useUpdateTenantSettings();
     const uploadLogo = useUploadTenantLogo();
     const deleteLogo = useDeleteTenantLogo();
