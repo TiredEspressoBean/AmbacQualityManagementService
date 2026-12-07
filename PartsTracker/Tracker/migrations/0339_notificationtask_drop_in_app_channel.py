@@ -1,6 +1,6 @@
-"""NotificationTask's IN_APP channel was a placeholder (its sender only logged). No code
-creates IN_APP tasks; in-app delivery is NotificationOutbox's 'in_app' channel. Choices
-only: no column change."""
+"""NotificationTask's IN_APP and SMS channels were placeholders: IN_APP's sender only
+logged, SMS had no sender, and no code creates either. In-app delivery is
+NotificationOutbox's 'in_app' channel. Choices only: no column change."""
 from django.db import migrations, models
 
 
@@ -15,7 +15,7 @@ class Migration(migrations.Migration):
             model_name="notificationtask",
             name="channel_type",
             field=models.CharField(
-                choices=[("EMAIL", "Email"), ("SMS", "SMS")],
+                choices=[("EMAIL", "Email")],
                 default="EMAIL",
                 max_length=20,
             ),

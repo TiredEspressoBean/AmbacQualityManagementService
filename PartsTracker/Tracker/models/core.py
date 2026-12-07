@@ -2376,7 +2376,7 @@ class NotificationTask(SecureModel):
     Unified notification task supporting both recurring (fixed interval)
     and escalating (deadline-based) notifications.
 
-    Supports multiple channels (email, in-app, SMS, etc.) via simple channel_type field.
+    Sends by email (channel_type). In-app delivery is NotificationOutbox's.
 
     Examples:
     - Weekly order reports: interval_type='FIXED', day_of_week=4, time='15:00', interval_weeks=1
@@ -2422,11 +2422,10 @@ class NotificationTask(SecureModel):
         ('SKIPPED', 'Skipped'),
     ]
 
-    # Channel types. Every creator sets EMAIL; in-app delivery is the rules/outbox
-    # system's (NotificationOutbox, channel 'in_app'), not this model's.
+    # Email only. Every creator sets EMAIL; in-app delivery is the rules/outbox system's
+    # (NotificationOutbox, channel 'in_app'), not this model's.
     CHANNEL_TYPES = [
         ('EMAIL', 'Email'),
-        ('SMS', 'SMS'),
     ]
 
     # Core fields
