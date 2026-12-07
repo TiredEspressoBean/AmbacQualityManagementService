@@ -200,10 +200,12 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
     # work centre's capacity of 0 made its norm 0, every order with hours there
     # breached it, and starvation release skips norm-0 resources — held for good. The
     # labour norm still governs it. A centre whose machines are all down keeps its 0:
-    # nothing can run there.
+    # nothing can run there. Machines are what capacity counts — schedulable ones; a
+    # bench holding only a hand tool (not schedulable, the default) is still a bench.
     from Tracker.models import WorkCenter
     with_machines = set(WorkCenter.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, equipment__archived=False).values_list('id', flat=True))
+        tenant=tenant, equipment__archived=False, equipment__is_schedulable=True,
+    ).values_list('id', flat=True))
     for wc_id, (lights_out, attended) in ref.wc_machine_hours.items():
         if wc_id not in with_machines:
             continue

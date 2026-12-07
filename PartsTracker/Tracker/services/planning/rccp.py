@@ -42,6 +42,15 @@ class Bucket:
     calendar_hours: float  # wall-clock hours less plant closures (lights-out basis)
 
 
+def _hours(a: datetime, b: datetime) -> float:
+    """Elapsed hours from `a` to `b`. Two datetimes in the same zone subtract as wall
+    clock, so a month with a daylight-saving change read an hour long (March) or short
+    (November) and a night shift across the change an hour off; through UTC it's the
+    time that actually passes."""
+    from datetime import timezone as dt_timezone
+    return (b.astimezone(dt_timezone.utc) - a.astimezone(dt_timezone.utc)).total_seconds() / 3600
+
+
 def _open_hours(tenant, start: datetime, end: datetime) -> float:
     """Wall-clock hours in [start, end) less plant closures — what a lights-out machine
     offers. A closure stops EVERY machine, lights-out included, matching the solver
@@ -53,9 +62,9 @@ def _open_hours(tenant, start: datetime, end: datetime) -> float:
     if end <= start:
         return 0.0
     horizon = HorizonData(start=start, end=end, frozen_end=start, slushy_end=start)
-    closed = sum(max(0.0, (min(b, end) - max(a, start)).total_seconds())
+    closed = sum(max(0.0, _hours(max(a, start), min(b, end)))
                  for a, b in calendars.get_calendar_closures(tenant, horizon))
-    return max(0.0, (end - start).total_seconds() - closed) / 3600
+    return max(0.0, _hours(start, end) - closed)
 
 
 def _month_buckets(tenant, start: datetime, months: int) -> list[Bucket]:
@@ -77,7 +86,7 @@ def _month_buckets(tenant, start: datetime, months: int) -> list[Bucket]:
         nxt = cur.replace(year=ny, month=nm)
         avail_from = max(cur, start)
         windows = calendars.get_working_windows(tenant, avail_from, nxt)
-        working = sum((b - a).total_seconds() / 3600 for a, b in windows)
+        working = sum(_hours(a, b) for a, b in windows)
         calendar = _open_hours(tenant, avail_from, nxt)
         out.append(Bucket(f"{y:04d}-{m:02d}", cur, nxt, working, calendar))
         y, m, cur = ny, nm, nxt
@@ -98,7 +107,7 @@ def window_bucket(tenant, start: datetime, end: datetime, label: str = "window")
     for callers that need a single span (e.g. the solver's horizon) rather than a
     monthly series."""
     windows = calendars.get_working_windows(tenant, start, end)
-    working = sum((b - a).total_seconds() / 3600 for a, b in windows)
+    working = sum(_hours(a, b) for a, b in windows)
     calendar = _open_hours(tenant, start, end)
     return Bucket(label, start, end, working, calendar)
 
@@ -116,7 +125,10 @@ def load_and_capacity(tenant, bucket: Bucket) -> dict:
     ref = _with_crew_windows(_load_reference(tenant), tenant, bucket.start, bucket.end)
     labor_req = 0.0
     wc_req: dict = collections.defaultdict(float)
-    for wo in sched_data.get_active_workorders(tenant, within_horizon=False):
+    # The work the solver was given (the window and, under manual release, the release
+    # gate) — this explains why a solve failed, so it counts what that solve placed.
+    # Every active order overstated the need with work starting after the window.
+    for wo in sched_data.get_active_workorders(tenant, within_horizon=True):
         labor_h, _pools, wc_h = _route_hours(ref, _route_counts(wo))
         labor_req += labor_h
         for wc_id, h in wc_h.items():
@@ -169,7 +181,7 @@ def _window_hours(tenant, bucket: Bucket, win_start: datetime,
     if a == bucket.start and b == bucket.end:
         return bucket.working_hours, bucket.calendar_hours
     windows = calendars.get_working_windows(tenant, a, b)
-    working = sum((y - x).total_seconds() / 3600 for x, y in windows)
+    working = sum(_hours(x, y) for x, y in windows)
     return working, _open_hours(tenant, a, b)
 
 
@@ -305,8 +317,8 @@ def _people_hours(ref: _RefData, a: datetime, b: datetime, users=None) -> float:
         for x, y in ref.crew_windows.get(uid, ()):
             lo, hi = max(x, a), min(y, b)
             if hi > lo:
-                total += (hi - lo).total_seconds()
-    return total / 3600
+                total += _hours(lo, hi)
+    return total
 
 
 def _bucket_people_hours(ref: _RefData, bucket: Bucket, users=None) -> float:
@@ -412,7 +424,7 @@ def _add_spread_load(labor_hrs, wc_hrs: dict, lo, hi, n_buckets, wc_load, labor_
     hi = (n_buckets - 1) if hi is None else hi
     if hi < lo:
         lo, hi = hi, lo
-    # `hi` may lie past the view (an order due after it, `_beyond_the_view`): the span
+    # `hi` may lie past the view (work due after it, `_due_month`): the span
     # counts those months, and only the ones in view are loaded.
     span = hi - lo + 1
     for i in range(lo, min(n_buckets - 1, hi) + 1):
@@ -510,70 +522,56 @@ def _load_span(buckets, wo, ref, labor_hrs: float, wc_hrs: dict, now,
     import math
 
     today = _plant_date(buckets, now)
-    hi = _bucket_index(buckets, wo.expected_completion or now)
-    now_idx = _bucket_index(buckets, now)
-    # Overdue: the work is owed now (`_place_demand`'s rule). Left as None it read as
-    # "beyond the horizon", and an overdue order was smeared over every month to come.
-    opens = buckets[0].start.date()
-    if wo.expected_completion is not None and wo.expected_completion < opens:
-        hi = now_idx
+    now_idx = _bucket_index(buckets, now) or 0
+    hi = _due_month(buckets, wo.expected_completion, now_idx)
+    last = len(buckets) - 1
 
     if wo.expected_start is not None:
-        lo = _bucket_index(buckets, wo.expected_start)
         # A start already gone by is a start now. As None it took the order's whole
         # load (and, with an overdue date, all of it) and its material out of the view.
-        if lo is None and wo.expected_start < opens:
-            lo = now_idx
+        lo = max(now_idx, _month_index(buckets, wo.expected_start))
+        # A start past the view: none of it is this view's load — even with a due date
+        # inside the view, which contradicts it; the planner's start says when work
+        # begins (rule 1). It used to land whole in the current month.
+        if lo > last:
+            return None, None, wo.expected_start
         # Never before the planner's start: with no due date (or an overdue one) hi is
         # now, and the spread swapped the two and loaded the months before it.
-        if lo is not None and hi is not None:
-            hi = max(lo, hi)
-        return lo, hi, wo.expected_start
+        return lo, max(lo, hi), wo.expected_start
 
     # Any part at a step, running or queued there: the work is in hand now.
     started = any(getattr(p, 'at_step', False) for p in wo.parts)
     if started:
         return now_idx, hi, today
-    if hi is None:
-        return _beyond_the_view(buckets, wo, ref, labor_hrs, wc_hrs, counts, now_idx)
 
-    lead = _lead_days(buckets[hi], ref, labor_hrs, wc_hrs, counts or {})
+    # The due month's rate; past the view, the last month in view stands in for it.
+    lead = _lead_days(buckets[min(hi, last)], ref, labor_hrs, wc_hrs, counts or {})
     due_date = wo.expected_completion or today
     planned_start = due_date - timedelta(days=int(math.ceil(lead)))
+    lo = _month_index(buckets, planned_start)
+    if lo > last:
+        return None, None, planned_start   # it starts after the view: none of it here
+    # Before the view opens (or this month already): it should already be running.
+    lo = max(now_idx, lo)
+    return lo, max(lo, hi), planned_start
 
-    lo = _bucket_index(buckets, planned_start)
-    if lo is None:
-        # Before the horizon opens: it should already be running.
-        lo = 0 if planned_start < buckets[0].start.date() else hi
-    lo = max(0 if now_idx is None else now_idx, lo)
-    return lo, hi, planned_start
 
-
-def _beyond_the_view(buckets, wo, ref, labor_hrs, wc_hrs, counts, now_idx) -> tuple:
-    """`_load_span` for an unstarted order due after the view's last month.
-
-    Back-scheduled like any other: it starts its lead time before the due date. If that
-    is past the view too, none of its work is this view's load. Otherwise it spreads
-    from there to the due month as usual, and only the months inside the view are
-    loaded — `hi` is the due month's index counted past the end, which
-    `_add_spread_load` uses for the span. Spread from today to the view's end instead,
-    it read as starting today, and the same order loaded a 12-month view differently
-    from a 24-month one."""
-    import math
-
-    due = wo.expected_completion
+def _month_index(buckets, day) -> int:
+    """`day`'s month counted from the view's first, whether or not it is in the view:
+    negative before it, past the last index after it."""
     first = buckets[0].start.date()
-    hi = (due.year - first.year) * 12 + (due.month - first.month)
-    # The last month in view stands in for the due month's rate.
-    lead = _lead_days(buckets[-1], ref, labor_hrs, wc_hrs, counts or {})
-    planned_start = due - timedelta(days=int(math.ceil(lead)))
-    if planned_start >= buckets[-1].end.date():
-        return None, None, planned_start
-    lo = _bucket_index(buckets, planned_start)
-    if lo is None:
-        lo = 0    # before the view opens: it should already be running
-    lo = max(0 if now_idx is None else now_idx, lo)
-    return lo, hi, planned_start
+    return (day.year - first.year) * 12 + (day.month - first.month)
+
+
+def _due_month(buckets, due, now_idx) -> int:
+    """The month work due on `due` spreads to, counted past the view's end when due after
+    it — `_add_spread_load` counts those months in the span and loads only the ones in
+    view, so a 12- and a 24-month view agree on the months they share. Squeezed into
+    the view's remaining months instead, an order due next year read as more load now.
+    No due date, or one already passed: the work is owed now."""
+    if due is None or due < buckets[0].start.date():
+        return now_idx
+    return _month_index(buckets, due)
 
 
 def _candidate_route(part_type_id) -> tuple[list, str]:
@@ -662,17 +660,17 @@ def _place_demand(ref: _RefData, buckets, now, part_type_id, qty, due, routes: d
         return None, why or 'No approved routing'
     counts = {sid: qty for sid in steps}
     labor_h, pool_h, wc_h = _route_hours(ref, counts)
-    hi = _bucket_index(buckets, due)
     now_idx = _bucket_index(buckets, now) or 0
-    if hi is None:
-        if due >= buckets[-1].end.date():
-            return None, None
-        hi = now_idx   # overdue: the work is owed now
-    lead = _lead_days(buckets[hi], ref, labor_h, wc_h, counts)
+    last = len(buckets) - 1
+    # Placed like a work order (`_load_span`): due past the view, its run-up can still
+    # fall inside it — a line was dropped whole there. Only a start past the view too
+    # leaves none of it in this view.
+    hi = _due_month(buckets, due, now_idx)
+    lead = _lead_days(buckets[min(hi, last)], ref, labor_h, wc_h, counts)
     planned_start = due - timedelta(days=int(math.ceil(lead)))
-    lo = _bucket_index(buckets, planned_start)
-    if lo is None:
-        lo = 0 if planned_start < buckets[0].start.date() else hi
+    lo = _month_index(buckets, planned_start)
+    if lo > last:
+        return None, None
     lo = max(now_idx, lo)
     hi = max(lo, hi)
     return {'part_type_id': part_type_id, 'labor': labor_h, 'pool': pool_h, 'wc': wc_h,
@@ -691,7 +689,9 @@ def _forecast_demand(tenant, ref: _RefData, buckets, now) -> dict:
     from Tracker.services.planning.forecast import add_months, unclaimed_forecast
 
     first = buckets[0].start.date()
-    cells = unclaimed_forecast(tenant, first, buckets[-1].start.date())
+    # A year past the view too: forecast due then can have its run-up inside the view
+    # (`_place_demand` keeps only what lands in it).
+    cells = unclaimed_forecast(tenant, first, add_months(buckets[-1].start.date(), 12))
     names = dict(PartTypes.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, id__in={pt for pt, _m in cells}).values_list('id', 'name'))
     placed, unplaceable = [], []
@@ -929,7 +929,7 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *
         # while the job runs, so a January release for an April ship needs its parts in
         # January. Reuses `wo_starts` from the capacity pass so the two lanes cannot
         # disagree about when a job runs.
-        'materials': material_series(tenant, buckets, wo_starts, extra_material),
+        'materials': material_series(tenant, buckets, wo_starts, extra_material, today=today),
     }
 
 
@@ -1114,8 +1114,8 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             if i < upto:
                 return 1.0
             lo, hi = window(i)
-            whole = (buckets[i].end - lo).total_seconds()
-            return 1.0 if whole <= 0 else max(0.0, (hi - lo).total_seconds()) / whole
+            whole = _hours(lo, buckets[i].end)
+            return 1.0 if whole <= 0 else max(0.0, _hours(lo, hi)) / whole
         if cand_labor > 0:
             free = sum(max(0.0, _people_hours(ref, *window(i)) - labor_load[i] * share(i))
                        for i in range(upto + 1))

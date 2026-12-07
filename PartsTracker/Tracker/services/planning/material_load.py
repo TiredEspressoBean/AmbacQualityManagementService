@@ -32,7 +32,8 @@ _ON_HAND_STATUSES = ('ACCEPTED', 'IN_USE')
 _TERMINAL_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
 
 
-def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None = None) -> list:
+def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None = None,
+                    *, today=None) -> list:
     """Per material: demand per bucket, and the stock left after it.
 
     `wo_starts` maps work-order id -> the bucket index its work begins in, which the
@@ -47,6 +48,9 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     exploded through its MAKE lines down to what is bought (2026-11-02). The quantity is
     grossed up by the routing's expected yield first, as planning a work order would.
     Each bucket's demand is also broken out by `band`.
+
+    `today` is the plant's date the view is measured from (default: now), for what is
+    already late.
     """
     from django.db.models import Q
     from Tracker.models import BOM, BOMLine, MaterialLot, Processes, WorkOrder
@@ -206,16 +210,23 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     # `incoming_late` keeps it visible as a late receipt.
     incoming: dict = defaultdict(lambda: [0.0] * n)
     incoming_late: dict = defaultdict(float)
-    for lot in (MaterialLot.objects.filter(archived=False,
+    if today is None:
+        from Tracker.services.core.clock import tenant_today
+        today = tenant_today(tenant)
+    # Our supply only, as on hand is: a customer's lot is theirs, drawn for their job.
+    for lot in (MaterialLot.objects.filter(archived=False, owner__isnull=True,
             tenant=tenant, promised_date__isnull=False, quantity_remaining__gt=0)
             .filter(lot_scope)
             .exclude(status__in=_ON_HAND_STATUSES + _TERMINAL_STATUSES + ('QUARANTINE',))  # held: not supply
             .values('material_id', 'material_type_id', 'promised_date',
                     'quantity_remaining')):
         qty = float(lot['quantity_remaining'] or 0)
+        # Late is promised before TODAY, not before the month: one due on the 5th and
+        # not here on the 15th is late too. It still counts as supply where it falls.
+        if lot['promised_date'] < today:
+            incoming_late[_key(lot)] += qty
         if lot['promised_date'] < buckets[0].start.date():
             incoming[_key(lot)][0] += qty
-            incoming_late[_key(lot)] += qty
             continue
         for i, b in enumerate(buckets):
             if b.start.date() <= lot['promised_date'] < b.end.date():

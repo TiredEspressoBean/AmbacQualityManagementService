@@ -1044,8 +1044,9 @@ def get_material_gates(tenant, horizon: HorizonData):
 
     receipts: dict = defaultdict(list)
     for lot in (
+        # Our supply only, as on hand is: a customer's lot is theirs, for their job.
         MaterialLot.objects.filter(archived=False, tenant=tenant, promised_date__isnull=False,
-                                   quantity_remaining__gt=0)
+                                   quantity_remaining__gt=0, owner__isnull=True)
         # Not held stock either: a lot under a hold (a whole-lot reject requested, an
         # unqualified supplier) isn't supply anyone can count on, and planning on it
         # over-promised. Nor stock already received: an accepted lot keeps its promised
