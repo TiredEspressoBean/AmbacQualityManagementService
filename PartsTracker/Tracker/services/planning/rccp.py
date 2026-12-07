@@ -506,11 +506,21 @@ def _load_span(buckets, wo, ref, labor_hrs: float, wc_hrs: dict, now,
 
     today = _plant_date(buckets, now)
     hi = _bucket_index(buckets, wo.expected_completion or now)
+    now_idx = _bucket_index(buckets, now)
+    # Overdue: the work is owed now (`_place_demand`'s rule). Left as None it read as
+    # "beyond the horizon", and an overdue order was smeared over every month to come.
+    opens = buckets[0].start.date()
+    if wo.expected_completion is not None and wo.expected_completion < opens:
+        hi = now_idx
 
     if wo.expected_start is not None:
-        return _bucket_index(buckets, wo.expected_start), hi, wo.expected_start
+        lo = _bucket_index(buckets, wo.expected_start)
+        # A start already gone by is a start now. As None it took the order's whole
+        # load (and, with an overdue date, all of it) and its material out of the view.
+        if lo is None and wo.expected_start < opens:
+            lo = now_idx
+        return lo, hi, wo.expected_start
 
-    now_idx = _bucket_index(buckets, now)
     # Any part at a step, running or queued there: the work is in hand now.
     started = any(getattr(p, 'at_step', False) for p in wo.parts)
     if started or hi is None:

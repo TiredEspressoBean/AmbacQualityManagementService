@@ -31450,6 +31450,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScheduleResult'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
         '404':
           content:
             application/json:

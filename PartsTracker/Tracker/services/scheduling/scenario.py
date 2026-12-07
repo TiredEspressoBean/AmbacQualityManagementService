@@ -26,12 +26,18 @@ def _active(tenant):
 
 def commit_draft(tenant):
     """Promote the current draft to the live schedule, superseding the previous live
-    one. Returns the promoted ScheduleResult, or None when there's no draft."""
+    one. Returns the promoted ScheduleResult, or None when there's no draft.
+
+    Raises ValueError for a draft with no plan in it: committing it would blank the live
+    board, which a failed live solve is never allowed to do (write_back)."""
     from Tracker.models.scheduling import ScheduleResult
 
     draft = _latest_draft(tenant)
     if draft is None:
         return None
+    if not draft.tasks.exists():
+        raise ValueError("This what-if found no plan, so there is nothing to commit. "
+                         "Discard it, or solve again.")
     with transaction.atomic():
         live = _active(tenant)
         ScheduleResult.objects.filter(tenant=tenant, is_active=True).update(

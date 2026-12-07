@@ -66326,6 +66326,16 @@ export interface operations {
                     "application/json": components["schemas"]["ScheduleResult"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

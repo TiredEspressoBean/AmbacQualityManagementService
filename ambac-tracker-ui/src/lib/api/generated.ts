@@ -56957,6 +56957,10 @@ horizon far past what CP-SAT plans in detail.`,
     response: ScheduleResult,
     errors: [
       {
+        status: 400,
+        schema: z.object({}).partial().passthrough(),
+      },
+      {
         status: 404,
         schema: z.object({}).partial().passthrough(),
       },

@@ -253,11 +253,15 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         """Live vs draft: each schedule's summary plus how many tasks the draft moves."""
         return Response(compare_draft(self.tenant))
 
-    @extend_schema(request=None, responses={200: ScheduleResultSerializer, 404: OpenApiTypes.OBJECT})
+    @extend_schema(request=None, responses={200: ScheduleResultSerializer, 400: OpenApiTypes.OBJECT,
+                                            404: OpenApiTypes.OBJECT})
     @action(detail=False, methods=['post'])
     def commit(self, request):
         """Promote the draft to the live schedule, superseding the previous live one."""
-        promoted = commit_draft(self.tenant)
+        try:
+            promoted = commit_draft(self.tenant)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         if promoted is None:
             return Response({'detail': 'No draft to commit.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(ScheduleResultSerializer(promoted).data)

@@ -146,15 +146,19 @@ def work_content(ref, work_order, cache: dict) -> dict:
         return {}
 
     counts: dict = {}
-    # A reman core is a part, so the open parts are the open units.
-    units = [p for p in work_order.parts.all()
-             if p.part_status not in sched_data._UNSCHEDULABLE_PART_STATUSES]
-    for unit in units:
-        if unit.step_id is None:
+    # A reman core is a part, so the open parts are the open units. A unit with no step
+    # yet, and a unit the order is for that isn't a part yet, start at the route's head —
+    # `rccp._route_counts`' rule. Skipping them read a parts-less pool order (a CSV
+    # import, the bare form) as no work, which always "fit within the workload norms".
+    made = [p for p in work_order.parts.all() if not p.archived]
+    units = [p for p in made if p.part_status not in sched_data._UNSCHEDULABLE_PART_STATUSES]
+    unstarted = max(0, (work_order.quantity or 0) - len(made))
+    for step_id, n in [(u.step_id, 1) for u in units] + [(None, unstarted)]:
+        if not n:
             continue
-        route_ids, _ = resolve_route(unit.step_id, steps, edges)
+        route_ids, _ = resolve_route(step_id, steps, edges)
         for sid in route_ids:
-            counts[sid] = counts.get(sid, 0) + 1
+            counts[sid] = counts.get(sid, 0) + n
 
     # `_route_hours` also breaks out certification-limited labour; workload control
     # gates on total load per resource, so the pool split is not consulted here.

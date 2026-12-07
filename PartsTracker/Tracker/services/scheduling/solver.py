@@ -441,8 +441,8 @@ class _Phase:
         dur = shop.osp_minutes[step_id]
         if release_min:
             model.Add(start >= release_min)
-        ret = min((shop.osp_return[pid] for pid in lot['part_ids']
-                   if pid in shop.osp_return), default=None)
+        ret = min((shop.osp_return[(pid, step_id)] for pid in lot['part_ids']
+                   if (pid, step_id) in shop.osp_return), default=None)
         if ret is not None:
             ret = max(1, min(H, ret))
             model.Add(end == ret)
@@ -478,10 +478,6 @@ class _Phase:
         (charge none); no soft pin needed (it's hard-fixed); labor for the remainder
         isn't re-demanded."""
         shop, model, H = self.shop, self.model, self.shop.H
-        full_dur = _dur(timing, None, shop.pfd_factor, lot['count'])
-        remaining = max(1, min(H, full_dur - int(round(lot['elapsed']))))
-        model.Add(start == 0)
-        model.Add(end == remaining)
         prev_here = [shop.prev_map[(pid, step_id)] for pid in lot['part_ids']
                      if (pid, step_id) in shop.prev_map]
         fixed_m = None
@@ -489,13 +485,31 @@ class _Phase:
             repm = min(prev_here, key=lambda pt: pt.start_time).machine_id
             if repm and any(a.equipment_id == repm for a in eligible):
                 fixed_m = repm
+        # Timed as the machine it's on runs it, as a planned op is (_machine_choice):
+        # a furnace load is one fixed cycle, not per-piece × count, and an override or
+        # continuous throughput applies. Setup is done, so none is counted.
+        aff = next((a for a in eligible if a.equipment_id == fixed_m), None)
+        if fixed_m in shop.cycle_cap:
+            setup = timing.setup_minutes if timing is not None else 0.0
+            full_dur = (_batch_cycle_dur(timing, shop.cycle_cap[fixed_m], lot['count'])
+                        - int(round(setup)))
+        elif aff is not None:
+            full_dur = _dur_on_machine(timing, aff, shop.continuous, shop.pfd_factor, lot['count'])
+        else:
+            full_dur = _dur(timing, None, shop.pfd_factor, lot['count'])
+        remaining = max(1, min(H, full_dur - int(round(lot['elapsed']))))
+        model.Add(start == 0)
+        model.Add(end == remaining)
         # The machine it's running on went down: it isn't running
         # there any more, so don't hold the remainder on it (that
         # made the whole model infeasible — walk 2026-10-22).
+        # Likewise its calibration lapsing before the run ends.
         if fixed_m is not None:
             run_end = shop.horizon.start + timedelta(minutes=remaining)
-            if any(s < run_end and e > shop.horizon.start
-                   for s, e in shop.machine_downtime.get(fixed_m, ())):
+            lapse = shop.calibration_lapse.get(fixed_m)
+            if (any(s < run_end and e > shop.horizon.start
+                    for s, e in shop.machine_downtime.get(fixed_m, ()))
+                    or (lapse is not None and lapse < run_end)):
                 fixed_m = None
         choices = []
         if fixed_m is not None:

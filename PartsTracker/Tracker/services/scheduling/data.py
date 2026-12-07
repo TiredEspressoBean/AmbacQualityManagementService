@@ -300,7 +300,8 @@ def get_outside_process_step_days(tenant, config) -> dict:
 def get_outside_process_data(tenant, config, horizon) -> dict:
     """Outside-processing (subcontract) scheduling inputs.
 
-    Returns `{'step_minutes': {step_id: elapsed_minutes}, 'return_min': {part_id: minute}}`:
+    Returns `{'step_minutes': {step_id: elapsed_minutes},
+              'return_min': {(part_id, step_id): minute}}`:
       - `step_minutes` — the planned vendor turnaround for each outside-process step, as
         ELAPSED calendar minutes. Resolution: `Steps.outside_process_lead_days` →
         `outside_supplier.default_outside_process_turnaround_days` →
@@ -309,6 +310,8 @@ def get_outside_process_data(tenant, config, horizon) -> dict:
       - `return_min` — for parts physically AT the vendor now (an open SENT shipment), the
         expected return as minutes from the horizon start (`shipped_at + turnaround`), so a
         re-solve pins the in-flight op to its expected return instead of re-planning it.
+        Keyed by the shipment's step too: a route can send a part out more than once
+        (plate → machine → passivate), and only the trip it is on now has a return date.
     """
     from Tracker.models import OutsideProcessShipment, StepExecution
 
@@ -330,8 +333,9 @@ def get_outside_process_data(tenant, config, horizon) -> dict:
         for pid in (StepExecution.objects
                     .filter(archived=False, outside_process_shipment=sh, part__isnull=False)
                     .values_list('part_id', flat=True)):
-            if pid is not None and (pid not in return_min or rmin < return_min[pid]):
-                return_min[pid] = rmin
+            key = (pid, sh.step_id)
+            if pid is not None and (key not in return_min or rmin < return_min[key]):
+                return_min[key] = rmin
 
     return {'step_minutes': step_minutes, 'return_min': return_min}
 
@@ -698,6 +702,24 @@ def _calibration_expiry(equipment, horizon: HorizonData) -> datetime:
     if due is None:
         return horizon.start
     return timezone.make_aware(datetime.combine(due + timedelta(days=1), _time.min))
+
+
+def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]:
+    """Machines whose calibration lapses inside the horizon: `{equipment_id: expiry}`.
+
+    `get_machine_availability` truncates a machine's shift windows at the lapse, but
+    windows only govern attended machines — a lights-out one stayed bookable after it —
+    and a machine truncated to no windows at all read as always available. The solver
+    blocks every machine from its lapse with this instead."""
+    from Tracker.models import Equipments
+
+    out: dict = {}
+    for eq in Equipments.objects.filter(archived=False, is_current_version=True, tenant=tenant):
+        if eq.requires_calibration:
+            expiry = _calibration_expiry(eq, horizon)
+            if expiry < horizon.end:
+                out[eq.id] = expiry
+    return out
 
 
 def get_step_labor_models(tenant) -> dict[UUID, str]:
@@ -1094,6 +1116,13 @@ def get_material_gates(tenant, horizon: HorizonData):
                 naive = _dt.combine(d, _time.min)
                 aware = timezone.make_aware(naive) if timezone.is_naive(naive) else naive
                 rmin = max(0, int((aware - horizon.start).total_seconds() // 60))
+                # Capped at the horizon end, as `_release_minutes` caps a start date: the
+                # model's start variables stop at 3 × the horizon, so a receipt promised
+                # beyond that gave an op an unreachable earliest start and the whole
+                # tenant's solve came back INFEASIBLE. Gated at the end, the op lands past
+                # the horizon and Not scheduled names it.
+                horizon_min = max(1, int((horizon.end - horizon.start).total_seconds() // 60))
+                rmin = min(rmin, horizon_min)
                 release[key] = max(release.get(key, 0), rmin)
                 msg = f"{comp}: short {short_qty} of {need} (due {d:%b %d})"
             else:

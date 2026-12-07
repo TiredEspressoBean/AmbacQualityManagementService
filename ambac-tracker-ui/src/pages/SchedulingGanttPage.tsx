@@ -218,12 +218,21 @@ function DraftCompareBar({
     && Math.abs(delta) <= worstGap * Math.max(Math.abs(a ?? 0), Math.abs(b ?? 0));
   const noisy = withinGap(dMakespan, l?.makespan_minutes, d?.makespan_minutes)
     || withinGap(dLateness, l?.weighted_lateness, d?.weighted_lateness);
+  // A what-if that found no plan has nothing to commit (the server refuses it), and its
+  // zero makespan and lateness would otherwise read as an improvement.
+  const noPlan = d != null && d.task_count === 0;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="font-medium text-warning">
           What-if draft — review vs live
         </span>
+        {noPlan && (
+          <span className="text-destructive">
+            This what-if found no plan, so there is nothing to commit. Discard it, or solve again.
+          </span>
+        )}
+        {!noPlan && (<>
         <span>
           makespan <span className="text-muted-foreground">{hrs(l?.makespan_minutes)} → </span>
           <span className="font-medium">{hrs(d?.makespan_minutes)} h</span>
@@ -263,10 +272,11 @@ function DraftCompareBar({
             Differences this small are within the solvers' gap — they may not be real.
           </span>
         )}
+        </>)}
       </div>
       {canDecide && (
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={onCommit} disabled={committing}>
+          <Button size="sm" onClick={onCommit} disabled={committing || noPlan}>
             {committing ? "Committing…" : "Commit draft"}
           </Button>
           <Button size="sm" variant="outline" onClick={onDiscard} disabled={discarding}>

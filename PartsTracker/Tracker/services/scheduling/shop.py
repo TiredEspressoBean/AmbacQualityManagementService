@@ -56,6 +56,7 @@ class Shop:
         self.timings = data.get_step_timings(tenant)
         self.affinities = data.get_step_equipment_affinities(tenant)
         self.availability = data.get_machine_availability(tenant, horizon)
+        self.calibration_lapse = data.get_calibration_lapses(tenant, horizon)  # eq -> expiry
         self.attended_only = data.get_attended_only_machines(tenant)  # shift-confined machines
         self.overtime_windows = calendars.get_overtime_machine_windows(tenant, horizon)  # extra/weekend shifts (union)
         self.machine_downtime = data.get_machine_downtime(tenant, horizon)  # eq -> [(s,e)]
@@ -82,7 +83,7 @@ class Shop:
         config = self.config = OptimizationConfig.objects.filter(tenant=tenant).first()
         # Outside processing: subcontract steps schedule as elapsed calendar time (no machine/
         # crew); parts already at the vendor pin to their expected return. {step_id: minutes},
-        # {part_id: return-minute}.
+        # {(part_id, step_id): return-minute}.
         osp = data.get_outside_process_data(tenant, config, horizon)
         self.osp_minutes = osp['step_minutes']
         self.osp_return = osp['return_min']
@@ -127,8 +128,9 @@ class Shop:
 
     def machine_gaps(self, equipment_id) -> list[tuple]:
         """Minutes a machine can't run: downtime (lights-out machines) or outside the
-        shift calendar plus overtime (attended-only ones), and plant closures for
-        every machine. Merged, so a NoOverlap over them is well-formed."""
+        shift calendar plus overtime (attended-only ones), and plant closures and a
+        calibration lapse for every machine. Merged, so a NoOverlap over them is
+        well-formed."""
         horizon, H = self.horizon, self.H
         if equipment_id in self.attended_only:
             avail = list(self.availability.get(equipment_id, []))
@@ -140,6 +142,11 @@ class Shop:
         # its shift windows — but with no shift calendar those windows are empty,
         # read as "always available", and a machine down for days stayed bookable.
         gaps += _to_minutes(self.machine_downtime.get(equipment_id, []), horizon.start, H)
+        # A calibration lapsing in the horizon blocks the machine from then on, lights-out
+        # or attended (truncated windows alone missed both: see get_calibration_lapses).
+        lapse = self.calibration_lapse.get(equipment_id)
+        if lapse is not None:
+            gaps.append((max(0, _minute(lapse, horizon.start)), H))
         # Merged, so the blocked intervals fed to one AddNoOverlap never overlap.
         return calendars._merge_intervals(gaps + self.closure_gaps)
 
