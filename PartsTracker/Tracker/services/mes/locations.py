@@ -149,6 +149,22 @@ def _record(obj, old: str, new: str, user, reason: str) -> None:
         new_value=new, reason=reason or "Moved", edited_by=user)
 
 
+def move_refusal(dest, *, lot=None, part=None) -> str | None:
+    """Why ``lot`` or ``part`` can't be moved to ``dest`` (a StorageLocation), or None.
+    The one check every move makes — and a count's scan, so a find is refused when it's
+    scanned rather than failing the count when applied (round 2, 2026-12-08)."""
+    if lot is not None and lot.status not in MOVABLE_LOT_STATUSES:
+        return (f"Lot {lot.lot_number} is {lot.get_status_display().lower()} — "
+                "it isn't on the shelf to move.")
+    if part is not None and part.part_status in UNMOVABLE_PART_STATUSES:
+        return f"{part.ERP_id} is {part.get_part_status_display().lower()} — it isn't here to move."
+    try:
+        check_accepts(dest, lot=lot, part=part)
+    except ValueError as e:
+        return str(e)
+    return None
+
+
 def move_lot(lot, *, to, user, quantity=None, reason: str = ""):
     """Move ``lot`` to ``to`` (anything ``resolve_location`` takes). With ``quantity``
     less than what's left, that much is split off into a child lot first and the child
@@ -159,12 +175,11 @@ def move_lot(lot, *, to, user, quantity=None, reason: str = ""):
     dest = resolve_location(lot.tenant, to)
     with transaction.atomic():
         locked = MaterialLot.objects.select_for_update(of=("self",)).get(pk=lot.pk)  # tenant-safe: pk of a scoped lot
-        if locked.status not in MOVABLE_LOT_STATUSES:
-            raise ValueError(f"Lot {locked.lot_number} is {locked.get_status_display().lower()} — "
-                             "it isn't on the shelf to move.")
-        if locked.location_id == dest.id:
+        if locked.location_id == dest.id and locked.status in MOVABLE_LOT_STATUSES:
             raise ValueError(f"Lot {locked.lot_number} is already in {dest.name}.")
-        check_accepts(dest, lot=locked)
+        refusal = move_refusal(dest, lot=locked)
+        if refusal:
+            raise ValueError(refusal)
         if quantity is not None:
             qty = Decimal(str(quantity))
             if qty <= 0:
@@ -192,10 +207,12 @@ def move_parts(tenant, parts, *, to, user, reason: str = "") -> int:
         for p in (Parts.objects.select_for_update(of=("self",))  # tenant-safe: explicit tenant filter
                   .filter(tenant=tenant, id__in=ids).select_related("location")):
             if p.part_status in UNMOVABLE_PART_STATUSES:
-                raise ValueError(f"{p.ERP_id} is {p.get_part_status_display().lower()} — it isn't here to move.")
+                raise ValueError(move_refusal(dest, part=p))
             if p.location_id == dest.id:
                 continue
-            check_accepts(dest, part=p)
+            refusal = move_refusal(dest, part=p)
+            if refusal:
+                raise ValueError(refusal)
             _record(p, p.storage_location, dest.name, user, reason)
             p.location = dest
             p.save(update_fields=["location"])

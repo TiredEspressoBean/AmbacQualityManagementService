@@ -177,6 +177,9 @@ MIDDLEWARE = [
     'Tracker.audit_middleware.TrustedIPAuditlogMiddleware',
     'Tracker.middleware.TenantMiddleware',  # Tenant resolution (after auth)
     'Tracker.middleware.TenantStatusMiddleware',  # Block suspended tenants (after TenantMiddleware)
+    # The plant's timezone as the current one for the request (after TenantMiddleware,
+    # whose request.tenant it reads; Tracker/plant_time.py).
+    'Tracker.plant_time.PlantTimeMiddleware',
     # The request's user, for work done after a signal or on commit (services/core/request_user.py).
     'Tracker.services.core.request_user.RequestUserMiddleware',
     # A refused start's record, written after the view's rolled-back transaction ends

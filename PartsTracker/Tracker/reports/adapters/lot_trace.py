@@ -17,6 +17,7 @@ from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel
+from django.utils.timezone import localtime
 from rest_framework import serializers
 
 from Tracker.reports.adapters.base import ReportAdapter
@@ -93,7 +94,9 @@ def build_lot_trace_context(lot, tenant, user=None) -> LotTraceContext:
             built_into=" > ".join(a["erp_id"] for a in u["built_into"]) or None,
             work_order=(top or {}).get("work_order"), order=(top or {}).get("order"),
             customer=(top or {}).get("customer"),
-            shipped=(f"{top['shipment']} · {top['shipped_at']:%Y-%m-%d}" if top and top.get("shipment") else None),
+            # Built on the plant's clock (PdfGenerator.generate): localtime is the plant's.
+            shipped=(f"{top['shipment']} · {localtime(top['shipped_at']):%Y-%m-%d}"
+                     if top and top.get("shipment") else None),
         ))
     name = None
     if user is not None:

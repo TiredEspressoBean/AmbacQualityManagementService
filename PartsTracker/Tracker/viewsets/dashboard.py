@@ -215,6 +215,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         data = []
         total_passed = 0
         total_inspections = 0
+        day_tz = tz
 
         current_date = start_date
         while current_date <= end_date:
@@ -232,7 +233,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'fpy': fpy,
                 'total': total,
                 'passed': passed,
-                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time()).timestamp() * 1000),
+                # The plant's midnight: naive, .timestamp() read it in the machine's zone.
+                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time(),
+                                                    tzinfo=day_tz).timestamp() * 1000),
             })
             current_date += timedelta(days=1)
 
@@ -516,7 +519,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'step': report.step.name if report.step else 'N/A',
                 'error_type': error_type,
                 'inspector': inspector.get_short_name() if inspector else 'N/A',
-                'date': report.created_at.strftime('%b %d'),
+                'date': timezone.localtime(report.created_at).strftime('%b %d'),   # the plant's (request zone)
             })
 
         return Response({'data': data})
@@ -579,7 +582,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'disposition': disp.disposition_type or 'PENDING',
                 'reason': _short(disp.ncr.description if disp.ncr_id else ''),
                 'assignee': disp.assigned_to.get_short_name() if disp.assigned_to else 'Unassigned',
-                'created': disp.created_at.strftime('%b %d'),
+                'created': timezone.localtime(disp.created_at).strftime('%b %d'),   # the plant's (request zone)
                 'status': disp.current_state,
             })
 
@@ -1378,7 +1381,6 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Apply pagination
         queryset = queryset.distinct()[offset:offset + limit]
 
-        from Tracker.services.core.clock import plant_tz
         tz = plant_tz()
         data = [self._defect_record_row(report, tz) for report in queryset]
 
@@ -1439,7 +1441,6 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
     def _defect_record_row(report, tz=None) -> dict:
         """One Defect Records row for a failed quality report. `tz` is the plant's
         (`plant_tz`): its date is the plant's day, not UTC's."""
-        from Tracker.services.core.clock import plant_tz
         at = report.created_at.astimezone(tz or plant_tz(report.tenant_id))
         error_types = [err.error_name for err in report.errors.all() if err.error_name]
         # The inspector is who detected it, not the first operator (who ran the job).
@@ -1509,7 +1510,6 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         writer = csv.writer(out)
         writer.writerow(["Part", "Part Type", "Process", "Defect Types", "Date", "Inspector",
                          "Order", "Work Order", "NCR", "Disposition"])
-        from Tracker.services.core.clock import plant_tz
         tz = plant_tz()
         for report in queryset:
             r = self._defect_record_row(report, tz)
@@ -1712,6 +1712,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         first_half_total = 0
         second_half_total = 0
         midpoint = days // 2
+        day_tz = plant_tz()
         current_date = start_date
         day_index = 0
 
@@ -1728,7 +1729,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'date': current_date.isoformat(),
                 'label': current_date.strftime('%b %d'),
                 'count': count,
-                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time()).timestamp() * 1000),
+                # The plant's midnight: naive, .timestamp() read it in the machine's zone.
+                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time(),
+                                                    tzinfo=day_tz).timestamp() * 1000),
             })
             current_date += timedelta(days=1)
             day_index += 1

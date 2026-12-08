@@ -1327,7 +1327,9 @@ class PlantCalendarException(SecureModel):
         indexes = [models.Index(fields=['tenant', 'start_time'])]
 
     def __str__(self):
-        return f"{self.name} ({_label(self, 'kind')}) {_when(self.start_time.date())} → {_when(self.end_time.date())}"
+        from django.utils import timezone
+        return (f"{self.name} ({_label(self, 'kind')}) {_when(timezone.localtime(self.start_time).date())}"
+                f" → {_when(timezone.localtime(self.end_time).date())}")
 
 
 class LaborCalendarBlock(SecureModel):

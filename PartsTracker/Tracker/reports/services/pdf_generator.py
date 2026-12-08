@@ -161,7 +161,11 @@ class PdfGenerator:
         if tenant is None and user is not None:
             tenant = getattr(user, "tenant", None)
 
-        context_model = adapter.build_context(validated_params, user, tenant)
+        # Built on the plant's clock: an adapter's localtime(), localdate() or make_aware()
+        # without a zone reads the plant's day, from a request or a worker alike.
+        from Tracker.plant_time import plant_time
+        with plant_time(tenant):
+            context_model = adapter.build_context(validated_params, user, tenant)
 
         context_dict = context_model.model_dump(mode="json")
         # Aware datetimes serialise as UTC ISO strings; a document is read on the plant

@@ -150,22 +150,46 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     # Net out stock already pulled to a bench and not yet consumed. `quantity_remaining`
     # doesn't move until consumption, so without this a loaded cart still reads as
     # available and the same units get promised to a second job.
-    from django.db.models import F
+    #
+    # Netted from the pool each picked lot belongs to — ours, or its customer's — by the
+    # lots the picker recorded. Netted by item alone, a pick from a customer's lot came
+    # off OUR stock (another job read short) and was still counted in theirs and given
+    # back on top (their job read covered twice) (inventory round 2, 2026-12-08).
     from Tracker.models import MaterialStagingLine
-    # What's left of each pick (consumption may have drawn part of it: S17). A job's own
-    # pick is given back to it below — it isn't short for what's in its own tote (S5).
+    # What's left of each pick (consumption may have drawn part of it: S17), per owner
+    # (None = ours). A job's own pick is given back to it below, from the pool it came
+    # out of — it isn't short for what's in its own tote (S5).
     own_picks: dict = {}
     # tenant-safe: explicit tenant filter
-    for row in (MaterialStagingLine.objects
+    rows = list(MaterialStagingLine.objects
                 .filter(archived=False, tenant=tenant, issued_at__isnull=True)
-                .values('material', 'material_type', 'staging__work_order_id', 'staging__step_id')
-                .annotate(q=Sum(F('qty_picked') - F('qty_issued')))):
+                .values('material', 'material_type', 'staging__work_order_id', 'staging__step_id',
+                        'qty_picked', 'qty_issued', 'picked_lots'))
+    lot_ids = {e['lot_id'] for r in rows for e in (r['picked_lots'] or []) if e.get('lot_id')}
+    owner_of = {str(i): o for i, o in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, pk__in=lot_ids).values_list('id', 'owner_id')}
+    for row in rows:
         k = _key(row)
-        left = max(Decimal('0'), Decimal(str(row['q'] or 0)))
         job = (str(row['staging__work_order_id']), str(row['staging__step_id']))
-        own_picks[(job, k)] = own_picks.get((job, k), Decimal('0')) + left
-        if k in onhand:
-            onhand[k] = max(Decimal('0'), onhand[k] - left)
+        entries = [e for e in (row['picked_lots'] or []) if e.get('lot_id')]
+        if entries:
+            left_by_owner: dict = {}
+            for e in entries:
+                left = Decimal(str(e.get('qty') or 0)) - Decimal(str(e.get('issued') or 0))
+                owner = owner_of.get(str(e['lot_id']))
+                left_by_owner[owner] = left_by_owner.get(owner, Decimal('0')) + max(Decimal('0'), left)
+        else:
+            # A pick with no lots recorded: our stock, as it was always netted.
+            left_by_owner = {None: max(Decimal('0'), Decimal(str(row['qty_picked'] or 0))
+                                       - Decimal(str(row['qty_issued'] or 0)))}
+        mine = own_picks.setdefault((job, k), {})
+        for owner, left in left_by_owner.items():
+            mine[owner] = mine.get(owner, Decimal('0')) + left
+            if owner is None:
+                if k in onhand:
+                    onhand[k] = max(Decimal('0'), onhand[k] - left)
+            elif (owner, k) in theirs:
+                theirs[(owner, k)] = max(Decimal('0'), theirs[(owner, k)] - left)
 
     bom_cache: dict = {}
     fixtures = _fixtures_by_step(tenant)
@@ -294,9 +318,11 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
         # part the unit may not take. On-hand here is purchased lots only.
         job = (str(work_order_id), str(step_id))
         # Ours, the customer's own free-issue stock when it's their job, and this job's
-        # own tote.
+        # own tote — given back to the pools it came out of, ours and its customer's.
+        tote = (own_picks or {}).get((job, item.key), {})
         have = (onhand.get(item.key, Decimal('0')) + (theirs or {}).get(item.key, Decimal('0'))
-                + (own_picks or {}).get((job, item.key), Decimal('0')))
+                + tote.get(None, Decimal('0'))
+                + (tote.get(customer_id, Decimal('0')) if customer_id else Decimal('0')))
         out.append({
             'from_teardown': False,
             'recovered_on_hand': 0.0,    # kept for a uniform row shape

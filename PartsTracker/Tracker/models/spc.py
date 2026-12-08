@@ -178,7 +178,7 @@ class SPCBaseline(SecureModel):
         ]
 
     def __str__(self):
-        return f"{self.measurement_definition.label} - {self.get_chart_type_display()} ({self.frozen_at.strftime('%Y-%m-%d') if self.frozen_at else 'new'})"
+        return f"{self.measurement_definition.label} - {self.get_chart_type_display()} ({timezone.localtime(self.frozen_at).strftime('%Y-%m-%d') if self.frozen_at else 'new'})"
 
     def save(self, *args, **kwargs):
         # On insert of a new ACTIVE baseline, supersede any existing ACTIVE

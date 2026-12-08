@@ -587,7 +587,8 @@ class QualityReports(SecureModel):
         subject = self.material_lot or self.osp_shipment or self.part
         if self.report_number:
             return f"{self.report_number} - {subject}"
-        return f"Quality Report for {subject} on {self.created_at.date()}"
+        from django.utils import timezone
+        return f"Quality Report for {subject} on {timezone.localdate(self.created_at)}"
 
     @classmethod
     def generate_report_number(cls, tenant=None):

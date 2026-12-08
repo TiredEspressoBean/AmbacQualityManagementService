@@ -206,8 +206,9 @@ def _left_alone(line, now) -> tuple[bool, bool]:
         return False, False
     location, status = current
     moved = location != _at_count(line).get("location_id")
+    from Tracker.services.mes.locations import UNMOVABLE_PART_STATUSES
     gone = (status not in COUNTABLE_LOT_STATUSES if line.get("kind") == "LOT"
-            else status in GONE)
+            else status in GONE or status in UNMOVABLE_PART_STATUSES)
     return moved, gone
 
 
@@ -228,6 +229,11 @@ def _now(count) -> dict:
     return now
 
 
+def _location(tenant, location_id):
+    from Tracker.models import StorageLocation
+    return StorageLocation.objects.filter(tenant=tenant, pk=location_id).first()  # tenant-safe: explicit tenant filter
+
+
 def _belongs(count, obj, kind) -> bool:
     """Is a found lot or unit the counted item (an item count only takes its own)?"""
     if count.location_id:
@@ -243,7 +249,7 @@ def record_count(count, entries: list[dict]):
     entry for a lot or unit not on the list is something found — at this location, or,
     in an item count, at `found_at` (a location name or id), which is then required."""
     from Tracker.models import MaterialLot, Parts
-    from Tracker.services.mes.locations import resolve_location
+    from Tracker.services.mes.locations import move_refusal, resolve_location
     if count.status != "OPEN":
         raise ValueError(f"{count.count_number} is {count.get_status_display().lower()} — it can't be changed.")
     lines = list(count.lines)
@@ -276,8 +282,8 @@ def record_count(count, entries: list[dict]):
             else:
                 if obj is None:
                     raise ValueError("A unit in this count wasn't found.")
-                # The same rule for a unit: one that has left for good isn't stock to
-                # find (the snapshot leaves it out too).
+                # One that has left for good isn't stock to find (the snapshot leaves it
+                # out too); whether it can be moved here is checked with the count below.
                 if obj.part_status in GONE:
                     raise ValueError(
                         f"{obj.ERP_id} is {obj.get_part_status_display().lower()} — a count "
@@ -298,6 +304,17 @@ def record_count(count, entries: list[dict]):
             counted = _num(e["counted"])
             if counted is not None and counted < 0:
                 raise ValueError(f"{line['label']}: a count can't be negative.")
+            # Counted where the system doesn't have it: applying will move it here, so it
+            # is taken only if that move could be made — the move's own check (a held-only
+            # cage, a unit at a vendor), refused now with the message apply would give,
+            # rather than failing the whole count when applied (round 2, 2026-12-08).
+            if counted and obj is not None:
+                place = _place(line)
+                if place and str(obj.location_id or "") != place:
+                    refusal = move_refusal(_location(count.tenant, place),
+                                           **({"lot": obj} if line["kind"] == "LOT" else {"part": obj}))
+                    if refusal:
+                        raise ValueError(refusal)
             line["counted"] = counted
             # What the system held as it was counted — the figure it's compared with.
             if counted is None or obj is None:
@@ -381,6 +398,21 @@ def variances(count) -> list[dict]:
                     "abc_class": cls, "tolerance": tol, "within_tolerance": within,
                     "reason": line.get("reason") or "", "moved_since": moved,
                     "status_changed": status_changed, "left_alone": moved or status_changed})
+    # A find is said the same way whichever list it came from: where it was counted
+    # (`found_at` — the move's destination and the sheet's location) and where the
+    # system had it then (`system_location`). A LISTED line the system had elsewhere
+    # when counted is a find too; read from `found_at` alone it was never moved, and
+    # the sheet printed a blank location and the snapshot's "had it at" (round 2).
+    finds = [v for v in out if v["variance"] == "FOUND_HERE"]
+    if finds:
+        from Tracker.models import StorageLocation
+        ids = {_place(v) for v in finds} | {_at_count(v).get("location_id") for v in finds}
+        names = {str(i): n for i, n in StorageLocation.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=count.tenant, pk__in={i for i in ids if i}).values_list("id", "name")}
+        for v in finds:
+            had = _at_count(v).get("location_id")
+            v["found_at"] = _place(v)
+            v["system_location"] = names.get(had or "") or v.get("system_location") or ""
     return out
 
 

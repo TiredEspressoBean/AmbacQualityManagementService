@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from Tracker.services.core.clock import plant_datetime
+
 # Fix-this-first order. Earlier entries shadow later ones for the same work order.
 REASON_ORDER = (
     'on_hold',
@@ -410,7 +412,8 @@ def _classify(wo, open_parts, open_units, covered, schedule, horizon_end_date,
 
     if schedule.is_stale or wo.created_at > schedule.created_at:
         return ('stale_schedule',
-                f"The active schedule was solved {schedule.created_at:%b %d %H:%M}, "
+                f"The active schedule was solved "
+                f"{plant_datetime(schedule.created_at, schedule.tenant_id):%b %d %H:%M}, "
                 f"before this work order's current state.",
                 "Re-solve to pick it up.")
 

@@ -79,14 +79,17 @@ def build_cycle_count_context(count, tenant, *, differences_only: bool) -> Cycle
     from Tracker.models import StorageLocation
     from Tracker.services.mes.cycle_count import variances
     item_count = count.location_id is None
-    # found_at holds a location id; name it for the item-count "where".
+    diffs = variances(count) if differences_only else []
+    # found_at holds a location id; name it for the item-count "where". A find's is where
+    # it was counted, listed or not (cycle_count.variances).
     found = {str(l.pk): l.name for l in StorageLocation.unscoped.filter(
-        tenant=count.tenant, pk__in={l["found_at"] for l in count.lines if l.get("found_at")})}
+        tenant=count.tenant, pk__in={l["found_at"] for l in [*count.lines, *diffs] if l.get("found_at")})}
 
     def where(l):
         if not item_count:
             return None
-        return (found.get(l.get("found_at") or "") if l.get("found_here")
+        return (found.get(l.get("found_at") or "")
+                if l.get("variance", "FOUND_HERE" if l.get("found_here") else "") == "FOUND_HERE"
                 else l.get("system_location")) or None
 
     if differences_only:
@@ -99,7 +102,7 @@ def build_cycle_count_context(count, tenant, *, differences_only: bool) -> Cycle
                                else " — left alone, no longer in stock" if v["status_changed"]
                                else ""),
                            elsewhere=v.get("system_location") if v["variance"] == "FOUND_HERE" else None,
-                           where=where(v), note=v.get("note", "")) for v in variances(count)]
+                           where=where(v), note=v.get("note", "")) for v in diffs]
     else:
         lines = [CountLine(label=l["label"], item=l.get("item", ""), unit=l.get("unit", ""),
                            expected=None if count.blind else l.get("expected"), where=where(l))

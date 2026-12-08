@@ -11,6 +11,7 @@ from __future__ import annotations
 from django.utils import timezone
 
 from Tracker.models import FPIRecord, FPIResult, FPIStatus, QaApproval
+from Tracker.services.core.clock import plant_date
 
 
 def acknowledge_fpi(fpi: FPIRecord, user) -> FPIRecord:
@@ -324,7 +325,7 @@ def void_fpi_pass(fpi: FPIRecord, user, reason: str) -> FPIRecord:
             tenant=fpi.tenant, work_order=fpi.work_order, step=fpi.step, part_type=fpi.part_type,
             designated_part=designated or fpi.designated_part, equipment=fpi.equipment,
             shift_date=fpi.shift_date, shift=fpi.shift, status=FPIStatus.PENDING,
-            notes=f"Re-inspection: the pass on {fpi.inspected_at:%Y-%m-%d} was voided — {reason}"
+            notes=f"Re-inspection: the pass on {plant_date(fpi.inspected_at, fpi.tenant_id):%Y-%m-%d} was voided — {reason}"
                   if fpi.inspected_at else f"Re-inspection: an earlier pass was voided — {reason}")
         # Only a part that can be the piece takes a place in the set: the old designated
         # part may have moved on or be held, and a place it holds is one no part fills.

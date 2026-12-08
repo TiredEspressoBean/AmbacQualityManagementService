@@ -71,7 +71,8 @@ class ShiftNote(SecureModel, VoidableModel):
 
     def __str__(self):
         who = self.author.get_full_name() if self.author else "unknown"
-        return f"Shift note by {who} ({self.created_at:%Y-%m-%d %H:%M})"
+        from django.utils import timezone
+        return f"Shift note by {who} ({timezone.localtime(self.created_at):%Y-%m-%d %H:%M})"
 
     @property
     def is_locked(self) -> bool:

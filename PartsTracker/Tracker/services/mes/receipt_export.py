@@ -20,6 +20,8 @@ from __future__ import annotations
 import io
 from decimal import Decimal
 
+from Tracker.services.core.clock import plant_datetime, plant_tz
+
 COLUMNS = [
     "PO Number", "PO Line", "Received", "Item", "Item Name", "Supplier",
     "Our Lot", "Supplier Lot", "Unit", "Ordered", "Received Qty", "Accepted",
@@ -55,6 +57,7 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
     `unposted_only` leaves out deliveries posted with the numbers they still have."""
     from Tracker.models import MaterialLot
 
+    tz = plant_tz(tenant)   # a posting's date is the plant's day
     deliveries = list(
         MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=tenant, archived=False, parent_lot__isnull=True, holds_cores=False,
@@ -117,7 +120,8 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
             status = NOT_READY if pending > 0 else READY
         else:
             status = POSTED if d.erp_posted_snapshot == _snapshot(row) else CHANGED
-        row["ERP Status"] = (f"{POSTED} {d.erp_posted_at:%Y-%m-%d}" if status == POSTED else status)
+        row["ERP Status"] = (f"{POSTED} {plant_datetime(d.erp_posted_at, tz=tz):%Y-%m-%d}"
+                             if status == POSTED else status)
         row["erp_status"] = status
         if unposted_only and status == POSTED:
             continue
@@ -175,7 +179,7 @@ def unmark_posted(tenant, lot_id, *, user, reason: str):
         RecordEdit.objects.create(
             tenant=tenant, content_type=ContentType.objects.get_for_model(MaterialLot),
             object_id=lot.id, field_name="erp_posted_at",
-            old_value=f"{lot.erp_posted_at:%Y-%m-%d %H:%M}{f' by {who}' if who else ''}",
+            old_value=f"{plant_datetime(lot.erp_posted_at, tenant):%Y-%m-%d %H:%M}{f' by {who}' if who else ''}",
             new_value="", reason=reason, edited_by=user)
         lot.erp_posted_at, lot.erp_posted_by, lot.erp_posted_snapshot = None, None, None
         lot.save(update_fields=["erp_posted_at", "erp_posted_by", "erp_posted_snapshot",

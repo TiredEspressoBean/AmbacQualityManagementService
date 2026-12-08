@@ -44,8 +44,9 @@ const show = (v: unknown) => {
     const n = norm(v);
     if (n === null || n === "") return "—";
     const s = String(n);
-    // auditlog stores a datetime as "2026-12-02 15:22:14.635056" (UTC).
-    if (ISO_DATETIME.test(s)) return formatDateTime(s.replace(" ", "T") + (/[zZ+]/.test(s.slice(19)) ? "" : "Z"));
+    // auditlog stores a datetime as "2026-12-02 15:22:14.635056" (UTC): no zone means UTC.
+    // One with an offset keeps it — "-04:00" too, which read as no zone and broke the date.
+    if (ISO_DATETIME.test(s)) return formatDateTime(s.replace(" ", "T") + (/([zZ]|[+-]\d{2}:?\d{2})$/.test(s) ? "" : "Z"));
     return s.length > 40 ? `${s.slice(0, 40)}…` : s;
 };
 /** A field whose stored value is a code reads as its label (a lot's holds); a storage

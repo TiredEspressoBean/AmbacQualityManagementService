@@ -88,12 +88,41 @@ class PlantClockLintTests(SimpleTestCase):
 
 
 INSTANT_DATE = re.compile(r"(?:_time|_at)(?:'\])?\.date\(\)")
-ALLOWED_INSTANT: dict = {
-    # A record's label (`__str__`): no rule compares it, and resolving the plant's zone
-    # there would be a query per label.
-    "models/mes_standard.py:return f\"{self.name} ({_label(self, 'kind')}) {_when(self.start_time.date())} → {_when(self.end_time.date())}\"": "label",
-    "models/qms.py:return f\"Quality Report for {subject} on {self.created_at.date()}\"": "label",
-}
+ALLOWED_INSTANT: dict = {}
+
+
+class PrintedInstantLintTests(SimpleTestCase):
+    def test_no_stored_datetime_printed_on_the_utc_clock(self):
+        """`strftime`, an f-string format or `isoformat()[:n]` on a stored datetime
+        prints UTC's wall clock — an evening in New York shows tomorrow's date, or a time
+        hours out. Wrap it first: `clock.plant_datetime(moment, tenant)`, or
+        `timezone.localtime(moment)` where the plant's zone is current (a request,
+        tenant_context, report building). The field names come from the models'
+        DateTimeFields; a name that is a DateField on another model is skipped (it can't
+        be told apart by name), and those sites were checked by hand (2026-12-08)."""
+        from django.apps import apps
+        from django.db import models
+        stamp, day = set(), set()
+        for m in apps.get_app_config('Tracker').get_models():
+            for f in m._meta.concrete_fields:
+                (stamp if isinstance(f, models.DateTimeField)
+                 else day if isinstance(f, models.DateField) else set()).add(f.name)
+        names = sorted(stamp - day, key=len, reverse=True)
+        printed = re.compile(r"(?:\.|\[')(?:" + "|".join(map(re.escape, names)) + r")(?:'\])?"
+                             r"(?:\.strftime\(|\.isoformat\(\)\[|:%)")
+        found = []
+        for rel, text in _source_files():
+            for n, line in enumerate(text.splitlines(), start=1):
+                code = line.split('#', 1)[0]
+                if printed.search(code) and f"{rel}:{line.strip()}" not in ALLOWED_PRINTED:
+                    found.append(f"{rel}:{n}: {line.strip()}")
+        self.assertFalse(found, (
+            "A stored datetime printed on the UTC clock. Wrap it: clock.plant_datetime(moment, "
+            "tenant) or timezone.localtime(moment) — or add the line to ALLOWED_PRINTED with "
+            "why:\n  " + "\n  ".join(found)))
+
+
+ALLOWED_PRINTED: dict = {}
 
 
 # The call may span lines; its arguments are read, not the line it starts on.

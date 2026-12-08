@@ -30,7 +30,7 @@ Usage in Celery tasks:
 
 import functools
 import logging
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from typing import Optional, Union
 from uuid import UUID
@@ -109,8 +109,15 @@ def tenant_context(tenant_or_id: Union['Tenant', str, UUID, None]):
     # - tenant_id is None -> ContextVar stays None, app-layer callers that
     #   require it will raise (Phase 2b behavior)
     cv_token = set_current_tenant_id(tenant_id)
+    # The tenant's plant timezone as the current one while the block runs, for
+    # background work as a request has it (Tracker/plant_time.py; user ruling
+    # 2026-12-08). Timezone only: scoping, the ContextVar and RLS are untouched, and
+    # a None tenant leaves the zone as it is.
+    zone = ExitStack()
 
     try:
+        from Tracker.plant_time import plant_time
+        zone.enter_context(plant_time(tenant_id))
         if tenant_id is None:
             # No tenant context at the DB layer either — this is intentional
             # for some tasks (e.g., cross-tenant reports). Application-layer
@@ -145,6 +152,7 @@ def tenant_context(tenant_or_id: Union['Tenant', str, UUID, None]):
             logger.error(f"Error in tenant_context for {tenant_id}: {e}")
             raise
     finally:
+        zone.close()
         reset_current_tenant(cv_token)
 
 

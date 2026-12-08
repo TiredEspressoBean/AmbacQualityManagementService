@@ -20,6 +20,7 @@ import csv
 import io
 from decimal import Decimal, InvalidOperation
 
+from Tracker.services.core.clock import plant_datetime
 from Tracker.services.csv_utils import ambiguous_day_month, parse_date, parse_file
 from Tracker.services.mes import material_lot as lot_svc
 
@@ -107,7 +108,7 @@ def _reopened_note(tenant, po, line, quantity) -> str:
         who = ""
         if edit is not None:
             name = edit.edited_by.display_name if edit.edited_by_id else "someone"
-            who = f" on {edit.edited_at:%d %b %Y} by {name}"
+            who = f" on {plant_datetime(edit.edited_at, tenant):%d %b %Y} by {name}"
         return (f"Line {line} was cancelled{who}; expected again because the sheet still "
                 f"shows {quantity:g} open. If the ERP has cancelled it, cancel this one too.")
     last = on_line.filter(received_date__isnull=False).order_by("-received_date").first()

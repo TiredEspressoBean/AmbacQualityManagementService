@@ -628,7 +628,8 @@ class ScheduleResult(SecureModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"Schedule {self.created_at:%Y-%m-%d %H:%M} ({self.solver_status})"
+        from django.utils import timezone
+        return f"Schedule {timezone.localtime(self.created_at):%Y-%m-%d %H:%M} ({self.solver_status})"
 
 
 class FenceZone(models.TextChoices):
@@ -751,7 +752,8 @@ class ScheduledTask(SecureModel):
         ]
 
     def __str__(self):
-        return f"{self.part} · {self.step} @ {self.machine} [{self.start_time:%m-%d %H:%M}]"
+        from django.utils import timezone
+        return f"{self.part} · {self.step} @ {self.machine} [{timezone.localtime(self.start_time):%m-%d %H:%M}]"
 
 
 class ContinuousMachine(SecureModel):
