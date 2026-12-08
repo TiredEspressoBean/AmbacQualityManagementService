@@ -3101,8 +3101,14 @@ export type CycleCountVariance = {
    * @default false
    */
   boolean | undefined;
+  recounted?: /**
+   * Another count corrected this lot or unit after it was counted here: applying leaves it alone, so the same difference isn't corrected twice.
+   *
+   * @default false
+   */
+  boolean | undefined;
   left_alone?: /**
-   * Moved or changed since counted: not applied, no reason needed, not scored.
+   * Moved, changed or corrected by another count since counted: not applied, no reason needed, not scored.
    *
    * @default false
    */
@@ -5245,6 +5251,10 @@ export type MaterialLot = {
     * `CLOSED` - That's all
      */
   short_receipt: ShortReceiptEnum | BlankEnum;
+  /**
+   * @pattern ^-?\d{0,8}(?:\.\d{0,4})?$
+   */
+  still_owed: string | null;
   erp_posted_at: string | null;
   received_date?: (string | null) | undefined;
   received_by: number | null;
@@ -21988,6 +21998,7 @@ const CycleCountVariance = z.object({
   reason: z.union([CycleCountVarianceReasonEnum, BlankEnum]),
   moved_since: z.boolean().optional().default(false),
   status_changed: z.boolean().optional().default(false),
+  recounted: z.boolean().optional().default(false),
   left_alone: z.boolean().optional().default(false),
 });
 const CycleCount = z.object({
@@ -23527,6 +23538,10 @@ const MaterialLot = z.object({
     .regex(/^-?\d{0,8}(?:\.\d{0,4})?$/)
     .nullable(),
   short_receipt: z.union([ShortReceiptEnum, BlankEnum]),
+  still_owed: z
+    .string()
+    .regex(/^-?\d{0,8}(?:\.\d{0,4})?$/)
+    .nullable(),
   erp_posted_at: z.string().datetime({ offset: true }).nullable(),
   received_date: z.string().nullish(),
   received_by: z.number().int().nullable(),

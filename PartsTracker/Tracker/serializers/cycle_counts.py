@@ -53,9 +53,14 @@ class CycleCountVarianceSerializer(CycleCountLineSerializer):
         default=False,
         help_text="The lot or unit left countable stock after it was counted (used up, held, "
                   "rejected, gone): applying leaves it alone.")
+    recounted = serializers.BooleanField(
+        default=False,
+        help_text="Another count corrected this lot or unit after it was counted here: "
+                  "applying leaves it alone, so the same difference isn't corrected twice.")
     left_alone = serializers.BooleanField(
         default=False,
-        help_text="Moved or changed since counted: not applied, no reason needed, not scored.")
+        help_text="Moved, changed or corrected by another count since counted: not applied, "
+                  "no reason needed, not scored.")
 
 
 class ApplyCountSerializer(serializers.Serializer):

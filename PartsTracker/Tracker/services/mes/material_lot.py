@@ -443,14 +443,38 @@ def _still_owed_on_line(lot) -> Decimal:
         material_id=lot.material_id, material_type_id=lot.material_type_id,
         supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line)
         .exclude(status="CANCELLED"))
+    # A line released again — a blanket line re-released, a sheet expecting it once more
+    # after it was finished — is a new order on the same PO line: its delivery owes its
+    # own gap. Summed with the earlier release's deliveries, 100 received in full and
+    # then 40 of a 50 re-release read as nothing owed (Max 50 − 140; round 3, 5a).
+    # A release has finished when an earlier delivery on the line closed it: received in
+    # full or closed short — anything but back-ordered, whose remainder continues it. A
+    # delivery sent back, or one that replaces one, continues its release too.
+    if lot.replaces_id is None and line.filter(created_at__lt=lot.created_at).exclude(
+            status__in=("ON_ORDER", "RETURNED")).exclude(short_receipt="BACKORDERED").exists():
+        return own_gap
     # The first delivery carries the line's ordered quantity; a back-ordered remainder
     # carries only what was left of it.
     ordered = line.aggregate(m=Max("ordered_quantity"))["m"] or lot.ordered_quantity or 0
     # A delivery sent back to the supplier isn't delivered: what replaces it is owed, and
-    # its replacement, once received, is the delivery that counts.
+    # its replacement, once received, is the delivery that counts. Nor is a piece of one
+    # sent back — a partial reject returned (round 3): the pieces carry the delivery's
+    # PO line.
     delivered = line.exclude(status__in=("ON_ORDER", "RETURNED")).aggregate(s=Sum("quantity"))["s"] or 0
+    returned_pieces = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=False, status="RETURNED",
+        material_id=lot.material_id, material_type_id=lot.material_type_id,
+        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line)
+        .aggregate(s=Sum("quantity"))["s"] or 0)
+    delivered = Decimal(str(delivered)) - Decimal(str(returned_pieces))
     on_order = line.filter(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
     return Decimal(str(ordered)) - Decimal(str(delivered)) - Decimal(str(on_order))
+
+
+def still_owed(lot) -> Decimal:
+    """What reopening a delivery closed short would put back on order (never below
+    nothing) — the figure the reopen dialog shows, from the same rule the reopen uses."""
+    return max(Decimal("0"), _still_owed_on_line(lot))
 
 
 def reopen_remainder(lot, *, user, reason: str):

@@ -201,13 +201,19 @@ export function MaterialLotDetailPage() {
                             <span className="text-muted-foreground">{Number(l.quantity) > Number(l.ordered_quantity)
                                 ? `· ${Number(l.quantity) - Number(l.ordered_quantity)} over`
                                 : l.short_receipt === "BACKORDERED" ? "· rest back-ordered" : "· nothing more expected"}</span>
-                            {l.short_receipt === "CLOSED" && hasPerm("change_materiallot") && (
+                            {/* The server's figure for what's still owed (the reopen's own rule): a
+                                line re-released or delivered again owes what IT says, not
+                                this delivery's ordered − received. Nothing owed, nothing to reopen. */}
+                            {l.short_receipt === "CLOSED" && Number(l.still_owed ?? 0) <= 0 && (
+                                <span className="text-muted-foreground"> · nothing left owed on the order</span>
+                            )}
+                            {l.short_receipt === "CLOSED" && Number(l.still_owed ?? 0) > 0 && hasPerm("change_materiallot") && (
                                 <div className="pt-1">
                                     <ReasonActionButton
                                         label="Reopen the rest" variant="ghost"
                                         title={`Put the rest of ${l.lot_number}'s order back on order`}
                                         description={<>Marked &ldquo;that&rsquo;s all&rdquo;, but more is coming. The{" "}
-                                            {Number(l.ordered_quantity) - Number(l.quantity)} {unit} still owed goes back on
+                                            {Number(l.still_owed)} {unit} still owed goes back on
                                             order as an expected receipt — same PO, line and promised date. Your reason is kept on the lot.</>}
                                         placeholder="Why — e.g. the slip says the rest follows next week"
                                         done="The rest is back on order."

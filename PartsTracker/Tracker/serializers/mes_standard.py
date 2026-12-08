@@ -449,6 +449,9 @@ class MaterialLotSerializer(SecureModelMixin):
     # name and its full path for display.
     storage_location = serializers.CharField(read_only=True)
     location_path = serializers.SerializerMethodField()
+    # For a delivery closed short: what reopening it would put back on order — the
+    # server's figure, so the dialog and the reopen agree (round 3, 5a). Null otherwise.
+    still_owed = serializers.SerializerMethodField()
     short_receipt = serializers.ChoiceField(
         choices=SHORT_RECEIPT_CHOICES, allow_blank=True, read_only=True,
         help_text="For a short delivery: the remainder stays on order (BACKORDERED) or "
@@ -464,7 +467,7 @@ class MaterialLotSerializer(SecureModelMixin):
             'supplier', 'supplier_name', 'supplier_lot_number',
             'erp_po_number', 'erp_po_line', 'promised_date', 'original_promised_date',
             'chase_note', 'chased_at', 'delivery_state',
-            'ordered_quantity', 'short_receipt',
+            'ordered_quantity', 'short_receipt', 'still_owed',
             # When the delivery was marked keyed into the ERP (receipts sheet), if it was.
             'erp_posted_at',
             'received_date', 'received_by', 'received_by_name',
@@ -500,6 +503,13 @@ class MaterialLotSerializer(SecureModelMixin):
             # put a RETURNED lot back in stock.
             'status',
         )
+
+    @extend_schema_field(serializers.DecimalField(max_digits=12, decimal_places=4, allow_null=True))
+    def get_still_owed(self, obj):
+        if obj.short_receipt != "CLOSED":
+            return None
+        from Tracker.services.mes.material_lot import still_owed
+        return still_owed(obj)
 
     def validate_lot_number(self, value):
         """A clash is a 400 naming the number — the unique constraint raised an

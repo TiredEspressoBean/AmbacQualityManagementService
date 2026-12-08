@@ -25166,7 +25166,12 @@ export interface components {
              */
             status_changed: boolean;
             /**
-             * @description Moved or changed since counted: not applied, no reason needed, not scored.
+             * @description Another count corrected this lot or unit after it was counted here: applying leaves it alone, so the same difference isn't corrected twice.
+             * @default false
+             */
+            recounted: boolean;
+            /**
+             * @description Moved, changed or corrected by another count since counted: not applied, no reason needed, not scored.
              * @default false
              */
             left_alone: boolean;
@@ -28410,6 +28415,8 @@ export interface components {
              *     * `CLOSED` - That's all
              */
             readonly short_receipt: components["schemas"]["ShortReceiptEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            readonly still_owed: string | null;
             /** Format: date-time */
             readonly erp_posted_at: string | null;
             /** Format: date */

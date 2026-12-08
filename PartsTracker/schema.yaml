@@ -59034,11 +59034,17 @@ components:
           default: false
           description: 'The lot or unit left countable stock after it was counted
             (used up, held, rejected, gone): applying leaves it alone.'
+        recounted:
+          type: boolean
+          default: false
+          description: 'Another count corrected this lot or unit after it was counted
+            here: applying leaves it alone, so the same difference isn''t corrected
+            twice.'
         left_alone:
           type: boolean
           default: false
-          description: 'Moved or changed since counted: not applied, no reason needed,
-            not scored.'
+          description: 'Moved, changed or corrected by another count since counted:
+            not applied, no reason needed, not scored.'
       required:
       - abc_class
       - counted
@@ -65922,6 +65928,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ShortReceiptEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        still_owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,4})?$
+          nullable: true
+          readOnly: true
         erp_posted_at:
           type: string
           format: date-time
@@ -66135,6 +66147,7 @@ components:
       - shelf_life_status
       - short_receipt
       - status
+      - still_owed
       - storage_location
       - supplier_name
       - unit_of_measure

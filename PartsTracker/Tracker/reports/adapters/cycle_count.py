@@ -100,6 +100,7 @@ def build_cycle_count_context(count, tenant, *, differences_only: bool) -> Cycle
                            what=_WHAT[v["variance"]] + (
                                " — left alone, moved since counted" if v["moved_since"]
                                else " — left alone, no longer in stock" if v["status_changed"]
+                               else " — left alone, corrected by another count" if v["recounted"]
                                else ""),
                            elsewhere=v.get("system_location") if v["variance"] == "FOUND_HERE" else None,
                            where=where(v), note=v.get("note", "")) for v in diffs]

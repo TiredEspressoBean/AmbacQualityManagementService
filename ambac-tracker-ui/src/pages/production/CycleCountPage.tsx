@@ -324,7 +324,8 @@ export function CycleCountPage() {
                                                 {WHAT[v.variance]?.label ?? v.variance}
                                                 {v.variance === "FOUND_HERE" && v.system_location ? <span className="text-xs text-muted-foreground"> · UQMES had it at {v.system_location}</span> : null}
                                                 {v.moved_since ? <span className="text-xs text-warning"> · moved since it was counted — applying leaves it alone</span>
-                                                    : v.status_changed ? <span className="text-xs text-warning"> · no longer in stock since it was counted — applying leaves it alone</span> : null}
+                                                    : v.status_changed ? <span className="text-xs text-warning"> · no longer in stock since it was counted — applying leaves it alone</span>
+                                                    : v.recounted ? <span className="text-xs text-warning"> · another count has corrected it since — applying leaves it alone</span> : null}
                                             </td>
                                             {/* Within its ABC class's tolerance, or a miss to recount. */}
                                             <td className="py-2 text-xs">

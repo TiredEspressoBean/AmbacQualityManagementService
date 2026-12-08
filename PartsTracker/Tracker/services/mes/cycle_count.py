@@ -136,6 +136,7 @@ def start_count(tenant, user, *, location=None, material=None, part_type=None, b
 # (D), and a lot recorded in the bin after the start isn't "found" (O). A line whose lot
 # or unit has moved, or left countable stock, since it was counted is left alone and
 # flagged (moved_since / status_changed): not applied, not scored, no reason asked (G, I).
+# So is one another count has corrected since it was counted (recounted; round 3).
 
 def _reading(obj, kind) -> dict:
     """What the system holds for a lot or unit right now."""
@@ -148,8 +149,10 @@ def _reading(obj, kind) -> dict:
 
 
 def _place(line):
-    """Where the line was counted: where it was found, else where it was listed."""
-    return line.get("found_at") or line.get("location_id")
+    """Where the line was counted: where it was found; for a listed line in an item
+    count, where the system had it when it was counted (`counted_where`); else where it
+    was listed."""
+    return line.get("found_at") or line.get("counted_where") or line.get("location_id")
 
 
 def _at_count(line) -> dict:
@@ -195,21 +198,55 @@ def _judged(line, cls, policy):
                   "found_here": not here}, cls, policy)
 
 
-def _left_alone(line, now) -> tuple[bool, bool]:
-    """(moved since counted, status changed since counted) — read from the line once
-    applied, from the lot or unit as it is now (`now`: {(kind, id): (location, status)})
-    before."""
-    if "moved_since" in line or "status_changed" in line or not now:
-        return bool(line.get("moved_since")), bool(line.get("status_changed"))
-    current = now.get((line.get("kind"), str(line.get("id"))))
+def _left_alone(line, now, recounted=frozenset()) -> tuple[bool, bool, bool]:
+    """(moved since counted, status changed since counted, corrected by another count
+    since counted) — read from the line once applied; before, from the lot or unit as it
+    is now (`now`: {(kind, id): (location, status)}) and the other counts applied since
+    (`recounted`: {(kind, id)}, `_recounted`)."""
+    if not now or any(k in line for k in ("moved_since", "status_changed", "recounted")):
+        return (bool(line.get("moved_since")), bool(line.get("status_changed")),
+                bool(line.get("recounted")))
+    key = (line.get("kind"), str(line.get("id")))
+    current = now.get(key)
     if current is None:
-        return False, False
+        return False, False, False
     location, status = current
     moved = location != _at_count(line).get("location_id")
     from Tracker.services.mes.locations import UNMOVABLE_PART_STATUSES
     gone = (status not in COUNTABLE_LOT_STATUSES if line.get("kind") == "LOT"
             else status in GONE or status in UNMOVABLE_PART_STATUSES)
-    return moved, gone
+    return moved, gone, key in recounted
+
+
+def _counted_at(line, count):
+    at = (line.get("at_count") or {}).get("at")
+    return parse_datetime(at) if at else count.created_at
+
+
+def _recounted(count) -> set:
+    """{(kind, id)} of this count's lines that ANOTHER count has corrected since they were
+    counted: applied after this line's reading, with a difference it applied (not one it
+    left alone). Overlapping counts are allowed — a location walked while its item is
+    counted, or a second count of a scope started before the first was applied — but
+    each applying counted − its own reading corrected the same shortfall twice: 10 → 7
+    → 4 (round 3; user ruling: the later one leaves the line alone, like a move). Read
+    from the counts' own applied lines, so nothing new is stored."""
+    from Tracker.models import CycleCount
+    readings = {(l.get("kind"), str(l.get("id"))): _counted_at(l, count)
+                for l in count.lines if l.get("counted") is not None}
+    if not readings:
+        return set()
+    out = set()
+    for other in (CycleCount.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=count.tenant, status="APPLIED", applied_at__gt=min(readings.values()))
+            .exclude(pk=count.pk).only("id", "lines", "applied_at")):
+        for l in other.lines or []:
+            key = (l.get("kind"), str(l.get("id")))
+            if (key in readings and other.applied_at > readings[key]
+                    and _difference(l) is not None
+                    and not any(l.get(k) for k in ("moved_since", "status_changed", "recounted"))):
+                out.add(key)
+    return out
 
 
 def _now(count) -> dict:
@@ -304,23 +341,38 @@ def record_count(count, entries: list[dict]):
             counted = _num(e["counted"])
             if counted is not None and counted < 0:
                 raise ValueError(f"{line['label']}: a count can't be negative.")
+            # Counted now: first counted, or its count changed (or came back after being
+            # cleared). The page resends every line on each save, scan and submit; a line
+            # resent unchanged keeps what it was counted against. Re-reading on every
+            # resend took a draw or a move since counting as part of the reading, so the
+            # draw stayed on the record and the move was undone (batch 10 regression,
+            # round 3).
+            fresh = (counted is not None and obj is not None
+                     and (counted != line.get("counted") or not line.get("at_count")))
+            # An item count's listed line is entered on its row wherever the counter found
+            # it — the page asks no location for it. Counted where the system has it now:
+            # read as counted at the snapshot's place, a lot moved since was "found" there
+            # and moved back by apply (round 3). A location count's lines are counted at
+            # its location.
+            if fresh and not count.location_id and not line.get("found_here"):
+                line["counted_where"] = str(obj.location_id) if obj.location_id else None
             # Counted where the system doesn't have it: applying will move it here, so it
             # is taken only if that move could be made — the move's own check (a held-only
             # cage, a unit at a vendor), refused now with the message apply would give,
             # rather than failing the whole count when applied (round 2, 2026-12-08).
-            if counted and obj is not None:
+            if fresh and counted:
                 place = _place(line)
                 if place and str(obj.location_id or "") != place:
                     refusal = move_refusal(_location(count.tenant, place),
                                            **({"lot": obj} if line["kind"] == "LOT" else {"part": obj}))
                     if refusal:
                         raise ValueError(refusal)
-            line["counted"] = counted
             # What the system held as it was counted — the figure it's compared with.
             if counted is None or obj is None:
                 line.pop("at_count", None)
-            else:
+            elif fresh:
                 line["at_count"] = _reading(obj, line["kind"])
+            line["counted"] = counted
         if "note" in e:
             line["note"] = (e["note"] or "").strip()
     count.lines = lines
@@ -380,16 +432,18 @@ def variances(count) -> list[dict]:
     # Each lot and unit as it is now — to tell which have moved or left stock since
     # they were counted. An applied count reads its flags from the lines instead.
     now = _now(count) if count.status != "APPLIED" else {}
+    recounted = _recounted(count) if now else set()
     out = []
     for line in count.lines:
         d = _difference(line)
         if d is None:
             continue
         kind, reading, difference = d
-        moved, status_changed = _left_alone(line, now)
+        moved, status_changed, by_another = _left_alone(line, now, recounted)
+        alone = moved or status_changed or by_another
         if "within_tolerance" in line:  # applied: as judged then
             cls, within, tol = line["abc_class"], line["within_tolerance"], line.get("tolerance", 0.0)
-        elif moved or status_changed:  # not judged: the count says nothing about it now
+        elif alone:  # not judged: the count says nothing about it now
             cls, within, tol = line.get("abc_class") or "C", True, 0.0
         else:
             cls = classes.get((line.get("kind"), str(line.get("id"))), "C")
@@ -397,7 +451,8 @@ def variances(count) -> list[dict]:
         out.append({**line, "expected": reading, "difference": difference, "variance": kind,
                     "abc_class": cls, "tolerance": tol, "within_tolerance": within,
                     "reason": line.get("reason") or "", "moved_since": moved,
-                    "status_changed": status_changed, "left_alone": moved or status_changed})
+                    "status_changed": status_changed, "recounted": by_another,
+                    "left_alone": alone})
     # A find is said the same way whichever list it came from: where it was counted
     # (`found_at` — the move's destination and the sheet's location) and where the
     # system had it then (`system_location`). A LISTED line the system had elsewhere
@@ -499,6 +554,7 @@ def apply_count(count, user, note: str = "", reasons: dict | None = None):
                 # leaves it out.
                 line["moved_since"] = left_alone[key]["moved_since"]
                 line["status_changed"] = left_alone[key]["status_changed"]
+                line["recounted"] = left_alone[key]["recounted"]
                 continue
             if line.get("counted") is not None:
                 cls = classes.get((line.get("kind"), str(line.get("id"))), "C")
@@ -531,7 +587,8 @@ def missing_units(tenant) -> list[dict]:
             # found — not a unit already elsewhere, nor one left alone on apply.
             d = _difference(line) if line.get("kind") == "PART" else None
             if (d is not None and d[0] == "MISSING" and not line.get("chase")
-                    and not line.get("moved_since") and not line.get("status_changed")):
+                    and not line.get("moved_since") and not line.get("status_changed")
+                    and not line.get("recounted")):
                 rows.append((c, line))
     if not rows:
         return []

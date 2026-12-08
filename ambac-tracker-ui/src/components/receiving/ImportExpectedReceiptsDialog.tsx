@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, Upload } from "lucide-react";
 import {
@@ -55,7 +55,15 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
         upload.mutate(file, {
             onSuccess: (r) => {
                 setResult(r);
-                if (r.errors === 0) toast.success(`${r.created} added, ${r.updated} updated.`);
+                // Every outcome that happened, as the chips say it — "0 added, 0 updated"
+                // after a re-release hid the row expected again.
+                const said = [
+                    [r.created, "added"], [r.updated, "updated"], [r.reopened, "expected again"],
+                    [r.unchanged, "no change"], [r.errors, "not imported"],
+                ].filter(([n]) => Number(n) > 0).map(([n, what]) => `${n} ${what}`).join(", ");
+                const text = `${said || "Nothing in the file"}.`;
+                if (r.errors > 0) toast.warning(text);
+                else toast.success(text);
             },
             onError: (err: unknown) => {
                 const detail = apiErrorMessage(err);
@@ -64,10 +72,12 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
         });
     };
 
-    const close = (o: boolean) => {
-        if (!o) { setFile(null); setResult(null); }
-        onOpenChange(o);
-    };
+    // Closing only closes: the form is reset once the dialog is shut. Reset first, a
+    // finished import flipped back to the empty upload form instead of going away.
+    const close = (o: boolean) => onOpenChange(o);
+    useEffect(() => {
+        if (!open) { setFile(null); setResult(null); }
+    }, [open]);
 
     const problems = (result?.rows ?? []).filter((r) => r.outcome === "ERROR" || r.outcome === "REOPENED");
 
