@@ -3026,7 +3026,11 @@ class CalibrationRecordManager(SecureManager):
     """
 
     def get_queryset(self):
-        return CalibrationRecordQuerySet(self.model, using=self._db)
+        # On top of SecureManager's tenant-scoped queryset. Building a fresh one here
+        # skipped the scoping: CalibrationRecord.objects read every tenant's records
+        # (2026-12-08; test_manager_scoping lints for it).
+        qs = super().get_queryset()
+        return CalibrationRecordQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
 
     def due_soon(self, within_days=30, tenant=None):
         return self.get_queryset().due_soon(within_days, tenant=tenant)
@@ -3042,6 +3046,14 @@ class CalibrationRecordManager(SecureManager):
 
     def latest_per_equipment(self):
         return self.get_queryset().latest_per_equipment()
+
+
+class UnscopedCalibrationRecordManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants`, with CalibrationRecordQuerySet's methods."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return CalibrationRecordQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
 
 
 class CalibrationRecord(SecureModel):
@@ -3145,9 +3157,15 @@ class CalibrationRecord(SecureModel):
     notes = models.TextField(blank=True)
 
     objects = CalibrationRecordManager()
+    unscoped = UnscopedCalibrationRecordManager()
+    all_tenants = UnscopedCalibrationRecordManager()
 
     class Meta:
         verbose_name = 'Calibration Record'
+        # As SecureModel's Meta (a concrete Meta doesn't inherit it): Django internals
+        # use `unscoped`; the redeclared `objects` had become the default.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name_plural = 'Calibration Records'
         ordering = ['-calibration_date']
         get_latest_by = 'calibration_date'

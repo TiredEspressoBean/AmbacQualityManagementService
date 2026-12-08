@@ -164,7 +164,11 @@ class EquipmentManager(SecureManager):
     """
 
     def get_queryset(self):
-        return EquipmentQuerySet(self.model, using=self._db)
+        # On top of SecureManager's tenant-scoped queryset. Building a fresh one here
+        # skipped the scoping: Equipments.objects read every tenant's machines
+        # (2026-12-08; test_manager_scoping lints for it).
+        qs = super().get_queryset()
+        return EquipmentQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
 
     def requiring_calibration(self):
         return self.get_queryset().requiring_calibration()
@@ -177,6 +181,14 @@ class EquipmentManager(SecureManager):
 
     def calibration_due_soon(self, within_days=30, tenant=None):
         return self.get_queryset().calibration_due_soon(within_days, tenant=tenant)
+
+
+class UnscopedEquipmentManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants`, with EquipmentQuerySet's methods (cross-tenant reads)."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return EquipmentQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
 
 
 class Equipments(SecureModel):
@@ -289,10 +301,16 @@ class Equipments(SecureModel):
     notes = models.TextField(blank=True)
 
     objects = EquipmentManager()
+    unscoped = UnscopedEquipmentManager()
+    all_tenants = UnscopedEquipmentManager()
 
     class Meta:
         verbose_name_plural = 'Equipments'
         verbose_name = 'Equipment'
+        # As SecureModel's Meta (a concrete Meta doesn't inherit it): Django internals
+        # use `unscoped`; the redeclared `objects` had become the default.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
 
     def __str__(self):
         return f"{self.name} ({self.equipment_type})" if self.equipment_type else self.name

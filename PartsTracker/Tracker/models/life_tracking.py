@@ -18,7 +18,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from .core import SecureModel, SecureManager, SecureQuerySet
+from .core import SecureModel, SecureManager, SecureQuerySet, UnscopedSecureManager
 
 
 class LifeLimitDefinition(SecureModel):
@@ -160,7 +160,22 @@ class LifeTrackingManager(SecureManager):
     """Manager using LifeTrackingQuerySet."""
 
     def get_queryset(self):
-        return LifeTrackingQuerySet(self.model, using=self._db)
+        # On top of SecureManager's tenant-scoped queryset. Building a fresh one here
+        # skipped the scoping: LifeTracking.objects read every tenant's records
+        # (2026-12-08; test_manager_scoping lints for it).
+        qs = super().get_queryset()
+        return LifeTrackingQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+    def for_object(self, obj):
+        return self.get_queryset().for_object(obj)
+
+
+class UnscopedLifeTrackingManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants`, with LifeTrackingQuerySet's methods (cross-tenant reads)."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return LifeTrackingQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
 
     def for_object(self, obj):
         return self.get_queryset().for_object(obj)
@@ -199,6 +214,8 @@ class LifeTracking(SecureModel):
         RESET = 'RESET', 'Reset After Rebuild'
 
     objects = LifeTrackingManager()
+    unscoped = UnscopedLifeTrackingManager()
+    all_tenants = UnscopedLifeTrackingManager()
 
     content_type = models.ForeignKey(
         ContentType,
@@ -287,6 +304,10 @@ class LifeTracking(SecureModel):
     class Meta:
         verbose_name = 'Life Tracking'
         verbose_name_plural = 'Life Tracking Records'
+        # As SecureModel's Meta (a concrete Meta doesn't inherit it): Django internals
+        # use `unscoped`; the redeclared `objects` had become the default.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         indexes = [
             models.Index(fields=['content_type', 'object_id']),
         ]

@@ -256,6 +256,10 @@ class NotificationSchedule(SecureModel):
     objects = NotificationScheduleManager()
 
     class Meta:
+        # As SecureModel's Meta (a concrete Meta doesn't inherit it): Django internals
+        # use `unscoped`; the redeclared `objects` had become the default.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         indexes = [
             models.Index(fields=["tenant", "enabled", "cadence"]),
             models.Index(fields=["tenant", "scope_kind", "scope_customer"]),

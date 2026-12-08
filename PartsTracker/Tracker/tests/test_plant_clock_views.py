@@ -77,7 +77,9 @@ class PlantClockViewTests(TenantTestCase):
             self.assertEqual(res.status_code, 200, getattr(res, 'data', res))
             self.assertNotIn(str(cal_a.id), {str(r['id']) for r in _rows(res)})
 
-            # Control: a UTC plant has rolled over, so the same due date is overdue.
+            # Control: a UTC plant has rolled over, so the same due date is overdue. Built
+            # in B's own context, as a report always runs (Equipments.objects is scoped).
+            self.switch_tenant_context(self.tenant_b)
             ctx_b = CalibrationDueAdapter().build_context({}, self.user_b, self.tenant_b)
             self.assertEqual(ctx_b.generated_date, UTC_DAY)
             [item_b] = ctx_b.items
