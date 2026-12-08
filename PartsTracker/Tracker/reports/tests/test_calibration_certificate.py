@@ -100,23 +100,26 @@ class CalibrationCertificateAdapterCrossTenantTests(TestCase):
             tenant=cls.tenant_b,
         )
 
-        # Create a minimal equipment record owned by Tenant B
-        cls.equipment_b = Equipments.objects.create(
-            tenant=cls.tenant_b,
-            name="Test Gauge - Tenant B",
-            serial_number="SN-TEST-B-001",
-        )
+        # Create a minimal equipment record owned by Tenant B. In B's own context:
+        # `.objects` is tenant-scoped and refuses to run without one.
+        from Tracker.utils.tenant_context import tenant_context
+        with tenant_context(cls.tenant_b.id):
+            cls.equipment_b = Equipments.objects.create(
+                tenant=cls.tenant_b,
+                name="Test Gauge - Tenant B",
+                serial_number="SN-TEST-B-001",
+            )
 
-        today = datetime.date.today()
-        cls.record_in_b = CalibrationRecord.objects.create(
-            tenant=cls.tenant_b,
-            equipment=cls.equipment_b,
-            calibration_date=today,
-            due_date=today.replace(year=today.year + 1),
-            result="PASS",
-            calibration_type="SCHEDULED",
-            certificate_number="CAL-TEST-B-0001",
-        )
+            today = datetime.date.today()
+            cls.record_in_b = CalibrationRecord.objects.create(
+                tenant=cls.tenant_b,
+                equipment=cls.equipment_b,
+                calibration_date=today,
+                due_date=today.replace(year=today.year + 1),
+                result="PASS",
+                calibration_type="SCHEDULED",
+                certificate_number="CAL-TEST-B-0001",
+            )
 
     def test_user_a_cannot_generate_certificate_for_tenant_b(self):
         """User in Tenant A submits a CalibrationRecord ID from Tenant B → rejected."""
@@ -131,9 +134,12 @@ class CalibrationCertificateAdapterCrossTenantTests(TestCase):
 
     def test_user_b_can_generate_own_certificate(self):
         """Sanity: the owning tenant's user can generate their certificate."""
-        pdf = PdfGenerator().generate(
-            "calibration_certificate",
-            {"id": self.record_in_b.id},
-            user=self.user_b,
-        )
+        # In B's context, as the report task runs it (reports/tasks.py).
+        from Tracker.utils.tenant_context import tenant_context
+        with tenant_context(self.tenant_b.id):
+            pdf = PdfGenerator().generate(
+                "calibration_certificate",
+                {"id": self.record_in_b.id},
+                user=self.user_b,
+            )
         self.assertTrue(pdf.startswith(b"%PDF"))

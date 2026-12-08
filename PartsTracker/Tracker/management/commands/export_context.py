@@ -85,10 +85,15 @@ class Command(BaseCommand):
         user = self._resolve_user(options.get("user_id"))
         tenant = getattr(user, "tenant", None) if user else None
 
+        # In the user's tenant, as the report task runs it (reports/tasks.py): adapters
+        # read through tenant-scoped managers, which refuse to run without a tenant.
+        from contextlib import nullcontext
+        from Tracker.utils.tenant_context import tenant_context
         try:
-            gen = PdfGenerator()
-            validated = gen._validate_params(adapter, params, user)
-            context = adapter.build_context(validated, user, tenant)
+            with tenant_context(tenant.id) if tenant else nullcontext():
+                gen = PdfGenerator()
+                validated = gen._validate_params(adapter, params, user)
+                context = adapter.build_context(validated, user, tenant)
         except ReportParamError as exc:
             raise CommandError(f"Invalid params: {exc.errors}") from exc
 

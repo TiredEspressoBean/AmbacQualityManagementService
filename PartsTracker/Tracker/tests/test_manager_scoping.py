@@ -132,6 +132,21 @@ class ReassignForeignMachineTests(TenantTestCase):
         self.assertIsNone(task.machine_id)
 
 
+class ExportContextCommandTests(TenantTestCase):
+    """`manage.py export_context` built a report's context with no tenant context: once
+    `Equipments.objects` scoped, the calibration-due report raised from the CLI."""
+
+    def test_a_scoped_report_builds_in_the_users_tenant(self):
+        from io import StringIO
+        from django.core.management import call_command
+        token = set_current_tenant_id(None)
+        try:
+            call_command("export_context", "calibration_due", "--user-id", str(self.user_a.id),
+                         stdout=StringIO())
+        finally:
+            reset_current_tenant(token)
+
+
 class ForeignGaugeTests(_GaugeFixture):
     """An operator capture bound ANOTHER tenant's gauge to a reading: its lookup trusted
     `Equipments.objects` to scope (the comment said a foreign id resolves to None)."""
