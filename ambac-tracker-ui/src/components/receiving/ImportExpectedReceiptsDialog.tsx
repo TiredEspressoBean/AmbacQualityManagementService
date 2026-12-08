@@ -72,11 +72,11 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
         });
     };
 
-    // Closing only closes: the form is reset once the dialog is shut. Reset first, a
-    // finished import flipped back to the empty upload form instead of going away.
+    // Closing only closes; the form starts empty each time it opens. Reset on close, the
+    // empty upload form showed through the close animation.
     const close = (o: boolean) => onOpenChange(o);
     useEffect(() => {
-        if (!open) { setFile(null); setResult(null); }
+        if (open) { setFile(null); setResult(null); }
     }, [open]);
 
     const problems = (result?.rows ?? []).filter((r) => r.outcome === "ERROR" || r.outcome === "REOPENED");

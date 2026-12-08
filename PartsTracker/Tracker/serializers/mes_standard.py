@@ -509,7 +509,10 @@ class MaterialLotSerializer(SecureModelMixin):
         if obj.short_receipt != "CLOSED":
             return None
         from Tracker.services.mes.material_lot import still_owed
-        return still_owed(obj)
+        # As a DecimalField renders it — a string, like `quantity`. A raw Decimal went
+        # out as a JSON number, the schema says string, and the FE client rejected the
+        # response: the lot page rendered blank for every delivery closed short.
+        return serializers.DecimalField(max_digits=12, decimal_places=4).to_representation(still_owed(obj))
 
     def validate_lot_number(self, value):
         """A clash is a 400 naming the number — the unique constraint raised an
