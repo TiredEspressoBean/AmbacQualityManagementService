@@ -118,6 +118,25 @@ def attach_shelf_life(lot):
     return tracking
 
 
+def copy_shelf_life(parent, child):
+    """Give a lot split off `parent` the same shelf life: its own calendar record, the
+    same definition, start, accumulated life and any approved extension — so it expires
+    when the parent does. Returns the record, or None when the parent has none."""
+    from Tracker.models import LifeTracking
+
+    lt = lot_shelf_life_tracking(parent)
+    if lt is None:
+        return None
+    tracking, _created = LifeTracking.for_object(
+        child, lt.definition,
+        tenant=child.tenant, accumulated=lt.accumulated, reference_date=lt.reference_date,
+        source=lt.source, cached_status=lt.cached_status,
+        hard_limit_override=lt.hard_limit_override, soft_limit_override=lt.soft_limit_override,
+        override_reason=lt.override_reason, pending_hard_limit=lt.pending_hard_limit,
+        override_approved_by=lt.override_approved_by)
+    return tracking
+
+
 def lot_shelf_life_tracking(lot):
     """The lot's calendar shelf-life ``LifeTracking`` record, or ``None``.
 

@@ -64,11 +64,15 @@ def attribute_late_causes(schedule) -> int:
     def _wo(t):
         return t.part.work_order if t.part_id else None
 
+    # A due date is the plant's day: a task ending at 21:00 in New York on it is on time,
+    # though UTC's date has already rolled (the sibling of inventory hunt 2026-12-08, P).
+    from Tracker.services.core.clock import plant_tz
+    tz = plant_tz(schedule.tenant)
     updated = []
     for t in tasks:
         wo = _wo(t)
         due = wo.expected_completion if wo else None
-        late = bool(due and t.end_time and t.end_time.date() > due)
+        late = bool(due and t.end_time and t.end_time.astimezone(tz).date() > due)
 
         cause = ""
         if late:

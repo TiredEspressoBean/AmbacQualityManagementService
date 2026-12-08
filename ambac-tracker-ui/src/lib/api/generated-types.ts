@@ -25156,10 +25156,20 @@ export interface components {
              */
             reason: components["schemas"]["CycleCountVarianceReasonEnum"] | components["schemas"]["BlankEnum"];
             /**
-             * @description The lot was moved off the counted location while the count was open: it wasn't here to count, so applying leaves it alone.
+             * @description The lot or unit was moved after it was counted: the count says nothing about it now, so applying leaves it alone.
              * @default false
              */
             moved_since: boolean;
+            /**
+             * @description The lot or unit left countable stock after it was counted (used up, held, rejected, gone): applying leaves it alone.
+             * @default false
+             */
+            status_changed: boolean;
+            /**
+             * @description Moved or changed since counted: not applied, no reason needed, not scored.
+             * @default false
+             */
+            left_alone: boolean;
         };
         /**
          * @description * `SHORT` - Short

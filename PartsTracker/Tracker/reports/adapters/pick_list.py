@@ -310,8 +310,12 @@ class PickListAdapter(ReportAdapter):
                     buy = buy_line_item(line)
                     if buy is not None and not off_route:
                         # This job's own pick isn't held against it (S5).
+                        # The job's customer: their free-issue lots are planned for it
+                        # first, as the draw takes them.
                         plan = plan_draw(buy.key, tenant, qty_req,
-                                         exclude_job=(wo.id, line.consumed_at_step_id))
+                                         exclude_job=(wo.id, line.consumed_at_step_id),
+                                         customer_id=(wo.related_order.company_id
+                                                      if wo.related_order_id else None))
                         planned = sum(Decimal(str(p['take'])) for p in plan)
                         lot_text = ", ".join(p['lot_number'] for p in plan)
                         location = next(

@@ -249,7 +249,11 @@ class ScheduledTaskSerializer(serializers.ModelSerializer):
         due = wo.expected_completion if wo else None
         if due is None or obj.end_time is None:
             return False
-        return obj.end_time.date() > due
+        # The plant's date of the finish: an evening finish on the due date was late in UTC.
+        from Tracker.services.core.clock import plant_date, plant_tz
+        if not hasattr(self, '_plant_tz'):
+            self._plant_tz = plant_tz(obj.tenant_id)
+        return plant_date(obj.end_time, tz=self._plant_tz) > due
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_makeup(self, obj):

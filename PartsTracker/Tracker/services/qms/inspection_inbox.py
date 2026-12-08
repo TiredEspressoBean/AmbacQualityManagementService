@@ -28,7 +28,7 @@ from __future__ import annotations
 from django.db.models import Count, Min
 from django.utils import timezone
 
-from Tracker.services.core.clock import tenant_today
+from Tracker.services.core.clock import plant_date, tenant_today
 
 # Receiving-dock aging buckets (hours). First-pass conventions — revisit when
 # demand linkage (needed-by-WO) exists to rank by production need instead.
@@ -186,7 +186,8 @@ def _outside_process_rows(user=None):
             "quantity": s.quantity,
             "age_hours": age,
             "due_tone": _age_tone(age),
-            "due_label": f"returned {s.returned_at.date().isoformat()}" if s.returned_at else "",
+            # The plant's date: an evening return read as tomorrow in UTC.
+            "due_label": f"returned {plant_date(s.returned_at, s.tenant_id).isoformat()}" if s.returned_at else "",
             "plan": None,
             "severity": None,
             "resume": None,

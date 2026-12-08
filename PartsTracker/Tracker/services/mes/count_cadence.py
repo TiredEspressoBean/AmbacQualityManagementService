@@ -284,6 +284,9 @@ def _scored(tenant, lines) -> list[tuple[str, bool]]:
     """(class, hit) per counted line: as judged when the count was applied, or — for a
     count applied before verdicts were kept — judged now under today's class and policy."""
     policy = count_policy(tenant)
+    # A line left alone on apply (moved, or left stock, since it was counted) says
+    # nothing about the record's accuracy: not scored (inventory hunt 2026-12-08, I).
+    lines = [l for l in lines if not l.get('moved_since') and not l.get('status_changed')]
     classes = line_classes(tenant, [l for l in lines if 'within_tolerance' not in l])
     out = []
     for l in lines:

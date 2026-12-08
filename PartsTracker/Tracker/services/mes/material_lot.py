@@ -13,6 +13,42 @@ from decimal import Decimal
 from django.db import transaction
 
 
+# What a piece split off a lot IS, copied from the lot: the item, where it came from
+# (supplier, PO, melt, certificate), whose it is, where it's kept, its dates, and whether
+# it's cores. One deliberate list, so a new field is carried or left out on purpose — a
+# piece used to lose `holds_cores` and its shelf life (inventory hunt 2026-12-08).
+# test_inventory_hunt2_1208 fails on a MaterialLot field in neither list.
+SPLIT_CARRY_OVER = (
+    "tenant", "material_type", "material", "material_description", "unit_of_measure",
+    "supplier", "supplier_lot_number", "erp_po_number", "erp_po_line", "promised_date",
+    "received_date", "received_by", "manufacture_date", "expiration_date",
+    "certificate_of_conformance", "location", "heat_number", "source_type", "owner",
+    "rma_number", "holds_cores",
+)
+# Not copied, and why. The shelf-life record (a LifeTracking, not a field) is copied by
+# `copy_shelf_life`.
+SPLIT_NOT_CARRIED = {
+    "id": "the piece's own", "external_id": "the piece's own",
+    "created_at": "the piece's own", "updated_at": "the piece's own",
+    "archived": "a new piece is live", "deleted_at": "a new piece is live",
+    "version": "not versioned (a fresh row)", "previous_version": "not versioned",
+    "is_current_version": "not versioned",
+    "lot_number": "numbered from the parent's", "parent_lot": "the lot it was split from",
+    "follows_parent": "set by the split: a piece of a lot awaiting its decision follows it",
+    "quantity": "the piece's own", "quantity_remaining": "the piece's own",
+    "status": "set by the split from the parent's", "hold_reason": "set with the status",
+    "hold_reasons": "set with the status", "held_at": "set with the status",
+    # The delivery's own record: a piece isn't a delivery, and copying these would count
+    # it as one on its PO line, the receipts sheet and the late-deliveries list.
+    "ordered_quantity": "the delivery's", "short_receipt": "the delivery's",
+    "original_promised_date": "the delivery's", "chase_note": "the delivery's",
+    "chased_at": "the delivery's", "received_as_quantity": "the delivery's",
+    "received_as_unit": "the delivery's", "replaces": "the delivery's",
+    "erp_posted_at": "the delivery's posting", "erp_posted_by": "the delivery's posting",
+    "erp_posted_snapshot": "the delivery's posting",
+    "customer_shipment": "set when the piece itself ships",
+}
+
 
 def _qty(v) -> str:
     """A quantity as people write it: 50, not 50.0000 (walk 2026-11-10)."""
@@ -73,22 +109,14 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
         child_count = locked.child_lots.count()
         child_lot_number = f"{locked.lot_number}-{child_count + 1:02d}"
 
-        child = MaterialLot.objects.create(
-            tenant=locked.tenant,
+        child = MaterialLot.objects.create(  # tenant-safe: tenant is in SPLIT_CARRY_OVER (the parent's)
+            **{f: getattr(locked, f) for f in SPLIT_CARRY_OVER},
             lot_number=child_lot_number,
             parent_lot=locked,
             # Waiting on the parent's decision: it takes it too (inventory.FOLLOW_FROM).
             follows_parent=locked.status in inventory.FOLLOW_FROM,
-            material_type=locked.material_type,
-            material=locked.material,
-            material_description=locked.material_description,
-            supplier=locked.supplier,
-            supplier_lot_number=locked.supplier_lot_number,
-            received_date=locked.received_date,
-            received_by=locked.received_by,
             quantity=quantity,
             quantity_remaining=quantity,
-            unit_of_measure=locked.unit_of_measure,
             status=child_status,
             hold_reason=child_hold,
             # Every hold travels with the pieces, not just the first.
@@ -96,20 +124,11 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
                           if child_hold else []),
             # Held since the lot was, not since the split (review 2026-12-01).
             held_at=locked.held_at if child_hold else None,
-            manufacture_date=locked.manufacture_date,
-            expiration_date=locked.expiration_date,
-            location=locked.location,
-            # Traceability travels with the pieces: same melt, same source, same PO,
-            # same certificate.
-            heat_number=locked.heat_number,
-            source_type=locked.source_type,
-            erp_po_number=locked.erp_po_number,
-            erp_po_line=locked.erp_po_line,
-            promised_date=locked.promised_date,
-            certificate_of_conformance=locked.certificate_of_conformance,
-            # Customer property stays the customer's, every piece of it.
-            owner=locked.owner,
         )
+        # The same shelf life, so an expired parent's piece is expired too: the record,
+        # not `expiration_date`, is what the usable gate reads.
+        from Tracker.services.life_tracking.shelf_life import copy_shelf_life
+        copy_shelf_life(locked, child)
 
         locked.quantity_remaining -= quantity
         if locked.quantity_remaining <= 0:
@@ -427,7 +446,9 @@ def _still_owed_on_line(lot) -> Decimal:
     # The first delivery carries the line's ordered quantity; a back-ordered remainder
     # carries only what was left of it.
     ordered = line.aggregate(m=Max("ordered_quantity"))["m"] or lot.ordered_quantity or 0
-    delivered = line.exclude(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
+    # A delivery sent back to the supplier isn't delivered: what replaces it is owed, and
+    # its replacement, once received, is the delivery that counts.
+    delivered = line.exclude(status__in=("ON_ORDER", "RETURNED")).aggregate(s=Sum("quantity"))["s"] or 0
     on_order = line.filter(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
     return Decimal(str(ordered)) - Decimal(str(delivered)) - Decimal(str(on_order))
 
@@ -747,8 +768,60 @@ def correct_receipt(lot, *, new_quantity: Decimal, reason: str, user):
         locked.quantity = new_quantity
         locked.quantity_remaining = new_quantity
         locked.save(update_fields=["quantity", "quantity_remaining", "updated_at"])
+        if locked.short_receipt == "BACKORDERED":
+            _resize_back_order(locked, user=user, reason=reason)
     lot.refresh_from_db()
     return lot
+
+
+def _resize_back_order(delivery, *, user, reason: str):
+    """A back-ordered delivery's received quantity was corrected: what's still on order
+    on its PO line is resized to what the line still owes. Keyed 100 of 120 and
+    corrected to 120, the 20 still expected stayed as phantom supply (inventory hunt
+    2026-12-08, M). Each change is a recorded edit; a remainder no longer owed is
+    cancelled, and once nothing more is owed the delivery isn't short any more.
+
+    Only on a PO line: without one, nothing ties the remainder to this delivery."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import MaterialLot, RecordEdit
+
+    if not delivery.erp_po_number:
+        return
+    owed = _still_owed_on_line(delivery)
+    open_lots = list(MaterialLot.all_tenants.select_for_update().filter(  # tenant-safe: explicit tenant filter
+        tenant_id=delivery.tenant_id, archived=False, status="ON_ORDER",
+        erp_po_number=delivery.erp_po_number, erp_po_line=delivery.erp_po_line)
+        .order_by("-created_at"))
+    why = f"Receipt of {delivery.lot_number} corrected: {reason}"
+    ct = ContentType.objects.get_for_model(MaterialLot)
+    for lot in open_lots:
+        if owed >= 0:
+            break
+        new = max(Decimal("0"), lot.quantity + owed)
+        owed += lot.quantity - new
+        if new == 0:
+            cancel_expected_receipt(lot, user=user, reason=why)
+            continue
+        RecordEdit.objects.create(tenant=lot.tenant, content_type=ct, object_id=lot.id,
+                                  field_name="quantity", old_value=str(lot.quantity),
+                                  new_value=str(new), reason=why, edited_by=user)
+        lot.quantity = lot.quantity_remaining = new
+        lot.save(update_fields=["quantity", "quantity_remaining", "updated_at"])
+    if owed > 0 and open_lots and open_lots[0].status == "ON_ORDER":
+        # Corrected down: more is owed than is on order.
+        first = open_lots[0]
+        RecordEdit.objects.create(tenant=first.tenant, content_type=ct, object_id=first.id,
+                                  field_name="quantity", old_value=str(first.quantity),
+                                  new_value=str(first.quantity + owed), reason=why, edited_by=user)
+        first.quantity = first.quantity_remaining = first.quantity + owed
+        first.save(update_fields=["quantity", "quantity_remaining", "updated_at"])
+    delivery.refresh_from_db()
+    if delivery.quantity >= (delivery.ordered_quantity or 0) and delivery.short_receipt:
+        RecordEdit.objects.create(tenant=delivery.tenant, content_type=ct, object_id=delivery.id,
+                                  field_name="short_receipt", old_value=delivery.short_receipt,
+                                  new_value="", reason=why, edited_by=user)
+        delivery.short_receipt = ""
+        delivery.save(update_fields=["short_receipt", "updated_at"])
 
 
 def chase_expected_receipt(lot, *, user, note: str, promised_date=None):

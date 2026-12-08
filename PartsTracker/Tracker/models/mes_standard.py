@@ -1723,6 +1723,10 @@ class MaterialLotQuerySet(SecureQuerySet):
             q |= models.Q(owner_id=customer_id)
         return self.filter(q)
 
+    def customer_property(self):
+        """Customers' free-issue lots — stock only for their owner's jobs."""
+        return self.filter(owner__isnull=False)
+
 
 def _lot_queryset(qs):
     """`qs` (already scoped by its manager) as a MaterialLotQuerySet."""
@@ -2154,12 +2158,18 @@ class MaterialUsage(SecureModel):
             # service, not here.
             from Tracker.services.life_tracking.shelf_life import assert_lot_usable
             assert_lot_usable(self.lot)
-            self.lot.quantity_remaining -= self.qty_consumed
-            if self.lot.quantity_remaining <= 0:
-                self.lot.status = 'CONSUMED'
-            else:
-                self.lot.status = 'IN_USE'
-            self.lot.save()
+            from django.db import transaction
+            with transaction.atomic():
+                # From the row as it is now, locked: decrementing the caller's copy lost
+                # a concurrent draw's decrement — two draws of 2 from 10 left 8
+                # (inventory hunt 2026-12-08, Q).
+                locked = MaterialLot.all_tenants.select_for_update().get(pk=self.lot.pk)
+                locked.quantity_remaining -= self.qty_consumed
+                locked.status = 'CONSUMED' if locked.quantity_remaining <= 0 else 'IN_USE'
+                locked.save(update_fields=['quantity_remaining', 'status', 'updated_at'])
+                self.lot.quantity_remaining, self.lot.status = locked.quantity_remaining, locked.status
+                super().save(*args, **kwargs)
+            return
         super().save(*args, **kwargs)
 
 

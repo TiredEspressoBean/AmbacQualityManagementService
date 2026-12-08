@@ -227,12 +227,16 @@ def _active_schedule_starts(tenant):
               .order_by('-created_at').first())
     if active is None:
         return {}
+    from Tracker.services.core.clock import plant_tz
+    tz = plant_tz(tenant)
     out: dict = {}
     # tenant-safe: scoped via schedule=active (the tenant's own active ScheduleResult).
     for t in (ScheduledTask.objects.filter(archived=False, schedule=active, part__isnull=False)
               .values('part__work_order_id', 'step_id', 'start_time')):
         key = (t['part__work_order_id'], t['step_id'])
-        d = t['start_time'].date()
+        # The plant's date: a start at 20:30 in New York was the next day in UTC, so its
+        # material was needed a day late (inventory hunt 2026-12-08, P).
+        d = t['start_time'].astimezone(tz).date()
         if key not in out or d < out[key]:
             out[key] = d
     return out

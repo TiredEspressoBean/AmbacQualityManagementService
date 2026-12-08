@@ -1378,7 +1378,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Apply pagination
         queryset = queryset.distinct()[offset:offset + limit]
 
-        data = [self._defect_record_row(report) for report in queryset]
+        from Tracker.services.core.clock import plant_tz
+        tz = plant_tz()
+        data = [self._defect_record_row(report, tz) for report in queryset]
 
         return Response({
             'data': data,
@@ -1434,8 +1436,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         return queryset
 
     @staticmethod
-    def _defect_record_row(report) -> dict:
-        """One Defect Records row for a failed quality report."""
+    def _defect_record_row(report, tz=None) -> dict:
+        """One Defect Records row for a failed quality report. `tz` is the plant's
+        (`plant_tz`): its date is the plant's day, not UTC's."""
+        from Tracker.services.core.clock import plant_tz
+        at = report.created_at.astimezone(tz or plant_tz(report.tenant_id))
         error_types = [err.error_name for err in report.errors.all() if err.error_name]
         # The inspector is who detected it, not the first operator (who ran the job).
         inspector = report.primary_detector
@@ -1455,8 +1460,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'step_id': report.step.id if report.step else None,
                 'error_types': error_types,
                 'inspector': inspector.get_full_name() if inspector else 'N/A',
-                'date': report.created_at.date().isoformat(),
-                'date_formatted': report.created_at.strftime('%b %d'),
+                'date': at.date().isoformat(),
+                'date_formatted': at.strftime('%b %d'),
                 'order': report.part.order.name if report.part and report.part.order else 'N/A',
                 'order_id': report.part.order.id if report.part and report.part.order else None,
                 'work_order': report.part.work_order.ERP_id if report.part and report.part.work_order else 'N/A',
@@ -1504,8 +1509,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         writer = csv.writer(out)
         writer.writerow(["Part", "Part Type", "Process", "Defect Types", "Date", "Inspector",
                          "Order", "Work Order", "NCR", "Disposition"])
+        from Tracker.services.core.clock import plant_tz
+        tz = plant_tz()
         for report in queryset:
-            r = self._defect_record_row(report)
+            r = self._defect_record_row(report, tz)
             writer.writerow([csv_safe(v) for v in (
                 r['part_erp_id'], r['part_type'], r['step'], "; ".join(r['error_types']), r['date'],
                 r['inspector'], r['order'], r['work_order'], r['ncr_number'] or "",

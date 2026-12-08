@@ -47,8 +47,15 @@ class CycleCountVarianceSerializer(CycleCountLineSerializer):
                                      help_text="Why the record was off, given when applied.")
     moved_since = serializers.BooleanField(
         default=False,
-        help_text="The lot was moved off the counted location while the count was open: "
-                  "it wasn't here to count, so applying leaves it alone.")
+        help_text="The lot or unit was moved after it was counted: the count says nothing "
+                  "about it now, so applying leaves it alone.")
+    status_changed = serializers.BooleanField(
+        default=False,
+        help_text="The lot or unit left countable stock after it was counted (used up, held, "
+                  "rejected, gone): applying leaves it alone.")
+    left_alone = serializers.BooleanField(
+        default=False,
+        help_text="Moved or changed since counted: not applied, no reason needed, not scored.")
 
 
 class ApplyCountSerializer(serializers.Serializer):

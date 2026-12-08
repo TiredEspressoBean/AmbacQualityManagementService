@@ -70,6 +70,35 @@ class PlantClockLintTests(SimpleTestCase):
             + "\n  ".join(found)))
 
 
+    def test_no_utc_date_of_a_stored_instant(self):
+        """`.date()` on a stored datetime (`start_time`, `end_time`, `…_at`) is UTC's
+        date: a task starting at 20:30 in New York read as the next day, so its material
+        was needed a day late (inventory hunt 2026-12-08, P), and an evening finish on the
+        due date read as late. Use `clock.plant_date(moment, tenant)`."""
+        found = []
+        for rel, text in _source_files():
+            for n, line in enumerate(text.splitlines(), start=1):
+                code = line.split('#', 1)[0]
+                if INSTANT_DATE.search(code) and f"{rel}:{line.strip()}" not in ALLOWED_INSTANT:
+                    found.append(f"{rel}:{n}: {line.strip()}")
+        self.assertFalse(found, (
+            "UTC's date of a stored instant. Use Tracker.services.core.clock.plant_date("
+            "moment, tenant), or add the line to ALLOWED_INSTANT with why:\n  "
+            + "\n  ".join(found)))
+
+
+INSTANT_DATE = re.compile(r"(?:_time|_at)(?:'\])?\.date\(\)")
+ALLOWED_INSTANT: dict = {
+    # A record's label (`__str__`): no rule compares it, and resolving the plant's zone
+    # there would be a query per label.
+    "models/mes_standard.py:return f\"{self.name} ({_label(self, 'kind')}) {_when(self.start_time.date())} → {_when(self.end_time.date())}\"": "label",
+    "models/qms.py:return f\"Quality Report for {subject} on {self.created_at.date()}\"": "label",
+    # FIXED notification schedules are kept in UTC end to end (day_of_week and time are
+    # read as UTC and made aware in UTC); the date is consistent with them.
+    "services/core/notification.py:next_date = task.last_sent_at.date() + timedelta(weeks=task.interval_weeks)": "UTC schedule",
+}
+
+
 # The call may span lines; its arguments are read, not the line it starts on.
 COMBINE_PATTERN = re.compile(r'make_aware\(\s*(?:_?dt\.|datetime\.)?combine\(')
 

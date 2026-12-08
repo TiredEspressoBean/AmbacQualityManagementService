@@ -191,40 +191,116 @@ def available_quantity(material_id, tenant) -> Decimal:
     return max(Decimal('0'), Decimal(str(on_hand or 0)) - reserved_quantity(material_id, tenant))
 
 
-def plan_draw(item, tenant, needed, exclude_job=None) -> list:
-    """Which lots a draw of `needed` WOULD take, without taking them.
+def choose_lots(item, tenant, needed, *, customer_id=None, job=None, picked=None,
+                preferred=(), fallback_to_reserved=False):
+    """Which lots a draw of `needed` takes, and how much of each — the one choice the
+    pick sheet (`plan_draw`) and the draw itself (`_draw`) both make, so the sheet names
+    the lots the record will (inventory hunt 2026-12-08, rule 3). Returns
+    `([(lot, take)], [expired picked lot numbers])`; nothing is written.
 
-    Shares `_usable_lots` with the real consumption, so a pick list and the record
-    written on step completion name the same lots. That correspondence is the point:
-    if a picker grabs whatever is nearest while consumption records oldest-expiry,
-    the traceability record says one lot went into the unit and another physically
-    did — which is exactly the claim an AS9100 audit tests.
+    In order:
+    1. the lots the operator named (`preferred`, a "used?" answer's);
+    2. this job's pick (`picked`, its staging line's entries) — each lot capped at what
+       the pick put in the tote and hasn't issued yet, not at all that's left of the lot;
+    3. FEFO for the rest, from stock not on another job's cart;
+    4. for a draw only (`fallback_to_reserved`): still short, from another job's cart.
+       The unit was built, so the material came from somewhere; the draw records it
+       rather than refusing.
 
-    Returns `[{lot_number, storage_location, expiration_date, take}]`, shortest-dated
-    first. Expired lots are skipped, as consumption skips them.
+    Customer property goes only into that customer's job (`customer_id`), its own lots
+    first (`_usable_lots`); `job` is `(work_order_id, step_id)`, or a list of them, whose
+    picks aren't held against it. Lots values are read as stored — the caller locks them
+    first when it will draw.
     """
+    from Tracker.models import MaterialLot
     from Tracker.services.life_tracking.shelf_life import assert_lot_usable
 
     needed = Decimal(str(needed))
     plan: list = []
+    expired: list = []
+    taken: dict = {}
     drawn = Decimal('0')
-    # Stock already on someone's cart. Netted HERE rather than in `_usable_lots` because
-    # this function only suggests — nothing it returns gets saved. Without it two sheets
-    # print correct totals against the same lot number and the second picker walks to a
-    # bin that was emptied this morning.
-    held = reserved_by_lot(item, tenant, exclude_job=exclude_job)
-    for lot in _usable_lots(item, tenant):
-        if drawn >= needed:
-            break
+    # Stock already on someone else's cart. Without it two sheets print correct totals
+    # against the same lot and the second picker walks to a bin emptied this morning.
+    held = reserved_by_lot(item, tenant, exclude_job=job)
+
+    def ours(lot):
+        return lot.owner_id is None or lot.owner_id == customer_id
+
+    def usable(lot):
         try:
             assert_lot_usable(lot)
+            return True
         except ValueError:
+            return False
+
+    def take_from(lot, limit):
+        nonlocal drawn
+        key = str(lot.id)
+        t = min(Decimal(str(limit)), Decimal(str(lot.quantity_remaining)) - taken.get(key, Decimal('0')),
+                needed - drawn)
+        if t > 0:
+            plan.append((lot, t))
+            taken[key] = taken.get(key, Decimal('0')) + t
+            drawn += t
+
+    def live(ids):
+        # Only lots still usable: one held, rejected or emptied since is passed over.
+        return {str(l.id): l for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=tenant, id__in=ids, archived=False, quantity_remaining__gt=0,
+            **item_filter(item)).on_hand()} if ids else {}
+
+    named_ids = [str(p) for p in dict.fromkeys(preferred or ()) if p]
+    by_id = live(named_ids)
+    for i in named_ids:
+        lot = by_id.get(i)
+        if lot is not None and ours(lot) and usable(lot):
+            take_from(lot, needed)
+
+    entries = [e for e in (picked or []) if e.get('lot_id')]
+    by_id = live([e['lot_id'] for e in entries])
+    for e in entries:
+        lot = by_id.get(str(e['lot_id']))
+        if lot is None or not ours(lot) or drawn >= needed:
             continue
-        # Local only: never written back to the instance, which is what makes this safe.
-        free = Decimal(str(lot.quantity_remaining)) - held.get(str(lot.id), Decimal('0'))
-        take = min(free, needed - drawn)
-        if take <= 0:
+        if not usable(lot):
+            expired.append(lot.lot_number)
             continue
+        left = Decimal(str(e.get('qty') or 0)) - Decimal(str(e.get('issued') or 0))
+        take_from(lot, left - taken.get(str(lot.id), Decimal('0')))
+
+    if drawn < needed:
+        fefo = [l for l in _usable_lots(item, tenant, customer_id) if usable(l)]
+        for lot in fefo:
+            if drawn >= needed:
+                break
+            take_from(lot, Decimal(str(lot.quantity_remaining)) - held.get(str(lot.id), Decimal('0'))
+                      - taken.get(str(lot.id), Decimal('0')))
+        if fallback_to_reserved:
+            for lot in fefo:
+                if drawn >= needed:
+                    break
+                take_from(lot, needed)
+    return plan, expired
+
+
+def plan_draw(item, tenant, needed, exclude_job=None, customer_id=None) -> list:
+    """Which lots a draw of `needed` WOULD take, without taking them — `choose_lots`,
+    the draw's own choice, so a pick list and the record written on step completion
+    name the same lots. That correspondence is the point: if a picker grabs whatever is
+    nearest while consumption records oldest-expiry, the traceability record says one
+    lot went into the unit and another physically did — which is exactly the claim an
+    AS9100 audit tests.
+
+    `customer_id` is the job's customer: their own free-issue lots are planned for it
+    first, as the draw takes them (inventory hunt 2026-12-08, B).
+
+    Returns `[{lot_number, storage_location, expiration_date, take}]`, shortest-dated
+    first. Expired lots are skipped, as consumption skips them.
+    """
+    chosen, _expired = choose_lots(item, tenant, needed, customer_id=customer_id, job=exclude_job)
+    plan: list = []
+    for lot, take in chosen:
         plan.append({
             # The id, not just the number: confirming a pick has to name the row, and a
             # lot number is only unique by convention.
@@ -233,8 +309,9 @@ def plan_draw(item, tenant, needed, exclude_job=None) -> list:
             'storage_location': lot.storage_location or '',
             'expiration_date': lot.expiration_date,
             'take': float(take),
+            # Whose it is: a customer's free-issue lot, or ours (None).
+            'owner_id': str(lot.owner_id) if lot.owner_id else None,
         })
-        drawn += take
     return plan
 
 
@@ -336,46 +413,30 @@ def _draw(part, step, item, needed, operator, result, customer_id, preferred=())
     recorded per lot against the unit, taken off the job's pick, and any shortfall
     reported. Returns what was drawn."""
     from Tracker.models import MaterialLot, MaterialUsage
-    from Tracker.services.life_tracking.shelf_life import assert_lot_usable
 
     tenant = part.tenant
     work_order = part.work_order
     drawn = Decimal('0')
     by_lot: dict = {}
-    expired: list[str] = []
-    picked = _picked_lots_for(part, step, item.key, tenant)
-    # Named lots are checked when the answer is given (optional_usage._named_lots); the
-    # same rule again here, since a lot can be quarantined or emptied in between. One
-    # that no longer qualifies is passed over for the job's pick, then FEFO.
-    ids = [p for p in preferred if p]
-    by_id = {str(l.id): l for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in=ids, archived=False,
-        quantity_remaining__gt=0, **item_filter(item.key)).on_hand()} if ids else {}
-    named = [by_id[str(p)] for p in dict.fromkeys(ids) if str(p) in by_id]
-    # Prefer the lots the picker actually put in the tote over re-deriving FEFO.
-    # This is the whole point of recording them: the sheet named what the plan
-    # WOULD draw, the picker took what was really on the shelf, and the record has
-    # to say what happened rather than what was intended.
-    sources = named + [l for l in (picked or _usable_lots(item.key, tenant, customer_id))
-                       if l.id not in {n.id for n in named}]
-    for lot in sources:
-        if drawn >= needed:
-            break
-        if lot.owner_id is not None and lot.owner_id != customer_id:
-            continue  # another customer's property — never into this job
-        try:
-            assert_lot_usable(lot)
-        except ValueError:
-            # Expired — left for disposal, never built with. Staging refuses an
-            # expired lot; one that expired after it was staged is skipped here and
-            # the shortfall says so (user ruling 2026-11-11: finished work is never
-            # held over it).
-            if picked:
-                expired.append(lot.lot_number)
-            continue
-        take = min(lot.quantity_remaining, needed - drawn)
-        if take <= 0:
-            continue
+    # The item's lots locked, in one fixed order, before choosing: a concurrent draw
+    # chose from the same stale quantities and lost a decrement (inventory hunt
+    # 2026-12-08, Q). Same lock order as correct_usage_lot, so the two can't deadlock.
+    list(MaterialLot.objects.select_for_update().filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, archived=False, quantity_remaining__gt=0, **item_filter(item.key))
+        .order_by('pk').values_list('pk', flat=True))
+    # Named lots are checked when the answer is given (optional_usage._named_lots) and
+    # again here, since a lot can be quarantined or emptied in between. Then the lots the
+    # picker actually put in the tote, over re-deriving FEFO: the sheet named what the
+    # plan WOULD draw, the picker took what was really on the shelf, and the record has
+    # to say what happened. An expired one is left for disposal, never built with, and
+    # the shortfall says so (user ruling 2026-11-11: finished work is never held over it).
+    row = _staging_line(part, step, item.key, tenant)
+    chosen, expired = choose_lots(
+        item.key, tenant, needed, customer_id=customer_id,
+        job=(work_order.id, step.id) if work_order is not None else None,
+        picked=row.picked_lots if row is not None else None,
+        preferred=preferred, fallback_to_reserved=True)
+    for lot, take in chosen:
         usage = MaterialUsage.objects.create(
             tenant=tenant, lot=lot, part=part, work_order=work_order,
             qty_consumed=take, consumed_by=operator, step=step,
@@ -485,29 +546,6 @@ def _staging_line(part, step, item, tenant):
             .first())
 
 
-def _picked_lots_for(part, step, item, tenant) -> list:
-    """The actual lots pulled for this line, in the order recorded — or [] if none.
-
-    Returning [] rather than None-as-sentinel keeps the caller's `or` fallback honest:
-    no recorded pick means fall back to FEFO, which is the old behaviour and still
-    correct when nobody wrote anything down.
-    """
-    from Tracker.models import MaterialLot
-
-    row = _staging_line(part, step, item, tenant)
-    if row is None or not row.picked_lots:
-        return []
-    ids = [e.get('lot_id') for e in row.picked_lots if e.get('lot_id')]
-    if not ids:
-        return []
-    # tenant-safe: explicit tenant filter
-    # Only lots still usable: a picked lot held or rejected since the pick is not drawn
-    # (supply round 1, S2 — "No draw can take from it").
-    by_id = {str(l.id): l for l in MaterialLot.objects.filter(
-        tenant=tenant, id__in=ids, archived=False, quantity_remaining__gt=0).on_hand()}
-    return [by_id[str(i)] for i in ids if str(i) in by_id]
-
-
 def _mark_line_issued(part, step, item, tenant, drawn_by_lot: dict) -> None:
     """Release what this unit drew from the reservation: that material is in the unit
     now, not on a cart. A job's line covers every unit and this runs per unit, so the
@@ -577,8 +615,10 @@ def correct_usage_lot(usage, new_lot, *, user, reason: str):
         raise ValueError("This draw is a harvested component, not stock from a lot")
     if new_lot.pk == usage.lot_id:
         raise ValueError("That is the lot already recorded")
-    ids = sorted([usage.lot_id, new_lot.pk], key=str)  # lock in a fixed order
-    locked = {lot.pk: lot for lot in MaterialLot.objects.select_for_update().filter(pk__in=ids)}  # tenant-safe: .objects auto-scopes
+    ids = [usage.lot_id, new_lot.pk]
+    # Locked in a fixed order (pk) — the draw's order too, so the two can't deadlock.
+    # Sorting the ids alone didn't set it: the rows lock in the order the query returns them.
+    locked = {lot.pk: lot for lot in MaterialLot.objects.select_for_update().filter(pk__in=ids).order_by('pk')}  # tenant-safe: .objects auto-scopes
     old, new = locked[usage.lot_id], locked.get(new_lot.pk)
     if new is None:
         raise ValueError("Lot not found")

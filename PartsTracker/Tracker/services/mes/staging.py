@@ -50,7 +50,7 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     # tenant-safe: `schedule` is a tenant-scoped row; its tasks share its tenant.
     tasks = (ScheduledTask.objects.filter(archived=False,
                 schedule=schedule, start_time__lt=until, end_time__gt=now)
-             .select_related('part__part_type', 'part__work_order',
+             .select_related('part__part_type', 'part__work_order__related_order',
                              # A core's role, read on the same pass: it says whether the
                              # job is a rebuild and whether it may take pooled parts.
                              'part__core_role',
@@ -98,6 +98,9 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
                 # a repair-and-return unit keeps its own parts.
                 '_takes_pool': bool(subject_core is not None
                                     and subject_core.allows_pooled_harvest),
+                # Whose job it is: their own free-issue lots are stock for it.
+                '_customer_id': (wo.related_order.company_id
+                                 if wo.related_order_id else None),
             }
         job['units'] += 1
         job['starts_at'] = min(job['starts_at'], t.start_time)
@@ -132,6 +135,17 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
         if row['material'] is None and row['material_type'] is None:
             continue   # ad-hoc lot named only by material_description — not kittable
         onhand[_key(row)] = onhand.get(_key(row), Decimal('0')) + Decimal(str(row['q'] or 0))
+    # A customer's free-issue stock, kept apart: it's on hand for their jobs only — and
+    # for those, drawn first (consumption.choose_lots). Left out, their own job read
+    # short with their kit on the shelf (inventory hunt 2026-12-08, B).
+    theirs: dict = {}
+    for row in (MaterialLot.objects
+                .filter(archived=False, tenant=tenant).on_hand().customer_property()
+                .values('owner', 'material', 'material_type')
+                .annotate(q=Sum('quantity_remaining'))):
+        if row['material'] is None and row['material_type'] is None:
+            continue
+        theirs[(row['owner'], _key(row))] = Decimal(str(row['q'] or 0))
 
     # Net out stock already pulled to a bench and not yet consumed. `quantity_remaining`
     # doesn't move until consumption, so without this a loaded cart still reads as
@@ -161,12 +175,15 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
         pt_id = job.pop('_part_type_id')
         is_reman = job.pop('_is_reman', False)
         takes_pool = job.pop('_takes_pool', False)
+        customer_id = job.pop('_customer_id', None)
         job['materials'] = _materials_for(pt_id, job['step_id'], job['units'],
                                           onhand, bom_cache, tenant,
                                           is_reman=is_reman,
                                           recovered=recovered if takes_pool else None,
                                           work_order_id=job['work_order_id'],
-                                          own_picks=own_picks)
+                                          own_picks=own_picks, customer_id=customer_id,
+                                          theirs={k: q for (o, k), q in theirs.items()
+                                                  if o == customer_id})
         job['fixtures'] = sorted(fixtures.get(job['step_id'], ()))
         job['short_count'] = sum(1 for m in job['materials'] if m['short'] > 0)
         stations[(job['work_center_id'], job['work_center'])].append(job)
@@ -222,7 +239,8 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
 def _materials_for(part_type_id, step_id, units: int, onhand: dict,
                    bom_cache: dict, tenant, is_reman: bool = False,
                    recovered: dict | None = None, work_order_id=None,
-                   own_picks: dict | None = None) -> list:
+                   own_picks: dict | None = None, customer_id=None,
+                   theirs: dict | None = None) -> list:
     """BOM lines consumed at this step, scaled to the units landing here.
 
     Scaled to the UNITS AT THIS STATION, not the work order's quantity — a lot that
@@ -275,7 +293,10 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
         # both, counting the pool as cover would have the sheet send a picker for a
         # part the unit may not take. On-hand here is purchased lots only.
         job = (str(work_order_id), str(step_id))
-        have = onhand.get(item.key, Decimal('0')) + (own_picks or {}).get((job, item.key), Decimal('0'))
+        # Ours, the customer's own free-issue stock when it's their job, and this job's
+        # own tote.
+        have = (onhand.get(item.key, Decimal('0')) + (theirs or {}).get(item.key, Decimal('0'))
+                + (own_picks or {}).get((job, item.key), Decimal('0')))
         out.append({
             'from_teardown': False,
             'recovered_on_hand': 0.0,    # kept for a uniform row shape
@@ -298,7 +319,8 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
             # The lots consumption WILL draw, so the picker pulls those and the
             # traceability record matches what physically went in.
             'lots': plan_draw(item.key, tenant, needed,
-                              exclude_job=(work_order_id, step_id) if work_order_id else None),
+                              exclude_job=(work_order_id, step_id) if work_order_id else None,
+                              customer_id=customer_id),
         })
     return sorted(out, key=lambda m: (-m['short'], m['material']))
 
@@ -424,9 +446,16 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
     # Material to re-plan, it merged two distinct subjects that happened to share a
     # name, and it had no answer at all for a purchased part. `_materials_for` now emits
     # the key, so the walk sheet groups on identity.
+    # Whose job each is: a customer's free-issue lots are planned only for their own jobs
+    # (consumption.choose_lots), so each subject is planned per customer.
+    from Tracker.models import WorkOrder
+    customer_of = {str(w): c for w, c in WorkOrder.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, id__in={j['work_order_id'] for st in data['stations'] for j in st['jobs']})
+        .values_list('id', 'related_order__company_id')}
     rows: dict = {}
     for st in data['stations']:
         for job in st['jobs']:
+            customer = customer_of.get(job['work_order_id'])
             for m in job['materials']:
                 key = (m.get('kind', 'MATERIAL'), m['material_id'])
                 row = rows.get(key)
@@ -443,6 +472,8 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
                     'step_name': job['step_name'], 'staged': bool(job.get('staged_at')),
                 })
                 row.setdefault('jobs', set()).add((job['work_order_id'], job['step_id']))
+                row.setdefault('by_customer', {}).setdefault(customer, Decimal('0'))
+                row['by_customer'][customer] += Decimal(str(m['needed']))
 
     # Re-plan each subject's lots against the combined quantity — without holding the
     # sheet's own picks against it: what its jobs already have in their totes is theirs
@@ -451,7 +482,21 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
     for key, row in rows.items():
         name = row['material']
         needed = Decimal(str(row['needed']))
-        plan = plan_draw(key, tenant, needed, exclude_job=sorted(row.pop('jobs', ())))
+        jobs = sorted(row.pop('jobs', ()))
+        # A customer's jobs take their own lots first, as the draw does; whatever their
+        # kit doesn't cover joins every other job's share, planned once from our stock —
+        # planned per customer, our lots would be offered to each group in full.
+        plan = []
+        ours_needed = Decimal('0')
+        for customer, share in row.pop('by_customer', {}).items():
+            if customer is None:
+                ours_needed += share
+                continue
+            own = [p for p in plan_draw(key, tenant, share, exclude_job=jobs, customer_id=customer)
+                   if p['owner_id'] == str(customer)]
+            plan += own
+            ours_needed += share - sum((Decimal(str(p['take'])) for p in own), Decimal('0'))
+        plan += plan_draw(key, tenant, ours_needed, exclude_job=jobs)
         planned = sum(Decimal(str(p['take'])) for p in plan)
         out.append({
             'material': name,

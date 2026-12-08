@@ -59027,8 +59027,18 @@ components:
         moved_since:
           type: boolean
           default: false
-          description: 'The lot was moved off the counted location while the count
-            was open: it wasn''t here to count, so applying leaves it alone.'
+          description: 'The lot or unit was moved after it was counted: the count
+            says nothing about it now, so applying leaves it alone.'
+        status_changed:
+          type: boolean
+          default: false
+          description: 'The lot or unit left countable stock after it was counted
+            (used up, held, rejected, gone): applying leaves it alone.'
+        left_alone:
+          type: boolean
+          default: false
+          description: 'Moved or changed since counted: not applied, no reason needed,
+            not scored.'
       required:
       - abc_class
       - counted

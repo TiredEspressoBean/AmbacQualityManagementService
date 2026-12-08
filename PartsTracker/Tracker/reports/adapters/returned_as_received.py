@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.reports.adapters.shipment_documents import ShipmentParamsSerializer, _name
-from Tracker.services.core.clock import tenant_today
+from Tracker.services.core.clock import plant_date, tenant_today
 
 # A customer's own unit going back without the repair (shipped, or ready to ship).
 UNREPAIRED_STATUSES = ('DECLINED', 'RETURNED_UNREPAIRED')
@@ -101,7 +101,7 @@ def _returned_customer_units(shipment) -> list[ReturnedUnit]:
             part_type=p.part_type.name if p.part_type_id else "Unit",
             order=None,
             findings=findings,
-            answered_on=decided_at.date() if decided_at else None,
+            answered_on=plant_date(decided_at, shipment.tenant_id),
             answered_by=_name(decision.decision_authorized_by) if decision is not None else None,
             method=None,
             reference=cr.customer_reference or None,
@@ -121,8 +121,7 @@ def build_returned_as_received_context(shipment, tenant, user=None) -> ReturnedA
             part_type=p.part_type.name if p.part_type_id else "Unit",
             order=(order.order_number or order.name) if order is not None else None,
             findings=_declined_findings(core),
-            answered_on=(core.authorisation_answered_at.date()
-                         if core.authorisation_answered_at else None),
+            answered_on=plant_date(core.authorisation_answered_at, tenant),
             answered_by=core.authorisation_contact or None,
             method=core.authorisation_method or None,
             reference=core.authorisation_reference or None,
@@ -131,7 +130,7 @@ def build_returned_as_received_context(shipment, tenant, user=None) -> ReturnedA
     return ReturnedAsReceivedContext(
         our_org=tenant.name,
         shipment_number=shipment.shipment_number,
-        shipped_date=shipment.shipped_at.date() if shipment.shipped_at else None,
+        shipped_date=plant_date(shipment.shipped_at, tenant),
         customer_name=shipment.customer.name,
         units=units,
         issued_by=_name(user),

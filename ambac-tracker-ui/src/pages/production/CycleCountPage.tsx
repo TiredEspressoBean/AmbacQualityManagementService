@@ -132,8 +132,9 @@ export function CycleCountPage() {
     };
 
     const uncounted = c.lines.filter((l) => (draft[`${l.kind}:${l.id}`] ?? "") === "").length;
-    const misses = c.variances.filter((v) => !v.within_tolerance).length;
-    const unreasoned = c.variances.filter((v) => !reasons[`${v.kind}:${v.id}`]).length;
+    // A line left alone (moved or out of stock since counted) isn't applied: no reason, no miss.
+    const misses = c.variances.filter((v) => !v.left_alone && !v.within_tolerance).length;
+    const unreasoned = c.variances.filter((v) => !v.left_alone && !reasons[`${v.kind}:${v.id}`]).length;
     // An item count lists where each line was kept; a location count is one place.
     const showWhere = !c.location;
 
@@ -322,17 +323,20 @@ export function CycleCountPage() {
                                             <td className={`py-2 pr-3 ${WHAT[v.variance]?.tone ?? ""}`}>
                                                 {WHAT[v.variance]?.label ?? v.variance}
                                                 {v.variance === "FOUND_HERE" && v.system_location ? <span className="text-xs text-muted-foreground"> · UQMES had it at {v.system_location}</span> : null}
-                                                {v.moved_since ? <span className="text-xs text-warning"> · moved off this location since the count started — applying leaves it alone</span> : null}
+                                                {v.moved_since ? <span className="text-xs text-warning"> · moved since it was counted — applying leaves it alone</span>
+                                                    : v.status_changed ? <span className="text-xs text-warning"> · no longer in stock since it was counted — applying leaves it alone</span> : null}
                                             </td>
                                             {/* Within its ABC class's tolerance, or a miss to recount. */}
                                             <td className="py-2 text-xs">
-                                                {v.within_tolerance
+                                                {v.left_alone
+                                                    ? <span className="text-muted-foreground">Not scored</span>
+                                                    : v.within_tolerance
                                                     ? <span className="text-muted-foreground">Class {v.abc_class} · within ±{fmtTol(v)}</span>
                                                     : <span className="font-medium text-warning">Class {v.abc_class} · outside{v.kind === "LOT" ? ` ±${fmtTol(v)}` : ""}</span>}
                                             </td>
                                             {/* Why the record was off: picked when applying, shown after. */}
                                             <td className="py-2 pl-3 text-xs">
-                                                {c.status === "SUBMITTED" && perms.has("apply_cyclecount") ? (
+                                                {v.left_alone ? "—" : c.status === "SUBMITTED" && perms.has("apply_cyclecount") ? (
                                                     <Select value={reasons[`${v.kind}:${v.id}`] ?? ""}
                                                         onValueChange={(val) => val && setReasons((r) => ({ ...r, [`${v.kind}:${v.id}`]: val }))}>
                                                         <SelectTrigger className="h-8 w-56" aria-label={`Why, ${v.label}`}>

@@ -114,7 +114,7 @@ def split_part_from_lot(
     second call on an already-split part returns `already_split=True`
     without further changes.
     """
-    from Tracker.models import Parts, PartSplitReason, PartsStatus, StepExecution, StepTransitionLog
+    from Tracker.models import Parts, PartSplitReason, PartsStatus
 
     from Tracker.services.mes.parts import LEFT_THE_WORK, left_the_work_refusal
 
@@ -190,51 +190,17 @@ def split_part_from_lot(
             update_fields.append('part_status')
 
         moved_to_step_id: str | None = None
-        if reason == PartSplitReason.REWORK and rework_target_step is not None:
-            # Close out the current StepExecution as ROLLED_BACK (part
-            # didn't pass), then create a new StepExecution at the
-            # rework target with a bumped visit_number.
-            current_exec = StepExecution.objects.filter(archived=False,
-                part=part,
-                step=part.step,
-                status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS'],
-            ).order_by('-visit_number').first()
-            if current_exec is not None:
-                # The visit ended: stamp it, or get_current_execution (exited_at IS
-                # NULL) can return this row instead of the rework execution.
-                current_exec.status = 'ROLLED_BACK'
-                current_exec.exited_at = timezone.now()
-                current_exec.save(update_fields=['status', 'exited_at'])
-
-            part.step = rework_target_step
-            update_fields.append('step')
-
-            visit_number = StepExecution.get_visit_count_for_update(part, rework_target_step) + 1
-            # Not the splitter's: the rework waits for whoever the step's revisit rule
-            # names (usually nobody — anyone can pick it up).
-            from Tracker.services.mes.parts import _get_operator_for_step
-            new_exec = StepExecution.objects.create(
-                part=part,
-                step=rework_target_step,
-                visit_number=visit_number,
-                assigned_to=_get_operator_for_step(part, rework_target_step, visit_number),
-                status='PENDING',
-            )
-
-            # Write SamplingDecisions for the new exec.
-            from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
-            evaluate_substep_sampling(new_exec)
-
-            # StepTransitionLog has no `reason` field; the rework reason lives on
-            # the part (lot_split_reason) and the disposition — just log the move.
-            StepTransitionLog.objects.create(
-                part=part,
-                step=rework_target_step,
-                operator=user,
-            )
-            moved_to_step_id = str(rework_target_step.id)
-
+        # Where the lot it left is: its siblings there were waiting on it.
+        origin_step_id = part.step_id
         part.save(update_fields=update_fields)
+        if reason == PartSplitReason.REWORK and rework_target_step is not None:
+            # The one rework move, after the rework step's visit cap: past it the part
+            # goes along the escalation route to MRB. Built here a second time, the cap
+            # was skipped — a part reworked once and rejoined got a second visit past a
+            # cap of 1 (inventory hunt 2026-12-08, C).
+            moved = move_split_part_to_rework(part, rework_target_step, user,
+                                              why=notes or "sent to rework")
+            moved_to_step_id = str(moved.id) if moved is not None else None
         if reason == PartSplitReason.SCRAP:
             # A scrapped part is terminal: SCRAPPED, excluded from scheduling, never
             # rejoins — through the same guards and consequences as any scrap.
@@ -247,15 +213,19 @@ def split_part_from_lot(
 
         # Cohort shrunk (or split-part landed at a new step).
         # Synchronously re-evaluate advancement in the same request so
-        # the supervisor sees the result inline.
-        if part.work_order_id and part.step_id:
+        # the supervisor sees the result inline — at the step the part left, where
+        # its siblings may have been waiting only on it, and at the one it's at now.
+        # Only the latter was tried, so after a rework split the finished siblings
+        # stayed put (inventory hunt 2026-12-08, N).
+        if part.work_order_id:
             from Tracker.services.mes.advancement import try_advance_lot
-            try_advance_lot(
-                work_order_id=str(part.work_order_id),
-                step_id=str(part.step_id),
-                tenant_id=str(part.tenant_id),
-                operator=user,
-            )
+            for step_id in dict.fromkeys(s for s in (origin_step_id, part.step_id) if s):
+                try_advance_lot(
+                    work_order_id=str(part.work_order_id),
+                    step_id=str(step_id),
+                    tenant_id=str(part.tenant_id),
+                    operator=user,
+                )
 
     return SplitResult(
         part_id=str(part.id),
