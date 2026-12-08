@@ -196,7 +196,9 @@ export function MaterialLotDetailPage() {
                     ) : (
                         <Field label="On hand">{`${l.quantity_remaining ?? "—"} ${unit}`} <span className="text-muted-foreground">of {l.quantity}</span></Field>
                     )}
-                    {l.ordered_quantity != null && (
+                    {/* Every receipt records what was ordered; it's worth a line only when the
+                        delivery differed from it (short or over). */}
+                    {l.ordered_quantity != null && Number(l.ordered_quantity) !== Number(l.quantity) && (
                         <Field label="Ordered">{`${l.ordered_quantity} ${unit}`}{" "}
                             <span className="text-muted-foreground">{Number(l.quantity) > Number(l.ordered_quantity)
                                 ? `· ${Number(l.quantity) - Number(l.ordered_quantity)} over`

@@ -182,13 +182,18 @@ def _held(tenant, only: tuple | None = None) -> dict:
     last = dict(CycleCount.objects.filter(tenant=tenant, status='APPLIED',  # tenant-safe: explicit tenant filter
                                           location_id__in=loc_ids)
                 .values('location_id').annotate(at=Max('applied_at')).values_list('location_id', 'at'))
-    # An item count counted that item wherever its lines were (and wherever something was
-    # found): it credits those (item, location) pairs as a location count credits a place.
+    # An item count counted that item wherever its lines were counted (and wherever
+    # something was found): it credits those (item, location) pairs as a location count
+    # credits a place. Only lines actually counted — a line left blank stays uncounted,
+    # as submit_count treats it, so its shelf stays due (user ruling 2026-12-08; a blank
+    # line marked its shelf counted).
     credit = {}
     for c in item_counts.only('material_id', 'part_type_id', 'applied_at', 'lines'):
         key = ('MATERIAL', c.material_id) if c.material_id else ('PART_TYPE', c.part_type_id)
         for line in c.lines or []:
-            for where in (line.get('location_id'), line.get('found_at')):
+            if line.get('counted') is None:
+                continue
+            for where in (line.get('location_id'), line.get('found_at'), line.get('counted_where')):
                 if where:
                     pair = (key, str(where))
                     credit[pair] = max(credit.get(pair, c.applied_at), c.applied_at)

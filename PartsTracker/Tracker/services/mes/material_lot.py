@@ -301,17 +301,23 @@ def receive_expected_lot(lot, *, received_by, lot_number: str = "",
             short_by = ordered - Decimal(str(quantity))
             locked.quantity = quantity
             locked.quantity_remaining = quantity
+        # What this delivery's expectation ordered — on every receipt, an exact one too.
+        # Recorded only when short or over, an exact delivery left it unknown, and what a
+        # PO line still owed was guessed from the largest recorded order on it: four bugs
+        # across the inventory hunts (Fable final check 2026-12-08). A back-ordered
+        # remainder or a replacement records its own expectation (what was left of the
+        # order, what it replaces).
+        locked.ordered_quantity = ordered
         update = ["lot_number", "received_by", "received_date",
                   "quantity", "quantity_remaining", "location", "updated_at",
-                  *update_extra]
+                  "ordered_quantity", *update_extra]
         if short_by > 0:
             if remainder not in ("BACKORDERED", "CLOSED"):
                 raise ValueError(
                     f"{_qty(quantity)} of {_qty(ordered)} arrived — say whether more is coming "
                     f"(back-ordered) or that's all (nothing more expected).")
-            locked.ordered_quantity = ordered
             locked.short_receipt = remainder
-            update += ["ordered_quantity", "short_receipt"]
+            update += ["short_receipt"]
         elif short_by < 0:
             # More came than was ordered. Normal enough to accept, worth recording: the
             # lot keeps what was ordered so the overage shows. A tenant can set a tolerance
@@ -323,8 +329,6 @@ def receive_expected_lot(lot, *, received_by, lot_number: str = "",
                     raise ValueError(
                         f"{_qty(-short_by)} more than the {_qty(ordered)} ordered — over the {tolerance}% "
                         f"allowed. Count again, or accept the overage to keep it.")
-            locked.ordered_quantity = ordered
-            update.append("ordered_quantity")
 
         if supplier_lot_number is not None:
             locked.supplier_lot_number = supplier_lot_number.strip()
@@ -426,49 +430,55 @@ def correct_lot_source(lot, *, user, reason: str, changes: dict):
     return lot
 
 
-def _still_owed_on_line(lot) -> Decimal:
-    """What `lot`'s order still owes. With a PO line, across the whole line: the order
-    less every delivery on it so far (pieces split off a delivery aren't deliveries)
-    and what is still on order against it. A later delivery on the same line — the
-    ERP's sheet re-expecting the rest, received — already brought what this one was
-    short; reopening its gap re-ordered stock that had come (inventory hunt 2026-12-08
-    #4). With no PO line, only this delivery's own gap is known."""
-    from django.db.models import Max, Sum
+def _kept(delivery) -> Decimal:
+    """What a delivery brought and kept: what it received, less any piece of it sent back
+    to the supplier that nothing replaces (a replacement owes that piece itself). A
+    delivery sent back whole kept nothing."""
     from Tracker.models import MaterialLot
-    own_gap = Decimal(str(lot.ordered_quantity or 0)) - Decimal(str(lot.quantity))
+    if delivery.status == "RETURNED":
+        return Decimal("0")
+    returned, frontier = Decimal("0"), [delivery.pk]
+    while frontier:
+        pieces = list(MaterialLot.all_tenants.filter(  # tenant-safe: by the delivery's own FK
+            parent_lot_id__in=frontier, archived=False).only("id", "status", "quantity"))
+        for p in pieces:
+            if p.status == "RETURNED" and not p.replacements.exclude(status="CANCELLED").exists():
+                returned += Decimal(str(p.quantity))
+        frontier = [p.pk for p in pieces]
+    return Decimal(str(delivery.quantity)) - returned
+
+
+def _still_owed_on_line(lot) -> Decimal:
+    """What `lot`'s order still owes (negative: more is coming than it owes), from facts
+    every receipt records: its own order (`ordered_quantity`) less what it kept, less what
+    later lots on its PO line have brought or are bringing to fill that gap.
+
+    - A later lot on the line continues this delivery's gap: its back-ordered remainder,
+      or the ERP's sheet re-expecting the rest after it closed short (#4). Received, it
+      counts what it kept; on order, what it expects.
+    - An earlier one never does: a line released again (a blanket line) owes each
+      release its own gap (round 3, 5a).
+    - A replacement continues the piece it replaces, not this delivery's gap: reopening
+      a replacement closed short owes its own shortfall, and the delivery's "that's all"
+      stays its own (Fable final check: 2, not 22 and not "nothing").
+
+    It read the line's order as the largest recorded one, guessing at deliveries that
+    came exact (which recorded none): four bugs across the inventory hunts. With no PO
+    line, only this delivery's own gap is known."""
+    from Tracker.models import MaterialLot
+    ordered = Decimal(str(lot.ordered_quantity if lot.ordered_quantity is not None else lot.quantity))
+    gap = ordered - _kept(lot)
     if not lot.erp_po_number:
-        return own_gap
-    line = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
-        tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=True,
+        return gap
+    later = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=True, replaces__isnull=True,
         material_id=lot.material_id, material_type_id=lot.material_type_id,
-        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line)
-        .exclude(status="CANCELLED"))
-    # A line released again — a blanket line re-released, a sheet expecting it once more
-    # after it was finished — is a new order on the same PO line: its delivery owes its
-    # own gap. Summed with the earlier release's deliveries, 100 received in full and
-    # then 40 of a 50 re-release read as nothing owed (Max 50 − 140; round 3, 5a).
-    # A release has finished when an earlier delivery on the line closed it: received in
-    # full or closed short — anything but back-ordered, whose remainder continues it. A
-    # delivery sent back, or one that replaces one, continues its release too.
-    if lot.replaces_id is None and line.filter(created_at__lt=lot.created_at).exclude(
-            status__in=("ON_ORDER", "RETURNED")).exclude(short_receipt="BACKORDERED").exists():
-        return own_gap
-    # The first delivery carries the line's ordered quantity; a back-ordered remainder
-    # carries only what was left of it.
-    ordered = line.aggregate(m=Max("ordered_quantity"))["m"] or lot.ordered_quantity or 0
-    # A delivery sent back to the supplier isn't delivered: what replaces it is owed, and
-    # its replacement, once received, is the delivery that counts. Nor is a piece of one
-    # sent back — a partial reject returned (round 3): the pieces carry the delivery's
-    # PO line.
-    delivered = line.exclude(status__in=("ON_ORDER", "RETURNED")).aggregate(s=Sum("quantity"))["s"] or 0
-    returned_pieces = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
-        tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=False, status="RETURNED",
-        material_id=lot.material_id, material_type_id=lot.material_type_id,
-        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line)
-        .aggregate(s=Sum("quantity"))["s"] or 0)
-    delivered = Decimal(str(delivered)) - Decimal(str(returned_pieces))
-    on_order = line.filter(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
-    return Decimal(str(ordered)) - Decimal(str(delivered)) - Decimal(str(on_order))
+        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line,
+        created_at__gt=lot.created_at)
+        .exclude(status="CANCELLED").exclude(pk=lot.pk))
+    for other in later:
+        gap -= Decimal(str(other.quantity)) if other.status == "ON_ORDER" else _kept(other)
+    return gap
 
 
 def still_owed(lot) -> Decimal:
@@ -839,6 +849,16 @@ def _resize_back_order(delivery, *, user, reason: str):
                                   new_value=str(first.quantity + owed), reason=why, edited_by=user)
         first.quantity = first.quantity_remaining = first.quantity + owed
         first.save(update_fields=["quantity", "quantity_remaining", "updated_at"])
+    elif owed > 0:
+        # Corrected down after the remainder had already arrived: nothing left on order
+        # to grow, so the rest goes back on order as its own expected receipt — dropped,
+        # it went unrecorded (Fable final check, plausible 2).
+        record_expected_receipt(
+            tenant=delivery.tenant, quantity=owed, promised_date=delivery.promised_date,
+            original_promised_date=delivery.original_promised_date,
+            material=delivery.material, material_type=delivery.material_type,
+            unit_of_measure=delivery.unit_of_measure, supplier=delivery.supplier,
+            erp_po_number=delivery.erp_po_number, erp_po_line=delivery.erp_po_line)
     delivery.refresh_from_db()
     if delivery.quantity >= (delivery.ordered_quantity or 0) and delivery.short_receipt:
         RecordEdit.objects.create(tenant=delivery.tenant, content_type=ct, object_id=delivery.id,
