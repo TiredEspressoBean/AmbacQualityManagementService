@@ -93,14 +93,13 @@ ALLOWED_INSTANT: dict = {
     # there would be a query per label.
     "models/mes_standard.py:return f\"{self.name} ({_label(self, 'kind')}) {_when(self.start_time.date())} → {_when(self.end_time.date())}\"": "label",
     "models/qms.py:return f\"Quality Report for {subject} on {self.created_at.date()}\"": "label",
-    # FIXED notification schedules are kept in UTC end to end (day_of_week and time are
-    # read as UTC and made aware in UTC); the date is consistent with them.
-    "services/core/notification.py:next_date = task.last_sent_at.date() + timedelta(weeks=task.interval_weeks)": "UTC schedule",
 }
 
 
 # The call may span lines; its arguments are read, not the line it starts on.
-COMBINE_PATTERN = re.compile(r'make_aware\(\s*(?:_?dt\.|datetime\.)?combine\(')
+# Any spelling of combine — `timezone.datetime.combine` slipped past a narrower pattern
+# (the CAPA reminder deadline, found 2026-12-08).
+COMBINE_PATTERN = re.compile(r'make_aware\(\s*(?:\w+\.)*combine\(')
 
 
 def _has_second_argument(text: str, i: int) -> bool:

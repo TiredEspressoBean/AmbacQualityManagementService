@@ -2436,7 +2436,8 @@ class NotificationTask(SecureModel):
 
     # Fixed interval fields (for recurring notifications)
     day_of_week = models.IntegerField(null=True, blank=True, help_text="0=Monday, 6=Sunday")
-    time = models.TimeField(null=True, blank=True, help_text="Time in UTC")
+    time = models.TimeField(null=True, blank=True,
+                            help_text="Time of day on the plant's clock (the tenant's timezone)")
     interval_weeks = models.IntegerField(null=True, blank=True, help_text="Number of weeks between sends")
 
     # Deadline-based fields (for escalating notifications)

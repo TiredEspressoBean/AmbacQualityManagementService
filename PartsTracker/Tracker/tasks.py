@@ -4,7 +4,7 @@ import time
 import logging
 from typing import List, Dict, Any
 
-from Tracker.services.core.clock import plant_tz, tenant_today
+from Tracker.services.core.clock import plant_datetime, plant_tz, tenant_today
 from Tracker.utils.tenant_context import (
     tenant_context,
     get_tenant_for_object,
@@ -871,8 +871,11 @@ def check_capa_reminders():
                     recipient=capa.assigned_to,
                     channel_type='EMAIL',
                     interval_type='DEADLINE_BASED',
+                    # The due date's start on the plant's clock: in the server zone it
+                    # was 19:00 the evening before in New York.
                     deadline=timezone.make_aware(
-                        timezone.datetime.combine(capa.due_date, timezone.datetime.min.time())
+                        timezone.datetime.combine(capa.due_date, timezone.datetime.min.time()),
+                        plant_tz(tenant),
                     ) if capa.due_date else None,
                     status='PENDING',
                     next_send_at=timezone.now(),
@@ -920,7 +923,7 @@ You have been assigned to approve: {approval.get_approval_type_display()}
 
 Approval Number: {approval.approval_number}
 Requested By: {approval.requested_by.get_full_name() if approval.requested_by else 'System'}
-Due Date: {approval.due_date.strftime('%Y-%m-%d %H:%M') if approval.due_date else 'Not set'}
+Due Date: {plant_datetime(approval.due_date, approval.tenant_id).strftime('%Y-%m-%d %H:%M') if approval.due_date else 'Not set'}
 
 Reason: {approval.reason or 'No reason provided'}
 
@@ -966,7 +969,7 @@ Your approval request has been {decision.lower()}.
 Approval Number: {approval.approval_number}
 Type: {approval.get_approval_type_display()}
 Decision: {decision}
-Completed At: {approval.completed_at.strftime('%Y-%m-%d %H:%M') if approval.completed_at else 'N/A'}
+Completed At: {plant_datetime(approval.completed_at, approval.tenant_id).strftime('%Y-%m-%d %H:%M') if approval.completed_at else 'N/A'}
 
 You can view the details in the system.
             """
@@ -1025,7 +1028,7 @@ REMINDER: You have an overdue approval request.
 
 Approval Number: {approval.approval_number}
 Type: {approval.get_approval_type_display()}
-Due Date: {approval.due_date.strftime('%Y-%m-%d %H:%M')}
+Due Date: {plant_datetime(approval.due_date, approval.tenant_id).strftime('%Y-%m-%d %H:%M')}
 Days Overdue: {days_overdue}
 
 Please respond as soon as possible.

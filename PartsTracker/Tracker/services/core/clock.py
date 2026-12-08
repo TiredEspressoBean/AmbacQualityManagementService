@@ -49,6 +49,14 @@ def tenant_today(tenant=None) -> date:
     return tenant_now(tenant).date()
 
 
+def plant_datetime(moment, tenant=None, tz=None):
+    """An instant on the plant's clock, for printing: `strftime` and f-string formats on
+    a stored datetime print UTC's wall clock. None stays None."""
+    if moment is None:
+        return None
+    return moment.astimezone(tz or plant_tz(tenant))
+
+
 def plant_date(moment, tenant=None, tz=None):
     """The plant's date of an instant (a stored, aware datetime), or None. `.date()` on
     one is UTC's: an evening in New York is already tomorrow. Pass `tz` (`plant_tz`)

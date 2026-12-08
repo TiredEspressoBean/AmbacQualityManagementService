@@ -13,9 +13,8 @@ module.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 
-import pytz
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
@@ -43,17 +42,22 @@ def calculate_next_send(task: NotificationTask):
         # 2026-12-07). The caller marks it SENT on None.
         if task.last_sent_at and not task.interval_weeks:
             return None
+        # The day and time are the plant's wall clock (user ruling 2026-12-08): a
+        # "9:00 weekly" goes out at 9:00 in the tenant's timezone, DST included. Read as
+        # UTC it went out at 4 or 5 am in New York.
+        from Tracker.services.core.clock import plant_tz
+        tz = plant_tz(task.tenant_id)
         if task.last_sent_at:
-            next_date = task.last_sent_at.date() + timedelta(weeks=task.interval_weeks)
+            next_date = task.last_sent_at.astimezone(tz).date() + timedelta(weeks=task.interval_weeks)
         else:
-            now = timezone.now()
+            now = timezone.now().astimezone(tz)
             days_ahead = (task.day_of_week - now.weekday()) % 7
             if days_ahead == 0 and now.time() > task.time:
                 days_ahead = 7
             next_date = (now + timedelta(days=days_ahead)).date()
 
-        next_dt = datetime.combine(next_date, task.time)
-        return timezone.make_aware(next_dt, pytz.UTC)
+        # The offset of that date, not today's: a send across a DST change keeps 9:00.
+        return datetime.combine(next_date, task.time, tzinfo=tz).astimezone(dt_timezone.utc)
 
     if task.interval_type == 'DEADLINE_BASED':
         interval_days = task._get_current_interval()
