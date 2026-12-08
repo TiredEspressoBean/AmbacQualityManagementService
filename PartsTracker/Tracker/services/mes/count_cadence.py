@@ -141,8 +141,11 @@ def _held(tenant, only: tuple | None = None) -> dict:
     from django.db.models import Max
     from Tracker.models import CycleCount, MaterialLot, Parts, StorageLocation
 
+    # Countable stock only — what a count snapshots (MaterialLot.on_hand). A location
+    # holding only held or rejected lots was "due" for a count that could never take
+    # them, for ever (inventory hunt 2026-12-08 #10).
     lots = MaterialLot.objects.filter(tenant=tenant, archived=False, quantity_remaining__gt=0,  # tenant-safe: explicit tenant filter
-                                      location__isnull=False)
+                                      location__isnull=False).on_hand()
     parts = (Parts.objects.filter(tenant=tenant, archived=False, location__isnull=False,  # tenant-safe: explicit tenant filter
                                   part_type__isnull=False).exclude(part_status__in=_GONE))
     item_counts = CycleCount.objects.filter(tenant=tenant, status='APPLIED', location__isnull=True)  # tenant-safe: explicit tenant filter

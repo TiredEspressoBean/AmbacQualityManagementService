@@ -27,7 +27,8 @@ from django.db import models
 from Tracker.utils.str_display import label as _label, when as _when
 from django.db.models import Q, CheckConstraint, Index
 
-from .core import SecureModel, SecureManager, SecureQuerySet, User, Companies
+from .core import (SecureModel, SecureManager, SecureQuerySet, UnscopedSecureManager, User,
+                   Companies)
 
 
 # =============================================================================
@@ -1681,6 +1682,54 @@ class CycleCount(SecureModel):
 # CLOSED is "nothing more expected" in UQMES's copy — it doesn't close the ERP's PO line.
 SHORT_RECEIPT_CHOICES = [("BACKORDERED", "More coming"), ("CLOSED", "That's all")]
 
+# Stock that is here and usable: accepted, or accepted and partly drawn. What
+# consumption draws, planning nets, a count can adjust and a sheet can pick — one set.
+LOT_ON_HAND_STATUSES = ("ACCEPTED", "IN_USE")
+
+
+class MaterialLotQuerySet(SecureQuerySet):
+    """Which lots count, in one home (CLAUDE.md: a "which rows count" rule lives on the
+    model). Inherits tenant scoping, soft-delete and the rest from SecureQuerySet."""
+
+    def on_hand(self):
+        """Usable stock: accepted or in use. Not ordered, still in receiving, held,
+        rejected or gone."""
+        return self.filter(status__in=LOT_ON_HAND_STATUSES)
+
+    def our_stock(self, customer_id=None):
+        """Our own stock — and, for a job of `customer_id`'s, that customer's free-issue
+        lots too: customer property covers only its owner's work. Counted as anyone's
+        stock, it covered other customers' jobs on paper."""
+        q = models.Q(owner__isnull=True)
+        if customer_id:
+            q |= models.Q(owner_id=customer_id)
+        return self.filter(q)
+
+
+def _lot_queryset(qs):
+    """`qs` (already scoped by its manager) as a MaterialLotQuerySet."""
+    return MaterialLotQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class MaterialLotManager(SecureManager):
+    """SecureManager (tenant-scoped) whose querysets carry MaterialLotQuerySet's rules."""
+
+    def get_queryset(self):
+        return _lot_queryset(super().get_queryset())
+
+    def on_hand(self):
+        return self.get_queryset().on_hand()
+
+    def our_stock(self, customer_id=None):
+        return self.get_queryset().our_stock(customer_id)
+
+
+class UnscopedMaterialLotManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants` with the same rules (cross-tenant reads)."""
+
+    def get_queryset(self):
+        return _lot_queryset(super().get_queryset())
+
 
 class MaterialLot(SecureModel):
     """
@@ -1696,6 +1745,13 @@ class MaterialLot(SecureModel):
     # bug in Documents/SCHEDULING_IMPLEMENTATION_PLAN.md), so it is deliberately
     # not versioned.
     _is_versioned = False
+
+    # The same managers as every SecureModel, carrying MaterialLotQuerySet's rules
+    # (`.on_hand()`, `.our_stock()`).
+    objects = MaterialLotManager()
+    unscoped = UnscopedMaterialLotManager()
+    all_tenants = UnscopedMaterialLotManager()
+    ON_HAND_STATUSES = LOT_ON_HAND_STATUSES
 
     # CoC, mill/material certs, packing slips, supplier docs attached at receipt.
     documents = GenericRelation('Tracker.Documents')
@@ -1739,6 +1795,14 @@ class MaterialLot(SecureModel):
         on_delete=models.PROTECT,
         related_name='child_lots'
     )
+    # Split off while its parent still waited on a decision (received, under inspection,
+    # held), so it takes that decision with it (services/mes/inventory.following_children).
+    # A piece of decided stock is a lot of its own: matching its parent's status later —
+    # both held, say — doesn't make it follow, or the parent's hold overwrote and then
+    # released the piece's own.
+    follows_parent = models.BooleanField(
+        default=False,
+        help_text="Split off before its parent's decision, so it follows that decision")
 
     # What this lot is stock of. A received lot is either a buyable *part*
     # (`material_type` → PartTypes; make/buy is a sourcing attribute of the part) or a
@@ -1910,6 +1974,10 @@ class MaterialLot(SecureModel):
         verbose_name = 'Material Lot'
         verbose_name_plural = 'Material Lots'
         ordering = ['-received_date']
+        # As SecureModel's Meta (not inherited by a concrete Meta): Django internals use
+        # `unscoped`, so they don't trip the tenant-scoped `objects`.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         permissions = [
             # Rejecting a whole lot back to the vendor (a VDMR) rather than only the
             # pieces found bad. Granted to QA managers by default; a tenant may grant

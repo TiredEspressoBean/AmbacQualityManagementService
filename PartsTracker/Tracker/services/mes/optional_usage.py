@@ -63,6 +63,41 @@ def questions_for_step(step) -> dict:
     return out
 
 
+def current_line(line_id, cache: dict | None = None):
+    """The line in force for a question that names `line_id`: the line itself while its
+    BOM is the released one, else the line at the same number, of the same item, on the
+    latest released revision — a revision copies its lines with new ids, and an answer
+    keyed by the old id was never drawn (inventory hunt 2026-12-08 #6). None when the
+    BOM in force has no such optional line any more: nothing to ask about."""
+    from Tracker.models import BOMLine
+    from Tracker.services.mes.consumption import _released_bom_lines
+    line = (BOMLine.objects.filter(pk=line_id)  # tenant-safe: id from the tenant's own node
+            .select_related('bom', 'material', 'component_type').first())
+    if line is None:
+        return None
+    in_force = _released_bom_lines(line.bom.part_type_id, {} if cache is None else cache)
+    for cur in in_force:
+        if cur.id == line.id:
+            return cur
+    if line.line_number is None:
+        return None
+    return next((cur for cur in in_force
+                 if cur.is_optional and cur.line_number == line.line_number
+                 and cur.material_id == line.material_id
+                 and cur.component_type_id == line.component_type_id), None)
+
+
+def questions_in_force(step, cache: dict | None = None) -> dict:
+    """`questions_for_step`, keyed by the line IN FORCE each question is about — what
+    consumption draws by, and what `unanswered` and `validate_answer` check against."""
+    out: dict = {}
+    for line_id, question in questions_for_step(step).items():
+        cur = current_line(line_id, cache)
+        if cur is not None:
+            out.setdefault(str(cur.id), question)
+    return out
+
+
 def substep_refusal(body, *, optional=False, scope=None, sampled=False,
                     once_per_lot=False) -> str | None:
     """Why a substep body with a "used?" question can't be saved, or None. The question
@@ -126,13 +161,15 @@ def unanswered(part, step) -> list[str]:
     release blocker on every path out of the step, whatever gates the step carries
     (services/mes/gates.release_blockers)."""
     from Tracker.models import BOMLine
-    questions = questions_for_step(step)
+    # The lines in force: a question about a line the released BOM no longer has asks
+    # about nothing consumption would draw.
+    questions = questions_in_force(step)
     if not questions or is_reman(part):
         return []
     missing = []
     for line_id, (substep, node_id) in questions.items():
         if answer_for(part, step, node_id, substep) is None:
-            line = BOMLine.objects.filter(pk=line_id).select_related(  # tenant-safe: id from the tenant's own node
+            line = BOMLine.objects.filter(pk=line_id).select_related(  # tenant-safe: id from the tenant's own BOM
                 'material', 'component_type').first()
             missing.append(_line_name(line))
     return missing
@@ -190,16 +227,13 @@ def _named_lots(line, raw_lots) -> list[dict]:
             raise ValueError("A named lot wasn't found.")
         if lot_id not in of_item:
             raise ValueError(f"Lot {lot.lot_number} isn't {_line_name(line)}.")
-        if lot.archived or lot.status not in USABLE_LOT_STATUSES:
+        if lot.archived or lot.status not in MaterialLot.ON_HAND_STATUSES:
             raise ValueError(f"Lot {lot.lot_number} is {lot.get_status_display().lower()}; "
                              "only accepted stock can be drawn.")
         if Decimal(str(lot.quantity_remaining or 0)) <= 0:
             raise ValueError(f"Lot {lot.lot_number} has nothing left.")
         out.append({'lot_id': lot_id})
     return out
-
-
-USABLE_LOT_STATUSES = ('ACCEPTED', 'IN_USE')   # consumption._usable_lots' rule
 
 
 def validate_answer(substep, node_id, cap, step_execution) -> dict:
@@ -211,9 +245,9 @@ def validate_answer(substep, node_id, cap, step_execution) -> dict:
     attrs = next((a for a in _node_attrs(substep.body_blocks) if a['node_id'] == node_id), None)
     if attrs is None:
         raise ValueError("This question isn't on the substep.")
-    line = BOMLine.objects.filter(pk=attrs['bom_line_id'], archived=False).select_related(  # tenant-safe: .objects auto-scopes
-        'material', 'component_type').first()
-    if line is None or not line.is_optional:
+    # Checked against the line in force — the one consumption will draw by.
+    line = current_line(attrs['bom_line_id'])
+    if line is None or line.archived or not line.is_optional:
         raise ValueError("This question's BOM line is gone or no longer optional.")
     used = cap.get('used')
     if not isinstance(used, bool):

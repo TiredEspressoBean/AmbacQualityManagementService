@@ -1035,8 +1035,7 @@ def get_material_gates(tenant, horizon: HorizonData):
 
     onhand: dict = {}
     # Our stock only — customer property is drawn only for its owner's job.
-    for row in (MaterialLot.objects.filter(archived=False, tenant=tenant, status__in=('ACCEPTED', 'IN_USE'),
-                                           owner__isnull=True)
+    for row in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand().our_stock()
                 .values('material_id', 'material_type_id', 'quantity_remaining')):
         k = _lot_key(row)
         if k is not None:
@@ -1046,7 +1045,7 @@ def get_material_gates(tenant, horizon: HorizonData):
     for lot in (
         # Our supply only, as on hand is: a customer's lot is theirs, for their job.
         MaterialLot.objects.filter(archived=False, tenant=tenant, promised_date__isnull=False,
-                                   quantity_remaining__gt=0, owner__isnull=True)
+                                   quantity_remaining__gt=0).our_stock()
         # Not held stock either: a lot under a hold (a whole-lot reject requested, an
         # unqualified supplier) isn't supply anyone can count on, and planning on it
         # over-promised. Nor stock already received: an accepted lot keeps its promised

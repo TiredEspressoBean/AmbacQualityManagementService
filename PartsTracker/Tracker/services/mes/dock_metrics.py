@@ -91,11 +91,14 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # pieces — and our own stock only, as received is (customer property isn't ours to
     # count either side). Summing every unit and every owner on top, mixed kilograms
     # into pieces and divided customer rejects by a total that excluded them.
-    in_pieces = {"unit_of_measure__iexact": "EA", "owner__isnull": True}
     rejects = rejected.aggregate(n=Count("id"))
-    pieces = (rejected.filter(**{f"material_lot__{k}": v for k, v in in_pieces.items()})
+    # Rejects reach the lot through a link, so they name its owner; the deliveries are
+    # lots, read through MaterialLot.our_stock.
+    pieces = (rejected.filter(material_lot__unit_of_measure__iexact="EA",
+                              material_lot__owner__isnull=True)
               .aggregate(q=Sum("quantity"))["q"]) or Decimal("0")
-    received_pieces = (deliveries.filter(received_date__gte=start, received_date__lte=today, **in_pieces)
+    received_pieces = (deliveries.filter(received_date__gte=start, received_date__lte=today,
+                                         unit_of_measure__iexact="EA").our_stock()
                        .aggregate(q=Sum("quantity"))["q"]) or Decimal("0")
 
     def _med(values):

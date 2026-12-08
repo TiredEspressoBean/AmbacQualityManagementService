@@ -198,7 +198,8 @@ def ready_to_ship(tenant) -> list[dict]:
                                                   g["customer_name"] or ""))
 
 
-SHIPPABLE_LOT_STATUSES = ("ACCEPTED", "IN_USE")
+# Stock on hand (MaterialLot.on_hand) is what can leave.
+from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as SHIPPABLE_LOT_STATUSES  # noqa: E402
 
 
 def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",

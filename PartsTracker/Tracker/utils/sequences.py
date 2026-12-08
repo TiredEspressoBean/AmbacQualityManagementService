@@ -49,37 +49,31 @@ def generate_next_sequence(queryset, number_field, prefix, padding=4, tenant=Non
         ... )
         'APR-2025-0042'
     """
+    import re
+    from django.db.models.functions import Length
+
     with transaction.atomic():
-        # Build the query
-        qs = queryset.filter(**{f'{number_field}__startswith': prefix})
+        # Only numbers of the sequence's own shape — the prefix and digits. A derived
+        # number on the same prefix (a split lot's "LOT-2026-00042-01") sorted highest,
+        # didn't parse, and the sequence restarted at 1: a duplicate of the first number
+        # (inventory hunt 2026-12-08 #1).
+        qs = queryset.filter(**{f'{number_field}__regex': rf'^{re.escape(prefix)}[0-9]+$'})
         if tenant:
             qs = qs.filter(tenant=tenant)
 
         # Lock the last record to prevent race conditions
-        # Using select_for_update() ensures only one transaction can read this at a time
+        # Using select_for_update() ensures only one transaction can read this at a time.
+        # Longest first, then highest: past its padding the number is longer, and a
+        # plain string order would put 99999 above 100000.
         last_record = (
             qs
             .select_for_update()
-            .order_by(f'-{number_field}')
+            .annotate(_seq_len=Length(number_field))
+            .order_by('-_seq_len', f'-{number_field}')
             .first()
         )
-
-        if last_record:
-            last_number = getattr(last_record, number_field)
-            try:
-                # Extract the numeric portion by removing the prefix
-                # This is more robust than split('-')[-1] which breaks on variable formats
-                suffix = last_number[len(prefix):]
-                last_seq = int(suffix)
-                next_seq = last_seq + 1
-            except (ValueError, IndexError):
-                logger.warning(
-                    f"Could not parse sequence number '{last_number}' with prefix '{prefix}', "
-                    f"falling back to 1"
-                )
-                next_seq = 1
-        else:
-            next_seq = 1
+        # Every candidate is prefix + digits, so this parses; no silent fallback to 1.
+        next_seq = int(getattr(last_record, number_field)[len(prefix):]) + 1 if last_record else 1
 
         return f"{prefix}{next_seq:0{padding}d}"
 

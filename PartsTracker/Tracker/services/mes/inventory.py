@@ -33,8 +33,11 @@ def following_children(lot) -> list:
     from Tracker.models import MaterialLot
     if lot.status not in FOLLOW_FROM:
         return []
+    # `follows_parent`: split off before the decision. A piece of accepted stock held on
+    # its own merely shares the status (inventory hunt 2026-12-08 #2).
     return list(MaterialLot.all_tenants.filter(  # tenant-safe: scoped by the parent FK
-        parent_lot_id=lot.pk, status=lot.status, archived=False, dispositions__isnull=True))
+        parent_lot_id=lot.pk, follows_parent=True, status=lot.status, archived=False,
+        dispositions__isnull=True))
 
 
 def delivery_quantity(lot):
@@ -61,6 +64,11 @@ def _transition(lot, *, allowed_from, to):
         locked.save(update_fields=["status", "updated_at"])
         for child in children:
             _transition(child, allowed_from=(child.status,), to=to)
+            if to not in FOLLOW_FROM:
+                # Decided with the parent: a lot of its own from here, like any piece of
+                # decided stock.
+                MaterialLot.all_tenants.filter(pk=child.pk).update(  # tenant-safe: a child of the locked lot
+                    follows_parent=False)
         lot.refresh_from_db()
     return lot
 

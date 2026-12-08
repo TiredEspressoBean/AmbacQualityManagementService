@@ -37,6 +37,7 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
         ValueError: lot status is not one that holds splittable stock.
     """
     from Tracker.models import MaterialLot
+    from Tracker.services.mes import inventory
 
     with transaction.atomic():
         locked = MaterialLot.all_tenants.select_for_update().get(pk=lot.pk)
@@ -76,6 +77,8 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
             tenant=locked.tenant,
             lot_number=child_lot_number,
             parent_lot=locked,
+            # Waiting on the parent's decision: it takes it too (inventory.FOLLOW_FROM).
+            follows_parent=locked.status in inventory.FOLLOW_FROM,
             material_type=locked.material_type,
             material=locked.material,
             material_description=locked.material_description,
@@ -404,6 +407,31 @@ def correct_lot_source(lot, *, user, reason: str, changes: dict):
     return lot
 
 
+def _still_owed_on_line(lot) -> Decimal:
+    """What `lot`'s order still owes. With a PO line, across the whole line: the order
+    less every delivery on it so far (pieces split off a delivery aren't deliveries)
+    and what is still on order against it. A later delivery on the same line — the
+    ERP's sheet re-expecting the rest, received — already brought what this one was
+    short; reopening its gap re-ordered stock that had come (inventory hunt 2026-12-08
+    #4). With no PO line, only this delivery's own gap is known."""
+    from django.db.models import Max, Sum
+    from Tracker.models import MaterialLot
+    own_gap = Decimal(str(lot.ordered_quantity or 0)) - Decimal(str(lot.quantity))
+    if not lot.erp_po_number:
+        return own_gap
+    line = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=True,
+        material_id=lot.material_id, material_type_id=lot.material_type_id,
+        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line)
+        .exclude(status="CANCELLED"))
+    # The first delivery carries the line's ordered quantity; a back-ordered remainder
+    # carries only what was left of it.
+    ordered = line.aggregate(m=Max("ordered_quantity"))["m"] or lot.ordered_quantity or 0
+    delivered = line.exclude(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
+    on_order = line.filter(status="ON_ORDER").aggregate(s=Sum("quantity"))["s"] or 0
+    return Decimal(str(ordered)) - Decimal(str(delivered)) - Decimal(str(on_order))
+
+
 def reopen_remainder(lot, *, user, reason: str):
     """A short delivery marked "that's all" by mistake: the rest goes back on order
     (user decision 2026-10-26, Corrections #27) — an expected lot for what's still owed,
@@ -421,7 +449,7 @@ def reopen_remainder(lot, *, user, reason: str):
         locked = MaterialLot.all_tenants.select_for_update().get(pk=lot.pk)
         if locked.short_receipt != "CLOSED":
             raise ValueError(f"Lot {locked.lot_number} wasn't closed short — there's no remainder to reopen.")
-        owed = Decimal(str(locked.ordered_quantity or 0)) - Decimal(str(locked.quantity))
+        owed = _still_owed_on_line(locked)
         if owed <= 0:
             raise ValueError(f"Lot {locked.lot_number} has nothing left owed on its order.")
         RecordEdit.objects.create(

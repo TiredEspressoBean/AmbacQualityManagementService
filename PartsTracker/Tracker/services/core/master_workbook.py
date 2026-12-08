@@ -231,8 +231,7 @@ def _service_rows(sheet: Sheet, request):
         (l.material_type.ERP_id or l.material_type.name) if l.material_type_id else "")
     company = lambda c: c.name if c is not None else ""
     if sheet.service == "stock":
-        on_hand = (lots.filter(status__in=("ACCEPTED", "IN_USE"), quantity_remaining__gt=0,
-                               holds_cores=False)
+        on_hand = (lots.filter(quantity_remaining__gt=0, holds_cores=False).on_hand()
                    .select_related("material", "material_type", "supplier", "owner", "location")
                    .order_by("lot_number"))
         rows = [[l.lot_number, item(l), l.quantity_remaining, l.unit_of_measure,

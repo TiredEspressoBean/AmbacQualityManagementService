@@ -12,6 +12,7 @@ order's expected start, else the horizon start.
 """
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 
 from Tracker.services.mes.bom import buy_line_item, planned_share
@@ -22,7 +23,7 @@ from Tracker.services.reman.demand import (
 # On-hand = usable stock. Incoming = inbound, not-yet-usable receipts. The two must be
 # disjoint or accepted stock double-counts (it's both "on hand" and "promised"): incoming
 # therefore excludes the on-hand statuses as well as the terminal ones.
-_ON_HAND_LOT_STATUSES = ('ACCEPTED', 'IN_USE')
+from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as _ON_HAND_LOT_STATUSES  # noqa: E402
 # RETURNED: shipped back to the supplier — neither stock nor on its way.
 # CANCELLED: an expected receipt that won't come.
 _TERMINAL_LOT_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
@@ -64,6 +65,10 @@ def work_order_material_requirements(work_order) -> dict:
     pt_id = work_order.process.part_type_id if work_order.process_id else None
     if pt_id is None:
         return {'rows': []}
+    # Whose stock covers this job: ours, and its own customer's free-issue lots
+    # (MaterialLot.our_stock — consumption draws by the same rule).
+    customer_id = (work_order.related_order.company_id
+                   if getattr(work_order, 'related_order_id', None) else None)
     # The effective production BOM is the latest RELEASED one — NOT gated on
     # is_current_version, since an open DRAFT revision makes the released row
     # non-current while it's still what the floor builds to.
@@ -139,12 +144,13 @@ def work_order_material_requirements(work_order) -> dict:
             # only a human can see is exactly the kind it exists to catch.
             item_q = {f'{buy.lot_field}_id': buy.id}
             on_hand = float(MaterialLot.objects.filter(archived=False,
-                tenant=tenant, **item_q, status__in=_ON_HAND_LOT_STATUSES)
+                tenant=tenant, **item_q).on_hand().our_stock(customer_id)
                 .aggregate(s=Sum('quantity_remaining'))['s'] or 0)
             need_by = sched.get((work_order.id, line.consumed_at_step_id)) or wo_need
             incoming_qs = (MaterialLot.objects.filter(archived=False,
                 tenant=tenant, **item_q,
                 promised_date__isnull=False, quantity_remaining__gt=0)
+                .our_stock(customer_id)
                 .exclude(status__in=_NOT_INCOMING_LOT_STATUSES))  # not already on-hand or terminal
             incoming = float(incoming_qs.aggregate(s=Sum('quantity_remaining'))['s'] or 0)
             # Only a delivery due by the need date covers it; one due after leaves the
@@ -261,7 +267,7 @@ def sourcing_requirements(tenant) -> dict:
     onhand: dict = {}
     # Customer property covers only that customer's demand — never anyone else's.
     owned_onhand: dict = {}   # (item key, owner company id) -> qty
-    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant, status__in=_ON_HAND_LOT_STATUSES)
+    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand()
               .values('material_id', 'material_type_id', 'quantity_remaining', 'owner_id')):
         k = _lot_key(r)
         if k is None:
@@ -276,7 +282,7 @@ def sourcing_requirements(tenant) -> dict:
     incoming_date: dict = {}
     incoming_lots: dict = {}    # (kind, id) -> [(promised_date, qty)]
     for lot in (MaterialLot.objects.filter(archived=False, tenant=tenant, promised_date__isnull=False,
-                                           quantity_remaining__gt=0, owner__isnull=True)
+                                           quantity_remaining__gt=0).our_stock()
                 .exclude(status__in=_NOT_INCOMING_LOT_STATUSES)  # not already on-hand or terminal
                 .values('material_id', 'material_type_id', 'promised_date',
                         'quantity_remaining')):
@@ -437,7 +443,9 @@ def sourcing_requirements(tenant) -> dict:
             'unit_of_measure': buy.unit_of_measure,
             'preferred_supplier_id': (str(buy.preferred_supplier_id)
                                       if buy.preferred_supplier_id else None),
-            'qty_short': int(round(max(0.0, short))),
+            # Rounded UP (user ruling 2026-12-08): 2.4 short is 3 to buy — rounded to
+            # the nearest, it ordered 2 and the job stayed short.
+            'qty_short': math.ceil(round(max(0.0, short), 6)),
             'forecast_short': round(forecast_short, 2),
             'safety_stock': safety,
             'need_by': nb,

@@ -3089,6 +3089,12 @@ export type CycleCountVariance = {
     * `UNKNOWN` - Not known
      */
   reason: CycleCountVarianceReasonEnum | BlankEnum;
+  moved_since?: /**
+   * The lot was moved off the counted location while the count was open: it wasn't here to count, so applying leaves it alone.
+   *
+   * @default false
+   */
+  boolean | undefined;
 };
 export type CycleCountVarianceEnum =
   /**
@@ -21968,6 +21974,7 @@ const CycleCountVariance = z.object({
   tolerance: z.number(),
   within_tolerance: z.boolean(),
   reason: z.union([CycleCountVarianceReasonEnum, BlankEnum]),
+  moved_since: z.boolean().optional().default(false),
 });
 const CycleCount = z.object({
   id: z.string().uuid(),

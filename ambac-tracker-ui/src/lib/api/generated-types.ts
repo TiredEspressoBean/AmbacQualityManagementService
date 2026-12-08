@@ -25155,6 +25155,11 @@ export interface components {
              *     * `UNKNOWN` - Not known
              */
             reason: components["schemas"]["CycleCountVarianceReasonEnum"] | components["schemas"]["BlankEnum"];
+            /**
+             * @description The lot was moved off the counted location while the count was open: it wasn't here to count, so applying leaves it alone.
+             * @default false
+             */
+            moved_since: boolean;
         };
         /**
          * @description * `SHORT` - Short

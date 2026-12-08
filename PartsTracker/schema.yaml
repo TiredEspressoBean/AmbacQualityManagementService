@@ -59024,6 +59024,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CycleCountVarianceReasonEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        moved_since:
+          type: boolean
+          default: false
+          description: 'The lot was moved off the counted location while the count
+            was open: it wasn''t here to count, so applying leaves it alone.'
       required:
       - abc_class
       - counted

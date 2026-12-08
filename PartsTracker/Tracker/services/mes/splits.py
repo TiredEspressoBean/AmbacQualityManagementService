@@ -49,6 +49,49 @@ class RejoinResult:
     prior_reason: str | None  # the retained split reason (genealogy), if any
 
 
+def move_split_part_to_rework(part, target, user, *, why: str):
+    """Move a part that is already off its lot to the rework step, the way the split
+    path does (its open visit ends ROLLED_BACK, a new visit opens at the target), after
+    the rework step's visit cap: past it the part goes along the escalation route to
+    MRB instead, held with a decision. With no escalation route the cap refuses and
+    the part stays where it is for a person to route. Returns the step it went to, or
+    None. One move for both callers — a disposition's rework, and a rework split of a
+    part already split — so neither strands a part the other would have moved."""
+    from Tracker.models import StepExecution, StepTransitionLog
+    from Tracker.services.qms.mrb import open_for_escalation
+
+    try:
+        dest = part._check_cycle_limit(target)
+    except ValueError:
+        logger.info("Part %s past the rework cap with no escalation route; left for "
+                    "manual routing (%s)", part.id, why)
+        return None
+    with transaction.atomic():
+        StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
+            part=part, exited_at__isnull=True,
+            status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
+                status='ROLLED_BACK', exited_at=timezone.now())
+        from Tracker.services.mes.optional_usage import note_skipped_draw
+        note_skipped_draw(part, part.step, why)
+        part.step = dest
+        part.save(update_fields=['step'])
+        visit = StepExecution.get_visit_count_for_update(part, dest) + 1
+        # Not the decider's: the rework waits for whoever the step's revisit rule names
+        # (usually nobody — anyone can pick it up). The decider is on the transition log.
+        from Tracker.services.mes.parts import _get_operator_for_step
+        new_exec = StepExecution.objects.create(
+            part=part, step=dest, visit_number=visit, status='PENDING',
+            assigned_to=_get_operator_for_step(part, dest, visit))
+        from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
+        evaluate_substep_sampling(new_exec)
+        StepTransitionLog.objects.create(part=part, step=dest, operator=user)
+        escalated = getattr(part, '_escalated_from', None)
+        if escalated is not None:
+            open_for_escalation(part, capped_step=escalated[0], visits=escalated[1])
+    logger.info("Routed split part %s to %s (%s)", part.id, dest.id, why)
+    return dest
+
+
 def split_part_from_lot(
     *,
     part: "Parts",
@@ -111,10 +154,18 @@ def split_part_from_lot(
                 part.lot_split_reason = PartSplitReason.SCRAP
                 part.save(update_fields=['lot_split_reason'])
                 _scrap_split_part(part)
+            # REWORK of a part already off its lot: it isn't split again, but it still
+            # goes to the rework step — reported "already split" and never moved, it was
+            # stranded while its NCR said rework (inventory hunt 2026-12-08 #3).
+            moved = None
+            if (reason == PartSplitReason.REWORK and rework_target_step is not None
+                    and part.step_id != rework_target_step.id):
+                moved = move_split_part_to_rework(part, rework_target_step, user,
+                                                  why=notes or "sent to rework")
             return SplitResult(
                 part_id=str(part.id),
                 reason=part.lot_split_reason or reason,
-                moved_to_step_id=None,
+                moved_to_step_id=str(moved.id) if moved is not None else None,
                 already_split=True,
             )
 

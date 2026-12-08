@@ -777,7 +777,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         # On hand: ACCEPTED and IN_USE. The Materials tab read ACCEPTED only and hid
         # partly drawn lots (supply round 1, S12).
         if self.request.query_params.get('on_hand') in ('true', '1'):
-            qs = qs.filter(status__in=['ACCEPTED', 'IN_USE'])
+            qs = qs.filter(status__in=MaterialLot.ON_HAND_STATUSES)
         # Late deliveries: ON_ORDER lots past (overdue), or within DUE_SOON_DAYS of
         # (due_soon), their promised date; `late` is both. The plant's day, not UTC's.
         delivery = self.request.query_params.get('delivery')

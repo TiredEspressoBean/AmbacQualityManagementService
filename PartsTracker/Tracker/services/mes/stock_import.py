@@ -152,6 +152,12 @@ def _apply(tenant, fields: dict, user=None) -> str:
             fields = {**fields, "received_date": tenant_today(tenant)}
         else:
             fields = {k: v for k, v in fields.items() if k != "received_date"}
+    if existing is not None:
+        # A blank date on a re-upload is "not given", as a blank received date is (S16):
+        # an expiry the system filled in (shelf life) read as changed to blank, and the
+        # row was refused (inventory hunt 2026-12-08 #13).
+        fields = {k: v for k, v in fields.items()
+                  if not (k in ("manufacture_date", "expiration_date") and v is None)}
     if existing is None:
         try:
             with transaction.atomic():
@@ -202,10 +208,26 @@ def import_stock_rows(*, tenant, rows: list[dict], user=None) -> dict:
     row is reported and skipped. Returns counts plus a per-row report."""
     counts = {CREATED: 0, UPDATED: 0, UNCHANGED: 0, IN_USE: 0, ERROR: 0}
     report = []
+    # One lot number twice in a sheet: refused, every row of it, naming them (user ruling
+    # 2026-12-08) — the last row silently won before.
+    seen: dict = {}
+    for n, row in enumerate(rows, start=1):
+        number = _text(row.get("lot_number")).upper()
+        if number:
+            seen.setdefault(number, []).append(n)
+    repeated = {k: v for k, v in seen.items() if len(v) > 1}
     for n, row in enumerate(rows, start=1):
         if not any(_text(v) for v in row.values()):
             continue  # a blank line in the sheet
         entry = {"row": n, "lot_number": _text(row.get("lot_number")), "detail": ""}
+        dupes = repeated.get(entry["lot_number"].upper())
+        if dupes:
+            entry["outcome"] = ERROR
+            entry["detail"] = (f"Lot number {entry['lot_number']} is on rows "
+                               f"{', '.join(map(str, dupes[:-1]))} and {dupes[-1]} — one row per lot")
+            counts[ERROR] += 1
+            report.append(entry)
+            continue
         try:
             entry["outcome"] = _apply(tenant, _read(tenant, row), user)
             if entry["outcome"] == IN_USE:

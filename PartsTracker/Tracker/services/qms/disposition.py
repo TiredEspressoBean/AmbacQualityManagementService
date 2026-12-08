@@ -623,44 +623,11 @@ def route_part_to_rework_if_needed(disposition: QuarantineDisposition, user) -> 
 
 
 def _move_split_part_to_rework(part, target, user, disposition) -> None:
-    """Move a part that is already off its lot to the rework step, the way the split
-    path does (its open visit ends ROLLED_BACK, a new visit opens at the target), after
-    the rework step's visit cap: past it the part goes along the escalation route to
-    MRB instead, held with a decision. With no escalation route the cap refuses and
-    the part stays REWORK_NEEDED for a person to route."""
-    from Tracker.models import StepExecution, StepTransitionLog
-    from Tracker.services.qms.mrb import open_for_escalation
-
-    try:
-        dest = part._check_cycle_limit(target)
-    except ValueError:
-        logger.info("Part %s past the rework cap with no escalation route; left for "
-                    "manual routing (disposition %s)", part.id, disposition.pk)
-        return
-    with transaction.atomic():
-        StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-            part=part, exited_at__isnull=True,
-            status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
-                status='ROLLED_BACK', exited_at=timezone.now())
-        from Tracker.services.mes.optional_usage import note_skipped_draw
-        note_skipped_draw(part, part.step, f"rework from disposition {disposition.disposition_number}")
-        part.step = dest
-        part.save(update_fields=['step'])
-        visit = StepExecution.get_visit_count_for_update(part, dest) + 1
-        # Not the decider's: the rework waits for whoever the step's revisit rule names
-        # (usually nobody — anyone can pick it up). The decider is on the transition log.
-        from Tracker.services.mes.parts import _get_operator_for_step
-        new_exec = StepExecution.objects.create(
-            part=part, step=dest, visit_number=visit, status='PENDING',
-            assigned_to=_get_operator_for_step(part, dest, visit))
-        from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
-        evaluate_substep_sampling(new_exec)
-        StepTransitionLog.objects.create(part=part, step=dest, operator=user)
-        escalated = getattr(part, '_escalated_from', None)
-        if escalated is not None:
-            open_for_escalation(part, capped_step=escalated[0], visits=escalated[1])
-    logger.info("Routed split part %s to %s from disposition %s",
-                part.id, dest.id, disposition.pk)
+    """Move a part already off its lot to the rework step (services.mes.splits.
+    move_split_part_to_rework — the manual split path uses the same move)."""
+    from Tracker.services.mes.splits import move_split_part_to_rework
+    move_split_part_to_rework(part, target, user,
+                              why=f"rework from disposition {disposition.disposition_number}")
 
 
 def record_scrap_verification(disposition, user, *, verified: bool) -> None:

@@ -124,7 +124,9 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
 
     onhand: dict = {}                      # purchased lots only; see `recovered` above
     for row in (MaterialLot.objects
-                .filter(archived=False, tenant=tenant, status__in=('ACCEPTED', 'IN_USE'))
+                # Our own stock: one pool netted across every job here, so a customer's
+                # free-issue lot can't be in it (it covers only its owner's job).
+                .filter(archived=False, tenant=tenant).on_hand().our_stock()
                 .values('material', 'material_type')
                 .annotate(q=Sum('quantity_remaining'))):
         if row['material'] is None and row['material_type'] is None:
@@ -440,13 +442,16 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
                     'qty': m['needed'], 'station': st['name'], 'erp_id': job['erp_id'],
                     'step_name': job['step_name'], 'staged': bool(job.get('staged_at')),
                 })
+                row.setdefault('jobs', set()).add((job['work_order_id'], job['step_id']))
 
-    # Re-plan each subject's lots against the combined quantity.
+    # Re-plan each subject's lots against the combined quantity — without holding the
+    # sheet's own picks against it: what its jobs already have in their totes is theirs
+    # (S5, the staging list's rule; a reprint read short for stock it had picked).
     out = []
     for key, row in rows.items():
         name = row['material']
         needed = Decimal(str(row['needed']))
-        plan = plan_draw(key, tenant, needed)
+        plan = plan_draw(key, tenant, needed, exclude_job=sorted(row.pop('jobs', ())))
         planned = sum(Decimal(str(p['take'])) for p in plan)
         out.append({
             'material': name,

@@ -116,19 +116,21 @@ def _usable_lots(item, tenant, customer_id=None):
     # whole point of having reserved. Netting therefore lives in `plan_draw`, which
     # makes suggestions, not in the path that draws stock down.
     base = MaterialLot.objects.filter(archived=False,
-        tenant=tenant, **item_filter(item),
-        status__in=('ACCEPTED', 'IN_USE'), quantity_remaining__gt=0,
-    )
+        tenant=tenant, **item_filter(item), quantity_remaining__gt=0,
+    ).on_hand()
     order = (F('expiration_date').asc(nulls_last=True), 'received_date')
+    # The customer's own lots first, then ours (MaterialLot.our_stock is which lots; the
+    # order — theirs first — is the draw's).
     theirs = list(base.filter(owner_id=customer_id).order_by(*order)) if customer_id else []
-    return theirs + list(base.filter(owner__isnull=True).order_by(*order))
+    return theirs + list(base.our_stock().order_by(*order))
 
 
 def reserved_by_lot(item, tenant, exclude_job=None) -> dict:
     """`{lot_id: quantity}` picked to a bench and not yet consumed, per lot.
 
-    `exclude_job` = `(work_order_id, step_id)`: a job's own pick isn't held against it —
-    it read SHORT for what was in its own tote, and "substituted" (supply round 1, S5).
+    `exclude_job` = `(work_order_id, step_id)`, or a list of them: a job's own pick isn't
+    held against it — it read SHORT for what was in its own tote, and "substituted"
+    (supply round 1, S5). A list is a sheet covering several jobs (`consolidated_pick`).
     Each entry counts what's left of it after consumption drew some (`issued`, S17).
 
     Read out of `MaterialStagingLine.picked_lots`, which is what the picker actually
@@ -141,8 +143,10 @@ def reserved_by_lot(item, tenant, exclude_job=None) -> dict:
     # tenant-safe: explicit tenant filter
     rows = (MaterialStagingLine.objects
             .filter(archived=False, tenant=tenant, issued_at__isnull=True, **item_filter(item)))
-    if exclude_job is not None:
-        rows = rows.exclude(staging__work_order_id=exclude_job[0], staging__step_id=exclude_job[1])
+    if exclude_job:
+        jobs = [exclude_job] if isinstance(exclude_job, tuple) else list(exclude_job)
+        for wo_id, step_id in jobs:
+            rows = rows.exclude(staging__work_order_id=wo_id, staging__step_id=step_id)
     for row in rows.values_list('picked_lots', flat=True):
         for entry in (row or []):
             lot_id = entry.get('lot_id')
@@ -181,8 +185,8 @@ def available_quantity(material_id, tenant) -> Decimal:
 
     # tenant-safe: explicit tenant filter
     on_hand = (MaterialLot.objects
-               .filter(archived=False, tenant=tenant, material_id=material_id,
-                       status__in=('ACCEPTED', 'IN_USE'), owner__isnull=True)
+               .filter(archived=False, tenant=tenant, material_id=material_id)
+               .on_hand().our_stock()
                .aggregate(q=Sum('quantity_remaining'))['q'])
     return max(Decimal('0'), Decimal(str(on_hand or 0)) - reserved_quantity(material_id, tenant))
 
@@ -283,7 +287,9 @@ def consume_for_step(part, step, operator, bom_cache: dict | None = None
             # findings and the rebuild plan.
             from Tracker.services.mes import optional_usage
             if questions is None:
-                questions = optional_usage.questions_for_step(step)
+                # By the line in force: a question names a line id, and a released
+                # revision's lines are copies with new ids (inventory hunt #6).
+                questions = optional_usage.questions_in_force(step, cache)
             share = Decimal(str(line.quantity))
             needed = Decimal('0')
             at_rate = False
@@ -343,8 +349,8 @@ def _draw(part, step, item, needed, operator, result, customer_id, preferred=())
     # that no longer qualifies is passed over for the job's pick, then FEFO.
     ids = [p for p in preferred if p]
     by_id = {str(l.id): l for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in=ids, archived=False, status__in=('ACCEPTED', 'IN_USE'),
-        quantity_remaining__gt=0, **item_filter(item.key))} if ids else {}
+        tenant=tenant, id__in=ids, archived=False,
+        quantity_remaining__gt=0, **item_filter(item.key)).on_hand()} if ids else {}
     named = [by_id[str(p)] for p in dict.fromkeys(ids) if str(p) in by_id]
     # Prefer the lots the picker actually put in the tote over re-deriving FEFO.
     # This is the whole point of recording them: the sheet named what the plan
@@ -498,8 +504,7 @@ def _picked_lots_for(part, step, item, tenant) -> list:
     # Only lots still usable: a picked lot held or rejected since the pick is not drawn
     # (supply round 1, S2 — "No draw can take from it").
     by_id = {str(l.id): l for l in MaterialLot.objects.filter(
-        tenant=tenant, id__in=ids, archived=False, status__in=('ACCEPTED', 'IN_USE'),
-        quantity_remaining__gt=0)}
+        tenant=tenant, id__in=ids, archived=False, quantity_remaining__gt=0).on_hand()}
     return [by_id[str(i)] for i in ids if str(i) in by_id]
 
 
@@ -579,7 +584,7 @@ def correct_usage_lot(usage, new_lot, *, user, reason: str):
         raise ValueError("Lot not found")
     if (old.material_id, old.material_type_id) != (new.material_id, new.material_type_id):
         raise ValueError(f"Lot {new.lot_number} is not the same item as {old.lot_number}")
-    if new.archived or new.status not in ('ACCEPTED', 'IN_USE'):
+    if new.archived or new.status not in MaterialLot.ON_HAND_STATUSES:
         raise ValueError(f"Lot {new.lot_number} is {new.get_status_display().lower()}, not stock that can be used")
     if new.owner_id != old.owner_id:
         raise ValueError(f"Lot {new.lot_number} belongs to someone else than {old.lot_number} does")

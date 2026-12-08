@@ -1098,7 +1098,7 @@ class CompanyViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, 
             # (owned by them, sent for their job) and returned cores are recorded with
             # the customer as supplier, which put customers on the scorecard.
             bought = MaterialLot.objects.filter(  # tenant-safe: correlated to a scoped company
-                supplier=OuterRef('pk'), owner__isnull=True, holds_cores=False)
+                supplier=OuterRef('pk'), holds_cores=False).our_stock()
             qs = qs.filter(Q(Exists(bought)) | Q(qualifications__isnull=False)
                            | Q(outside_process_shipments__isnull=False)).distinct()
         return qs

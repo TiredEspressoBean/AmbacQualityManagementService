@@ -45,6 +45,10 @@ class CycleCountVarianceSerializer(CycleCountLineSerializer):
         help_text="False: a miss — usually recounted; applying it anyway needs a note.")
     reason = serializers.ChoiceField(choices=[('', '—'), *COUNT_REASONS], allow_blank=True,
                                      help_text="Why the record was off, given when applied.")
+    moved_since = serializers.BooleanField(
+        default=False,
+        help_text="The lot was moved off the counted location while the count was open: "
+                  "it wasn't here to count, so applying leaves it alone.")
 
 
 class ApplyCountSerializer(serializers.Serializer):

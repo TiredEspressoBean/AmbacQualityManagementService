@@ -28,7 +28,7 @@ from decimal import Decimal
 
 # On-hand is usable stock; incoming is inbound and not yet usable. They must stay
 # disjoint or accepted stock is counted twice — once as held, once as promised.
-_ON_HAND_STATUSES = ('ACCEPTED', 'IN_USE')
+from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as _ON_HAND_STATUSES  # noqa: E402
 _TERMINAL_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
 
 
@@ -196,8 +196,7 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     on_hand: dict = {}
     # Our stock only: customer property covers only its owner's work, which this
     # aggregate view can't attribute — undercounting is the safe side for a capacity gate.
-    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant, status__in=_ON_HAND_STATUSES,
-                                         owner__isnull=True)
+    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand().our_stock()
               .filter(lot_scope)
               .values('material_id', 'material_type_id', 'quantity_remaining')):
         k = _key(r)
@@ -214,8 +213,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
         from Tracker.services.core.clock import tenant_today
         today = tenant_today(tenant)
     # Our supply only, as on hand is: a customer's lot is theirs, drawn for their job.
-    for lot in (MaterialLot.objects.filter(archived=False, owner__isnull=True,
-            tenant=tenant, promised_date__isnull=False, quantity_remaining__gt=0)
+    for lot in (MaterialLot.objects.filter(archived=False,
+            tenant=tenant, promised_date__isnull=False, quantity_remaining__gt=0).our_stock()
             .filter(lot_scope)
             .exclude(status__in=_ON_HAND_STATUSES + _TERMINAL_STATUSES + ('QUARANTINE',))  # held: not supply
             .values('material_id', 'material_type_id', 'promised_date',

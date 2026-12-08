@@ -59,8 +59,8 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
     # The lots received — not the pieces split off them (a partial reject, an issue),
     # which counted as more lots from the supplier.
     lots = (MaterialLot.objects  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
-            .filter(archived=False, supplier=supplier, owner__isnull=True, received_date__isnull=False,
-                    parent_lot__isnull=True)
+            .filter(archived=False, supplier=supplier, received_date__isnull=False,
+                    parent_lot__isnull=True).our_stock()
             .exclude(status__in=["ON_ORDER", "CANCELLED"]))
     received = lots.count()
     # The inspection's outcome, not where the lot is now: an accepted lot goes on to

@@ -322,6 +322,7 @@ export function CycleCountPage() {
                                             <td className={`py-2 pr-3 ${WHAT[v.variance]?.tone ?? ""}`}>
                                                 {WHAT[v.variance]?.label ?? v.variance}
                                                 {v.variance === "FOUND_HERE" && v.system_location ? <span className="text-xs text-muted-foreground"> · UQMES had it at {v.system_location}</span> : null}
+                                                {v.moved_since ? <span className="text-xs text-warning"> · moved off this location since the count started — applying leaves it alone</span> : null}
                                             </td>
                                             {/* Within its ABC class's tolerance, or a miss to recount. */}
                                             <td className="py-2 text-xs">

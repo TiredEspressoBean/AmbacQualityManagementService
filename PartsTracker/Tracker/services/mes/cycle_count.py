@@ -45,8 +45,8 @@ GONE = ("SCRAPPED", "CANCELLED", "SHIPPED", "DISMANTLED", "RMA_CLOSED")
 # Stock a count can adjust: accepted and partly drawn lots. A rejected, held or still-in-
 # receiving lot at the location can't be adjusted (adjust_quantity refuses it), and one
 # such line failed the whole apply (supply round 1, S3); its quantity is settled by its
-# disposition or its inspection, not a count.
-COUNTABLE_LOT_STATUSES = ("ACCEPTED", "IN_USE")
+# disposition or its inspection, not a count. The on-hand set (MaterialLot.on_hand).
+from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as COUNTABLE_LOT_STATUSES  # noqa: E402
 
 
 def _num(v):
@@ -91,7 +91,7 @@ def start_count(tenant, user, *, location=None, material=None, part_type=None, b
         if CycleCount.objects.filter(tenant=tenant, location=loc, status="OPEN").exists():  # tenant-safe: explicit tenant filter
             raise ValueError(f"{loc.name} already has a count open — finish or submit it first.")
         lots = (MaterialLot.objects.filter(tenant=tenant, archived=False, location=loc,  # tenant-safe: explicit tenant filter
-                                           quantity_remaining__gt=0, status__in=COUNTABLE_LOT_STATUSES)
+                                           quantity_remaining__gt=0).on_hand()
                 .select_related("location").order_by("lot_number"))
         parts = (Parts.objects.filter(tenant=tenant, archived=False, location=loc)  # tenant-safe: explicit tenant filter
                  .exclude(part_status__in=GONE).select_related("part_type", "location").order_by("ERP_id"))
@@ -103,7 +103,7 @@ def start_count(tenant, user, *, location=None, material=None, part_type=None, b
         if CycleCount.objects.filter(tenant=tenant, material=mat, status="OPEN").exists():  # tenant-safe: explicit tenant filter
             raise ValueError(f"{mat.name} already has a count open — finish or submit it first.")
         lots = (MaterialLot.objects.filter(tenant=tenant, archived=False, material=mat,  # tenant-safe: explicit tenant filter
-                                           quantity_remaining__gt=0, status__in=COUNTABLE_LOT_STATUSES, location__isnull=False)
+                                           quantity_remaining__gt=0, location__isnull=False).on_hand()
                 .select_related("location").order_by("location__name", "lot_number"))
         parts = Parts.objects.none()
         scope = {"material": mat}
@@ -115,7 +115,7 @@ def start_count(tenant, user, *, location=None, material=None, part_type=None, b
             raise ValueError(f"{pt.name} already has a count open — finish or submit it first.")
         # Stock in a location: units on the floor in a work cell aren't stock to count.
         lots = (MaterialLot.objects.filter(tenant=tenant, archived=False, material_type=pt,  # tenant-safe: explicit tenant filter
-                                           quantity_remaining__gt=0, status__in=COUNTABLE_LOT_STATUSES, location__isnull=False)
+                                           quantity_remaining__gt=0, location__isnull=False).on_hand()
                 .select_related("location").order_by("location__name", "lot_number"))
         parts = (Parts.objects.filter(tenant=tenant, archived=False, part_type=pt, location__isnull=False)  # tenant-safe: explicit tenant filter
                  .exclude(part_status__in=GONE).select_related("part_type", "location")
@@ -155,7 +155,18 @@ def record_count(count, entries: list[dict]):
                        .select_related("location").first())
                 if obj is None:
                     raise ValueError("A lot in this count wasn't found.")
+                # Only stock a count can adjust — the snapshot's rule. A rejected, held or
+                # used-up lot found here failed the apply and blocked the whole count
+                # (inventory hunt 2026-12-08 #9, the found-lot path of S3).
+                if obj.status not in COUNTABLE_LOT_STATUSES:
+                    raise ValueError(
+                        f"Lot {obj.lot_number} is {obj.get_status_display().lower()} — a count "
+                        "can't take it; its quantity is settled by its inspection or disposition. "
+                        "Note where it was found instead.")
                 line = _lot_line(obj, found=True)
+                # What the system held when it was scanned: applied as the difference
+                # from this, so a draw between the scan and the apply isn't undone (#8).
+                line["system_at_scan"] = float(obj.quantity_remaining)
             else:
                 obj = (Parts.objects.filter(tenant=count.tenant, pk=e["id"])  # tenant-safe: explicit tenant filter
                        .select_related("part_type", "location").first())
@@ -231,9 +242,19 @@ def send_back(count, user, reason: str):
 def variances(count) -> list[dict]:
     """Every line that doesn't match, with what kind of difference it is — and, by its
     item's ABC class, whether that's still within tolerance (services/mes/count_cadence)."""
+    from Tracker.models import MaterialLot
     from Tracker.services.mes.count_cadence import count_policy, judge, line_classes
     policy = count_policy(count.tenant)
     classes = line_classes(count.tenant, count.lines)
+    # Where each listed lot is now. One moved off the counted location while the count
+    # was open (needed on the line, say) wasn't here to count: the count says nothing
+    # about it, so it's flagged for the lead and left alone when applied — it was
+    # zeroed wherever it had gone (inventory hunt 2026-12-08 #7).
+    now_at = {}
+    if count.status != "APPLIED":
+        listed = [l["id"] for l in count.lines if l.get("kind") == "LOT" and not l.get("found_here")]
+        now_at = {str(i): (str(loc) if loc else None) for i, loc in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=count.tenant, pk__in=listed).values_list("id", "location_id")}
     out = []
     for line in count.lines:
         expected = float(line.get("expected") or 0)
@@ -255,9 +276,13 @@ def variances(count) -> list[dict]:
             else:
                 cls = classes.get((line.get("kind"), str(line.get("id"))), "C")
                 within, tol = judge(line, cls, policy)
+            moved = bool(line.get("moved_since")) or (
+                line.get("kind") == "LOT" and not line.get("found_here")
+                and str(line["id"]) in now_at
+                and now_at[str(line["id"])] != line.get("location_id"))
             out.append({**line, "difference": counted - expected, "variance": kind,
                         "abc_class": cls, "tolerance": tol, "within_tolerance": within,
-                        "reason": line.get("reason") or ""})
+                        "reason": line.get("reason") or "", "moved_since": moved})
     return out
 
 
@@ -300,6 +325,7 @@ def apply_count(count, user, note: str = "", reasons: dict | None = None):
     why = f"Cycle count {count.count_number} of {count.scope_name}"
     places = {str(l.id): l for l in StorageLocation.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=count.tenant, pk__in={v.get("found_at") for v in diffs if v.get("found_at")})}
+    moved_ids: set = set()
     with transaction.atomic():
         for v in diffs:
             to = places.get(v.get("found_at") or "") if v["variance"] == "FOUND_HERE" else None
@@ -307,10 +333,18 @@ def apply_count(count, user, note: str = "", reasons: dict | None = None):
                 lot = MaterialLot.objects.filter(tenant=count.tenant, pk=v["id"]).first()  # tenant-safe: explicit tenant filter
                 if lot is None:
                     continue
+                if v.get("moved_since"):
+                    moved_ids.add(str(v["id"]))
+                    continue   # not here any more: the count says nothing about it (#7)
                 if v["variance"] == "FOUND_HERE":
                     if to is not None and lot.location_id != to.id:
                         lot = move_lot(lot, to=to, user=user, reason=why)
-                    new = Decimal(str(v["counted"]))
+                    # The difference from what the system held at the scan, applied to
+                    # what's left now: an absolute count undid draws made since (#8).
+                    at_scan = v.get("system_at_scan")
+                    new = (max(Decimal("0"), lot.quantity_remaining
+                               + Decimal(str(v["counted"])) - Decimal(str(at_scan)))
+                           if at_scan is not None else Decimal(str(v["counted"])))
                 else:
                     new = max(Decimal("0"), lot.quantity_remaining + Decimal(str(v["difference"])))
                 if new != lot.quantity_remaining:
@@ -329,6 +363,8 @@ def apply_count(count, user, note: str = "", reasons: dict | None = None):
             code = reasons.get(f"{line['kind']}:{line['id']}")
             if code in REASON_CODES:
                 line["reason"] = code
+            if line.get("kind") == "LOT" and str(line.get("id")) in moved_ids:
+                line["moved_since"] = True   # left alone: kept so the history says why
             if line.get("counted") is not None:
                 cls = classes.get((line.get("kind"), str(line.get("id"))), "C")
                 within, tol = judge(line, cls, policy)
@@ -381,9 +417,13 @@ def missing_units(tenant) -> list[dict]:
         p = parts.get(line["id"])
         if p is None or p.part_status in GONE:
             continue
-        if moved.get(line["id"]) and moved[line["id"]] > c.applied_at:
+        # Since this count STARTED, not since it was applied: a unit moved, or found by
+        # another count, while this one waited to be applied turned up all the same
+        # (inventory hunt 2026-12-08 #14).
+        since = c.created_at
+        if moved.get(line["id"]) and moved[line["id"]] > since:
             continue
-        if seen_later.get(line["id"]) and seen_later[line["id"]] > c.applied_at:
+        if seen_later.get(line["id"]) and seen_later[line["id"]] > since:
             continue
         out.append({"count_id": c.id, "count_number": c.count_number, "scope": c.scope_name,
                     "applied_at": c.applied_at, "part_id": p.id, "serial": p.ERP_id,
@@ -417,7 +457,7 @@ def to_key(tenant):
     from Tracker.models import CycleCount
     counts = (CycleCount.objects.filter(tenant=tenant, status="APPLIED", erp_keyed_at__isnull=True)  # tenant-safe: explicit tenant filter
               .select_related("location", "material", "part_type", "applied_by").order_by("applied_at"))
-    return [c for c in counts if variances(c)]
+    return [c for c in counts if any(not v.get("moved_since") for v in variances(c))]
 
 
 def mark_keyed(counts, user) -> int:
@@ -461,6 +501,8 @@ def discrepancy_workbook(counts) -> bytes:
         names = {str(l.id): l.name for l in StorageLocation.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=count.tenant, pk__in={v.get("found_at") for v in diffs if v.get("found_at")})}
         for v in diffs:
+            if v.get("moved_since"):
+                continue   # left alone when applied: nothing to key into the ERP
             where = (names.get(v.get("found_at") or "") if v["variance"] == "FOUND_HERE"
                      else v.get("system_location")) or ""
             row = [count.count_number, where, v["label"], v.get("item", ""), v.get("unit", ""),
