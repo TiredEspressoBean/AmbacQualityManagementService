@@ -33,6 +33,7 @@ from django.utils import timezone
 from Tracker.services.qms.acceptance_sampling import compute_sample_plan
 from Tracker.services.qms.receiving_inspection import (
     evaluate_lot_acceptance,
+    plan_snapshot,
     resolve_sampling_ruleset,
 )
 
@@ -288,6 +289,7 @@ def receive_parts_back(shipment, user=None):
             reject_number=sp.reject_number,
             acceptability_constant_k=sp.k,
             variables_characteristic=variables_char,
+            sampling_plan=plan_snapshot(step, shipment.supplier, sp),
         )
 
     return report

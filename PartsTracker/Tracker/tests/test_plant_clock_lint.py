@@ -108,8 +108,10 @@ class PrintedInstantLintTests(SimpleTestCase):
                 (stamp if isinstance(f, models.DateTimeField)
                  else day if isinstance(f, models.DateField) else set()).add(f.name)
         names = sorted(stamp - day, key=len, reverse=True)
+        # `.month` / `.day` read off one too: the traveler's 'M/D' did exactly that and
+        # printed tomorrow for an evening sign-off (reports hunt 2026-12-09, T1).
         printed = re.compile(r"(?:\.|\[')(?:" + "|".join(map(re.escape, names)) + r")(?:'\])?"
-                             r"(?:\.strftime\(|\.isoformat\(\)\[|:%)")
+                             r"(?:\.strftime\(|\.isoformat\(\)\[|:%|\.month\b|\.day\b)")
         found = []
         for rel, text in _source_files():
             for n, line in enumerate(text.splitlines(), start=1):

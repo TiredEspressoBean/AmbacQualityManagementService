@@ -399,6 +399,8 @@ class TrackerShipmentSerializer(serializers.Serializer):
     carrier = serializers.CharField(allow_blank=True)
     tracking_number = serializers.CharField(allow_blank=True)
     serials = serializers.ListField(child=serializers.CharField())
+    # Whether a CoC is offered: the CoC's own rule (shipment_documents.certifiable_items).
+    certifiable = serializers.BooleanField()
 
 
 class CustomerOrderSerializer(serializers.ModelSerializer):
@@ -493,6 +495,10 @@ class CustomerOrderSerializer(serializers.ModelSerializer):
                 'tracking_number': s.tracking_number or '', 'serials': [],
             })
             entry['serials'].append(part.ERP_id)
+            entry.setdefault('_shipment', s)
+        from Tracker.reports.adapters.shipment_documents import certifiable_items
+        for entry in by_shipment.values():
+            entry['certifiable'] = certifiable_items(entry.pop('_shipment')) > 0
         # Newest first; an undated shipment sorts last.
         rows = sorted(by_shipment.values(),
                       key=lambda e: (e['shipped_at'] is not None, e['shipped_at'] or 0), reverse=True)

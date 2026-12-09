@@ -474,6 +474,11 @@ class QualityReports(SecureModel):
     # A non-null k is the "this report is variables" signal for the evaluator.
     acceptability_constant_k = models.FloatField(null=True, blank=True,
         help_text="Z1.9 acceptability constant (k) snapshot; accept when x̄/s index ≥ k.")
+    # The plan the sample was drawn to, as it stood at inspection: the record printed
+    # today's plan name and "receiving_aql", not the standard, AQL and level it used
+    # (reports hunt 2026-12-09, R3).
+    sampling_plan = models.JSONField(default=dict, blank=True,
+        help_text="Snapshot at inspection: plan, standard, aql, inspection_level, severity.")
     variables_characteristic = models.ForeignKey(
         'Tracker.MeasurementDefinition', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='variables_reports',

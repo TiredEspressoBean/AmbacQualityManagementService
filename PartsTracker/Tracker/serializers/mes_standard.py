@@ -894,6 +894,16 @@ class TraceSplitLotSerializer(serializers.Serializer):
     quantity = serializers.FloatField()
 
 
+class TraceShippedLotSerializer(serializers.Serializer):
+    lot_id = serializers.CharField()
+    lot_number = serializers.CharField()
+    quantity = serializers.FloatField()
+    shipment_id = serializers.CharField()
+    shipment = serializers.CharField()
+    shipped_at = serializers.DateTimeField()
+    customer = serializers.CharField()
+
+
 class TraceBackwardSerializer(serializers.Serializer):
     supplier = serializers.CharField(allow_null=True)
     supplier_lot_number = serializers.CharField(allow_null=True)
@@ -910,6 +920,7 @@ class LotTraceSerializer(serializers.Serializer):
     """Where a lot came from, and every part, assembly, order and customer it reached."""
     backward = TraceBackwardSerializer()
     forward = TraceUseSerializer(many=True)
+    shipped = TraceShippedLotSerializer(many=True, help_text="Lots of it shipped to a customer as lots.")
     customers = serializers.ListField(child=serializers.CharField())
 
 

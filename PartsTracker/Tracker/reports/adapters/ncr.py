@@ -93,6 +93,8 @@ class NcrContext(BaseModel):
     created_at: datetime
     closed_at: Optional[datetime] = None
     raised_by: Optional[str] = None
+    # Closed by being combined into another NCR: that one carries its decisions (N1).
+    combined_into: Optional[str] = None
 
     # ---- Where it was found ----
     work_order_erp_id: Optional[str] = None
@@ -220,7 +222,12 @@ class NcrAdapter(ReportAdapter):
             if d.part_id:
                 return d.part.ERP_id
             if d.material_lot_id:
-                qty = f" ({d.quantity:g} pcs)" if d.quantity is not None else ""
+                # In the lot's own stock unit, written normally (N2: "40.0000 pcs" with
+                # "pcs" hard-coded whatever the lot was counted in).
+                from Tracker.reports.adapters.base import quantity_text
+                unit = (d.material_lot.unit_of_measure or "").strip()
+                qty = (f" ({quantity_text(d.quantity)}{' ' + unit if unit else ''})"
+                       if d.quantity is not None else "")
                 return f"Lot {d.material_lot.lot_number}{qty}"
             return "—"
 
@@ -231,6 +238,7 @@ class NcrAdapter(ReportAdapter):
             created_at=ncr.created_at,
             closed_at=ncr.closed_at,
             raised_by=_user_name(ncr.raised_by),
+            combined_into=(ncr.combined_into.ncr_number if ncr.combined_into_id else None),
 
             work_order_erp_id=ncr.work_order.ERP_id if ncr.work_order_id else None,
             step_name=ncr.step.name if ncr.step_id else None,

@@ -101,6 +101,10 @@ class ApprovalContext(BaseModel):
     # (ApprovalResponse.self_approved); the justification is that response's comments.
     self_approved: bool = False
     self_approval_note: str = ""
+    # A rejected plan: who, when, why (C2 — it printed "approval is not required").
+    rejected_by: Optional[str] = None
+    rejected_at: Optional[datetime] = None
+    rejection_note: str = ""
 
 
 class CapaReportContext(BaseModel):
@@ -109,6 +113,9 @@ class CapaReportContext(BaseModel):
     # ---- Header ----
     capa_number: str
     capa_type: str              # CORRECTIVE / PREVENTIVE / CUSTOMER_COMPLAINT / ...
+    # The model's own label for it: the template had a phantom AUDIT_FINDING and no
+    # SUPPLIER (C1).
+    capa_type_label: str = ""
     severity: str               # CRITICAL / MAJOR / MINOR
     status: str                 # OPEN / IN_PROGRESS / PENDING_VERIFICATION / CLOSED / CANCELLED
     initiated_date: date
@@ -302,7 +309,11 @@ class CapaReportAdapter(ReportAdapter):
 
         # ---- Approval ----
         self_approval = _self_approval(capa)
+        rejection = _rejection(capa) if capa.approval_status == "REJECTED" else None
         approval_ctx = ApprovalContext(
+            rejected_by=_user_name(rejection.approver) if rejection else None,
+            rejected_at=rejection.decision_date if rejection else None,
+            rejection_note=((rejection.comments or "").strip() if rejection else ""),
             approval_required=capa.approval_required,
             approval_status=capa.approval_status,
             approved_by=_user_name(capa.approved_by),
@@ -314,6 +325,7 @@ class CapaReportAdapter(ReportAdapter):
         return CapaReportContext(
             capa_number=capa.capa_number,
             capa_type=capa.capa_type,
+            capa_type_label=capa.get_capa_type_display(),
             severity=capa.severity,
             # The status the app shows — derived from tasks, RCA and verification. The
             # stored field lags it (a CAPA in progress printed Open: hunt N2).
@@ -334,6 +346,17 @@ class CapaReportAdapter(ReportAdapter):
 
     def get_filename(self, validated_params) -> str:
         return f"capa_{validated_params.get('id', 'unknown')}.pdf"
+
+
+def _rejection(capa):
+    """The rejecting response on this CAPA's approval requests, latest first — or None."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import ApprovalResponse
+    ct = ContentType.objects.get_for_model(capa.__class__)
+    return (ApprovalResponse.unscoped  # tenant-safe: explicit tenant filter
+            .filter(tenant=capa.tenant, approval_request__content_type=ct,
+                    approval_request__object_id=str(capa.id), decision="REJECTED")
+            .select_related("approver").order_by("-decision_date").first())
 
 
 def _self_approval(capa):

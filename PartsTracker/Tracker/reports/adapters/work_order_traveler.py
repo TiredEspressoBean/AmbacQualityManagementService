@@ -238,9 +238,14 @@ def _short_name(user) -> Optional[str]:
 
 
 def _short_date(dt) -> Optional[str]:
-    """Compact 'M/D' date label from a date/datetime; None if empty."""
+    """Compact 'M/D' date label from a date/datetime, on the plant's clock; None if
+    empty. Read off a stored (UTC) datetime, an evening sign-off in New York printed
+    tomorrow's date (reports hunt 2026-12-09, T1)."""
     if not dt:
         return None
+    if getattr(dt, "tzinfo", None) is not None:
+        from Tracker.services.core.clock import plant_date
+        dt = plant_date(dt)
     return f"{dt.month}/{dt.day}"
 
 
@@ -342,8 +347,11 @@ def _fmt_override(o) -> str:
 
 
 def _fmt_disposition(d) -> str:
-    """A nonconformance and its disposition, e.g. 'DISP-0012 · Use as is · Closed · authorised S. Chen 10/6'."""
-    number = d.disposition_number or "Disposition"
+    """A nonconformance and its disposition, e.g. 'NCR-2026-000012 · Use as is · Closed ·
+    authorised S. Chen 10/6'. The box is "NCR #": the NCR record's number (ruling
+    2026-11-17), the decision's own only when it has none (reports hunt 2026-12-09, T4)."""
+    number = (d.ncr.ncr_number if d.ncr_id and d.ncr.ncr_number else None) \
+        or d.disposition_number or "Disposition"
     kind = d.get_disposition_type_display() if d.disposition_type else "Undecided"
     state = d.get_current_state_display() if hasattr(d, "get_current_state_display") else str(d.current_state)
     text = f"{number} · {kind} · {state}"
@@ -586,8 +594,8 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         # tenant-safe: explicit tenant filter
         return [_fmt_disposition(d) for d in (
             QuarantineDisposition.objects
-            .filter(tenant=tenant, part=part)
-            .select_related("decision_authorized_by")
+            .filter(tenant=tenant, part=part, archived=False)   # deleted ones aren't on the record
+            .select_related("decision_authorized_by", "ncr")
             .order_by("created_at"))]
 
     def _serials(self, wo, tenant) -> dict:
@@ -600,7 +608,8 @@ class WorkOrderTravelerAdapter(ReportAdapter):
               .select_related("step")
               .annotate(open_ncrs=Count(
                   "quarantinedisposition",
-                  filter=~Q(quarantinedisposition__current_state="CLOSED"), distinct=True))
+                  filter=(~Q(quarantinedisposition__current_state="CLOSED")
+                          & Q(quarantinedisposition__archived=False)), distinct=True))
               .order_by("ERP_id"))
         total = qs.count()
         if total < 2:
@@ -643,31 +652,23 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         exec_by_step: dict = {}
         for ex in (
             part.step_executions
-            .select_related("completed_by", "assigned_to")
+            .select_related("completed_by", "assigned_to", "step")
             .order_by("visit_number", "entered_at")
         ):
             exec_by_step[ex.step_id] = ex  # keep the latest visit
 
-        # Keep one report per step: a decided verdict over a PENDING placeholder, and
-        # FAIL over REPAIR over PASS — a visit with a failed report failed, even if a
-        # later report on it passed (013's Flow Calibration printed ACC over its own
-        # FAIL). The latest wins among equals.
-        def _rank(qr):
-            return {"FAIL": 3, "REPAIR": 2, "PASS": 1}.get(getattr(qr, "status", None), 0)
-
+        # One report per step: the verdict of the LATEST visit (the one exec_by_step
+        # keeps), by the rule routing reads — quality_report.visit_verdict: that visit's
+        # live reports (never a superseded or voided one), the worst winning. Ranked
+        # across every visit, a unit that failed visit 1 and passed its re-inspection
+        # printed REJ with visit 1's finding (T2), and a voided false FAIL outranked its
+        # PASS re-capture (T3; reports hunt 2026-12-09).
+        from Tracker.services.qms.quality_report import visit_verdict
         qr_by_step: dict = {}
-        for qr in (
-            QualityReports.objects
-            .filter(tenant=tenant, part=part)
-            .select_related("detected_by", "verified_by")
-            .prefetch_related("personnel_links__user")
-            .order_by("created_at")
-        ):
-            if qr.step_id is None:
-                continue
-            current = qr_by_step.get(qr.step_id)
-            if current is None or _rank(qr) >= _rank(current):
-                qr_by_step[qr.step_id] = qr
+        for step_id, ex in exec_by_step.items():
+            _verdict, qr = visit_verdict(part, ex.step, ex)
+            if qr is not None:
+                qr_by_step[step_id] = qr
 
         # An outside-process visit is inspected on its return, and that report is the
         # shipment's (osp_shipment), not the part's — the link the advancement gate

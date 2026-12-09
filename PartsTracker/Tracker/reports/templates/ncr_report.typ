@@ -63,7 +63,11 @@
   field("Found At", data.step_name),
 
   field("Part Type", data.part_type_name),
-  field("Covers", str(data.decisions.len()) + if data.decisions.len() == 1 { " item" } else { " items" }),
+  field("Covers", if data.at("combined_into", default: none) != none {
+    "Combined into " + data.combined_into
+  } else {
+    str(data.decisions.len()) + if data.decisions.len() == 1 { " item" } else { " items" }
+  }),
 
   // A failed batch cycle's NCR names its load.
   ..if data.batch_load != none {
@@ -251,7 +255,21 @@
 
 = Closure
 
-#if data.state == "CLOSED" [
+#if data.at("combined_into", default: none) != none [
+  // Combined: closed because another NCR took over its parts and decisions — not
+  // because every decision here was carried out (reports hunt 2026-12-09, N1).
+  This NCR was combined into #strong(data.combined_into), which carries its parts and
+  their decisions.
+
+  #v(6pt)
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
+    field("Combined At", fmt-dt(data.closed_at)),
+    field("", none),
+  )
+] else if data.state == "CLOSED" [
   This NCR is closed: every decision under it has been carried out.
 
   #v(6pt)

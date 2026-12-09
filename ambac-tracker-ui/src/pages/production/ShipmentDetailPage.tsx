@@ -68,9 +68,11 @@ export function ShipmentDetailPage() {
                             <Button size="sm" variant="outline" onClick={() => void downloadReport("packing_list", { shipment_id: s.id })}>
                                 <FileText className="mr-1 h-4 w-4" /> Packing list
                             </Button>
-                            {/* A unit going back unrepaired gets no CoC — nothing was done
-                                to it to certify — but the note saying so. */}
-                            {(s.unrepaired_units ?? 0) < s.parts.length + s.lots.length && (
+                            {/* The CoC certifies what we built or worked on and our stock
+                                shipped as supplied; a unit going back unrepaired gets the
+                                note instead, and customer property only the packing list.
+                                The CoC itself refuses on the same count. */}
+                            {(s.certifiable_items ?? 0) > 0 && (
                                 <Button size="sm" variant="outline" onClick={() => void downloadReport("shipment_coc", { shipment_id: s.id })}>
                                     <FileCheck2 className="mr-1 h-4 w-4" /> CoC
                                 </Button>

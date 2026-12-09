@@ -29,6 +29,28 @@ class ShipmentItem(BaseModel):
     serials: list[str] = []        # unit serials, or the lot number for material
 
 
+class SuppliedItem(BaseModel):
+    """Our bought-in stock shipped as it came: certified as received, inspected and
+    shipped as supplied, not as made by us (CoC2)."""
+    item: str
+    lot: str
+    heat: Optional[str] = None
+    quantity: str
+    supplier: Optional[str] = None
+    supplier_lot: Optional[str] = None
+    source: Optional[str] = None   # bought from the manufacturer / a distributor
+    supplier_coc: bool = False     # the supplier's CoC is on file against the lot
+
+
+class CustomerPropertyItem(BaseModel):
+    """The customer's own material going back to them (CoC3): on the packing list
+    with its condition, never on the CoC."""
+    item: str
+    lot: str
+    quantity: str
+    condition: str
+
+
 class DeclinedWork(BaseModel):
     """A repair the customer declined on one of their units: it shipped without it."""
     unit: str                      # serial (our number), as the item list shows it
@@ -60,6 +82,8 @@ class ShipmentDocumentContext(BaseModel):
     # Repairs the customer declined on units in this shipment: the units were rebuilt
     # without them, and the paperwork says so rather than reading as fully repaired.
     declined_work: list[DeclinedWork] = []
+    supplied: list[SuppliedItem] = []
+    customer_property: list[CustomerPropertyItem] = []
     issued_date: date
 
 
@@ -87,13 +111,34 @@ def _name(user) -> Optional[str]:
     return (user.get_full_name() or "").strip() or getattr(user, "email", None)
 
 
+def _returned_unworked(part) -> bool:
+    """A customer's unit going back unrepaired — a declined reman unit, or a returned
+    unit closed without repair (RMA_CLOSED, customer returns 2026-11-30). Nothing was
+    done to it to certify; it gets the "returned as received" note."""
+    from Tracker.reports.adapters.returned_as_received import UNREPAIRED_STATUSES
+    core = getattr(part, "core_role", None)
+    return (core is not None and core.status in UNREPAIRED_STATUSES) or part.part_status == "RMA_CLOSED"
+
+
+def certifiable_items(shipment) -> int:
+    """How many things on `shipment` a CoC certifies: units we built or worked on (CoC1)
+    and our own lots shipped as supplied (CoC2). Customer property going back (CoC3)
+    and units returned unworked aren't certified. The shipment page offers the CoC on
+    this count and the CoC refuses on it, so the button and the document agree
+    (reports hunt 2026-12-09)."""
+    from Tracker.services.mes.shipping import shipment_lots
+    units = sum(1 for p in shipment.parts.select_related("core_role")  # tenant-safe: reverse FK from a scoped shipment
+                if not _returned_unworked(p))
+    return units + sum(1 for lot in shipment_lots(shipment) if not lot.owner_id)
+
+
 def build_shipment_document_context(shipment, tenant, user=None, *,
                                     certifiable_only=False) -> ShipmentDocumentContext:
     """Caller is responsible for tenant filtering on the shipment query.
 
-    `certifiable_only` (the CoC): leave out a customer's unit going back unrepaired —
-    nothing was done to it to certify; it gets the "returned as received" note."""
-    from Tracker.reports.adapters.returned_as_received import UNREPAIRED_STATUSES
+    `certifiable_only` (the CoC): leave out what it doesn't certify — a customer's unit
+    going back unworked, and every lot (ours are certified as supplied, in `supplied`;
+    the customer's own go back as `customer_property`)."""
     groups: dict = {}
     orders: list[str] = []
     kinds: list[str] = []
@@ -103,11 +148,7 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
             "core_role")
             .order_by("ERP_id")):
         core = getattr(p, "core_role", None)
-        if certifiable_only and core is not None and core.status in UNREPAIRED_STATUSES:
-            continue
-        # A customer's returned unit going back unrepaired (RMA_CLOSED): nothing done to
-        # certify, as for a declined reman unit (customer returns, 2026-11-30).
-        if certifiable_only and p.part_status == "RMA_CLOSED":
+        if certifiable_only and _returned_unworked(p):
             continue
         wo = p.work_order
         order = p.order or (wo.related_order if wo is not None else None)
@@ -133,14 +174,27 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
                           quantity=str(len(v)), serials=v)
              for k, v in sorted(groups.items())]
     units = sum(len(v) for v in groups.values())
+    from Tracker.reports.adapters.base import quantity_text
     from Tracker.services.mes.shipping import shipment_lots, shipped_quantity, shipped_date
+    supplied, customer_property = [], []
     for lot in shipment_lots(shipment):
         # What went on this shipment, not the lot's received quantity (supply round 1, S4).
-        went = shipped_quantity(lot, shipment)
-        qty = f"{went:f}".rstrip("0").rstrip(".") if "." in f"{went:f}" else f"{went:f}"
-        items.append(ShipmentItem(part_type=lot.item_name or "Material",
-                                  quantity=f"{qty} {lot.unit_of_measure}".strip(),
-                                  serials=[f"Lot {lot.lot_number}"]))
+        qty = f"{quantity_text(shipped_quantity(lot, shipment))} {lot.unit_of_measure}".strip()
+        name = lot.item_name or "Material"
+        if lot.owner_id:
+            # Theirs, going back: not certified by us (CoC3).
+            customer_property.append(CustomerPropertyItem(
+                item=name, lot=lot.lot_number, quantity=qty, condition=lot.get_status_display()))
+            continue
+        # Ours, as it came: certified as supplied, not as manufactured (CoC2).
+        supplied.append(SuppliedItem(
+            item=name, lot=lot.lot_number, heat=lot.heat_number or None, quantity=qty,
+            supplier=lot.supplier.name if lot.supplier_id else None,
+            supplier_lot=lot.supplier_lot_number or None,
+            source=lot.get_source_type_display() if lot.source_type else None,
+            supplier_coc=bool(lot.certificate_of_conformance)))
+        if not certifiable_only:
+            items.append(ShipmentItem(part_type=name, quantity=qty, serials=[f"Lot {lot.lot_number}"]))
     names = {}
     if declined:
         from Tracker.models import RepairCode
@@ -167,6 +221,8 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
                        and user.has_tenant_perm('approve_disposition', tenant) else None),
         work_done=" or ".join(kinds) if kinds else "manufactured",
         declined_work=[DeclinedWork(unit=u, code=c, name=names.get(c)) for u, c in declined],
+        supplied=supplied,
+        customer_property=customer_property,
         issued_date=tenant_today(tenant),
     )
 
@@ -208,13 +264,13 @@ class ShipmentCocAdapter(_ShipmentAdapter):
         shipment = (CustomerShipment.unscoped.filter(tenant=tenant)
                     .select_related("customer", "shipped_by")
                     .get(id=validated_params["shipment_id"]))
-        ctx = build_shipment_document_context(shipment, tenant, user, certifiable_only=True)
-        if not ctx.items:
+        if not certifiable_items(shipment):
             raise serializers.ValidationError(
                 "Nothing on this shipment can be certified: its units are going back "
-                "unrepaired at the customer's request. Issue the \"returned as received\" "
-                "note instead.")
-        return ctx
+                "unrepaired at the customer's request, or it carries only the customer's "
+                "own material. The packing list and the \"returned as received\" note "
+                "cover those.")
+        return build_shipment_document_context(shipment, tenant, user, certifiable_only=True)
 
     def get_filename(self, validated_params) -> str:
         return f"coc_{validated_params.get('shipment_id', 'unknown')}.pdf"

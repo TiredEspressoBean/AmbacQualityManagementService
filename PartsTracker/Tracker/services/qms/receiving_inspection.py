@@ -109,6 +109,24 @@ def _plan_for(lot, step):
     )
 
 
+STANDARD_NAMES = {"C0": "C=0 (Squeglia)", "Z14": "ANSI/ASQ Z1.4", "Z19": "ANSI/ASQ Z1.9"}
+
+
+def plan_snapshot(step, supplier, sp) -> dict:
+    """The plan as it stood when the sample was drawn, for the record (R3): the plan's
+    name, the standard, AQL, level and the switching severity — none of which the
+    report kept, so a renamed plan or a changed AQL rewrote what the record said. A
+    receiving inspection and an outside-process return inspection both keep it."""
+    rs = resolve_sampling_ruleset(step, supplier)
+    return {
+        "plan": step.name,
+        "standard": STANDARD_NAMES.get(sp.strategy, sp.strategy),
+        "aql": float(rs.aql) if rs and rs.aql is not None else 1.0,   # as _plan_for reads it
+        "inspection_level": sp.inspection_level,
+        "severity": sp.severity,
+    }
+
+
 def sample_plan_for_lot(lot):
     """Resolve + compute the sample plan for a lot (read-only; used by the endpoint)."""
     step = resolve_receiving_step_for_lot(lot)
@@ -613,6 +631,7 @@ def open_inspection(lot, user, *, attribute: bool = True):
             reject_number=sp.reject_number,
             acceptability_constant_k=sp.k,
             variables_characteristic=variables_char,
+            sampling_plan=plan_snapshot(step, lot.supplier, sp),
         )
         # The inspector is who detects: lists reading the detector (a receiving FAIL's,
         # the inspector's day) see them as for any other report.

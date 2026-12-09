@@ -63,6 +63,20 @@
   )
 ]
 
+// The customer's own material going back to them (CoC3) — never on the CoC.
+#let property = data.at("customer_property", default: ())
+#if property.len() > 0 [
+  #v(8pt)
+  = Customer property returned
+
+  #report-table(
+    (1fr, auto, auto),
+    ("Item · lot", "Condition", "Qty"),
+    property.map(c => ([#text(weight: "semibold")[#c.item] \ #text(size: 8.5pt, fill: muted)[Lot #c.lot]], c.condition, c.quantity)),
+    aligns: (left, left, right),
+  )
+]
+
 #v(18pt)
 
 #signature-block((

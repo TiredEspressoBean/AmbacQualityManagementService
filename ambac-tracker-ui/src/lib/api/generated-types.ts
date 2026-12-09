@@ -25023,6 +25023,7 @@ export interface components {
             readonly parts: components["schemas"]["ShipmentPart"][];
             readonly lots: components["schemas"]["ShipmentLot"][];
             readonly unrepaired_units: number;
+            readonly certifiable_items: number;
             /** @description Whether this record has been voided */
             readonly is_voided: boolean;
             /**
@@ -28185,6 +28186,8 @@ export interface components {
         LotTrace: {
             backward: components["schemas"]["TraceBackward"];
             forward: components["schemas"]["TraceUse"][];
+            /** @description Lots of it shipped to a customer as lots. */
+            shipped: components["schemas"]["TraceShippedLot"][];
             customers: string[];
         };
         MarkKeyedRequest: {
@@ -41614,6 +41617,17 @@ export interface components {
             /** Format: date-time */
             shipped_at: string | null;
         };
+        TraceShippedLot: {
+            lot_id: string;
+            lot_number: string;
+            /** Format: double */
+            quantity: number;
+            shipment_id: string;
+            shipment: string;
+            /** Format: date-time */
+            shipped_at: string;
+            customer: string;
+        };
         TraceSplitLot: {
             lot_id: string;
             lot_number: string;
@@ -41650,6 +41664,7 @@ export interface components {
             carrier: string;
             tracking_number: string;
             serials: string[];
+            certifiable: boolean;
         };
         /** @description One person's one training that needs doing (services.training.TrainingDue). */
         TrainingDueItem: {

@@ -75,6 +75,11 @@ class ReceivingInspectionRecordContext(BaseModel):
     plan_name: Optional[str] = None
     report_number: Optional[str] = None
     strategy: Optional[str] = None
+    # The plan as it stood at inspection (QualityReports.sampling_plan, R3); None on a
+    # report from before the snapshot was kept.
+    aql: Optional[float] = None
+    inspection_level: Optional[str] = None
+    severity: Optional[str] = None
     sample_size: Optional[int] = None
     accept_number: Optional[int] = None
     reject_number: Optional[int] = None
@@ -84,6 +89,11 @@ class ReceivingInspectionRecordContext(BaseModel):
     # unfinished), or None with no inspection
     verdict: Optional[str] = None
     inspected_by: Optional[str] = None
+    # A split child carries the inspection of the lot it came from: that lot's number
+    # (R2). None when the inspection is the lot's own.
+    inspected_as: Optional[str] = None
+    # Why a lot with no inspection is held — it isn't dock-to-stock, it is waiting (R2).
+    held_reasons: list[str] = []
 
     measurements: list[InspectionMeasurementRow] = []
     checklist: list[ChecklistAnswerRow] = []
@@ -118,11 +128,7 @@ def _name(user) -> Optional[str]:
     return (full or "").strip() or getattr(user, "email", None) or getattr(user, "username", None)
 
 
-def _num(v) -> str:
-    if v is None:
-        return ""
-    text = f"{v:f}" if not isinstance(v, float) else repr(v)
-    return text.rstrip("0").rstrip(".") if "." in text else text
+from Tracker.reports.adapters.base import quantity_text as _num  # the one formatter
 
 
 def _spec(defn) -> str:
@@ -139,6 +145,10 @@ def _status_events(lot) -> list[ReleaseEventRow]:
     from auditlog.models import LogEntry
     events = []
     for entry in LogEntry.objects.get_for_object(lot).order_by("timestamp"):
+        # The lot's creation isn't an acceptance: a lot made ACCEPTED (dock-to-stock, a
+        # split child) printed its creator as who accepted it (reports hunt 2026-12-09, R2).
+        if entry.action == LogEntry.Action.CREATE:
+            continue
         change = (entry.changes_dict or {}).get("status") if hasattr(entry, "changes_dict") else None
         if not change or len(change) != 2:
             continue
@@ -154,14 +164,8 @@ def _hold_releases(lot) -> list[ReleaseEventRow]:
     """Receiving holds a person released, with the reason they gave (a concession)."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit
-    from Tracker.services.qms.receiving_inspection import HOLD_SUPPLIER_UNQUALIFIED  # noqa: F401
-    labels = {
-        "SUPPLIER_UNQUALIFIED": "Unqualified supplier", "PART_UNAPPROVED": "Unapproved part",
-        "SHELF_LIFE_EXPIRED": "Shelf life expired", "AWAITING_COC": "Awaiting CoC",
-        "AWAITING_HEAT_NUMBER": "Awaiting heat number", "GAUGE_UNAVAILABLE": "Gauge unavailable",
-        "QUALITY_GATE": "Quality gate", "MANUAL": "Held by hand",
-        "WHOLE_LOT_REJECT_REQUESTED": "Whole-lot reject requested",
-    }
+    # The one map of hold labels (lot_holds.HOLD_LABELS), not a copy that drifts (H2).
+    from Tracker.services.qms.lot_holds import HOLD_LABELS as labels
     # old_value="" is a hold being PLACED (place_manual_hold writes "" → MANUAL), not
     # released: it printed as "Hold released ()" (hunt 2026-11-10, N3).
     edits = RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
@@ -172,12 +176,73 @@ def _hold_releases(lot) -> list[ReleaseEventRow]:
                             by=_name(e.edited_by), at=e.edited_at, note=e.reason) for e in edits]
 
 
+def _signer(sig, tenant) -> Optional[str]:
+    """'Name, YYYY-MM-DD HH:MM' for a stored signature — never its drawing."""
+    if not isinstance(sig, dict):
+        return None
+    who = sig.get("display_name") or sig.get("signer_name") or sig.get("username")
+    when = sig.get("signed_at")
+    if when:
+        from django.utils.dateparse import parse_datetime
+        from Tracker.services.core.clock import plant_datetime
+        moment = parse_datetime(str(when))
+        when = plant_datetime(moment, tenant).strftime("%Y-%m-%d %H:%M") if moment else None
+    if not who and not when:
+        return "Signed" if sig.get("data_uri") or sig.get("confirmed") else None
+    return ", ".join(x for x in (who, when) if x)
+
+
+def _structured_answer(kind, data, tenant) -> str:
+    """A structured capture as words for the record. It printed str() of the JSON —
+    "{'status': 'PASS'}", "{'confirm': True}", signature dicts with their base64
+    drawing and UTC times (reports hunt 2026-12-09, R1). Never a drawing or a raw dict."""
+    if not isinstance(data, dict):
+        return "Recorded"
+    if kind == "status" or "status" in data and len(data) <= 2:
+        return {"PASS": "Pass", "FAIL": "Fail", "PENDING": "Pending",
+                "REPAIR": "Needs repair"}.get(str(data.get("status")).upper(), "Recorded")
+    if kind == "attestation":
+        signed = _signer(data.get("signature"), tenant)
+        if signed:
+            return f"Signed — {signed}"
+        return "Confirmed" if data.get("confirm") or data.get("confirmed") else "Not confirmed"
+    if kind == "signatures":
+        parts = [f"{label} {s}" for label, s in (
+            ("found by", _signer(data.get("detected"), tenant)),
+            ("verified by", _signer(data.get("verified"), tenant))) if s]
+        text = "; ".join(parts) or "Signed"
+        return text[:1].upper() + text[1:]   # not capitalize(): it lowercases the names
+    rows = data.get("rows")
+    if isinstance(rows, list):
+        return f"{len(rows)} recorded" if rows else "None recorded"
+    for key in ("value", "result", "elapsed_seconds"):
+        if data.get(key) not in (None, ""):
+            return str(data[key])
+    return "Recorded"
+
+
 def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectionRecordContext:
     """Caller is responsible for tenant filtering on the MaterialLot query."""
+    from Tracker.services.qms import lot_holds
     from Tracker.services.qms.receiving_inspection import receiving_execution
 
     item = lot.item
+    # A lot split off another was inspected as part of it (reports hunt 2026-12-09, R2):
+    # a piece still following its source (`follows_parent`, split before the decision)
+    # takes the source's inspection whenever it was made; one split off decided stock
+    # takes only the inspection made before the split — a later one didn't look at it.
+    source, cutoff = lot, None
     report = lot.quality_reports.select_related("step", "detected_by").order_by("-created_at").first()
+    while report is None and source.parent_lot_id:
+        if not source.follows_parent:
+            cutoff = source.created_at if cutoff is None else min(cutoff, source.created_at)
+        source = source.parent_lot
+        reports = source.quality_reports.select_related("step", "detected_by")
+        if cutoff is not None:
+            reports = reports.filter(created_at__lte=cutoff)
+        report = reports.order_by("-created_at").first()
+    if report is None:
+        source = lot
 
     measurements = []
     if report is not None:
@@ -191,21 +256,21 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
                 value=value, result="OK" if m.is_within_spec else "OUT"))
 
     checklist = []
-    execution = receiving_execution(lot)
+    execution = receiving_execution(source)
     if execution is None:
         from django.contrib.contenttypes.models import ContentType
         from Tracker.models import StepExecution
         # The run is closed once the lot is decided; the latest one is the inspection.
         execution = (StepExecution.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=lot.tenant, subject_content_type=ContentType.objects.get_for_model(lot.__class__),
-            subject_id=lot.id).order_by("-entered_at").first())
+            subject_id=source.id).order_by("-entered_at").first())
     if execution is not None:
         from Tracker.models import SubstepResponse
         for r in (SubstepResponse.objects.filter(step_execution=execution)  # tenant-safe: FK to a tenant-scoped execution
                   .select_related("substep", "responded_by").order_by("responded_at")):
             answer = r.value_text or ("Document attached" if r.value_document_id else "")
             if not answer and r.value_json:
-                answer = str(r.value_json)
+                answer = _structured_answer(r.kind, r.value_json, lot.tenant)
             checklist.append(ChecklistAnswerRow(
                 question=getattr(r.substep, "title", None) or getattr(r.substep, "name", None) or r.node_id,
                 answer=answer or "—", by=_name(r.responded_by)))
@@ -215,6 +280,7 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
         one, many = {"BOX": ("box", "boxes"), "LB": ("lb", "lb")}[lot.received_as_unit]
         received_as = f"{_num(lot.received_as_quantity)} {one if lot.received_as_quantity == 1 else many}"
 
+    plan = (report.sampling_plan or {}) if report is not None else {}
     events = _hold_releases(lot) + _status_events(lot)
     verdict = report.status if report is not None else None
     # Accepted with the sample unfinished, on an approved reason (N14): no verdict was
@@ -247,9 +313,14 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
                 if lot.erp_po_number else None),
         coc_on_file=bool(lot.certificate_of_conformance),
         status=lot.get_status_display(),
-        plan_name=report.step.name if report is not None and report.step_id else None,
+        # The plan as kept at inspection; a report from before the snapshot falls back
+        # to today's plan name and its sampling method.
+        plan_name=plan.get("plan") or (report.step.name if report is not None and report.step_id else None),
         report_number=report.report_number or None if report is not None else None,
-        strategy=report.sampling_method if report is not None else None,
+        strategy=plan.get("standard") or (report.sampling_method if report is not None else None),
+        aql=plan.get("aql"),
+        inspection_level=plan.get("inspection_level"),
+        severity=plan.get("severity"),
         sample_size=report.sample_size if report is not None else None,
         accept_number=report.accept_number if report is not None else None,
         reject_number=report.reject_number if report is not None else None,
@@ -258,6 +329,10 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
         verdict=verdict,
         # The detector, which on a receiving inspection is the inspector who opened it.
         inspected_by=_name(report.primary_detector) if report is not None else None,
+        inspected_as=source.lot_number if source is not lot else None,
+        held_reasons=([lot_holds.hold_label(c) for c in lot_holds.holds(lot)]
+                      or ([lot.get_status_display()] if lot.status == "QUARANTINE" else []))
+        if report is None else [],
         measurements=measurements,
         checklist=checklist,
         events=events,

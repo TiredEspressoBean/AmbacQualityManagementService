@@ -318,14 +318,14 @@ export function MaterialLotDetailPage() {
                     <CardHeader className="flex min-h-8 flex-row items-center pb-2"><CardTitle className="text-base">Reached</CardTitle></CardHeader>
                     <CardContent className="space-y-2 text-sm">
                         {(trace?.customers.length ?? 0) === 0 ? (
-                            <p className="text-muted-foreground">No customer yet — nothing drawn from this lot has reached an order.</p>
+                            <p className="text-muted-foreground">No customer yet — nothing from this lot has reached an order or shipped.</p>
                         ) : (
                             <div className="flex flex-wrap gap-2">
                                 {trace!.customers.map((c) => <Badge key={c}>{c}</Badge>)}
                             </div>
                         )}
                         <p className="text-xs text-muted-foreground">
-                            Only what a step recorded drawing from this lot appears here.
+                            Only what a step recorded drawing from this lot, or what shipped as a lot, appears here.
                         </p>
                     </CardContent>
                 </Card>
@@ -334,8 +334,26 @@ export function MaterialLotDetailPage() {
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">Where it went</CardTitle></CardHeader>
                 <CardContent>
+                    {(trace?.shipped.length ?? 0) > 0 && (
+                        <div className="mb-3 space-y-1 text-sm">
+                            {/* Shipped as a lot, not drawn into a part. */}
+                            {trace!.shipped.map((sh) => (
+                                <div key={sh.lot_id}>
+                                    <span className="tabular-nums">{sh.quantity} {unit}</span>
+                                    {sh.lot_number !== lot?.lot_number && <span className="text-muted-foreground"> from {sh.lot_number}</span>}
+                                    {" shipped to "}{sh.customer}{" on "}
+                                    <Link to="/production/shipments/$shipmentId" params={{ shipmentId: sh.shipment_id }} className="underline">
+                                        {sh.shipment}
+                                    </Link>
+                                    <span className="text-muted-foreground"> · {formatDate(sh.shipped_at)}</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {(trace?.forward.length ?? 0) === 0 ? (
-                        <p className="text-sm text-muted-foreground">Nothing has been drawn from this lot yet.</p>
+                        (trace?.shipped.length ?? 0) === 0 && (
+                            <p className="text-sm text-muted-foreground">Nothing has been drawn from this lot yet.</p>
+                        )
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">

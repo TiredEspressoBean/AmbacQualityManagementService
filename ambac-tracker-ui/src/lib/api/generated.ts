@@ -2478,6 +2478,7 @@ export type TrackerShipment = {
   carrier: string;
   tracking_number: string;
   serials: Array<string>;
+  certifiable: boolean;
 };
 export type CustomerReturn = {
   id: string;
@@ -2878,6 +2879,7 @@ export type CustomerShipment = {
   parts: Array<ShipmentPart>;
   lots: Array<ShipmentLot>;
   unrepaired_units: number;
+  certifiable_items: number;
   /**
    * Whether this record has been voided
    */
@@ -4982,6 +4984,10 @@ export type LotRejectDispositionEnum =
 export type LotTrace = {
   backward: TraceBackward;
   forward: Array<TraceUse>;
+  /**
+   * Lots of it shipped to a customer as lots.
+   */
+  shipped: Array<TraceShippedLot>;
   customers: Array<string>;
 };
 export type TraceBackward = {
@@ -5027,6 +5033,15 @@ export type TracePart = {
   shipment_id: string | null;
   shipment: string | null;
   shipped_at: string | null;
+};
+export type TraceShippedLot = {
+  lot_id: string;
+  lot_number: string;
+  quantity: number;
+  shipment_id: string;
+  shipment: string;
+  shipped_at: string;
+  customer: string;
 };
 export type MasterWorkbookResult = {
   dry_run: boolean;
@@ -21814,6 +21829,7 @@ const CustomerShipment = z.object({
   parts: z.array(ShipmentPart),
   lots: z.array(ShipmentLot),
   unrepaired_units: z.number().int(),
+  certifiable_items: z.number().int(),
   is_voided: z.boolean(),
   voided_at: z.string().datetime({ offset: true }).nullable(),
   void_reason: z.string(),
@@ -23979,9 +23995,19 @@ const TraceUse = z.object({
   part: TracePart.nullable(),
   built_into: z.array(TracePart),
 });
+const TraceShippedLot = z.object({
+  lot_id: z.string(),
+  lot_number: z.string(),
+  quantity: z.number(),
+  shipment_id: z.string(),
+  shipment: z.string(),
+  shipped_at: z.string().datetime({ offset: true }),
+  customer: z.string(),
+});
 const LotTrace = z.object({
   backward: TraceBackward,
   forward: z.array(TraceUse),
+  shipped: z.array(TraceShippedLot),
   customers: z.array(z.string()),
 });
 const ExpectedReceiptRequest = z.object({
@@ -29103,6 +29129,7 @@ const TrackerShipment = z.object({
   carrier: z.string(),
   tracking_number: z.string(),
   serials: z.array(z.string()),
+  certifiable: z.boolean(),
 });
 const CustomerOrder = z.object({
   id: z.string().uuid(),
@@ -32305,6 +32332,7 @@ export const schemas = {
   TraceBackward,
   TracePart,
   TraceUse,
+  TraceShippedLot,
   LotTrace,
   ExpectedReceiptRequest,
   BulkExpectedReceiptRequest,

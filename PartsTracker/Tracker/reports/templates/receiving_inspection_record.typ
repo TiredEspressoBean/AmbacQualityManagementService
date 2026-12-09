@@ -58,17 +58,29 @@
 
 = Plan and sampling
 
-#if data.report_number == none [
+#if data.report_number == none and data.at("held_reasons", default: ()).len() > 0 [
+  // Held with no inspection: waiting, not dock-to-stock.
+  #text(fill: warn, style: "italic")[
+    Not inspected yet — held: #data.held_reasons.join("; ").
+  ]
+] else if data.report_number == none [
   #text(fill: muted, style: "italic")[
     No receiving inspection was performed — this item has no receiving inspection plan,
     so the lot went to stock on receipt (dock-to-stock).
   ]
 ] else [
+  #if data.at("inspected_as", default: none) != none [
+    #text(size: 9pt, fill: muted)[
+      Split from #data.inspected_as — inspected as part of that lot.
+    ]
+    #v(4pt)
+  ]
   #grid(
     columns: (1fr, 1fr), column-gutter: 16pt, row-gutter: 6pt,
     field("Receiving plan", opt(data.plan_name)),
     field("Inspection report", data.report_number),
-    field("Sampling", opt(data.strategy)),
+    // The plan as it stood at inspection: standard, AQL, level, switching severity.
+    field("Sampling", [#opt(data.strategy)#if data.at("aql", default: none) != none [ · AQL #data.aql]#if data.at("inspection_level", default: none) != none [ · level #data.inspection_level]#if data.at("severity", default: none) != none [ · #lower(data.severity)]]),
     field("Sample size (n)", optn(data.sample_size)),
     if data.k != none { field("Acceptability constant (k)", str(data.k)) }
       else { field("Accept / reject", [Ac #optn(data.accept_number) · Re #optn(data.reject_number)]) },

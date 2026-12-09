@@ -64,6 +64,7 @@ export type TrackerShipment = {
     carrier: string
     tracking_number: string
     serials: string[]
+    certifiable: boolean   // a CoC is offered (the CoC's own rule)
 }
 
 type OrderTrackerProps = {
@@ -333,7 +334,7 @@ export function ExpandableOrderTracker({
                                             {sh.serials.slice(0, SERIALS_SHOWN).join(", ")}
                                             {sh.serials.length > SERIALS_SHOWN && ` +${sh.serials.length - SERIALS_SHOWN} more`}
                                         </p>
-                                        {canExport && (
+                                        {canExport && sh.certifiable && (
                                             <div onClick={(e) => e.stopPropagation()}>
                                                 <ReportButton
                                                     reportType="shipment_coc"

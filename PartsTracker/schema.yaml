@@ -58745,6 +58745,9 @@ components:
         unrepaired_units:
           type: integer
           readOnly: true
+        certifiable_items:
+          type: integer
+          readOnly: true
         is_voided:
           type: boolean
           readOnly: true
@@ -58770,6 +58773,7 @@ components:
         archived:
           type: boolean
       required:
+      - certifiable_items
       - created_at
       - customer
       - customer_name
@@ -65430,6 +65434,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TraceUse'
+        shipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceShippedLot'
+          description: Lots of it shipped to a customer as lots.
         customers:
           type: array
           items:
@@ -65438,6 +65447,7 @@ components:
       - backward
       - customers
       - forward
+      - shipped
     MarkKeyedRequest:
       type: object
       properties:
@@ -91402,6 +91412,33 @@ components:
       - status
       - work_order
       - work_order_id
+    TraceShippedLot:
+      type: object
+      properties:
+        lot_id:
+          type: string
+        lot_number:
+          type: string
+        quantity:
+          type: number
+          format: double
+        shipment_id:
+          type: string
+        shipment:
+          type: string
+        shipped_at:
+          type: string
+          format: date-time
+        customer:
+          type: string
+      required:
+      - customer
+      - lot_id
+      - lot_number
+      - quantity
+      - shipment
+      - shipment_id
+      - shipped_at
     TraceSplitLot:
       type: object
       properties:
@@ -91484,8 +91521,11 @@ components:
           type: array
           items:
             type: string
+        certifiable:
+          type: boolean
       required:
       - carrier
+      - certifiable
       - expected_delivery
       - id
       - serials

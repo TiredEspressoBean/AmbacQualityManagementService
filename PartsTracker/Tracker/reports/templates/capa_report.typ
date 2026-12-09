@@ -78,16 +78,6 @@
   else [ #t ]
 }
 
-// Render human label for CAPA type
-#let capa-type-label(t) = {
-  if t == "CORRECTIVE"          [ Corrective Action ]
-  else if t == "PREVENTIVE"     [ Preventive Action ]
-  else if t == "CUSTOMER_COMPLAINT" [ Customer Complaint ]
-  else if t == "AUDIT_FINDING"  [ Audit Finding ]
-  else if t == "INTERNAL_AUDIT" [ Internal Audit ]
-  else [ #t ]
-}
-
 // Render human label for RCA method
 #let rca-method-label(m) = {
   if m == "FIVE_WHYS"   [ 5 Whys ]
@@ -123,7 +113,8 @@
   column-gutter: 16pt,
   row-gutter: 6pt,
 
-  field("CAPA Type",      capa-type-label(data.capa_type)),
+  // The model's label (C1): a hand-kept list here drifted from the choices.
+  field("CAPA Type",      if data.at("capa_type_label", default: "") != "" { data.capa_type_label } else { data.capa_type }),
   field("Severity",       severity-badge(data.severity)),
 
   field("Initiated By",   data.initiated_by),
@@ -402,7 +393,18 @@
 
 = Approval
 
-#if not data.approval.approval_required [
+#if data.approval.approval_status == "REJECTED" [
+  // Rejection clears approval_required, so this printed "not required" (C2).
+  #notice[
+    *Plan rejected*
+    #if data.approval.at("rejected_by", default: none) != none [ by #data.approval.rejected_by ]
+    #if data.approval.at("rejected_at", default: none) != none [ on #fmt-date(data.approval.rejected_at) ]
+    #if data.approval.at("rejection_note", default: "") != "" [
+      #linebreak()
+      Reason: #data.approval.rejection_note
+    ]
+  ]
+] else if not data.approval.approval_required [
   #text(fill: muted, style: "italic")[
     Management approval is not required for this CAPA.
   ]

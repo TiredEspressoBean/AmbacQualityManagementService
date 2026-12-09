@@ -30,6 +30,11 @@
 
 #divider()
 
+#let declined = data.at("declined_work", default: ())
+#let supplied = data.at("supplied", default: ())
+
+// What we built or worked on (CoC1).
+#if data.items.len() > 0 [
 = Items certified
 
 #report-table(
@@ -42,9 +47,9 @@
   )),
   aligns: (left, left, right),
 )
+]
 
-#let declined = data.at("declined_work", default: ())
-#if declined.len() > 0 [
+#if data.items.len() > 0 and declined.len() > 0 [
   #v(10pt)
   = Work declined by the customer
 
@@ -57,6 +62,7 @@
   )
 ]
 
+#if data.items.len() > 0 [
 #v(10pt)
 
 #info-box[
@@ -65,6 +71,33 @@
   requirements#if declined.len() > 0 [, except for the work declined by the customer
   listed above]. Records supporting this certification are retained by #data.our_org
   and are available on request.
+]
+]
+
+// Bought-in stock shipped as it came (CoC2): certified as supplied, never as made here.
+#if supplied.len() > 0 [
+#v(10pt)
+= Supplied — not manufactured by #data.our_org
+
+#report-table(
+  (1fr, 1fr, auto, auto),
+  ("Item · lot", "Supplier · their lot", "Supplier CoC", "Qty"),
+  supplied.map(s => (
+    [#text(weight: "semibold")[#s.item] \ #text(size: 8.5pt, fill: muted)[Lot #s.lot#if s.heat != none [ · heat #s.heat]]],
+    [#opt(s.supplier)#if s.source != none [ \ #text(size: 8.5pt, fill: muted)[#s.source]]#if s.supplier_lot != none [ \ #text(size: 8.5pt, fill: muted)[Lot #s.supplier_lot]]],
+    if s.supplier_coc [On file] else [#text(fill: muted)[Not on file]],
+    s.quantity,
+  )),
+  aligns: (left, left, left, right),
+)
+
+#v(6pt)
+#info-box[
+  We certify that the material listed above was received, inspected and shipped as
+  supplied, and is traceable to the supplier and lot shown. It was not manufactured or
+  processed by #data.our_org; its conformance to specification rests on the supplier's
+  certification, retained by #data.our_org and available on request.
+]
 ]
 
 #v(22pt)

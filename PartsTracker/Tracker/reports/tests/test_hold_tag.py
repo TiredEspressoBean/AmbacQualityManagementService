@@ -53,7 +53,8 @@ class HoldTagContextTests(TenantContextMixin, TestCase):
         self.lot.refresh_from_db()
         ctx = build_lot_tag(self.lot, self.tenant)
         self.assertEqual((ctx.heading, ctx.identifier, ctx.quantity), ("HOLD", "LOT-1", "50 EA"))
-        self.assertEqual(ctx.reasons, ["Awaiting certificate of conformance"])
+        # The app's own words for the hold (lot_holds.HOLD_LABELS; reports hunt 12/09, H2).
+        self.assertEqual(ctx.reasons, ["Awaiting CoC"])
         self.assertEqual(ctx.part_number, "OR-7")
 
     def test_a_rejected_lot_reads_rejected(self):

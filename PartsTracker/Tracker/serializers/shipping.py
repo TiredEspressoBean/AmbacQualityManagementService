@@ -67,6 +67,8 @@ class CustomerShipmentSerializer(SecureModelMixin):
     # Customer units going back unrepaired: they get the "returned as received" note,
     # not a CoC.
     unrepaired_units = serializers.SerializerMethodField()
+    # What a CoC certifies: the page offers the CoC on this, the CoC refuses on it.
+    certifiable_items = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomerShipment
@@ -74,7 +76,7 @@ class CustomerShipmentSerializer(SecureModelMixin):
             'id', 'shipment_number', 'customer', 'customer_name', 'requires_coc',
             'shipped_at', 'shipped_by', 'shipped_by_name',
             'carrier', 'tracking_number', 'reference', 'expected_delivery', 'notes',
-            'quantity', 'parts', 'lots', 'unrepaired_units',
+            'quantity', 'parts', 'lots', 'unrepaired_units', 'certifiable_items',
             'is_voided', 'voided_at', 'void_reason',
             'created_at', 'updated_at', 'archived',
         )
@@ -100,6 +102,11 @@ class CustomerShipmentSerializer(SecureModelMixin):
         # A customer's returned unit going back unrepaired counts too (RMA_CLOSED).
         returned = obj.parts.filter(part_status='RMA_CLOSED').count()  # tenant-safe: reverse FK from a scoped shipment
         return len(unrepaired_cores(obj)) + returned
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_certifiable_items(self, obj):
+        from Tracker.reports.adapters.shipment_documents import certifiable_items
+        return certifiable_items(obj)
 
     @extend_schema_field(ShipmentLotSerializer(many=True))
     def get_lots(self, obj):

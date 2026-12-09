@@ -34,17 +34,6 @@ from rest_framework import serializers
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.services.core.clock import tenant_today
 
-# What a receiving hold code means, in words a person reads off the tag.
-HOLD_REASON_LABELS = {
-    "SUPPLIER_UNQUALIFIED": "Unqualified supplier",
-    "PART_UNAPPROVED": "Part not approved from this supplier",
-    "SHELF_LIFE_EXPIRED": "Shelf life expired",
-    "AWAITING_COC": "Awaiting certificate of conformance",
-    "AWAITING_HEAT_NUMBER": "Awaiting heat number",
-    "GAUGE_UNAVAILABLE": "Inspection gauge unavailable",
-    "QUALITY_GATE": "Held by a quality gate",
-}
-
 LOT_HELD = {"QUARANTINE": "QUARANTINE", "REJECTED": "REJECTED"}
 PART_HELD = {"QUARANTINED": "QUARANTINE", "ON_HOLD": "HOLD",
              "REWORK_NEEDED": "HOLD", "SCRAPPED": "REJECTED"}
@@ -111,9 +100,7 @@ class HoldTagParamsSerializer(serializers.Serializer):
         return attrs
 
 
-def _num(v) -> str:
-    text = f"{v:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
+from Tracker.reports.adapters.base import quantity_text as _num  # the one formatter
 
 
 def _who(user) -> Optional[str]:
@@ -132,7 +119,8 @@ def _local(when, tenant) -> Optional[str]:
 
 
 def _status_set(obj, field: str, value: str):
-    """(who, when) the audit log says `field` last became `value` on `obj`."""
+    """(who, when, born) the audit log says `field` last became `value` on `obj`; `born`
+    when that was the row's creation."""
     from auditlog.models import LogEntry
     from django.contrib.contenttypes.models import ContentType
     entries = (LogEntry.objects.filter(  # tenant-safe: rows keyed to one in-tenant object
@@ -141,16 +129,23 @@ def _status_set(obj, field: str, value: str):
     for e in entries:
         change = (e.changes_dict or {}).get(field)
         if change and len(change) == 2 and change[1] == value:
-            return _who(e.actor), e.timestamp
-    return None, None
+            return _who(e.actor), e.timestamp, e.action == LogEntry.Action.CREATE
+    return None, None, False
 
 
-def _open_disposition(tenant, **target):
+def _open_disposition(tenant, *, settled: bool = False, **target):
+    """The disposition the item is held under: an open one. Only a settled item
+    (rejected lot, scrapped part) falls back to its latest closed one — the decision
+    that put it there. A held item with only closed dispositions is held for something
+    else; naming a closed NCR on its tag sent people to the wrong record (reports hunt
+    2026-12-09, H1)."""
     from Tracker.models import QuarantineDisposition
     qs = QuarantineDisposition.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, **target)
-    return (qs.filter(current_state__in=["OPEN", "IN_PROGRESS"]).order_by("-created_at").first()
-            or qs.order_by("-created_at").first())
+        tenant=tenant, archived=False, **target).order_by("-created_at")
+    current = qs.filter(current_state__in=["OPEN", "IN_PROGRESS"]).first()
+    if current is None and settled:
+        current = qs.first()
+    return current
 
 
 def _disposition_bits(disposition):
@@ -168,14 +163,23 @@ def _disposition_bits(disposition):
 def build_lot_tag(lot, tenant) -> HoldTagContext:
     from Tracker.services.qms import lot_holds
     item = lot.item
-    disposition = _open_disposition(tenant, material_lot=lot)
-    number, note, reports = _disposition_bits(disposition)
-    reasons = [HOLD_REASON_LABELS.get(c, c.replace("_", " ").capitalize())
-               for c in lot_holds.holds(lot)]
     heading = LOT_HELD[lot.status]
+    disposition = _open_disposition(tenant, settled=heading == "REJECTED", material_lot=lot)
+    number, note, reports = _disposition_bits(disposition)
+    # The UI's words for a hold code — one vocabulary (H2).
+    reasons = [lot_holds.hold_label(c) for c in lot_holds.holds(lot)]
     if heading == "QUARANTINE" and reasons and disposition is None:
         heading = "HOLD"   # held for a named reason, no nonconformance decision pending
-    who, when = _status_set(lot, "status", lot.status)
+    who, when, born = _status_set(lot, "status", lot.status)
+    # A split child is born held: whoever split it didn't place the hold. Name who
+    # held the lot it came from (reports hunt 2026-12-09).
+    source = lot
+    while born and source.parent_lot_id:
+        source = source.parent_lot
+        found = _status_set(source, "status", lot.status)
+        if found[0] is None and found[1] is None:
+            break
+        who, when, born = found
     return HoldTagContext(
         heading=heading, kind="Material lot",
         item_name=lot.item_name or "—",
@@ -191,13 +195,13 @@ def build_lot_tag(lot, tenant) -> HoldTagContext:
 
 
 def build_part_tag(part, tenant) -> HoldTagContext:
-    disposition = _open_disposition(tenant, part=part)
-    number, note, reports = _disposition_bits(disposition)
     heading = PART_HELD[part.part_status]
+    disposition = _open_disposition(tenant, settled=heading == "REJECTED", part=part)
+    number, note, reports = _disposition_bits(disposition)
     reasons = [part.get_part_status_display()]
     if disposition is not None and disposition.disposition_type:
         reasons.append(f"Disposition: {disposition.get_disposition_type_display()}")
-    who, when = _status_set(part, "part_status", part.part_status)
+    who, when, _ = _status_set(part, "part_status", part.part_status)
     pt = part.part_type
     return HoldTagContext(
         heading=heading, kind="Part",
@@ -205,6 +209,7 @@ def build_part_tag(part, tenant) -> HoldTagContext:
         part_number=(pt.ERP_id or None) if pt else None,
         identifier_label="Serial", identifier=part.ERP_id,
         quantity="1",
+        location=part.storage_location or None,   # where to find it (H3)
         work_order=part.work_order.ERP_id if part.work_order_id else None,
         step=part.step.name if part.step_id else None,
         reasons=reasons, record_number=number, record_note=note, report_numbers=reports,

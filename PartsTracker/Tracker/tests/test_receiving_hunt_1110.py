@@ -203,7 +203,8 @@ class HoldPlacementOnRecordTests(_Fixture):
         self.assertEqual(_hold_releases(lot), [])
         ri.release_hold(lot, self.qa, "Plating checked — fine")
         rows = _hold_releases(lot)
-        self.assertEqual([r.what for r in rows], ["Hold released (Held by hand)"])
+        # The app's own label for the hold (lot_holds.HOLD_LABELS; reports hunt 12/09, H2).
+        self.assertEqual([r.what for r in rows], ["Hold released (Held by QA)"])
 
 
 class PartialRejectRemainderTests(_Fixture):
