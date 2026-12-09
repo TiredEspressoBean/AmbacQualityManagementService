@@ -88,6 +88,23 @@ class QaResultRoutesOnThisVisitTests(_Loop):
         self._report(p, "PASS", v2)
         self.assertEqual(Parts.objects.get(pk=p.pk).get_next_step(), self.pack)
 
+    # Follow-up ruling 2026-12-09: two live reports on one visit — the WORST wins
+    # (FAIL > REPAIR > PENDING > PASS), and PENDING waits.
+    def test_a_fail_beside_a_later_pass_routes_to_fail(self):
+        p = self._unit()
+        v = self._visit(p, self.inspect, 1)
+        self._report(p, "FAIL", v, at=timezone.now() - timedelta(minutes=30))
+        self._report(p, "PASS", v)
+        self.assertEqual(Parts.objects.get(pk=p.pk).get_next_step(), self.rework)
+
+    def test_a_pending_placeholder_waits(self):
+        p = self._unit()
+        v = self._visit(p, self.inspect, 1)
+        self._report(p, "PASS", v, at=timezone.now() - timedelta(minutes=30))
+        self._report(p, "PENDING", v)
+        with self.assertRaisesMessage(DecisionDataMissing, "still pending"):
+            Parts.objects.get(pk=p.pk).get_next_step()
+
     def test_an_untied_report_made_since_the_visit_began_counts(self):
         p = self._unit()
         self._visit(p, self.inspect, 1)
@@ -246,6 +263,26 @@ class BackFromReworkIsInspectedTests(_Loop):
         self._visit(p, step, 1, at=timezone.now() - timedelta(minutes=20))
         advance_part_step(Parts.objects.get(pk=p.pk), operator=self.user, skip_gate_check=True)
         return Parts.objects.get(pk=p.pk)
+
+    def test_after_its_re_verification_a_later_step_samples_normally(self):
+        # Follow-up ruling 2026-12-09: verified once at the step that found it; a later,
+        # unrelated inspection step isn't forced by the rework in its history.
+        final = self._step("Final", 4, sampling_required=True)
+        self._edge(self.pack, final)
+        rs = SamplingRuleSet.objects.create(tenant=self.tenant, part_type=self.pt,
+                                            process=self.process, step=final,
+                                            name="final 1 in 1000", active=True)
+        SamplingRule.objects.create(tenant=self.tenant, ruleset=rs, rule_type="EVERY_NTH_PART",
+                                    value=1000, order=1)
+        p = self._unit("U-LATER")
+        v1 = self._visit(p, self.inspect, 1, done=True, at=timezone.now() - timedelta(hours=2))
+        self._report(p, "FAIL", v1, at=timezone.now() - timedelta(minutes=110))
+        self._visit(p, self.rework, 1, done=True, at=timezone.now() - timedelta(minutes=90))
+        v2 = self._visit(p, self.inspect, 2, done=True, at=timezone.now() - timedelta(minutes=60))
+        self._report(p, "PASS", v2, at=timezone.now() - timedelta(minutes=58))   # re-verified
+        p = self._arrive_from(p, self.pack)
+        self.assertEqual(p.step, final)
+        self.assertFalse(p.requires_sampling)
 
     def test_first_arrival_isnt_picked(self):
         before = self._step("Machine", 0)

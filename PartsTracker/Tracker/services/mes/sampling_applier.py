@@ -15,34 +15,85 @@ def inspects(step) -> bool:
         step.is_decision_point and step.decision_type in ('QA_RESULT', 'MEASUREMENT')))
 
 
-def back_from_rework(part, step) -> bool:
-    """Has `part` been reworked since its last visit at `step` ended (ever, on a first
-    visit)? Any of: a visit to a rework step, a REWORK/REPAIR disposition, a rework
-    split of its order, or leaving `step` last time down its fail (ALTERNATE) branch."""
-    from Tracker.models import EdgeType, QuarantineDisposition, StepEdge, StepExecution
-    last = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-            .filter(part=part, step=step, archived=False, exited_at__isnull=False)
-            .order_by('-exited_at').first())
-    since = last.exited_at if last else None
+def _last_rework(part):
+    """(when, finding step id or None) of `part`'s latest rework — a visit to a rework
+    step, a REWORK/REPAIR disposition, a rework split of its order, or leaving a step down
+    its fail (ALTERNATE) branch — or None. The finding step is where the nonconformance
+    was found: the disposition's step, the step left down its fail branch, else the step
+    of the latest failed report before the rework."""
+    from Tracker.models import (
+        EdgeType, QualityReports, QuarantineDisposition, StepEdge, StepExecution,
+    )
 
-    def after(qs, field):
-        return qs.filter(**{f'{field}__gt': since}) if since else qs
+    def found_before(when):
+        fail = (QualityReports.objects  # tenant-safe: FK-correlated to a scoped part
+                .filter(part=part, status='FAIL', archived=False, superseded_at__isnull=True,
+                        created_at__lte=when)
+                .order_by('-created_at').first())
+        return fail.step_id if fail else None
 
-    if after(StepExecution.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-            part=part, archived=False, step__step_type='REWORK'), 'entered_at').exists():
-        return True
-    if after(QuarantineDisposition.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-            part=part, archived=False, disposition_type__in=('REWORK', 'REPAIR')),
-            'created_at').exists():
-        return True
+    events = []
+    for d in QuarantineDisposition.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+            part=part, archived=False, disposition_type__in=('REWORK', 'REPAIR')):
+        events.append((d.created_at, d.step_id or found_before(d.created_at)))
+    visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+             .filter(part=part, archived=False, step__step_type='REWORK')
+             .order_by('-entered_at').first())
+    if visit is not None:
+        events.append((visit.entered_at, found_before(visit.entered_at)))
     wo = part.work_order
-    if (wo is not None and wo.split_reason == 'REWORK' and wo.split_at
-            and (since is None or wo.split_at > since)):
-        return True
-    return bool(last is not None and last.next_step_id and wo is not None and wo.process_id
-                and StepEdge.objects.filter(  # tenant-safe: keyed to a scoped process
-                    process_id=wo.process_id, from_step=step, to_step_id=last.next_step_id,
-                    edge_type=EdgeType.ALTERNATE).exists())
+    if wo is not None and wo.split_reason == 'REWORK' and wo.split_at:
+        events.append((wo.split_at, found_before(wo.split_at)))
+    if wo is not None and wo.process_id:
+        alternate = set(StepEdge.objects  # tenant-safe: keyed to a scoped process
+                        .filter(process_id=wo.process_id, edge_type=EdgeType.ALTERNATE)
+                        .values_list('from_step_id', 'to_step_id'))
+        for v in (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+                  .filter(part=part, archived=False, exited_at__isnull=False,
+                          next_step__isnull=False)):
+            if (v.step_id, v.next_step_id) in alternate:
+                events.append((v.exited_at, v.step_id))
+    return max(events, key=lambda e: e[0]) if events else None
+
+
+def owes_reverification(part, step) -> bool:
+    """Is `part` owed its re-verification at `step`? (ISO 9001 8.7.1: corrected output is
+    verified; user ruling 2026-12-09.) A reworked unit is inspected ONCE after the
+    rework, whatever the rate: at the inspection step that found the nonconformance, on
+    its next visit there — or, when no inspection step found it (a hand-raised NCR, a
+    calibration escape) or that step isn't on its routing, at the next inspection step it
+    reaches. After that inspection, normal sampling resumes: a later, unrelated step
+    isn't forced by rework in the unit's history."""
+    from Tracker.models import ProcessStep, QualityReports, Steps
+    if not inspects(step):
+        return False
+    rework = _last_rework(part)
+    if rework is None:
+        return False
+    when, finding_id = rework
+    finding = Steps.objects.filter(pk=finding_id).first() if finding_id else None  # tenant-safe: pk from a scoped row
+    wo = part.work_order
+    at_finding = bool(
+        finding is not None and inspects(finding) and wo is not None and wo.process_id
+        and ProcessStep.objects.filter(process_id=wo.process_id, step_id=finding.pk).exists())
+    if at_finding and step.pk != finding.pk:
+        return False
+    # Verified once already: a decided report since the rework, where it was owed.
+    verified = QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, archived=False, superseded_at__isnull=True,
+        status__in=('PASS', 'FAIL', 'REPAIR'), created_at__gt=when)
+    if at_finding:
+        verified = verified.filter(step=finding)
+    else:
+        verified = verified.filter(step_id__in=_inspection_steps(verified))
+    return not verified.exists()
+
+
+def _inspection_steps(reports):
+    """The inspection steps among `reports`' steps."""
+    from Tracker.models import Steps
+    ids = set(reports.values_list('step_id', flat=True)) - {None}
+    return [s.pk for s in Steps.objects.filter(pk__in=ids) if inspects(s)]  # tenant-safe: ids from scoped rows
 
 
 class SamplingFallbackApplier:
@@ -66,9 +117,10 @@ class SamplingFallbackApplier:
             return {"requires_sampling": False}
 
         # Corrected output is verified again (ISO 9001 8.7.1; user ruling 2026-12-09): a
-        # unit back from rework is inspected here whatever the rate. The rules below pick
-        # first-time units only — and gave a reworked one the same answer as before.
-        if inspects(self.step) and back_from_rework(self.part, self.step):
+        # reworked unit is inspected once, where it's owed (owes_reverification),
+        # whatever the rate. The rules below pick first-time units only — and gave a
+        # reworked one the same answer as before.
+        if owes_reverification(self.part, self.step):
             return {
                 "requires_sampling": True,
                 "rule": None,

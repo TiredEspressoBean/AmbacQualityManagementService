@@ -498,21 +498,13 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
 
         qa_suggested = None
         if step.decision_type == 'QA_RESULT':
-            # This visit's verdict across its inspection reports — FAIL over REPAIR over
-            # PASS, PENDING while any is undecided — not whichever report was made last:
-            # a check with a visual result and a measured one has two, and the newest
-            # was routinely still a PENDING placeholder.
-            # This visit's reports, the rule routing reads (visit_reports): a superseded
-            # or voided one never speaks.
+            # This visit's verdict — the worst of its live reports — by the rule routing
+            # reads (visit_verdict): the suggestion is where the unit goes.
             from Tracker.models import StepExecution
-            from Tracker.services.qms.quality_report import visit_reports
+            from Tracker.services.qms.quality_report import visit_verdict
             ex = StepExecution.get_current_execution(part)
-            reports = visit_reports(part, step, ex if ex is not None and ex.step_id == step.id else None)
-            statuses = set(reports.values_list('status', flat=True))
-            for verdict in ('FAIL', 'REPAIR', 'PENDING', 'PASS'):
-                if verdict in statuses:
-                    qa_suggested = verdict
-                    break
+            qa_suggested, _ = visit_verdict(
+                part, step, ex if ex is not None and ex.step_id == step.id else None)
 
         return Response({
             "is_decision_point": True,

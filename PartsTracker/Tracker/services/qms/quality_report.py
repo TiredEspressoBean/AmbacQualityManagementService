@@ -105,6 +105,24 @@ def visit_reports(part, step, step_execution=None):
     return reports.order_by('-created_at')
 
 
+# Worst first (user ruling 2026-12-09): a check with a visual result and a measured one has
+# two reports on the visit, and the newest was routinely a PENDING placeholder.
+VERDICT_ORDER = ('FAIL', 'REPAIR', 'PENDING', 'PASS')
+
+
+def visit_verdict(part, step, step_execution=None):
+    """(verdict, report) for this visit (visit_reports): the WORST of its live reports —
+    FAIL over REPAIR over PENDING over PASS — and the latest report carrying it; (None,
+    None) with no report. The one rule for decision routing and the decision panel's
+    suggestion. PENDING means the inspection isn't done: the unit waits."""
+    reports = list(visit_reports(part, step, step_execution))
+    for verdict in VERDICT_ORDER:
+        report = next((r for r in reports if r.status == verdict), None)
+        if report is not None:
+            return verdict, report
+    return None, None
+
+
 def record_quality_report_side_effects(report) -> None:
     """Run all create-time side effects for a newly created QualityReports row.
 

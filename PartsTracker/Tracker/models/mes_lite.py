@@ -3877,17 +3877,23 @@ class Parts(SecureModel):
             # 2026-12-09, 10c) stands in for the report it bypassed.
             from Tracker.services.mes.step_override import stated_outcome
             if current.decision_type == 'QA_RESULT':
-                # Use latest QualityReport result if not provided
+                # The visit's verdict if not provided: the WORST of its live reports
+                # (visit_verdict; user ruling 2026-12-09) — the latest could be a PENDING
+                # placeholder beside a FAIL, and PENDING took the fail branch.
                 if decision_result is None:
-                    latest_qr = visit_reports(self, current, visit).first()
+                    from Tracker.services.qms.quality_report import visit_verdict
+                    verdict, latest_qr = visit_verdict(self, current, visit)
                     if not latest_qr:
                         decision_result = stated_outcome(visit) or None
                     if not latest_qr and decision_result is None:
                         raise DecisionDataMissing(
                             f"QualityReport required for qa_result decision at step '{current.name}'"
                         )
+                    if verdict == 'PENDING':
+                        raise DecisionDataMissing(
+                            f"The inspection at step '{current.name}' is still pending")
                     if latest_qr:
-                        decision_result = latest_qr.status
+                        decision_result = verdict
                     # A failure QA has since decided routes by the decision, not the
                     # report: use as is / not a nonconformance go on the pass path
                     # (services/qms/nonconformance.py; user ruling 2026-11-17).
