@@ -2753,10 +2753,13 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         from Tracker.services.mes.work_order import cancel_work_order
         wo = self.get_object()
         try:
-            cancel_work_order(wo)
+            cancel_work_order(wo, user=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": str(wo.id), "status": wo.workorder_status})
+        # Units already in work stay on the cancelled order: named, so they aren't
+        # silently stranded (unstarted ones were cancelled with it).
+        return Response({"id": str(wo.id), "status": wo.workorder_status,
+                         "units_in_work": wo.units_in_work})
 
     @extend_schema(responses={200: inline_serializer(name="ShortCloseTargets", fields={
         "targets": inline_serializer(name="ShortCloseTarget", many=True, fields={

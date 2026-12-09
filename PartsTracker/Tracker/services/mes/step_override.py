@@ -39,6 +39,27 @@ def live_bypasses(step_execution):
     ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
 
 
+def released_for_lot(step, work_order, part) -> bool:
+    """Has `part` the step's QA sign-off and first piece for its lot to move — signed off,
+    or cleared by an approved bypass on its visit at the step? The bypass was used when
+    its visit finished (it released the part), so used ones count: the lot's own check
+    re-asked without them, and a lot every unit of which was released by a bypass
+    stranded (shop-floor round 2, 2026-12-08)."""
+    from Tracker.services.qms.fpi_scope import part_released, qa_released
+    if part_released(step, work_order, part):
+        return True
+    needed = []
+    if step.requires_qa_signoff and not qa_released(step, work_order, part=part):
+        needed.append('QA_SIGNOFF')
+    if step.requires_first_piece_inspection and step.get_fpi_status(
+            work_order, part=part)['status'] not in ('PASSED', 'WAIVED', 'NOT_REQUIRED'):
+        needed.append('FPI_REQUIRED')
+    bypassed = set(StepOverride.objects.filter(  # tenant-safe: FK-correlated to the part's visits
+        step_execution__part=part, step_execution__step=step,
+        status=OverrideStatus.APPROVED).values_list('block_type', flat=True))
+    return all(b in bypassed for b in needed)
+
+
 def clear_bypassed(step_execution, blockers: list[Blocker]) -> list[Blocker]:
     """`blockers` less those an approved, unexpired bypass on the execution covers."""
     if step_execution is None:   # a bypass is granted on a visit; none recorded, none to apply

@@ -57,33 +57,46 @@ def create_parts_batch(
     ERP_id pattern: `{work_order.ERP_id}-{part_type.ID_prefix}{seq:04d}`,
     where `seq` starts at `erp_id_start` and runs for `quantity` items.
     Running the service twice with overlapping ranges won't duplicate
-    parts — already-present ERP_ids are skipped.
+    parts — ERP_ids already on this order are skipped (and count); one held by
+    any other part in the tenant is skipped and the numbering carries on.
 
     Returns the full set of parts for (work_order, part_type, step) —
     existing + newly created.
     """
     quantity = quantity or work_order.quantity
 
-    existing_erp_ids = set(
-        Parts.objects.filter(work_order=work_order)
-        .values_list('ERP_id', flat=True)
-    )
+    # Serials are unique by intent (user ruling 2026-12-08) — across the tenant, not just
+    # this order: a unit split onto another order keeps its serial, and Add Parts
+    # here recreated it (shop-floor round 2). One already on THIS order counts as there
+    # (re-running is idempotent); one held anywhere else is skipped and the numbering
+    # carries on, so the count asked for is still made.
+    prefix = f"{work_order.ERP_id}-{part_type.ID_prefix or 'P'}"
+    held = dict(Parts.unscoped.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=work_order.tenant_id, ERP_id__startswith=prefix)
+        .values_list('ERP_id', 'work_order_id'))
 
     parts_to_create = []
-    for i in range(quantity):
-        erp_id = f"{work_order.ERP_id}-{part_type.ID_prefix or 'P'}{erp_id_start + i:04d}"
-        if erp_id not in existing_erp_ids:
-            parts_to_create.append(Parts(
-                tenant=work_order.tenant,
-                work_order=work_order,
-                # The order page, its line items and the Tracker's progress read the
-                # parts through Parts.order; left empty, a real order showed none.
-                order_id=work_order.related_order_id,
-                part_type=part_type,
-                step=step,
-                ERP_id=erp_id,
-                part_status=part_status,
-            ))
+    seq, made = erp_id_start, 0
+    while made < quantity:
+        erp_id = f"{prefix}{seq:04d}"
+        seq += 1
+        owner = held.get(erp_id, False)
+        if owner is not False:
+            if owner == work_order.pk:
+                made += 1    # already here
+            continue         # elsewhere: skipped, the next number taken instead
+        made += 1
+        parts_to_create.append(Parts(
+            tenant=work_order.tenant,
+            work_order=work_order,
+            # The order page, its line items and the Tracker's progress read the
+            # parts through Parts.order; left empty, a real order showed none.
+            order_id=work_order.related_order_id,
+            part_type=part_type,
+            step=step,
+            ERP_id=erp_id,
+            part_status=part_status,
+        ))
 
     if parts_to_create:
         Parts.objects.bulk_create(parts_to_create)
@@ -565,10 +578,18 @@ def place_on_hold(
 ) -> WorkOrderHold:
     """Open a new hold on the work order and transition WO status to ON_HOLD.
 
-    Raises ValueError if an open hold already exists (caller should call clear_hold first).
+    Raises ValueError if an open hold already exists (caller should call clear_hold first),
+    or the order has ended.
     """
     if reason not in WorkOrderHoldReason.values:
         raise ValueError(f"Invalid hold reason: {reason}")
+    # A finished order isn't held: a stale page held one, and clearing the hold then
+    # brought it back to work (shop-floor round 2, 2026-12-08). Read fresh — the page's
+    # copy may be the stale one. The bulk hold comes through here too.
+    work_order.refresh_from_db(fields=['workorder_status'])
+    if work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+        raise ValueError(f"{work_order.ERP_id} is {work_order.get_workorder_status_display().lower()}"
+                         " — there's nothing to hold.")
 
     if WorkOrderHold.unscoped.filter(
         tenant_id=work_order.tenant_id,
@@ -643,6 +664,10 @@ def clear_hold(work_order: WorkOrder, cleared_by, notes: str = "",
         work_order.workorder_status = (WorkOrderStatus.IN_PROGRESS if _work_started(work_order)
                                        else WorkOrderStatus.PENDING)
         work_order.save(update_fields=['workorder_status', 'updated_at'])
+        # Every unit ended while it was held (or before an older hold was placed on a
+        # finished order): it is finished, not back at work.
+        from Tracker.services.mes.parts import _cascade_work_order_completion_for_subject
+        _cascade_work_order_completion_for_subject(work_order)
         # A lot staged while the order was held (a lot-mate scrapped or split off then)
         # waited on a move nothing re-offered.
         move_staged_lots_on(work_order, cleared_by)
@@ -654,20 +679,21 @@ def _work_started(work_order: WorkOrder) -> bool:
     actually started — not any visit: a refused start's PENDING arrival visit read as
     work begun, so clearing a hold set an unstarted order In progress (shop-floor hunt
     2026-12-08, F)."""
-    from django.db.models import Q
-    from Tracker.models import StepExecution
-    return (StepExecution.objects  # tenant-safe: FK-scoped to the work order
-            .filter(part__work_order=work_order)
-            .filter(Q(started_at__isnull=False) | Q(status__in=('IN_PROGRESS', 'COMPLETED')))
-            .exists())
+    return bool(_started_part_ids(work_order))
 
 
-def cancel_work_order(work_order: WorkOrder) -> WorkOrder:
+def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
     """Cancel a work order — it drops out of scheduling.
 
     Refused once any part has shipped or completed: delivered work can't be undone.
     Cascades to the parent order, which completes once all its work orders are
     terminal (the cancel action used to skip this).
+
+    Its units never started (no visit actually started) are cancelled with it, the one
+    way a unit leaves the work (part_status.end_unit; a core goes back to the bank). Units
+    already in work stay on it, live, for someone to move, rework or scrap — listed on
+    `work_order.units_in_work` so the canceller is told (user ruling 2026-12-08: they
+    were all left on a cancelled order, silently stranded).
     """
     from Tracker.models import PartsStatus
     if work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
@@ -681,10 +707,40 @@ def cancel_work_order(work_order: WorkOrder) -> WorkOrder:
     open_return = work_order.customer_returns.filter(status='OPEN').first()
     if open_return is not None:
         raise ValueError(f"{open_return.return_number} is still open; its NCR decides the unit.")
-    work_order.workorder_status = WorkOrderStatus.CANCELLED
-    work_order.save(update_fields=['workorder_status', 'updated_at'])
-    cascade_order_status(work_order)
+    from Tracker.services.mes.part_status import end_unit
+    from Tracker.services.mes.parts import _part_has_ended
+    from Tracker.services.reman.core_part import release_from_order_if_core
+    with transaction.atomic():
+        # The order first: ending its units then neither re-offers their lots nor
+        # completes it over the cancel.
+        work_order.workorder_status = WorkOrderStatus.CANCELLED
+        work_order.save(update_fields=['workorder_status', 'updated_at'])
+        started = _started_part_ids(work_order)
+        in_work = []
+        for p in (Parts.objects.filter(work_order=work_order, archived=False)  # tenant-safe: FK-scoped
+                  .order_by('ERP_id')):
+            if _part_has_ended(p):
+                continue
+            if p.pk in started:
+                in_work.append(p.ERP_id)
+                continue
+            if release_from_order_if_core(p):
+                continue
+            end_unit(p, PartsStatus.CANCELLED, user=user, reoffer=False,
+                     reason=f"{work_order.ERP_id} cancelled")
+        cascade_order_status(work_order)
+    work_order.units_in_work = in_work
     return work_order
+
+
+def _started_part_ids(work_order: WorkOrder) -> set:
+    """The order's units with a visit actually started (`_work_started`'s rule, per unit)."""
+    from django.db.models import Q
+    from Tracker.models import StepExecution
+    return set(StepExecution.objects  # tenant-safe: FK-scoped to the work order
+               .filter(part__work_order=work_order)
+               .filter(Q(started_at__isnull=False) | Q(status__in=('IN_PROGRESS', 'COMPLETED')))
+               .values_list('part_id', flat=True))
 
 
 SHORT_CLOSE_SCRAP = 'SCRAP'
@@ -1054,7 +1110,9 @@ def _select_parts_for_split(
     part_ids: list | None,
     quantity: int | None,
 ) -> list[Parts]:
-    base = Parts.unscoped.filter(tenant_id=parent_wo.tenant_id, work_order=parent_wo)
+    # Its units, not deleted ones: a QUANTITY split moved archived units into the child
+    # and counted them (shop-floor round 2; siblings of G / K).
+    base = Parts.unscoped.filter(tenant_id=parent_wo.tenant_id, work_order=parent_wo, archived=False)
     if reason == WorkOrderSplitReason.QUANTITY:
         if not quantity or quantity <= 0:
             raise ValueError("quantity is required and must be > 0 for QUANTITY split")

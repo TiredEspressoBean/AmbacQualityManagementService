@@ -321,6 +321,27 @@ def _consume_step_material(part, step, operator) -> None:
     consume_for_step_safely(part, step, operator)
 
 
+def _escalation_into(part, dest):
+    """(capped step, visits) when `part` reaches `dest` because a step's visit cap sent it
+    there along an escalation route — read from its own record, as
+    Parts._check_cycle_limit decided it — else None."""
+    from Tracker.models import EdgeType, StepEdge
+    from Tracker.services.qms.mrb import extra_visits
+    process = part.work_order.process if part.work_order_id else None
+    if process is None or dest is None:
+        return None
+    for edge in (StepEdge.objects  # tenant-safe: FK-correlated to the part's own process
+                 .filter(process=process, to_step=dest, edge_type=EdgeType.ESCALATION)
+                 .select_related('from_step')):
+        capped = edge.from_step
+        if capped.max_visits is None:
+            continue
+        visits = StepExecution.get_attempt_count(part, capped)
+        if visits >= capped.max_visits + extra_visits(part, capped):
+            return capped, visits
+    return None
+
+
 def advance_part_step(
     part: Parts, operator=None, decision_result=None, skip_gate_check: bool = False,
     decided_by=None, finish_held: bool = False, _resume_after_hold: bool = False,
@@ -374,6 +395,15 @@ def advance_part_step(
         raise ValueError(left_the_work_refusal(part, "moved on"))
     if not part.step or not part.part_type:
         raise ValueError("Current step or part type is missing.")
+    # Nothing moves on an order that's on hold — here, the lowest mover, so every path
+    # inherits it: force advance went straight here and moved units on a held order
+    # (shop-floor round 2, 2026-12-08). An ended order is the lot engine's to refuse
+    # (movement_frozen): a correction can reopen a unit on one (reman).
+    from Tracker.models import WorkOrderStatus
+    from Tracker.services.mes.advancement import movement_frozen
+    if part.work_order is not None and part.work_order.workorder_status == WorkOrderStatus.ON_HOLD:
+        raise ValueError(f"{movement_frozen(part.work_order)} — nothing moves on it until "
+                         "its hold is cleared.")
 
     # A hold is cleared by Release and nothing else (user ruling 2026-11-30): the
     # operator's completion finishes the visit and leaves the part held; any other mover
@@ -423,7 +453,19 @@ def advance_part_step(
     # every op on the main line runs, and a repair is a branch the unit takes or not.
     # Resolved before anything is written: it refuses (ValueError) when a visit cap is
     # reached with no escalation route, and that must leave the part untouched.
-    next_step = part.get_next_step(decision_result)
+    #
+    # A unit staged at a lot step (READY, its visit closed) was routed when its visit
+    # finished: it moves by that recorded next step, never re-decides. Re-deciding with no
+    # result asked a MANUAL decision step for a decision ("Manual decision required" —
+    # blocking a hold's clear and a Release), and overrode the routing a QA result or a
+    # gate had already made (shop-floor round 2, 2026-12-08).
+    recorded = None
+    if current_execution is None and part.part_status == PartsStatus.READY_FOR_NEXT_STEP:
+        staged = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+                  .filter(part=part, step=part.step, status='COMPLETED', next_step__isnull=False)
+                  .select_related('next_step').order_by('-visit_number').first())
+        recorded = staged.next_step if staged else None
+    next_step = recorded or part.get_next_step(decision_result)
 
     if current_execution:
         # The release went through: log each gate it was cleared on (passed, or the
@@ -552,7 +594,12 @@ def advance_part_step(
         ).exclude(part_status=PartsStatus.READY_FOR_NEXT_STEP).exclude(
             part_status__in=TERMINAL_PART_STATUSES)
 
-        if other_parts_pending.exists():
+        # A lot-mate still pending holds the lot — unless the step's pass threshold is met
+        # (user ruling 2026-12-08: make it work). Below 1, the ready units move on once
+        # enough are ready; the rest follow, as their own small group, when they finish.
+        # It never could: this returned first, so the threshold was never read.
+        threshold = part.step.pass_threshold
+        if other_parts_pending.exists() and (threshold is None or threshold >= 1):
             return "marked_ready"
 
         if hasattr(part.step, 'can_advance_step') and not part.step.can_advance_step(
@@ -639,18 +686,24 @@ def advance_part_step(
             evaluate_substep_sampling(se)
             _stamp_production_equipment(se)
 
-        # A visit cap moved the cohort to MRB Review: each unit is held for a decision.
-        escalated_from = getattr(part, '_escalated_from', None)
-        if escalated_from is not None:
-            from Tracker.services.qms.mrb import open_for_escalation
-            for p in ready_parts:
-                open_for_escalation(p, capped_step=escalated_from[0], visits=escalated_from[1])
-            return "escalated"
-        from Tracker.services.qms.mrb import is_hold_step, open_for_failure
-        held_at = [p for p in ready_parts if is_hold_step(part.work_order.process, dest[p.pk])]
-        for p in held_at:
-            open_for_failure(p, failed_step=leaving_step)
-        if held_at:
+        # Each unit by its own route: one whose visit cap sent it to MRB Review is held
+        # there for a decision, one a failed check sent to a hold step for that — the
+        # rest just move on. The triggering unit's escalation was applied to the whole
+        # lot, quarantining passing lot-mates with a "visit cap" decision; and a unit
+        # escalated when it was staged lost its escalation (shop-floor round 2). Read
+        # from each unit's own record: where its visit routed it, and its visit count.
+        from Tracker.services.qms.mrb import is_hold_step, open_for_escalation, open_for_failure
+        escalated = 0
+        for p in ready_parts:
+            esc = ((getattr(part, '_escalated_from', None) if p.pk == part.pk else None)
+                   or _escalation_into(p, dest[p.pk]))
+            if esc is not None:
+                open_for_escalation(p, capped_step=esc[0], visits=esc[1])
+                escalated += 1
+            elif is_hold_step(part.work_order.process, dest[p.pk]):
+                open_for_failure(p, failed_step=leaving_step)
+                escalated += 1
+        if escalated:
             return "escalated"
 
         return "escalated" if was_escalated else "advanced"

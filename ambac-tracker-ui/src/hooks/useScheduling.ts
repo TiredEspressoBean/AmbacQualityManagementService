@@ -1120,10 +1120,17 @@ export function useCancelWorkOrder() {
   return useMutation({
     mutationFn: (id: string) =>
       api.api_WorkOrders_cancel_create(undefined, { params: { id } }),
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       invalidateSchedule(qc);
       qc.invalidateQueries(underRoot(ROOT.workOrder));
-      toast.success("Work order cancelled");
+      // Units already in work stay on the cancelled order — say so, by serial, so they
+      // aren't stranded unnoticed (unstarted ones were cancelled with it).
+      const inWork: string[] = data?.units_in_work ?? [];
+      if (inWork.length) {
+        toast.warning(`Work order cancelled. ${inWork.length} unit${inWork.length === 1 ? " is" : "s are"} in work — move, rework or scrap ${inWork.length === 1 ? "it" : "them"}: ${inWork.slice(0, 5).join(", ")}${inWork.length > 5 ? "…" : ""}`, { duration: 15000 });
+      } else {
+        toast.success("Work order cancelled");
+      }
     },
     onError: (e: any) => toast.error(apiErrorMessage(e) ?? "Couldn't cancel work order"),
   });

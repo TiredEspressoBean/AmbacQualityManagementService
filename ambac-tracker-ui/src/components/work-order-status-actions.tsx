@@ -346,8 +346,9 @@ export function WorkOrderStatusActions({
                             <DialogTitle>Cancel work order?</DialogTitle>
                             <DialogDescription>
                                 This cancels the work order and cannot be undone. It drops out of
-                                scheduling; its parts stay on it. To carry unfinished parts to other
-                                work, short-close it instead.
+                                scheduling, and units not yet started are cancelled with it. Units
+                                already in work stay on it, to move, rework or scrap — you'll be told
+                                which. To carry unfinished parts to other work, short-close it instead.
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter>

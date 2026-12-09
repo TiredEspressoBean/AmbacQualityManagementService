@@ -285,8 +285,13 @@ def _evaluate_and_advance(
     # for parts that don't clear. Extracted to a helper to keep the two branches
     # in lockstep as advance_part_step evolves.
     per_part_step_mode = getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART'
+    # A lot step with a pass threshold below 1: each cleared unit is staged on its own
+    # (advance_part_step), and the lot moves once enough are ready — all-or-none here
+    # held the ready ones behind every straggler (user ruling 2026-12-08, batch 15).
+    threshold_lot = (getattr(step, 'requires_batch_completion', False)
+                     and step.pass_threshold is not None and step.pass_threshold < 1)
 
-    if cohort and (step_is_batched or per_part_step_mode):
+    if cohort and (step_is_batched or per_part_step_mode or threshold_lot):
         # Per-part / per-load: advance every cohort part whose gate clears,
         # independently. A failed part doesn't hold up passing parts — the
         # failed one is dispositioned (routed to Rework) or held in

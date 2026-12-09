@@ -1179,9 +1179,13 @@ class Steps(SecureModel):
         # shift, its machine) and its own setup — never the clock's shift, which left a
         # lot finished after a shift change waiting on a first piece that could never
         # exist (gate review 2026-11-11).
+        # The units about to move — the ready ones (a threshold below 1 leaves stragglers
+        # behind, judged when they come) — each released by sign-off or by an approved
+        # bypass of its visit, as the per-unit release gate honours (shop-floor round 2).
         if step.requires_qa_signoff or step.requires_first_piece_inspection:
-            from Tracker.services.qms.fpi_scope import part_released
-            if not all(part_released(step, work_order, p) for p in parts):
+            from Tracker.services.mes.step_override import released_for_lot
+            ready = parts.filter(part_status=PartsStatus.READY_FOR_NEXT_STEP)
+            if not all(released_for_lot(step, work_order, p) for p in ready):
                 return False
 
         return True
