@@ -25235,6 +25235,12 @@ export interface components {
             repair_customer_unit?: boolean;
         };
         /**
+         * @description * `PASS` - Pass route
+         *     * `FAIL` - Fail route
+         * @enum {string}
+         */
+        DecisionOutcomeEnum: "PASS" | "FAIL";
+        /**
          * @description * `QA_RESULT` - Based on QA Pass/Fail
          *     * `MEASUREMENT` - Based on Measurement Threshold
          *     * `MANUAL` - Manual Operator Selection
@@ -39346,6 +39352,13 @@ export interface components {
              * @description When this override was used
              */
             readonly used_at: string | null;
+            /**
+             * @description The route the approver chose at a decision step: pass or fail
+             *
+             *     * `PASS` - Pass route
+             *     * `FAIL` - Fail route
+             */
+            readonly decision_outcome: components["schemas"]["DecisionOutcomeEnum"];
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -68973,6 +68986,11 @@ export interface operations {
                 "application/json": {
                     /** @description Hours until override expires (optional, uses step default) */
                     expiry_hours?: number;
+                    /**
+                     * @description At a decision step on an inspection: the route the unit takes. Left out, it waits for an inspection.
+                     * @enum {string}
+                     */
+                    decision_outcome?: "PASS" | "FAIL";
                 };
             };
         };

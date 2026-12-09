@@ -2107,7 +2107,10 @@ class StepOverrideViewSet(TenantScopedMixin, ListMetadataMixin, viewsets.ModelVi
     @extend_schema(
         description="Approve an override request",
         request={"application/json": {"type": "object", "properties": {
-            "expiry_hours": {"type": "integer", "description": "Hours until override expires (optional, uses step default)"}
+            "expiry_hours": {"type": "integer", "description": "Hours until override expires (optional, uses step default)"},
+            "decision_outcome": {"type": "string", "enum": ["PASS", "FAIL"],
+                                 "description": "At a decision step on an inspection: the route the "
+                                                "unit takes. Left out, it waits for an inspection."},
         }}},
         responses={200: dict}
     )
@@ -2120,7 +2123,8 @@ class StepOverrideViewSet(TenantScopedMixin, ListMetadataMixin, viewsets.ModelVi
         expiry_hours = request.data.get('expiry_hours')
 
         try:
-            approve_step_override(override, request.user, expiry_hours=expiry_hours)
+            approve_step_override(override, request.user, expiry_hours=expiry_hours,
+                                  decision_outcome=request.data.get('decision_outcome'))
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 

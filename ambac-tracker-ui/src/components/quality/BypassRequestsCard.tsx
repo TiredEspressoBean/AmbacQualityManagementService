@@ -35,6 +35,9 @@ export function BypassRequestsCard() {
     const { data } = useQuery(pendingBypassOptions());
     const [refusing, setRefusing] = useState<string | null>(null);
     const [refusal, setRefusal] = useState("");
+    // At a decision on an inspection the approver states the route, or the unit waits
+    // for an inspection to route it (user ruling 2026-12-09). "" = waits.
+    const [outcomes, setOutcomes] = useState<Record<string, "" | "PASS" | "FAIL">>({});
     const requests = data?.results ?? [];
 
     const done = (msg: string) => {
@@ -46,7 +49,9 @@ export function BypassRequestsCard() {
     };
     const approve = useMutation({
         meta: { suppressGlobalError: true },
-        mutationFn: (id: string) => api.api_StepOverrides_approve_create({}, { params: { id }, headers: csrf() }),
+        mutationFn: (id: string) => api.api_StepOverrides_approve_create(
+            outcomes[id] ? { decision_outcome: outcomes[id] } : {},
+            { params: { id }, headers: csrf() }),
         // A rollback is carried out on approval: say so, rather than "bypass approved".
         onSuccess: (_d, id) => done(requests.find((r) => r.id === id)?.block_type === "ROLLBACK"
             ? "Rollback approved — the part is stepped back"
@@ -69,7 +74,7 @@ export function BypassRequestsCard() {
             </div>
             <ul className="mt-2 divide-y">
                 {requests.map((r) => {
-                    const info = r.step_execution_info as { part_id?: string | null; part_erp_id?: string | null; step_name?: string | null } | null;
+                    const info = r.step_execution_info as { part_id?: string | null; part_erp_id?: string | null; step_name?: string | null; routes_on_evidence?: boolean } | null;
                     const requester = r.requested_by_info as { full_name?: string; username?: string } | null;
                     const own = r.requested_by === me?.pk;
                     const busy = approve.isPending || refuse.isPending;
@@ -95,10 +100,29 @@ export function BypassRequestsCard() {
                                 {own ? (
                                     <span className="text-xs text-muted-foreground">Your request — someone else decides it</span>
                                 ) : refusing !== r.id && (
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {info?.routes_on_evidence && r.block_type !== "ROLLBACK" && (
+                                            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                Route
+                                                <select
+                                                    className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
+                                                    value={outcomes[r.id] ?? ""}
+                                                    onChange={(e) => setOutcomes((o) => ({ ...o, [r.id]: e.target.value as "" | "PASS" | "FAIL" }))}>
+                                                    <option value="">Waits for inspection</option>
+                                                    <option value="PASS">Pass — carry on</option>
+                                                    <option value="FAIL">Fail — the fail branch</option>
+                                                </select>
+                                            </label>
+                                        )}
                                         <ConfirmButton variant="default" disabled={busy}
                                             title="Approve this request?"
-                                            description="The gate it names is cleared for this visit and the part can move on; your approval is recorded."
+                                            description={info?.routes_on_evidence && r.block_type !== "ROLLBACK"
+                                                ? (outcomes[r.id] === "PASS"
+                                                    ? "The gate is cleared for this visit and the part goes on as a pass; your approval and the route are recorded."
+                                                    : outcomes[r.id] === "FAIL"
+                                                        ? "The gate is cleared for this visit and the part takes the fail branch; your approval and the route are recorded."
+                                                        : "The gate is cleared for this visit, but this is a decision step: with no route chosen, the part waits for an inspection to route it.")
+                                                : "The gate it names is cleared for this visit and the part can move on; your approval is recorded."}
                                             confirmLabel="Approve"
                                             onConfirm={() => approve.mutate(r.id)}>Approve…</ConfirmButton>
                                         <Button size="sm" variant="outline" disabled={busy} onClick={() => setRefusing(r.id)}>Refuse</Button>

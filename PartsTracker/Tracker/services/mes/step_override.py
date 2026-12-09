@@ -113,19 +113,42 @@ def validate_bypass_request(step_execution, block_type) -> None:
         raise ValueError("A bypass of this block is already waiting for a decision.")
 
 
+def routes_on_evidence(step) -> bool:
+    """Is `step` a decision taken on a quality report or a reading — one where a bypass
+    of its inspection leaves nothing to route on?"""
+    return bool(step is not None and step.is_decision_point
+                and step.decision_type in ('QA_RESULT', 'MEASUREMENT'))
+
+
+def stated_outcome(step_execution) -> str:
+    """The route ('PASS' / 'FAIL') an approved bypass on this visit stated, or ''."""
+    if step_execution is None:
+        return ''
+    return (StepOverride.objects  # tenant-safe: FK-correlated to a scoped visit
+            .filter(step_execution=step_execution, status=OverrideStatus.APPROVED)
+            .exclude(decision_outcome='').order_by('-approved_at')
+            .values_list('decision_outcome', flat=True).first()) or ''
+
+
 @transaction.atomic
 def approve_step_override(
     override: StepOverride,
     user,
     expiry_hours: int | None = None,
+    decision_outcome: str | None = None,
 ) -> StepOverride:
     """Approve a pending override.
 
     If `expiry_hours` is not supplied, fall back to the step's
     `override_expiry_hours` (default 24).
 
+    `decision_outcome` ('PASS' / 'FAIL'): at a decision step taken on a report or a
+    reading, the route the approver chooses for the unit. Left out, the bypass clears
+    the gate and the unit waits for an inspection to route it — never an earlier
+    visit's result (user ruling 2026-12-09).
+
     Raises:
-        ValueError: override is not in PENDING state.
+        ValueError: override is not in PENDING state; an outcome off a decision step.
     """
     if override.status != OverrideStatus.PENDING:
         raise ValueError(
@@ -134,16 +157,25 @@ def approve_step_override(
     if override.requested_by_id and override.requested_by_id == getattr(user, 'id', None):
         raise ValueError("You can't approve your own override request — someone else has to.")
 
+    step = override.step_execution.step if override.step_execution else None
+    decision_outcome = (decision_outcome or '').strip().upper()
+    if decision_outcome:
+        if decision_outcome not in ('PASS', 'FAIL'):
+            raise ValueError("The route is PASS or FAIL.")
+        if not routes_on_evidence(step):
+            raise ValueError(f"{getattr(step, 'name', 'This step')} isn't a decision on an "
+                             "inspection — there is no route to choose.")
+
     if expiry_hours is None:
-        step = override.step_execution.step if override.step_execution else None
         expiry_hours = getattr(step, 'override_expiry_hours', 24)
 
     override.status = OverrideStatus.APPROVED
     override.approved_by = user
     override.approved_at = timezone.now()
     override.expires_at = timezone.now() + timedelta(hours=expiry_hours)
+    override.decision_outcome = decision_outcome
     override.save(update_fields=[
-        'status', 'approved_by', 'approved_at', 'expires_at',
+        'status', 'approved_by', 'approved_at', 'expires_at', 'decision_outcome',
     ])
 
     part = override.step_execution.part if override.step_execution else None

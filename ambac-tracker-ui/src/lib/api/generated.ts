@@ -11145,6 +11145,13 @@ export type StepOverride = {
    * When this override was used
    */
   used_at: string | null;
+  /**
+     * The route the approver chose at a decision step: pass or fail
+    
+    * `PASS` - Pass route
+    * `FAIL` - Fail route
+     */
+  decision_outcome: DecisionOutcomeEnum;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -11186,6 +11193,14 @@ export type StepOverrideStatusEnum =
    * @enum PENDING, APPROVED, REJECTED, EXPIRED
    */
   "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+export type DecisionOutcomeEnum =
+  /**
+   * * `PASS` - Pass route
+   * `FAIL` - Fail route
+   *
+   * @enum PASS, FAIL
+   */
+  "PASS" | "FAIL";
 export type PaginatedStepTimingRecordList = {
   /**
    * @example 123
@@ -27687,6 +27702,7 @@ const StepOverrideStatusEnum = z.enum([
   "REJECTED",
   "EXPIRED",
 ]);
+const DecisionOutcomeEnum = z.enum(["PASS", "FAIL"]);
 const StepOverride = z.object({
   id: z.string().uuid(),
   step_execution: z.string().uuid(),
@@ -27706,6 +27722,7 @@ const StepOverride = z.object({
   is_expired: z.boolean(),
   used: z.boolean(),
   used_at: z.string().datetime({ offset: true }).nullable(),
+  decision_outcome: DecisionOutcomeEnum,
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -27722,6 +27739,12 @@ const StepOverrideRequest = z.object({
   reason: z.string().min(1),
   archived: z.boolean().optional(),
 });
+const api_StepOverrides_approve_create_Body = z
+  .object({
+    expiry_hours: z.number().int(),
+    decision_outcome: z.enum(["PASS", "FAIL"]),
+  })
+  .partial();
 const StepTimingRecord = z.object({
   id: z.string().uuid(),
   step: z.string().uuid(),
@@ -32671,9 +32694,11 @@ export const schemas = {
   WorkAuthorization,
   BlockTypeEnum,
   StepOverrideStatusEnum,
+  DecisionOutcomeEnum,
   StepOverride,
   PaginatedStepOverrideList,
   StepOverrideRequest,
+  api_StepOverrides_approve_create_Body,
   StepTimingRecord,
   PaginatedStepTimingRecordList,
   StepTimingRecordRequest,
@@ -60207,7 +60232,7 @@ Supports rollback requests, measurement failures, QA signoff bypasses, etc.`,
       {
         name: "body",
         type: "Body",
-        schema: z.object({ expiry_hours: z.number().int() }).partial(),
+        schema: api_StepOverrides_approve_create_Body,
       },
       {
         name: "id",

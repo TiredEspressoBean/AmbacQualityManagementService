@@ -35199,6 +35199,13 @@ paths:
                 expiry_hours:
                   type: integer
                   description: Hours until override expires (optional, uses step default)
+                decision_outcome:
+                  type: string
+                  enum:
+                  - PASS
+                  - FAIL
+                  description: 'At a decision step on an inspection: the route the
+                    unit takes. Left out, it waits for an inspection.'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -59180,6 +59187,14 @@ components:
           type: boolean
       required:
       - is_decision_point
+    DecisionOutcomeEnum:
+      enum:
+      - PASS
+      - FAIL
+      type: string
+      description: |-
+        * `PASS` - Pass route
+        * `FAIL` - Fail route
     DecisionTypeEnum:
       enum:
       - QA_RESULT
@@ -86874,6 +86889,15 @@ components:
           readOnly: true
           nullable: true
           description: When this override was used
+        decision_outcome:
+          allOf:
+          - $ref: '#/components/schemas/DecisionOutcomeEnum'
+          readOnly: true
+          description: |-
+            The route the approver chose at a decision step: pass or fail
+
+            * `PASS` - Pass route
+            * `FAIL` - Fail route
         created_at:
           type: string
           format: date-time
@@ -86891,6 +86915,7 @@ components:
       - block_type
       - block_type_display
       - created_at
+      - decision_outcome
       - expires_at
       - id
       - is_expired

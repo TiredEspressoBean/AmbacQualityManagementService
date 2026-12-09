@@ -3857,19 +3857,25 @@ class Parts(SecureModel):
             visit = (StepExecution.objects  # tenant-safe: FK-correlated to this part
                      .filter(part=self, step=current, archived=False)
                      .order_by('-visit_number').first())
+            # A bypass of this visit's inspection that stated the route (user ruling
+            # 2026-12-09, 10c) stands in for the report it bypassed.
+            from Tracker.services.mes.step_override import stated_outcome
             if current.decision_type == 'QA_RESULT':
                 # Use latest QualityReport result if not provided
                 if decision_result is None:
                     latest_qr = visit_reports(self, current, visit).first()
                     if not latest_qr:
+                        decision_result = stated_outcome(visit) or None
+                    if not latest_qr and decision_result is None:
                         raise DecisionDataMissing(
                             f"QualityReport required for qa_result decision at step '{current.name}'"
                         )
-                    decision_result = latest_qr.status
+                    if latest_qr:
+                        decision_result = latest_qr.status
                     # A failure QA has since decided routes by the decision, not the
                     # report: use as is / not a nonconformance go on the pass path
                     # (services/qms/nonconformance.py; user ruling 2026-11-17).
-                    if decision_result == 'FAIL':
+                    if decision_result == 'FAIL' and latest_qr:
                         from Tracker.services.qms.nonconformance import decided_outcome
                         decision_result = (decided_outcome(self, current, since=latest_qr.created_at)
                                            or decision_result)
@@ -3918,6 +3924,11 @@ class Parts(SecureModel):
                                     value_numeric__isnull=False,
                                 ).order_by('-created_at').first()
                                 if latest_mr is None:
+                                    outcome = stated_outcome(visit)
+                                    if outcome:
+                                        return self._check_cycle_limit(self._get_edge(
+                                            current, EdgeType.DEFAULT if outcome == 'PASS'
+                                            else EdgeType.ALTERNATE))
                                     raise DecisionDataMissing(
                                         f"A {definition.label} reading is required for the "
                                         f"measurement decision at step '{current.name}'")

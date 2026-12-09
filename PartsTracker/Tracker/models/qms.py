@@ -3568,6 +3568,16 @@ class StepOverride(SecureModel):
         blank=True,
         help_text='When this override was used'
     )
+    # At a decision step a bypass of its inspection leaves nothing to route on: the
+    # approver states the route, or the unit waits for inspection (user ruling
+    # 2026-12-09). Blank: no route stated.
+    decision_outcome = models.CharField(
+        max_length=8,
+        blank=True,
+        default='',
+        choices=[('PASS', 'Pass route'), ('FAIL', 'Fail route')],
+        help_text='The route the approver chose at a decision step: pass or fail'
+    )
 
     class Meta:
         verbose_name = 'Step Override'

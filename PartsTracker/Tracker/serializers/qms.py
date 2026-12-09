@@ -2264,7 +2264,7 @@ class StepOverrideSerializer(SecureModelMixin):
             'approved_at',
             'status', 'status_display',
             'expires_at', 'is_expired',
-            'used', 'used_at',
+            'used', 'used_at', 'decision_outcome',
             'created_at', 'updated_at', 'archived'
         )
         # Everything that gives an override force is set by the services: who asked
@@ -2272,7 +2272,7 @@ class StepOverrideSerializer(SecureModelMixin):
         # use. Writable, a POST could create an APPROVED override for itself.
         read_only_fields = (
             'requested_by', 'requested_at', 'approved_by', 'approved_at', 'status',
-            'expires_at', 'used', 'used_at',
+            'expires_at', 'used', 'used_at', 'decision_outcome',
             'created_at', 'updated_at'
         )
 
@@ -2292,6 +2292,7 @@ class StepOverrideSerializer(SecureModelMixin):
 
     @extend_schema_field(serializers.DictField(allow_null=True))
     def get_step_execution_info(self, obj):
+        from Tracker.services.mes.step_override import routes_on_evidence
         if obj.step_execution:
             return {
                 'id': str(obj.step_execution.id),
@@ -2299,6 +2300,8 @@ class StepOverrideSerializer(SecureModelMixin):
                 'part_erp_id': obj.step_execution.part.ERP_id if obj.step_execution.part else None,
                 'step_name': obj.step_execution.step.name if obj.step_execution.step else None,
                 'status': obj.step_execution.status,
+                # A decision on an inspection: approving a bypass asks for the route.
+                'routes_on_evidence': routes_on_evidence(obj.step_execution.step),
             }
         return None
 

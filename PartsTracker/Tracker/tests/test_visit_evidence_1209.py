@@ -162,6 +162,68 @@ class MeasurementRoutesOnThisVisitTests(_Loop):
         self.assertEqual(Parts.objects.get(pk=p.pk).get_next_step(), self.pack)
 
 
+class BypassStatesTheOutcomeTests(_Loop):
+    """10c (user ruling): a bypass of the inspection gate at a decision step states the
+    route — pass or fail — or the unit waits for inspection. Never an old result."""
+
+    slug = "sf16-bypass"
+
+    def _bypassed(self, outcome=None):
+        from django.contrib.auth import get_user_model
+        from Tracker.models import StepOverride
+        from Tracker.services.mes.step_override import approve_step_override
+        self.inspect.sampling_required = True
+        self.inspect.save(update_fields=["sampling_required"])
+        p = self._unit()
+        Parts.objects.filter(pk=p.pk).update(requires_sampling=True)
+        v1 = self._visit(p, self.inspect, 1, done=True)
+        self._report(p, "PASS", v1)
+        v2 = self._visit(p, self.inspect, 2)
+        asker = get_user_model().objects.create_user(
+            username="sf16-op", email="op@x.test", password="x", tenant=self.tenant)
+        o = StepOverride.objects.create(tenant=self.tenant, step_execution=v2,
+                                        block_type="SAMPLING_REQUIRED", requested_by=asker,
+                                        reason="gauge down")
+        approve_step_override(o, self.user, decision_outcome=outcome)
+        o.refresh_from_db()
+        return Parts.objects.get(pk=p.pk), o
+
+    # Approving re-runs the lot engine, so the visit has been routed — or waits — by now.
+    # (Pack and Rework carry no work, so the cascade walks on past them: the route is
+    # read off the visit the bypass was on.)
+    def test_the_approver_chooses_fail(self):
+        _, o = self._bypassed("FAIL")
+        self.assertEqual(o.decision_outcome, "FAIL")
+        o.step_execution.refresh_from_db()
+        self.assertEqual(o.step_execution.next_step, self.rework)
+
+    def test_the_approver_chooses_pass(self):
+        _, o = self._bypassed("PASS")
+        o.step_execution.refresh_from_db()
+        self.assertEqual(o.step_execution.next_step, self.pack)
+
+    def test_no_outcome_waits_for_inspection(self):
+        # Visit 1's PASS doesn't route visit 2.
+        p, _ = self._bypassed()
+        self.assertEqual(p.step, self.inspect)
+        with self.assertRaises(DecisionDataMissing):
+            p.get_next_step()
+
+    def test_an_outcome_off_a_decision_step_is_refused(self):
+        from django.contrib.auth import get_user_model
+        from Tracker.models import StepOverride
+        from Tracker.services.mes.step_override import approve_step_override
+        p = self._part(self.wo, "U-PLAIN", self.pack, visit=False)
+        v = self._visit(p, self.pack, 1)
+        asker = get_user_model().objects.create_user(
+            username="sf16-op2", email="op2@x.test", password="x", tenant=self.tenant)
+        o = StepOverride.objects.create(tenant=self.tenant, step_execution=v,
+                                        block_type="SAMPLING_REQUIRED", requested_by=asker,
+                                        reason="x")
+        with self.assertRaisesMessage(ValueError, "isn't a decision"):
+            approve_step_override(o, self.user, decision_outcome="PASS")
+
+
 class BackFromReworkIsInspectedTests(_Loop):
     """10a: a sampled inspection step that never picks this unit still inspects it when
     it comes back from rework; and with 10b, the fresh report routes it on."""
