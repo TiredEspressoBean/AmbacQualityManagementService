@@ -3850,14 +3850,17 @@ class Parts(SecureModel):
 
         # Decision point - route based on result
         if current.is_decision_point:
+            # The visit being routed: its own evidence decides, never an earlier visit's
+            # or a voided report (services/qms/quality_report.visit_reports; batch 16,
+            # 10b). No report of its own: it waits, as a unit with none ever does.
+            from Tracker.services.qms.quality_report import visit_reports
+            visit = (StepExecution.objects  # tenant-safe: FK-correlated to this part
+                     .filter(part=self, step=current, archived=False)
+                     .order_by('-visit_number').first())
             if current.decision_type == 'QA_RESULT':
                 # Use latest QualityReport result if not provided
                 if decision_result is None:
-                    from .qms import QualityReports
-                    # Not a superseded report: its capture was voided and taken again.
-                    latest_qr = QualityReports.objects.filter(
-                        part=self, step=current, superseded_at__isnull=True
-                    ).order_by('-created_at').first()
+                    latest_qr = visit_reports(self, current, visit).first()
                     if not latest_qr:
                         raise DecisionDataMissing(
                             f"QualityReport required for qa_result decision at step '{current.name}'"
@@ -3900,15 +3903,25 @@ class Parts(SecureModel):
                                 # auto-route at all. MANUAL is guarded in advancement.py
                                 # for exactly this shape of failure; MEASUREMENT was not,
                                 # and nothing covered it.
-                                latest_mr = MeasurementResult.objects.filter(
-                                    report__part=self,
-                                    definition=edge.condition_measurement,
+                                #
+                                # The reading is this visit's when it's taken here; a
+                                # reading taken at another step (the definition's) is
+                                # that step's latest live one. An earlier visit's, a
+                                # voided one, or a made-up 0 never routes: with none,
+                                # the unit waits for it (batch 16, 10b).
+                                definition = edge.condition_measurement
+                                at = definition.step if definition.step_id else current
+                                reports = visit_reports(
+                                    self, at, visit if at.pk == current.pk else None)
+                                latest_mr = MeasurementResult.objects.filter(  # tenant-safe: reports of a scoped part
+                                    report__in=reports, definition=definition,
+                                    value_numeric__isnull=False,
                                 ).order_by('-created_at').first()
-                                decision_result = (
-                                    float(latest_mr.value_numeric)
-                                    if latest_mr and latest_mr.value_numeric is not None
-                                    else 0
-                                )
+                                if latest_mr is None:
+                                    raise DecisionDataMissing(
+                                        f"A {definition.label} reading is required for the "
+                                        f"measurement decision at step '{current.name}'")
+                                decision_result = float(latest_mr.value_numeric)
 
                             threshold = float(edge.condition_value)
                             if edge.condition_operator == 'gte':

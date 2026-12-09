@@ -8,6 +8,43 @@ from __future__ import annotations
 import random
 
 
+def inspects(step) -> bool:
+    """Is `step` one where a unit is inspected: a sampled step, or a decision taken on
+    a quality report or a reading?"""
+    return bool(step.sampling_required or (
+        step.is_decision_point and step.decision_type in ('QA_RESULT', 'MEASUREMENT')))
+
+
+def back_from_rework(part, step) -> bool:
+    """Has `part` been reworked since its last visit at `step` ended (ever, on a first
+    visit)? Any of: a visit to a rework step, a REWORK/REPAIR disposition, a rework
+    split of its order, or leaving `step` last time down its fail (ALTERNATE) branch."""
+    from Tracker.models import EdgeType, QuarantineDisposition, StepEdge, StepExecution
+    last = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+            .filter(part=part, step=step, archived=False, exited_at__isnull=False)
+            .order_by('-exited_at').first())
+    since = last.exited_at if last else None
+
+    def after(qs, field):
+        return qs.filter(**{f'{field}__gt': since}) if since else qs
+
+    if after(StepExecution.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+            part=part, archived=False, step__step_type='REWORK'), 'entered_at').exists():
+        return True
+    if after(QuarantineDisposition.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+            part=part, archived=False, disposition_type__in=('REWORK', 'REPAIR')),
+            'created_at').exists():
+        return True
+    wo = part.work_order
+    if (wo is not None and wo.split_reason == 'REWORK' and wo.split_at
+            and (since is None or wo.split_at > since)):
+        return True
+    return bool(last is not None and last.next_step_id and wo is not None and wo.process_id
+                and StepEdge.objects.filter(  # tenant-safe: keyed to a scoped process
+                    process_id=wo.process_id, from_step=step, to_step_id=last.next_step_id,
+                    edge_type=EdgeType.ALTERNATE).exists())
+
+
 class SamplingFallbackApplier:
     """
     Queryset-based sampling system for clarity and auditability.
@@ -27,6 +64,17 @@ class SamplingFallbackApplier:
 
         if not self.step or not self.part_type:
             return {"requires_sampling": False}
+
+        # Corrected output is verified again (ISO 9001 8.7.1; user ruling 2026-12-09): a
+        # unit back from rework is inspected here whatever the rate. The rules below pick
+        # first-time units only — and gave a reworked one the same answer as before.
+        if inspects(self.step) and back_from_rework(self.part, self.step):
+            return {
+                "requires_sampling": True,
+                "rule": None,
+                "ruleset": None,
+                "context": {"reason": "Back from rework: conformity is verified again"},
+            }
 
         # Fallback rules take priority if present
         active_fallback = SamplingTriggerState.objects.filter(archived=False,

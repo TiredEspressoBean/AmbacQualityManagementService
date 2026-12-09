@@ -578,8 +578,6 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
     there, or a new order's unit nobody has opened). That is "nothing done yet", not
     "nothing to check": the step's gates hold it as they would an opened unit with
     nothing recorded (user ruling 2026-11-24). Pass `part` then."""
-    from Tracker.models import QualityReports
-
     out: list[Blocker] = []
     if step_execution is not None:
         part = step_execution.part  # None for a core's teardown execution.
@@ -616,18 +614,11 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
 
     # Sampling (Parts only).
     if part is not None and step.sampling_required and part.requires_sampling:
-        # This visit's sample, the latest not superseded (user ruling 2026-12-08). Any
-        # report at the step satisfied it, so a unit back on a rework loop was released
-        # on its first visit's sample (shop-floor hunt, H). A report tied to the visit,
-        # or one made since the visit began that isn't tied to any.
-        reports = (QualityReports.objects  # tenant-safe: FK-correlated to a scoped part
-                   .filter(part=part, step=step, archived=False, superseded_at__isnull=True))
-        if step_execution is not None:
-            from django.db.models import Q
-            began = step_execution.entered_at or step_execution.started_at
-            unlinked = Q(step_execution__isnull=True) & (Q(created_at__gte=began) if began else Q())
-            reports = reports.filter(Q(step_execution=step_execution) | unlinked)
-        report = reports.order_by('-created_at').first()
+        # This visit's sample (user ruling 2026-12-08). Any report at the step satisfied
+        # it, so a unit back on a rework loop was released on its first visit's sample
+        # (shop-floor hunt, H). The rule is visit_reports, which routing reads too.
+        from Tracker.services.qms.quality_report import visit_reports
+        report = visit_reports(part, step, step_execution).first()
         if not report:
             out.append(Blocker(GateCode.SAMPLING_REQUIRED, "Sampling inspection required but not completed"))
         elif report.status == 'FAIL':

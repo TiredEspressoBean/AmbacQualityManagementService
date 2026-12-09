@@ -85,6 +85,26 @@ def detected_by_q(user):
             | Q(detected_by=user))
 
 
+def visit_reports(part, step, step_execution=None):
+    """`part`'s reports at `step` for this visit, latest first: tied to the visit, or
+    untied and made since it began; never voided (archived) or superseded. With no
+    visit recorded, every live report at the step.
+
+    The one rule for "this visit's evidence" (user rulings 2026-12-08 and 2026-12-09):
+    the sampling gate and decision routing both read it. Routing read the latest report
+    from ANY visit, voided ones included, so an old FAIL routed a later visit to rework
+    and an old PASS sent an uninspected one on (batch 16, 10b/10d)."""
+    from django.db.models import Q
+    from Tracker.models import QualityReports
+    reports = QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, step=step, archived=False, superseded_at__isnull=True)
+    if step_execution is not None:
+        began = step_execution.entered_at or step_execution.started_at
+        unlinked = Q(step_execution__isnull=True) & (Q(created_at__gte=began) if began else Q())
+        reports = reports.filter(Q(step_execution=step_execution) | unlinked)
+    return reports.order_by('-created_at')
+
+
 def record_quality_report_side_effects(report) -> None:
     """Run all create-time side effects for a newly created QualityReports row.
 

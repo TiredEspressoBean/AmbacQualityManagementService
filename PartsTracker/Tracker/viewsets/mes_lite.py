@@ -502,14 +502,12 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             # PASS, PENDING while any is undecided — not whichever report was made last:
             # a check with a visual result and a measured one has two, and the newest
             # was routinely still a PENDING placeholder.
+            # This visit's reports, the rule routing reads (visit_reports): a superseded
+            # or voided one never speaks.
             from Tracker.models import StepExecution
-            from Tracker.models.qms import QualityReports
+            from Tracker.services.qms.quality_report import visit_reports
             ex = StepExecution.get_current_execution(part)
-            # A superseded report was withdrawn by a voided capture; its re-capture speaks.
-            reports = QualityReports.objects.filter(part=part, step=step, archived=False,
-                                                    superseded_at__isnull=True)
-            if ex is not None and ex.step_id == step.id:
-                reports = reports.filter(step_execution=ex)
+            reports = visit_reports(part, step, ex if ex is not None and ex.step_id == step.id else None)
             statuses = set(reports.values_list('status', flat=True))
             for verdict in ('FAIL', 'REPAIR', 'PENDING', 'PASS'):
                 if verdict in statuses:
