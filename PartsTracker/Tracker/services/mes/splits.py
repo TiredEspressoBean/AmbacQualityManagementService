@@ -186,8 +186,8 @@ def split_part_from_lot(
             # down the route solo. Quarantine holds it: QUARANTINED is excluded from
             # scheduling and preserved through transitions (HELD_PART_STATUSES), matching
             # what the disposition cascade sets — so the manual split path is consistent.
-            part.part_status = PartsStatus.QUARANTINED
-            update_fields.append('part_status')
+            from Tracker.services.mes.part_status import quarantine
+            update_fields += quarantine(part, save=False)
 
         moved_to_step_id: str | None = None
         # Where the lot it left is: its siblings there were waiting on it.

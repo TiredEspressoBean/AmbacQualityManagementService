@@ -577,6 +577,17 @@ class MeasurementDefinition(SecureModel):
         help_text="Fallback gauge/instrument when the default is unavailable.",
     )
 
+    @property
+    def limits(self):
+        """(lower, upper) spec limits — nominal ∓ its tolerance — each None when that
+        tolerance isn't set: a one-sided tolerance has one limit, never a made-up 0
+        (quality hunt 2026-12-09, D)."""
+        if self.nominal is None:
+            return None, None
+        lower = self.nominal - self.lower_tol if self.lower_tol is not None else None
+        upper = self.nominal + self.upper_tol if self.upper_tol is not None else None
+        return lower, upper
+
 
 class StepMeasurementRequirement(models.Model):
     """
@@ -3658,6 +3669,11 @@ class Parts(SecureModel):
 
     total_rework_count = models.IntegerField(default=0)
     """Total number of times this part has been reworked across all steps."""
+
+    status_before_quarantine = models.CharField(max_length=50, blank=True, default='')
+    """The status the part had when it was last quarantined — what a decision that lets
+    it carry on gives back (a stocked unit goes back to stock). Written by
+    services/mes/part_status.quarantine; blank before it was kept."""
 
     # =========================================================================
     # Lot-cohesion advancement: per-part lot-split fields

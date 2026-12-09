@@ -231,6 +231,38 @@ _NOT_HOLDABLE = frozenset({S.ON_HOLD, S.QUARANTINED, S.AT_OUTSIDE_PROCESS, S.COR
                            S.RMA_CLOSED, S.COMPLETED, S.SCRAPPED, S.CANCELLED, S.SHIPPED})
 
 
+# --- quarantine: held for a quality decision ------------------------------------------------
+#
+# One way in and one way back (quality hunt 2026-12-09, A). A unit quarantined from stock
+# or awaiting pickup was released by use as is / not a nonconformance as IN_PROGRESS — at
+# its last step with no visit open — and dropped out of stock and shipping.
+
+def quarantine(part, *, save: bool = True) -> list[str]:
+    """Hold `part` for a quality decision, keeping the status it had for the decision
+    that lets it carry on. Already quarantined: the status it had then stands (a second
+    finding, or an unscrap back to held). Returns the fields changed; `save=False` leaves
+    saving to a caller writing other fields too."""
+    if part.part_status == S.QUARANTINED:
+        return []
+    fields = ['part_status']
+    if part.part_status not in (S.SCRAPPED, S.CANCELLED):
+        part.status_before_quarantine = part.part_status
+        fields.append('status_before_quarantine')
+    part.part_status = S.QUARANTINED
+    if save:
+        part.save(update_fields=fields)
+    return fields
+
+
+def released_status(part) -> str:
+    """What a quarantined `part` goes back to when a decision lets it carry on: the status
+    it had, finished ones included. Unknown (held before it was kept): IN_PROGRESS."""
+    prior = part.status_before_quarantine
+    if prior and prior in S.values and prior != S.QUARANTINED:
+        return prior
+    return S.IN_PROGRESS
+
+
 def _refuse_core(part) -> None:
     """A core's status follows its reman stage (its ON_HOLD is the stage's: waiting on
     the release call or the customer), so a person's hold can't be put on or taken off."""

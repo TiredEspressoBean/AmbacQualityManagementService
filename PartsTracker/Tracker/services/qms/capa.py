@@ -186,6 +186,12 @@ def complete_capa_task(
     Raises:
         ValueError: If signature requirements are unmet or password invalid
     """
+    # A finished task is a record: completing it again rewrote who did it and when; a
+    # cancelled one isn't work (quality hunt 2026-12-09, P3).
+    if task.status == CapaTaskStatus.COMPLETED:
+        raise ValueError(f"{task.task_number} is already completed.")
+    if task.status == CapaTaskStatus.CANCELLED:
+        raise ValueError(f"{task.task_number} was cancelled; it can't be completed.")
     refusal = task_work_refusal(task)
     if refusal:
         raise ValueError(refusal)
@@ -285,6 +291,10 @@ def verify_capa_effectiveness(
             "rather than changing this one.")
     if capa.status == CapaStatus.CLOSED:
         raise ValidationError("This CAPA is closed; its effectiveness has been decided.")
+    # A cancelled CAPA has no effectiveness to judge: confirming closed it, not effective
+    # reopened it (quality hunt 2026-12-09, B).
+    if capa.status == CapaStatus.CANCELLED:
+        raise ValidationError("This CAPA was cancelled; there is no effectiveness to verify.")
 
     # Effectiveness is checked against a verified cause — recording it here closed or
     # reopened the CAPA whatever its RCA said, so the transition gate alone was

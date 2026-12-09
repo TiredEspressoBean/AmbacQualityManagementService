@@ -71,9 +71,9 @@ def contain_failed_batch(report) -> None:
     # One save per part, not bulk_update: a quarantine is a quality record, and only a
     # save writes the part's audit entry (with who triggered it). A load is tens of
     # parts, not thousands.
+    from Tracker.services.mes.part_status import quarantine
     for p in held:
-        p.part_status = PartsStatus.QUARANTINED
-        p.save(update_fields=["part_status"])
+        quarantine(p)
     if held:
         from Tracker.services.scheduling.staleness import mark_active_schedule_stale
         mark_active_schedule_stale(report.tenant_id)
@@ -112,8 +112,8 @@ def join_failed_load(batch, parts) -> None:
     for p in parts:
         if not quarantinable(p):
             continue
-        p.part_status = PartsStatus.QUARANTINED
-        p.save(update_fields=["part_status"])
+        from Tracker.services.mes.part_status import quarantine
+        quarantine(p)
         disposition = QuarantineDisposition.objects.create(
             assigned_to=None, ncr=ncr, part=p, step=batch.step)
         if report is not None:

@@ -69,9 +69,8 @@ def open_for_failure(part, *, failed_step):
     if open_ncr is not None:
         open_ncr.escalated_from_step = failed_step
         open_ncr.save(update_fields=['escalated_from_step', 'updated_at'])
-        if part.part_status != PartsStatus.QUARANTINED:
-            part.part_status = PartsStatus.QUARANTINED
-            part.save(update_fields=['part_status'])
+        from Tracker.services.mes.part_status import quarantine
+        quarantine(part)
         return open_ncr
     return _hold(part, failed_step,
                  f"Failed {failed_step.name}. "
@@ -83,8 +82,8 @@ def _hold(part, from_step, description, *, supersede_rework=False):
     from Tracker.models import PartsStatus, QualityReports, QuarantineDisposition
     from Tracker.services.qms.ncr import open_ncr_for_part, raise_ncr
 
-    part.part_status = PartsStatus.QUARANTINED
-    part.save(update_fields=['part_status'])
+    from Tracker.services.mes.part_status import quarantine
+    quarantine(part)
     # The evidence: the last failed report on the part, which is what sent it round
     # the loop that ran out. A disposition is about a finding, and the edit form
     # rightly refuses one with none (MRB walk 2026-10-22).

@@ -124,6 +124,10 @@ def record_quality_report_side_effects(report) -> None:
     # Sampling state is per part; a receiving lot's or an OSP return's report has none.
     if report.status == "PASS" and report.part:
         SamplingTriggerManager(report.part, report.status).update_state()
+        # The gate reads PASS and FAIL alike (quality_gate: "on each PASS/FAIL report"):
+        # a fail rate reached on a pass, or defectives carried on one, never fired
+        # (quality hunt 2026-12-09, P5). Idempotent per window.
+        _trigger_sampling_fallback(report)
 
     if report.status == "FAIL":
         _apply_fail_consequences(report)
@@ -165,8 +169,8 @@ def _apply_fail_consequences(report) -> None:
         # quarantine: that rewrote where it is (hunt #18). The finding still stands —
         # NCR and disposition — and decides what happens to it.
         if report.part.part_status not in _NOT_QUARANTINED_ON_FAIL:
-            report.part.part_status = PartsStatus.QUARANTINED
-            report.part.save(update_fields=["part_status"])
+            from Tracker.services.mes.part_status import quarantine
+            quarantine(report.part)
         _notify_step_failure(report)
     # ncr.opened is the NCR's, sent once when it's raised (services/qms/ncr.announce).
 
@@ -190,12 +194,16 @@ def _notify_step_failure(report) -> None:
     # this via `payload.step_execution_id` if they need to route to the
     # current operator; the legacy `step_execution_assignee` resolver is
     # gone, replaced by personal rules with CEL conditions.
+    # The open visit, else the latest. order_by('exited_at') put the open one (NULL) LAST
+    # on Postgres, so a repeat visit named the oldest finished one (quality hunt
+    # 2026-12-09, C).
     step_execution = None
     if part and step:
+        from django.db.models import F
         step_execution = (
-            StepExecution.objects
+            StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
             .filter(archived=False, part=part, step=step)
-            .order_by('exited_at', '-entered_at')
+            .order_by(F('exited_at').desc(nulls_first=True), '-entered_at')
             .first()
         )
 

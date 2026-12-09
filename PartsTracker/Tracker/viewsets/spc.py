@@ -703,9 +703,12 @@ class SPCViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         results = []
         for r in results_qs:
             defn = r.definition
-            nominal = float(defn.nominal) if defn.nominal else 0
-            upper_tol = float(defn.upper_tol) if defn.upper_tol else 0
-            lower_tol = float(defn.lower_tol) if defn.lower_tol else 0
+            # Only the limits that exist (MeasurementDefinition.limits): `or 0` made up a
+            # nominal and a missing side's limit (quality hunt 2026-12-09, D sibling).
+            nominal = float(defn.nominal) if defn.nominal is not None else None
+            upper_tol = float(defn.upper_tol) if defn.upper_tol is not None else None
+            lower_tol = float(defn.lower_tol) if defn.lower_tol is not None else None
+            lsl, usl = defn.limits
             actual = r.value_numeric
 
             results.append({
@@ -715,10 +718,10 @@ class SPCViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                 'nominal': nominal,
                 'upper_tol': upper_tol,
                 'lower_tol': lower_tol,
-                'usl': round(nominal + upper_tol, 6),
-                'lsl': round(nominal - lower_tol, 6),
+                'usl': round(float(usl), 6) if usl is not None else None,
+                'lsl': round(float(lsl), 6) if lsl is not None else None,
                 'actual': round(actual, 6),
-                'deviation': round(actual - nominal, 6),
+                'deviation': round(float(actual) - nominal, 6) if nominal is not None else None,
                 'unit': defn.unit,
                 'is_within_spec': r.is_within_spec,
                 'timestamp': r.report.created_at,

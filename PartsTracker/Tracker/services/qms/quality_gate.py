@@ -232,8 +232,8 @@ def _hold(ruleset, *, work_order, material_lot):
         work_order=work_order, step=ruleset.step,
         part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
     ):
-        part.part_status = PartsStatus.QUARANTINED
-        part.save(update_fields=["part_status"])
+        from Tracker.services.mes.part_status import quarantine
+        quarantine(part)
     mark_active_schedule_stale(work_order.tenant_id)
 
 

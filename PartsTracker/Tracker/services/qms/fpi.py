@@ -166,6 +166,8 @@ def fail_fpi(fpi: FPIRecord, user, notes: str = '', performed_by=None, *,
     """
     from Tracker.services.qms.first_piece import first_piece_part_ids
     pieces = [str(p) for p in first_piece_part_ids(fpi)]
+    if not pieces:
+        raise ValueError("No first piece has been made yet — there is nothing to fail.")
     bad = [str(p) for p in (bad_part_ids or [])]
     if not bad and len(pieces) == 1:
         bad = pieces
@@ -323,7 +325,10 @@ def void_fpi_pass(fpi: FPIRecord, user, reason: str) -> FPIRecord:
                                      prefer=fpi.designated_part)
         fresh = FPIRecord.objects.create(
             tenant=fpi.tenant, work_order=fpi.work_order, step=fpi.step, part_type=fpi.part_type,
-            designated_part=designated or fpi.designated_part, equipment=fpi.equipment,
+            # Only a part at the step: with none, the old piece (often gone on, even to
+            # stock) was named, and failing the re-inspection held it (quality hunt
+            # 2026-12-09, P1). The next start fills it (first_piece.join_on_start).
+            designated_part=designated, equipment=fpi.equipment,
             shift_date=fpi.shift_date, shift=fpi.shift, status=FPIStatus.PENDING,
             notes=f"Re-inspection: the pass on {plant_date(fpi.inspected_at, fpi.tenant_id):%Y-%m-%d} was voided — {reason}"
                   if fpi.inspected_at else f"Re-inspection: an earlier pass was voided — {reason}")
@@ -515,8 +520,7 @@ def first_piece_readings(fpi: FPIRecord) -> list[dict]:
               .order_by('step_execution__part__ERP_id', 'recorded_at')):
         d = m.measurement_definition
         nominal = d.nominal if d else None
-        lower = (nominal - d.lower_tol) if (nominal is not None and d.lower_tol is not None) else None
-        upper = (nominal + d.upper_tol) if (nominal is not None and d.upper_tol is not None) else None
+        lower, upper = d.limits if d else (None, None)
         part = visits[m.step_execution_id].part
         rows.append({
             'id': str(m.id),

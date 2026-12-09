@@ -130,6 +130,30 @@ def record_operator_rework(part, user, reason: str):
     return disposition
 
 
+# Decisions that let a part carry on as it is.
+RELEASE_TYPES = ('USE_AS_IS', 'NOT_NONCONFORMANCE')
+
+
+def pending_rework_decision(part, *, exclude=None):
+    """A rework or repair decided on `part` and not yet done, other than `exclude` — or
+    None. Not yet done: its disposition is open and the part hasn't moved since it was
+    decided (one already carried round its rework loop and waiting on re-inspection
+    has). Rework blocks release (user ruling 2026-12-09): the one rule for the part's
+    status and for its routing."""
+    from Tracker.models import StepTransitionLog
+    qs = (QuarantineDisposition.objects  # tenant-safe: part FK
+          .filter(part_id=part.pk, archived=False, disposition_type__in=('REWORK', 'REPAIR'))
+          .exclude(current_state='CLOSED'))
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    for d in qs.order_by('created_at'):
+        since = d.decision_authorized_at or d.updated_at
+        if not StepTransitionLog.objects.filter(  # tenant-safe: part FK
+                part_id=part.pk, timestamp__gt=since).exists():
+            return d
+    return None
+
+
 def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) -> None:
     """Apply a disposition's decision to its part's status.
 
@@ -238,6 +262,19 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
                                    .exclude(pk=disposition.pk).exists())
             if undecided_elsewhere:
                 return
+        # The combined outcome, decided once every decision is in. Rework blocks release
+        # (user ruling 2026-12-09, P4): a rework decided on one disposition while its
+        # twin was undecided waited — then a use as is on the twin released the part
+        # with the rework never done. Letting it carry on otherwise gives back the
+        # status it had before quarantine (A): a stocked unit goes back to stock.
+        if disposition.disposition_type in RELEASE_TYPES:
+            if pending_rework_decision(part, exclude=disposition) is not None:
+                new_status = PartsStatus.REWORK_NEEDED
+            elif part.part_status == PartsStatus.QUARANTINED:
+                from Tracker.services.mes.part_status import released_status
+                new_status = released_status(part)
+            if part.part_status == new_status:
+                return
         # Loop-back-only guard: REWORK/REPAIR only routes parts that are still
         # held awaiting a decision. If the part has already moved on
         # (AWAITING_QA, IN_PROGRESS, REWORK_IN_PROGRESS, READY, etc.), the
@@ -268,7 +305,7 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
             end_unit(part, new_status, user=user, by_disposition=disposition, record=False)
             return
         part.part_status = new_status
-        if disposition.disposition_type in ('REWORK', 'REPAIR'):
+        if new_status == PartsStatus.REWORK_NEEDED:
             part.total_rework_count += 1
         part.save(update_fields=['part_status', 'total_rework_count'])
         # A customer return follows its unit — a scrap re-decided as rework opens it
@@ -434,9 +471,9 @@ def decide_disposition(
     if unscrap is not None:
         # Back to held so the new decision applies from where a fresh one would; its
         # visit was ended by the scrap, so it gets an open one at its step again.
-        from Tracker.models import PartsStatus, StepExecution
-        unscrap.part_status = PartsStatus.QUARANTINED
-        unscrap.save(update_fields=['part_status'])
+        from Tracker.models import StepExecution
+        from Tracker.services.mes.part_status import quarantine
+        quarantine(unscrap)   # the status it had before the first quarantine stands
         if unscrap.step_id and StepExecution.get_current_execution(unscrap) is None:
             StepExecution.objects.create(
                 part=unscrap, step=unscrap.step, status='PENDING',
@@ -666,6 +703,10 @@ def route_after_decision(disposition: QuarantineDisposition, user) -> None:
         except Exception:
             logger.exception("MRB routing failed for disposition %s", disposition.pk)
         return
+    if disposition.disposition_type in RELEASE_TYPES and disposition.part_id is not None:
+        # Rework blocks release: a release that found a rework waiting carries that
+        # rework out (apply_disposition_to_part made the part REWORK_NEEDED).
+        disposition = pending_rework_decision(disposition.part, exclude=disposition) or disposition
     if disposition.disposition_type not in ('REWORK', 'REPAIR'):
         return
     try:

@@ -436,7 +436,10 @@ export function CapaVerificationTab({ capa }: CapaVerificationTabProps) {
                                             {/* Undecided = no result yet OR the INCONCLUSIVE sentinel the
                                                 model defaults a plan to. Gating on `!effectiveness_result`
                                                 alone hid this button forever (the plan is never empty). */}
-                                            {(!verification.effectiveness_result
+                                            {/* Not on a closed or cancelled CAPA: the server refuses it
+                                                (a cancelled CAPA was closed or reopened by it). */}
+                                            {capa.status !== "CLOSED" && capa.status !== "CANCELLED"
+                                                && (!verification.effectiveness_result
                                                 || verification.effectiveness_result === "INCONCLUSIVE") && (
                                                 <Button size="sm" onClick={() => handleOpenCompleteDialog(verification)}>
                                                     <CheckCircle className="h-4 w-4 mr-2" />

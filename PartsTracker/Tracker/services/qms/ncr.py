@@ -272,11 +272,15 @@ def _reading_text(m) -> str:
         return f"{d.label} {m.value_pass_fail or 'FAIL'}"
     unit = f" {d.unit}" if d.unit else ""
     value = f"{m.value_numeric:g}"
+    # Only the limits that exist (MeasurementDefinition.limits).
+    lo, hi = d.limits
     limits = ""
-    if d.nominal is not None and (d.upper_tol is not None or d.lower_tol is not None):
-        lo = f"{float(d.nominal - (d.lower_tol or 0)):g}"
-        hi = f"{float(d.nominal + (d.upper_tol or 0)):g}"
-        limits = f" (limits {lo}–{hi})"
+    if lo is not None and hi is not None:
+        limits = f" (limits {float(lo):g}–{float(hi):g})"
+    elif hi is not None:
+        limits = f" (max {float(hi):g})"
+    elif lo is not None:
+        limits = f" (min {float(lo):g})"
     return f"{d.label} {value}{unit}{limits}"
 
 

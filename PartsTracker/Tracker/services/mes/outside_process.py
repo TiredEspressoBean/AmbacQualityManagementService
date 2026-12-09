@@ -400,8 +400,8 @@ def reject_return(report, user=None):
         claim_inspection(report, user)
         for ex in shipment.step_executions.select_related("part"):
             if ex.part_id:
-                ex.part.part_status = PartsStatus.QUARANTINED
-                ex.part.save(update_fields=["part_status"])
+                from Tracker.services.mes.part_status import quarantine
+                quarantine(ex.part)
         _finalize_return_execution(shipment, user)
         if report.status == "PENDING":
             report.status = "FAIL"

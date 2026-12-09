@@ -230,7 +230,15 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         open_decisions = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
                               .filter(part=part, archived=False).exclude(current_state='CLOSED')
                               .order_by('created_at'))
+        # This return's Return-to-customer decision, open or already closed: QA may close
+        # it before the dock ships (user ruling 2026-12-09, P2) — refused then, the unit
+        # sat quarantined under a closed NCR. Another return's closed one doesn't count.
         returning = [d for d in open_decisions if d.disposition_type == 'RETURN_TO_CUSTOMER']
+        if not returning:
+            returning = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                             .filter(part=part, archived=False, ncr_id=customer_return.ncr_id,
+                                     disposition_type='RETURN_TO_CUSTOMER', current_state='CLOSED')
+                             .order_by('created_at'))
         if not returning:
             raise ValueError(f"QA decides it first: Return to customer unrepaired on "
                              f"{customer_return.ncr.ncr_number}.")
@@ -263,6 +271,8 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         # to close as any decision is — the dock isn't held up on QA's paperwork, and a unit
         # back at the customer can't be re-decided either way (the off-site guard).
         for d in returning:   # every Return to customer this carries out
+            if d.current_state == 'CLOSED':
+                continue   # closed by QA before it shipped
             try:
                 with transaction.atomic():
                     complete_disposition_resolution(d, user)
