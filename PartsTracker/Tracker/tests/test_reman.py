@@ -2270,6 +2270,30 @@ class RepairRoutingTests(TenantTestCase):
         with self.assertRaisesMessage(ValidationError, "Work has started"):
             correct_authorisation(self.core, False, self.user_a, "too late")
 
+    def test_correcting_a_decline_reopens_the_order_it_closed(self):
+        """Shop-floor close-out 2026-12-09 (9): the decline ended the order's only core
+        and closed the order; correcting it to approved put the core back in rebuild on
+        a closed order. It reopens, as Reopen core does."""
+        from Tracker.models import RecordEdit, WorkOrderStatus
+        from Tracker.services.reman.release import (
+            correct_authorisation, record_authorisation, request_authorisation,
+        )
+        self.hone_edge.pre_approved = False
+        self.hone_edge.save(update_fields=['pre_approved'])
+        self._grade('C')
+        self._advance()                        # → Check
+        core, _ = request_authorisation(self.core, self.user_a)
+        core = record_authorisation(core, approved=False, user=self.user_a)
+        self.wo.refresh_from_db()
+        self.assertIn(self.wo.workorder_status, (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED))
+        self.assertEqual(self.wo.auto_closed_by_id, core.part_id)
+        core = correct_authorisation(core, True, self.user_a, "Called back: they do want it")
+        self.wo.refresh_from_db()
+        self.assertEqual((self.wo.workorder_status, self.wo.auto_closed_by_id),
+                         (WorkOrderStatus.IN_PROGRESS, None))
+        self.assertTrue(RecordEdit.objects.filter(object_id=self.wo.id, field_name='workorder_status',
+                                                  new_value='IN_PROGRESS').exists())
+
     def test_on_an_exchange_unit_a_lead_approves_and_no_customer_is_asked(self):
         from django.core.exceptions import ValidationError
         from Tracker.services.reman.release import request_authorisation

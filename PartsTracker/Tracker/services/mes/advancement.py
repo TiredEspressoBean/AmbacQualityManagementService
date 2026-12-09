@@ -183,17 +183,28 @@ def movement_frozen(wo) -> str | None:
     return f"{wo.ERP_id} is {wo.get_workorder_status_display().lower()}"
 
 
-def moves_with_its_lot(part) -> bool:
-    """Lock-step: the part's step moves its lot all-or-none (a COHORT step with no
-    batch-scope substep) and the part hasn't been split off it."""
+def lot_moves_per_part(step) -> bool:
+    """Whether the lot engine moves `step`'s lot unit by unit rather than all-or-none:
+    a batch-scope substep (each load on its own), a PER_PART step, or a lot step with a
+    pass threshold below 1 (each cleared unit staged on its own; user ruling 2026-12-08).
+    The one answer to "which branch" — Release asked a copy that didn't know the
+    threshold, and stranded a held unit (shop-floor close-out 2026-12-09)."""
     from Tracker.models import Substep, SubstepScope
+    if getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART':
+        return True
+    if (getattr(step, 'requires_batch_completion', False)
+            and step.pass_threshold is not None and step.pass_threshold < 1):
+        return True
+    return Substep.objects.filter(step=step, scope=SubstepScope.BATCH, archived=False).exists()
+
+
+def moves_with_its_lot(part) -> bool:
+    """Lock-step: the part's step moves its lot all-or-none and the part hasn't been
+    split off it."""
     step = part.step
     if step is None or part.work_order_id is None or part.split_from_lot:
         return False
-    if getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART':
-        return False
-    return not Substep.objects.filter(step=step, scope=SubstepScope.BATCH,
-                                      archived=False).exists()
+    return not lot_moves_per_part(step)
 
 
 def _not_started_note(part) -> str:
@@ -236,8 +247,8 @@ def _evaluate_and_advance(
     # held across gate-check + advance. A second concurrent mover blocks on
     # these row locks, then re-reads the post-move state and no-ops.
     parts_at_step = list(
-        Parts.objects.select_for_update(of=('self',))
-        .filter(archived=False, work_order=wo, step=step)
+        Parts.objects.live().select_for_update(of=('self',))
+        .filter(work_order=wo, step=step)
         .exclude(part_status__in=TERMINAL_PART_STATUSES)
         .select_related('step', 'work_order', 'part_type')
     )
@@ -267,7 +278,7 @@ def _evaluate_and_advance(
 
     result = LotAdvanceResult(status='noop')
 
-    from Tracker.models import StepExecution, Substep, SubstepScope
+    from Tracker.models import StepExecution
 
     # On a batch step the cohesion unit is the *batch* (a furnace/wash/
     # autoclave load), not the whole (WO, step) lot. Each load is captured and
@@ -275,42 +286,50 @@ def _evaluate_and_advance(
     # already clears a part only when ITS OWN sealed batch carries the batch
     # substep completion. So a batch step must advance per-part — one sealed
     # load moves on without waiting for the others — rather than all-or-none.
-    step_is_batched = Substep.objects.filter(
-        step=step, scope=SubstepScope.BATCH, archived=False
-    ).exists()
-
     # ----- Cohort path -----
-    # Two "per-part" paths (batch and PER_PART step-mode) share the same shape:
-    # loop per part, advance individually if the gate clears; collect blockers
-    # for parts that don't clear. Extracted to a helper to keep the two branches
-    # in lockstep as advance_part_step evolves.
-    per_part_step_mode = getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART'
-    # A lot step with a pass threshold below 1: each cleared unit is staged on its own
-    # (advance_part_step), and the lot moves once enough are ready — all-or-none here
-    # held the ready ones behind every straggler (user ruling 2026-12-08, batch 15).
-    threshold_lot = (getattr(step, 'requires_batch_completion', False)
-                     and step.pass_threshold is not None and step.pass_threshold < 1)
-
-    if cohort and (step_is_batched or per_part_step_mode or threshold_lot):
+    # The per-part branch (a batch step, a PER_PART step, a lot step with a pass
+    # threshold below 1 — lot_moves_per_part) or the all-or-none one below.
+    if cohort and lot_moves_per_part(step):
         # Per-part / per-load: advance every cohort part whose gate clears,
         # independently. A failed part doesn't hold up passing parts — the
         # failed one is dispositioned (routed to Rework) or held in
         # quarantine; the rest of the cohort moves on.
+        from Tracker.services.mes.part_status import released_finished_visit
         staged = []
         for p in cohort:
             se = StepExecution.get_current_execution(p)
+            finished = None
             if se is None:
-                result.blockers_by_part[str(p.id)] = (
-                    [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
-                continue
-            can_advance, blockers = step.can_advance_from_step(se, wo)
-            if not can_advance:
-                result.blockers_by_part[str(p.id)] = _with_hold(p, blockers)
-                continue
+                # No open visit, as on the all-or-none branch below: held, staged READY
+                # (waiting for its lot — it read "hasn't been started"), released after
+                # finishing (carried on from that visit — it was stranded), or not
+                # started (shop-floor close-out 2026-12-09).
+                if is_held_by_hand(p):
+                    result.blockers_by_part[str(p.id)] = [_held_note(p)]
+                    continue
+                if p.part_status == PartsStatus.READY_FOR_NEXT_STEP:
+                    staged.append(p)
+                    continue
+                finished = released_finished_visit(p)
+                if finished is None:
+                    result.blockers_by_part[str(p.id)] = [_not_started_note(p)]
+                    continue
+            else:
+                can_advance, blockers = step.can_advance_from_step(se, wo)
+                if not can_advance:
+                    result.blockers_by_part[str(p.id)] = _with_hold(p, blockers)
+                    continue
             try:
                 with transaction.atomic():
-                    outcome = advance_part_step(p, operator=operator, skip_gate_check=True,
-                                                finish_held=True)
+                    if finished is not None:
+                        # On from the visit it finished while held: no second draw.
+                        outcome = advance_part_step(
+                            p, operator=operator, skip_gate_check=True,
+                            decision_result=finished.decision_result or None,
+                            _resume_after_hold=True)
+                    else:
+                        outcome = advance_part_step(p, operator=operator, skip_gate_check=True,
+                                                    finish_held=True)
                 if outcome == "held":
                     result.blockers_by_part[str(p.id)] = [_held_note(p)]
                 elif outcome == "marked_ready":
@@ -495,8 +514,8 @@ def _report_staged(result, staged, step, wo) -> None:
     from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
     # The live cohort only, as advance_part_step counts it: never a scrapped part or one
     # already split off.
-    pending = list(Parts.objects.filter(  # tenant-safe: .objects auto-scopes
-        archived=False, work_order=wo, step=step, part_type=waiting[0].part_type,
+    pending = list(Parts.objects.live().filter(  # tenant-safe: .objects auto-scopes
+        work_order=wo, step=step, part_type=waiting[0].part_type,
         split_from_lot=False,
     ).exclude(part_status=PartsStatus.READY_FOR_NEXT_STEP)
      .exclude(part_status__in=TERMINAL_PART_STATUSES).order_by("ERP_id"))

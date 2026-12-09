@@ -76,6 +76,14 @@ def _write(entry: dict) -> None:
         part = Parts.unscoped.filter(tenant_id=entry['tenant_id'], pk=entry['part_id']).first()  # tenant-safe: explicit tenant filter
         if part is None or str(part.step_id) != entry['step_id']:
             return
+        # Its last visit finished here (staged READY for its lot, or held after
+        # finishing): it isn't waiting to start — an arrival visit would be a second
+        # visit it never made (shop-floor close-out 2026-12-09).
+        last = (StepExecution.unscoped  # tenant-safe: explicit tenant filter
+                .filter(tenant_id=entry['tenant_id'], part_id=entry['part_id'], archived=False)
+                .order_by('-entered_at', '-visit_number').first())
+        if last is not None and str(last.step_id) == entry['step_id'] and last.status == 'COMPLETED':
+            return
         from Tracker.services.mes.parts import arrival_visit
         visit = arrival_visit(part, part.step)
     if visit.status != 'PENDING':

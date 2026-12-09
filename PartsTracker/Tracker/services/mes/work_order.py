@@ -102,7 +102,7 @@ def create_parts_batch(
         Parts.objects.bulk_create(parts_to_create)
 
     fresh_parts = list(
-        Parts.objects.filter(archived=False, work_order=work_order, part_type=part_type, step=step)
+        Parts.objects.live().filter(work_order=work_order, part_type=part_type, step=step)
         .order_by('id')
     )
 
@@ -121,6 +121,7 @@ def parts_follow_order(work_order, old_order_id) -> int:
     from django.db.models import Q
     if work_order.related_order_id == old_order_id:
         return 0
+    # live-ok: every unit follows its order, deleted ones too (their record stays true).
     return (Parts.objects.filter(work_order=work_order)
             .filter(Q(order_id=old_order_id) | Q(order__isnull=True))
             .update(order_id=work_order.related_order_id))
@@ -267,21 +268,19 @@ def reduce_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=No
     status). Returns the number of parts cancelled. Raises ValueError if the reduction
     can't be met from unstarted parts.
     """
-    from Tracker.models import StepExecution
-
     if new_quantity < 0:
         raise ValueError("quantity must be >= 0")
-    live = Parts.objects.filter(archived=False, work_order=work_order).exclude(
+    live = Parts.objects.live().filter(work_order=work_order).exclude(
         part_status__in=[PartsStatus.CANCELLED, PartsStatus.SCRAPPED])
     current = live.count()
     if new_quantity >= current:
         raise ValueError("new quantity is not a reduction; use bulk_add_parts to increase")
     to_remove = current - new_quantity
 
-    worked_ids = set(
-        StepExecution.objects.filter(part__work_order=work_order)
-        .values_list('part_id', flat=True)
-    )
+    # Started by the one rule: a refused start's PENDING arrival visit isn't work, and
+    # counting it kept a never-worked unit from being cancelled (shop-floor close-out
+    # 2026-12-09).
+    worked_ids = _started_part_ids(work_order)
     removable = [
         p for p in live.filter(part_status=PartsStatus.PENDING).order_by('-ERP_id')
         if p.id not in worked_ids
@@ -342,6 +341,7 @@ def bulk_add_parts_to_workorder(
         )
 
     with transaction.atomic():
+        # live-ok: a diff of every row before and after, to find the ones just made.
         existing_ids = set(
             Parts.objects.filter(work_order=work_order).values_list('id', flat=True)
         )
@@ -354,6 +354,7 @@ def bulk_add_parts_to_workorder(
             part_status=part_status,
         )
         new_parts = list(
+            # live-ok: the rows this call made (the diff above).
             Parts.objects.filter(work_order=work_order)
             .exclude(id__in=existing_ids)
             .order_by('ERP_id')
@@ -367,7 +368,7 @@ def bulk_add_parts_to_workorder(
             # started; scrapped ones did), not the old count plus the new ones: an
             # imported job carries its quantity with no parts yet, and adding its parts
             # read double (2026-11-12, P9).
-            started = Parts.objects.filter(archived=False, work_order=work_order).exclude(
+            started = Parts.objects.live().filter(work_order=work_order).exclude(
                 part_status=PartsStatus.CANCELLED).count()
             WorkOrder.objects.filter(pk=work_order.pk).update(  # tenant-safe: pk of a scoped WO
                 quantity=Greatest(F('quantity'), Value(started)))
@@ -415,13 +416,15 @@ def cascade_order_status(work_order: WorkOrder) -> None:
     if not order:
         return
 
-    incomplete_wos = order.related_orders.exclude(
+    # Its live work orders: a deleted one (an undone split's child, an API delete) held
+    # the order open for good (shop-floor close-out, 2026-12-09).
+    incomplete_wos = order.related_orders.live().exclude(
         workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED]
     )
     if incomplete_wos.exists():
         return
 
-    if not order.related_orders.filter(
+    if not order.related_orders.live().filter(
         workorder_status=WorkOrderStatus.COMPLETED
     ).exists():
         return  # every job was cancelled — the order was abandoned, not fulfilled
@@ -717,7 +720,7 @@ def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
         work_order.save(update_fields=['workorder_status', 'updated_at'])
         started = _started_part_ids(work_order)
         in_work = []
-        for p in (Parts.objects.filter(work_order=work_order, archived=False)  # tenant-safe: FK-scoped
+        for p in (Parts.objects.live().filter(work_order=work_order)  # tenant-safe: FK-scoped
                   .order_by('ERP_id')):
             if _part_has_ended(p):
                 continue
@@ -786,14 +789,14 @@ def short_close_targets(work_order) -> dict:
     orders on the same process, narrowed per unit by `move_refusal`."""
     from Tracker.services.mes.parts import _part_has_ended
     targets = list(
-        WorkOrder.objects.filter(process_id=work_order.process_id, tenant=work_order.tenant)
+        WorkOrder.objects.live().filter(process_id=work_order.process_id, tenant=work_order.tenant)
         .exclude(pk=work_order.pk)
         .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED])
         .select_related('related_order', 'related_order__company', 'related_order__customer')
         .order_by('ERP_id')
     ) if work_order.process_id else []
     allowed = {}
-    for p in Parts.objects.filter(work_order=work_order, archived=False):
+    for p in Parts.objects.live().filter(work_order=work_order):
         if _part_has_ended(p):
             continue
         allowed[str(p.id)] = [str(t.id) for t in targets if move_refusal(p, work_order, t) is None]
@@ -861,7 +864,7 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
 
     with transaction.atomic():
         # Its units, not deleted ones: an archived unit isn't the closer's to dispose of.
-        parts = list(Parts.objects.select_for_update().filter(work_order=work_order, archived=False))
+        parts = list(Parts.objects.live().select_for_update().filter(work_order=work_order))
         open_parts = [p for p in parts if not _part_has_ended(p)]
         built = [p for p in parts if p.part_status in PROGRESS_DONE_STATUSES]
         if not built:
@@ -889,7 +892,10 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
             elif action == SHORT_CLOSE_MOVE:
                 tid = str(d.get('target_work_order') or '')
                 if tid not in targets:
-                    target = WorkOrder.objects.filter(pk=tid, tenant=work_order.tenant).first() if tid else None
+                    # A deleted order isn't a target: the dialog's list excludes them, and so
+                    # does this — a stale page could still name one.
+                    target = (WorkOrder.objects.live().filter(pk=tid, tenant=work_order.tenant).first()
+                              if tid else None)
                     if target is None or target.pk == work_order.pk:
                         raise ValueError(f"Choose another work order to move {p.ERP_id} to.")
                     if target.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
@@ -1112,7 +1118,7 @@ def _select_parts_for_split(
 ) -> list[Parts]:
     # Its units, not deleted ones: a QUANTITY split moved archived units into the child
     # and counted them (shop-floor round 2; siblings of G / K).
-    base = Parts.unscoped.filter(tenant_id=parent_wo.tenant_id, work_order=parent_wo, archived=False)
+    base = Parts.unscoped.live().filter(tenant_id=parent_wo.tenant_id, work_order=parent_wo)
     if reason == WorkOrderSplitReason.QUANTITY:
         if not quantity or quantity <= 0:
             raise ValueError("quantity is required and must be > 0 for QUANTITY split")
@@ -1131,10 +1137,22 @@ def _select_parts_for_split(
         # its step on the child order — and splitting a held part off is the way out for
         # the lot it was holding (ruling 2026-10-21).
         if reason == WorkOrderSplitReason.REWORK:
-            from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
+            from Tracker.services.mes.parts import (
+                LEFT_THE_WORK, is_held_by_hand, left_the_work_refusal, on_hold_refusal,
+                status_set_refusal,
+            )
             held = [p for p in parts if is_held_by_hand(p)]
             if held:
                 raise ValueError(" ".join(on_hold_refusal(p) for p in held))
+            # A unit that has left isn't reworked in place, and one with an open
+            # disposition is QA's to move — the split restarted both (shop-floor
+            # close-out 2026-12-09). The part split's rule (splits.py), asked here too.
+            gone = [p for p in parts if p.part_status in LEFT_THE_WORK]
+            if gone:
+                raise ValueError(" ".join(left_the_work_refusal(p, "sent to rework") for p in gone))
+            refusals = [r for r in (status_set_refusal(p, PartsStatus.PENDING) for p in parts) if r]
+            if refusals:
+                raise ValueError(" ".join(refusals))
         if reason == WorkOrderSplitReason.REWORK:
             # A rework split restarts a part from nothing (PENDING, no step). A core's
             # part follows its reman stage, which that would leave behind; a core is
@@ -1183,6 +1201,15 @@ def split_work_order(
         raise ValueError(f"Invalid split reason: {reason}")
     if not new_erp_id:
         raise ValueError("new_erp_id is required")
+    # A held order is split only by someone who could clear its hold, saying why (kept as
+    # the child's notes). The child starts workable; the parent stays held with the rest
+    # (user ruling 2026-12-09).
+    if parent_wo.workorder_status == WorkOrderStatus.ON_HOLD:
+        if actor is None or not actor.has_tenant_perm('clear_workorder_hold', parent_wo.tenant):
+            raise ValueError("Only someone who can clear this order's hold can split it.")
+        if not (notes or '').strip():
+            raise ValueError(f"{parent_wo.ERP_id} is on hold — say why it's being split.")
+        notes = notes.strip()
 
     from Tracker.models import Processes
 
@@ -1257,7 +1284,7 @@ def split_work_order(
                 # stranded (nothing places a unit with none) with its old visit still
                 # open (shop-floor hunt 2026-12-08, I). Placing closes that visit.
                 if first_ps is not None:
-                    place_part_at_step(p, first_ps.step, user=actor,
+                    place_part_at_step(p, first_ps.step, user=actor, restart=True,
                                        reason=f"Split for rework onto {new_erp_id}")
                 else:
                     end_open_executions(p)
@@ -1283,8 +1310,8 @@ def move_staged_lots_on(work_order: WorkOrder, actor) -> list:
 
     if movement_frozen(work_order):
         return []   # nothing moves on a held order; clearing its hold offers this again
-    staged = (Parts.objects  # tenant-safe: .objects auto-scopes; scoped by the WO FK
-              .filter(archived=False, work_order=work_order, part_status=PartsStatus.READY_FOR_NEXT_STEP,
+    staged = (Parts.objects.live()  # tenant-safe: .objects auto-scopes; scoped by the WO FK
+              .filter(work_order=work_order, part_status=PartsStatus.READY_FOR_NEXT_STEP,
                       step__isnull=False)
               .select_related('step', 'part_type').order_by('step_id', 'ERP_id'))
     moved: list = []
@@ -1323,6 +1350,7 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
     with transaction.atomic():
         from Tracker.models import ProcessStep
         now = timezone.now()
+        # live-ok: every unit returns with the undo, deleted ones too.
         child_parts = list(Parts.unscoped.filter(
             tenant_id=child_wo.tenant_id, work_order=child_wo))
 
@@ -1341,9 +1369,14 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
         # Untouched on the child's routing: still PENDING at the step it was placed at,
         # with no visit opened there (a rework split places its units at the child's
         # first step).
+        # Opened = actually started, `_started_part_ids`' rule: a refused start's PENDING
+        # arrival visit isn't work (shop-floor close-out 2026-12-09, sibling of 7).
+        from django.db.models import Q
         from Tracker.models import StepExecution
         opened = set(StepExecution.objects.filter(  # tenant-safe: FK-correlated to the child's parts
-            part__in=child_parts).exclude(status='CANCELLED').values_list('part_id', 'step_id'))
+            part__in=child_parts)
+            .filter(Q(started_at__isnull=False) | Q(status__in=('IN_PROGRESS', 'COMPLETED')))
+            .values_list('part_id', 'step_id'))
         foreign = [p for p in child_parts
                    if p.step_id is not None and p.step_id not in parent_step_ids]
         worked = [p for p in foreign

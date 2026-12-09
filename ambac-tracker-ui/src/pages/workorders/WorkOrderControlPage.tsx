@@ -1912,13 +1912,25 @@ export function WorkOrderControlPage() {
                             </div>
 
                             <div className="space-y-1 sm:col-span-2">
-                                <label className="text-xs text-muted-foreground">Notes</label>
+                                <label className="text-xs text-muted-foreground">
+                                    {wo.status === "ON_HOLD" ? "Reason (required — this order is on hold)" : "Notes"}
+                                </label>
                                 <Textarea
                                     value={splitNotes}
                                     onChange={(e) => setSplitNotes(e.target.value)}
-                                    placeholder="Why is this being split?"
+                                    placeholder={
+                                        wo.status === "ON_HOLD"
+                                            ? "e.g. split off 40 verified good, per CAPA-0123"
+                                            : "Why is this being split?"
+                                    }
                                     className="min-h-[60px]"
                                 />
+                                {wo.status === "ON_HOLD" && (
+                                    <p className="text-xs text-muted-foreground">
+                                        The new work order starts workable; this one stays on hold with the
+                                        rest. Only someone who can clear the hold can split it.
+                                    </p>
+                                )}
                             </div>
                         </div>
 
@@ -1934,7 +1946,8 @@ export function WorkOrderControlPage() {
                                     (splitMode === "QUANTITY"
                                         ? splitQuantity < 1 || splitQuantity >= parts.length
                                         : selected.size === 0) ||
-                                    (splitMode === "REWORK" && !splitReworkProcessId)
+                                    (splitMode === "REWORK" && !splitReworkProcessId) ||
+                                    (wo.status === "ON_HOLD" && !splitNotes.trim())
                                 }
                             >
                                 {splitMutation.isPending ? "Creating…" : "Create child WO"}

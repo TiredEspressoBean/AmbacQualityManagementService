@@ -94,7 +94,7 @@ class SamplingFallbackApplier:
         if not rule.value:
             return False
 
-        qs = Parts.objects.filter(archived=False,
+        qs = Parts.objects.live().filter(
             work_order=self.work_order,
             part_type=self.part_type,
             step=self.step
@@ -176,7 +176,7 @@ class SamplingFallbackApplier:
     def _reevaluate_remaining_parts(self):
         from Tracker.models import Parts, PartsStatus
 
-        remaining_parts = Parts.objects.filter(archived=False,
+        remaining_parts = Parts.objects.live().filter(
             work_order=self.work_order,
             step=self.step,
             part_type=self.part_type,

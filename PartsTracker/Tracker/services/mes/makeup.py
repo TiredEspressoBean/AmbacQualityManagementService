@@ -66,6 +66,7 @@ def create_makeup_parts(work_order, user=None) -> dict:
     if first_ps is None:
         raise ValueError("process has no steps")
 
+    # live-ok: numbering counts deleted make-up units too, so a serial is never reused.
     existing_mu = Parts.objects.filter(work_order=work_order, is_makeup=True).count()
     with transaction.atomic():
         new_parts = [

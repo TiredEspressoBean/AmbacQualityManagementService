@@ -324,7 +324,7 @@ def rejoin_part_to_lot(
             PartsStatus.COMPLETED, PartsStatus.CORE_BANKED,
         }
         has_sibling = (
-            Parts.objects.filter(archived=False, work_order_id=part.work_order_id, step_id=part.step_id)
+            Parts.objects.live().filter(work_order_id=part.work_order_id, step_id=part.step_id)
             .exclude(pk=part.id)
             .exclude(part_status__in=[s.value for s in _terminal])
             .exists()

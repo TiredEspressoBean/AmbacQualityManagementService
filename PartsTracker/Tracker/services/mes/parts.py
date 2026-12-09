@@ -187,9 +187,11 @@ def _cascade_work_order_completion(part: Parts) -> None:
 # core's part is judged by its reman stage instead (`core_part.ENDED_STAGES`).
 _ENDED_PART_STATUSES = frozenset({
     PartsStatus.COMPLETED, PartsStatus.SCRAPPED, PartsStatus.CANCELLED,
-    # A route can end in any of these (Steps.terminal_status); the work is done.
+    # A route can end in any of these (Steps.terminal_status); the work is done. The
+    # core bank too: a unit routed there never read ended, and its order never completed
+    # (shop-floor close-out 2026-12-09).
     PartsStatus.SHIPPED, PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP,
-    PartsStatus.RMA_CLOSED,
+    PartsStatus.RMA_CLOSED, PartsStatus.CORE_BANKED,
 })
 
 # A unit that has LEFT the work — gone to the customer, sent back unrepaired, scrapped,
@@ -244,7 +246,7 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     if wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
         return
 
-    parts = list(wo.parts.filter(archived=False).select_related('core_role'))
+    parts = list(wo.parts.live().select_related('core_role'))
     if not parts:
         return
     if not all(_part_has_ended(p) for p in parts):
@@ -586,7 +588,7 @@ def advance_part_step(
         # a terminal part left at the step (scrapped, cancelled…) is never "ready", and
         # a part split off the lot moves on its own — counting either stranded the
         # lot-mates at "marked ready" for good (hunt 2026-11-05).
-        other_parts_pending = Parts.objects.filter(archived=False,
+        other_parts_pending = Parts.objects.live().filter(
             work_order=part.work_order,
             part_type=part.part_type,
             step=part.step,
@@ -607,7 +609,7 @@ def advance_part_step(
         ):
             return "marked_ready"
 
-        ready_parts = list(Parts.objects.filter(archived=False,
+        ready_parts = list(Parts.objects.live().filter(
             work_order=part.work_order,
             part_type=part.part_type,
             step=part.step,
@@ -1119,15 +1121,19 @@ def _load_parts_scoped(tenant_id, part_ids: list, *, lock: bool = False) -> dict
     return {str(p.id): p for p in qs}
 
 
-def place_part_at_step(part, step, *, user=None, reason: str) -> bool:
+def place_part_at_step(part, step, *, user=None, reason: str, restart: bool = False) -> bool:
     """Put `part` at `step` without running the steps between — loading in-flight work
     (the Parts import's `step` column). Recorded as a move: any open visit is closed as
     CANCELLED (left, not done), one StepTransitionLog names who placed it and why, and
     no visits are invented for the steps it skips. Returns False when it's already
     there. It used to set the step with no log and leave the old visit open (audit
-    2026-11-24)."""
+    2026-11-24).
+
+    `restart`: the unit starts over at `step` even when it's already there — a rework
+    split onto a routing whose first step is the one it stands at. Returning early left
+    its old visit open (shop-floor close-out 2026-12-09)."""
     from Tracker.models import StepExecution, StepTransitionLog
-    if part.step_id == step.id:
+    if part.step_id == step.id and not restart:
         return False
     with transaction.atomic():
         now = timezone.now()

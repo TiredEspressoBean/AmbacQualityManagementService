@@ -25,7 +25,7 @@ def _reevaluate_active_parts_for_ruleset(ruleset: SamplingRuleSet, user=None) ->
     from Tracker.models.mes_lite import Parts, PartsStatus
     from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
 
-    active_parts = Parts.objects.filter(archived=False,
+    active_parts = Parts.objects.live().filter(
         step=ruleset.step,
         part_type=ruleset.part_type,
         part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
@@ -55,7 +55,7 @@ def _apply_fallback_to_remaining_parts_for_ruleset(
     from Tracker.models.mes_lite import Parts, PartsStatus
     from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
 
-    remaining_parts = Parts.objects.filter(archived=False,
+    remaining_parts = Parts.objects.live().filter(
         work_order=triggering_part.work_order,
         step=ruleset.step,
         part_type=ruleset.part_type,

@@ -132,10 +132,10 @@ def evaluate_release(work_order: WorkOrder, ctx: _Context | None = None) -> Rele
     # cores again from a separate list).
     # A deleted (archived) unit isn't open work: it was counted, and its route held the
     # release (shop-floor hunt 2026-12-08, G).
-    open_parts = [p for p in work_order.parts.all()
-                  if not p.archived and p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
+    units = list(work_order.parts.live())
+    open_parts = [p for p in units if p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
     if not open_parts:
-        if not any(not p.archived for p in work_order.parts.all()):
+        if not units:
             # Nothing created yet — not "all finished" (PM walk 2026-10-21).
             _blk('no_units', "No units have been created yet — add its parts first.")
         else:
@@ -243,7 +243,7 @@ def bulk_release(tenant, work_order_ids, user, override_reason: str = "") -> lis
 
 def releasable_work_orders(tenant):
     """Open work orders awaiting release — the planning workbench's inbox."""
-    return (WorkOrder.objects.filter(archived=False, tenant=tenant, released_at__isnull=True)
+    return (WorkOrder.objects.live().filter(tenant=tenant, released_at__isnull=True)
             .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED,
                                            WorkOrderStatus.CANCELLED])
             .select_related('process', 'process__part_type')

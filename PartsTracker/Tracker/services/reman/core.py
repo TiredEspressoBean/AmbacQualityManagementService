@@ -134,6 +134,44 @@ def stage_before(core: Core) -> str | None:
     return None
 
 
+def order_its_ending_closed(core):
+    """The core's work order when it is closed and THIS core's ending closed it (its last
+    unit, scrapped or declined by mistake) — the same mistake, so putting the core back
+    to work reopens it. None when the order is open (or there is none).
+
+    Raises:
+        ValueError: the order was closed for another reason — a core put back to work on
+            it would be work nothing can pick up.
+    """
+    wo = core.part.work_order if core.part_id else None
+    if wo is None or wo.workorder_status not in ('COMPLETED', 'CANCELLED'):
+        return None
+    if wo.auto_closed_by_id != core.part_id:
+        raise ValueError(
+            f"{core.core_number}'s work order {wo.ERP_id} is "
+            f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "
+            "a closed order.")
+    return wo
+
+
+def reopen_order_with(core, wo, user, reason: str) -> None:
+    """Reopen `wo`, closed by `core`'s ending (order_its_ending_closed), recording who and
+    why. Reopen core and a corrected customer decline both use it (shop-floor close-out
+    2026-12-09: the correction left the core in rebuild on a closed order)."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit, WorkOrder
+    RecordEdit.objects.create(
+        tenant=core.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
+        object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
+        new_value='IN_PROGRESS', edited_by=user,
+        reason=f"Reopened with {core.core_number}, whose ending had closed it: {reason}")
+    wo.workorder_status = 'IN_PROGRESS'
+    wo.true_completion = None
+    wo.auto_closed_by = None
+    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
+    core.part.work_order = wo  # the part's cached order is the reopened one
+
+
 def reopen_core(core: Core, user, reason: str) -> Core:
     """Undo a scrap or a return made by mistake (user ruling 2026-12-01: a QA Manager may).
 
@@ -163,18 +201,7 @@ def reopen_core(core: Core, user, reason: str) -> Core:
     earlier = stage_before(core)
     if earlier is None or earlier in REOPENABLE_STAGES:
         raise ValueError("This core's earlier stage isn't on record; it can't be reopened.")
-    wo = core.part.work_order if core.part_id else None
-    reopen_order = False
-    if wo is not None and wo.workorder_status in ('COMPLETED', 'CANCELLED'):
-        # Closed by THIS core's ending (its last unit, scrapped by mistake): the same
-        # mistake, so the order reopens with it. Closed for any other reason: a core
-        # reopened onto it would be work nothing can pick up.
-        if wo.auto_closed_by_id != core.part_id:
-            raise ValueError(
-                f"{core.core_number}'s work order {wo.ERP_id} is "
-                f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "
-                "a closed order.")
-        reopen_order = True
+    wo = order_its_ending_closed(core)
 
     with transaction.atomic():
         RecordEdit.objects.create(
@@ -201,18 +228,8 @@ def reopen_core(core: Core, user, reason: str) -> Core:
             # As for a scrap: the notes say it was reopened, and why (review 2026-12-01).
             core.condition_notes = f"{core.condition_notes}\nReopened: {reason}".strip()
             fields.append('condition_notes')
-        if reopen_order:
-            from Tracker.models import WorkOrder
-            RecordEdit.objects.create(
-                tenant=core.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
-                object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
-                new_value='IN_PROGRESS', edited_by=user,
-                reason=f"Reopened with {core.core_number}, whose ending had closed it: {reason}")
-            wo.workorder_status = 'IN_PROGRESS'
-            wo.true_completion = None
-            wo.auto_closed_by = None
-            wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
-            core.part.work_order = wo  # the part's cached order is the reopened one
+        if wo is not None:
+            reopen_order_with(core, wo, user, reason)
         core.status = earlier
         core.save(update_fields=fields)
         sync_part_status(core)

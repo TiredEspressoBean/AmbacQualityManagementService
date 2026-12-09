@@ -68,7 +68,6 @@ type StartWorkDialogProps = {
 const statusRank = (status: string | null | undefined) => {
     switch (status) {
         case "PENDING":
-        case "READY_FOR_NEXT_STEP":
         case "REWORK_NEEDED":
             return 0;
         case "IN_PROGRESS":
@@ -82,13 +81,17 @@ const statusRank = (status: string | null | undefined) => {
 /** Parts whose work has ended — the server's TERMINAL_PART_STATUSES. Not listed. */
 const ENDED_STATUSES = new Set([
     "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK", "AWAITING_PICKUP",
+    "CORE_BANKED", "RMA_CLOSED", "DISMANTLED",
 ]);
 
 /** A part held for a quality decision isn't worked: its disposition decides what
- *  happens to it (a rework routes it; use-as-is releases it). Listed, not selectable. */
+ *  happens to it (a rework routes it; use-as-is releases it). A staged part has done its
+ *  work here and waits for its lot — not one to start (2026-12-09). Listed, not
+ *  selectable. */
 const PARKED: Record<string, string> = {
     QUARANTINED: "quarantined — waiting on its disposition",
     ON_HOLD: "on hold",
+    READY_FOR_NEXT_STEP: "done here — waiting for its lot",
 };
 
 /** `step_info` is schema-typed as a loose dict; `order` is the ProcessStep

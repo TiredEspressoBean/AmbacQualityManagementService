@@ -193,7 +193,7 @@ def work_order_material_requirements(work_order) -> dict:
             comp = line.component_type
             on_hand = float(usable_stock_parts(
                 comp.id, tenant=tenant, for_reman=takes_pool).count())
-            pegged = float(WorkOrder.objects.filter(archived=False,
+            pegged = float(WorkOrder.objects.live().filter(
                 tenant=tenant, pegged_to_workorder=work_order, pegged_to_bom_line=line,
                 workorder_status__in=live_wo).aggregate(s=Sum('quantity'))['s'] or 0)
             short = max(0.0, required - on_hand - pegged)
@@ -330,7 +330,7 @@ def sourcing_requirements(tenant) -> dict:
     need_by: dict = {}      # (kind, id) -> earliest need-by date
     buy_obj: dict = {}      # (kind, id) -> BuyItem
     demand_by_customer: dict = {}   # (item key, customer company id) -> firm qty
-    open_wos = list(WorkOrder.objects.filter(archived=False, tenant=tenant, process__isnull=False)
+    open_wos = list(WorkOrder.objects.live().filter(tenant=tenant, process__isnull=False)
                     .exclude(workorder_status__in=excluded).select_related('process', 'related_order')
                     .prefetch_related('parts__core_role'))
     # What each job's units have already drawn: gone from on-hand, so gone from demand.
@@ -477,7 +477,7 @@ def sourcing_requirements(tenant) -> dict:
 
     # --- produce: open pegged child work orders (MAKE) -----------------------
     produce = []
-    for cwo in (WorkOrder.objects.filter(archived=False, tenant=tenant, pegged_to_bom_line__isnull=False)
+    for cwo in (WorkOrder.objects.live().filter(tenant=tenant, pegged_to_bom_line__isnull=False)
                 .exclude(workorder_status__in=excluded)
                 .select_related('process__part_type', 'pegged_to_workorder')):
         comp = cwo.process.part_type.name if (cwo.process_id and cwo.process.part_type_id) else cwo.ERP_id

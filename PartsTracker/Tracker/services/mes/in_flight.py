@@ -87,18 +87,17 @@ def _lot_holds(execution, work_order) -> bool:
     """A lot moves together (advancement: cohort path) — a part clear of its own holds
     still waits while a lot-mate at the step is held. Not on a per-part or load step,
     nor for a part split off its lot: those move alone."""
-    from Tracker.models import Parts, StepExecution, Substep, SubstepScope
+    from Tracker.models import Parts, StepExecution
+    from Tracker.services.mes.advancement import lot_moves_per_part
     from Tracker.services.mes.gates import release_blockers
     from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
     from Tracker.services.mes.step_override import clear_bypassed
     step, part = execution.step, execution.part
-    if (part.split_from_lot or work_order is None
-            or getattr(step, 'part_advancement_mode', 'COHORT') == 'PER_PART'
-            or Substep.objects.filter(step=step, scope=SubstepScope.BATCH,  # tenant-safe: keyed to a scoped step
-                                      archived=False).exists()):
+    # The engine's own branch choice (a threshold lot step moves per part too).
+    if part.split_from_lot or work_order is None or lot_moves_per_part(step):
         return False
-    mates = (Parts.objects  # tenant-safe: .objects auto-scopes
-             .filter(archived=False, work_order=work_order, step=step, split_from_lot=False)
+    mates = (Parts.objects.live()  # tenant-safe: .objects auto-scopes
+             .filter(work_order=work_order, step=step, split_from_lot=False)
              .exclude(pk=part.pk).exclude(part_status__in=TERMINAL_PART_STATUSES))
     for mate in mates:
         visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part

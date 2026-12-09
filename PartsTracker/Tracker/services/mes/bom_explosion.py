@@ -131,7 +131,7 @@ def _available_supply(component_type, parent_wo, line) -> Decimal:
         for_reman=takes_pooled_parts(parent_wo),
     ).count()
     pegged = (
-        WorkOrder.objects.filter(archived=False,   # tenant-safe: .objects auto-scopes to the request tenant
+        WorkOrder.objects.live().filter(   # tenant-safe: .objects auto-scopes to the request tenant
             pegged_to_workorder=parent_wo, pegged_to_bom_line=line,
             workorder_status__in=_LIVE_WO_STATUSES)
         .aggregate(s=Sum('quantity'))['s'] or 0

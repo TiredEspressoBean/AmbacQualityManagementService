@@ -31,7 +31,7 @@ from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
 
 from .core import (
     FULFILMENT_MODE_CHOICES, SecureModel, User, Companies, ClassificationLevel,
-    ExternalAPIOrderIdentifier,
+    ExternalAPIOrderIdentifier, SecureManager, SecureQuerySet, UnscopedSecureManager,
 )
 from .qms import VoidableModel
 
@@ -112,8 +112,10 @@ class PartsStatus(models.TextChoices):
 # (DISMANTLED) is done: a teardown order's job is to get its units taken apart, and
 # counting one as unfinished left a teardown-only order short of 100% for ever. It is
 # not OUTPUT — "units produced" metrics must not count it (CORE_AS_PART_DESIGN.md §8).
-# SHIPPED / IN_STOCK / AWAITING_PICKUP: a route can end there (Steps.terminal_status).
-PROGRESS_DONE_STATUSES = ('COMPLETED', 'DISMANTLED', 'SHIPPED', 'IN_STOCK', 'AWAITING_PICKUP')
+# SHIPPED / IN_STOCK / AWAITING_PICKUP / CORE_BANKED: a route can end there
+# (Steps.terminal_status); short-close counts a banked unit as delivered (2026-12-09).
+PROGRESS_DONE_STATUSES = ('COMPLETED', 'DISMANTLED', 'SHIPPED', 'IN_STOCK', 'AWAITING_PICKUP',
+                          'CORE_BANKED')
 
 
 # ===== MODELS =====
@@ -2992,6 +2994,41 @@ class WorkOrderSplitReason(models.TextChoices):
     REWORK = 'REWORK', 'Rework'
 
 
+class LiveRowsQuerySet(SecureQuerySet):
+    """Which rows count as there, in one home (CLAUDE.md: a "which rows count" rule lives
+    on the model) — for WorkOrder and Parts. Inherits tenant scoping and the rest."""
+
+    def live(self):
+        """Not deleted (archived). A deleted work order or unit isn't one: it held its
+        order open, and was offered as a short-close target (shop-floor close-out,
+        2026-12-09)."""
+        return self.filter(archived=False)
+
+
+def _live_queryset(qs):
+    return LiveRowsQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class LiveRowsManager(SecureManager):
+    """SecureManager (tenant-scoped) whose querysets carry LiveRowsQuerySet's rule."""
+
+    def get_queryset(self):
+        return _live_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+
+class UnscopedLiveRowsManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants` — and the default and related managers — with the rule."""
+
+    def get_queryset(self):
+        return _live_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+
 class WorkOrder(SecureModel):
     """
     Represents a production Work Order derived from a customer Order.
@@ -3002,6 +3039,11 @@ class WorkOrder(SecureModel):
 
     This model supports lifecycle management via statuses and soft notes fields.
     """
+
+    # The same managers as every SecureModel, carrying LiveRowsQuerySet's rule (`.live()`).
+    objects = LiveRowsManager()
+    unscoped = UnscopedLiveRowsManager()
+    all_tenants = UnscopedLiveRowsManager()
 
     workorder_status = models.CharField(max_length=50, choices=WorkOrderStatus.choices, default=WorkOrderStatus.PENDING)
     """Current status of the work order (e.g., in progress, completed)."""
@@ -3178,6 +3220,10 @@ class WorkOrder(SecureModel):
     class Meta:
         verbose_name = "Work Order"
         verbose_name_plural = "Work Orders"
+        # SecureModel's defaults, restated: redeclaring `objects` above would otherwise
+        # make the raising scoped manager Django's default (test_manager_scoping).
+        default_manager_name = 'unscoped'
+        base_manager_name = 'unscoped'
         ordering = ["priority", "-created_at"]
         indexes = [
             models.Index(fields=['workorder_status', 'created_at'], name='workorder_status_created_idx'),
@@ -3491,7 +3537,15 @@ class Parts(SecureModel):
     Lifecycle transitions and traceability are critical for quality control and compliance audits.
     """
 
+    # The same managers as every SecureModel, carrying LiveRowsQuerySet's rule (`.live()`).
+    objects = LiveRowsManager()
+    unscoped = UnscopedLiveRowsManager()
+    all_tenants = UnscopedLiveRowsManager()
+
     class Meta:
+        # SecureModel's defaults, restated (see WorkOrder.Meta).
+        default_manager_name = 'unscoped'
+        base_manager_name = 'unscoped'
         verbose_name_plural = 'Parts'
         verbose_name = 'Part'
         indexes = [

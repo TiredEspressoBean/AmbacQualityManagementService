@@ -424,7 +424,7 @@ def apply_step_sampling_rules_update(
         if dirty:
             main_ruleset.save(update_fields=dirty)
 
-        active_parts = Parts.objects.filter(archived=False,
+        active_parts = Parts.objects.live().filter(
             step=step,
             part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
         )
@@ -501,8 +501,8 @@ def validate_step_sampling_coverage(step: Steps, work_order) -> bool:
     Queries Parts for the given work_order / step pair and compares the
     sampled fraction against ``step.min_sampling_rate``.
     """
-    total_parts = Parts.objects.filter(archived=False, work_order=work_order, step=step).count()
-    sampled_parts = Parts.objects.filter(archived=False,
+    total_parts = Parts.objects.live().filter(work_order=work_order, step=step).count()
+    sampled_parts = Parts.objects.live().filter(
         work_order=work_order, step=step, requires_sampling=True
     ).count()
     actual_rate = (sampled_parts / total_parts * 100) if total_parts > 0 else 0
@@ -556,6 +556,7 @@ def step_used_elsewhere(step: Steps, process: Processes) -> bool:
     # tenant-safe: all three are keyed to one in-tenant step row.
     return (ProcessStep.objects.filter(step=step).exclude(process=process).exists()
             or StepExecution.objects.filter(step=step).exists()
+            # live-ok: is the step referenced at all — a deleted unit still points at it.
             or Parts.objects.filter(step=step).exists())
 
 

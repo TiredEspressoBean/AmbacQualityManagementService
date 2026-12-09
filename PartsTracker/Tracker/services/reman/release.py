@@ -461,6 +461,16 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
         raise ValidationError(
             f"Work has started on a repair the customer's answer authorised on {core.core_number}; "
             "the answer can no longer be corrected.")
+    # Back to work from a decline: the order the decline closed reopens with it, as Reopen
+    # core does — the core went back into rebuild on a closed order (shop-floor close-out
+    # 2026-12-09).
+    reopen = None
+    if approved and not was_approved:
+        from Tracker.services.reman.core import order_its_ending_closed
+        try:
+            reopen = order_its_ending_closed(core)
+        except ValueError as exc:
+            raise ValidationError(str(exc))
 
     who = (user.get_full_name() or user.get_username()) if user else 'system'
     core.approved_repair_codes = sorted(
@@ -477,9 +487,13 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     line = (f"{timezone.now():%Y-%m-%d} {who}: correction — customer {said} (recorded as "
             f"{'approved' if was_approved else 'declined'}). {reason}")
     core.condition_notes = f"{core.condition_notes}\n{line}".strip()
-    core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
-                             'authorisation_codes', 'condition_notes', 'updated_at'])
-    sync_part_status(core)
+    with transaction.atomic():
+        if reopen is not None:
+            from Tracker.services.reman.core import reopen_order_with
+            reopen_order_with(core, reopen, user, reason)
+        core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
+                                 'authorisation_codes', 'condition_notes', 'updated_at'])
+        sync_part_status(core)
     return core
 
 
