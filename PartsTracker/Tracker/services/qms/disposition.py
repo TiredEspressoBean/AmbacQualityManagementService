@@ -475,7 +475,8 @@ def decide_disposition(
         from Tracker.services.mes.part_status import quarantine
         quarantine(unscrap)   # the status it had before the first quarantine stands
         if unscrap.step_id and StepExecution.get_current_execution(unscrap) is None:
-            StepExecution.objects.create(
+            from Tracker.services.mes.parts import open_visit
+            open_visit(
                 part=unscrap, step=unscrap.step, status='PENDING',
                 visit_number=StepExecution.get_visit_count(unscrap, unscrap.step) + 1)
 

@@ -593,7 +593,8 @@ def open_inspection(lot, user, *, attribute: bool = True):
     from Tracker.services.qms.quality_report import claim_inspection
     inspector = user if (attribute and user is not None and user.is_authenticated) else None
     with transaction.atomic():
-        StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        open_visit(
             tenant=lot.tenant,
             step=step,
             subject_content_type=ContentType.objects.get_for_model(lot.__class__),

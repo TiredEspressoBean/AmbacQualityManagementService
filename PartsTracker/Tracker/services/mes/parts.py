@@ -66,16 +66,27 @@ def arrival_visit(part, step):
     by a refused start on a part that never got one (Add Parts places parts at their
     first step without a visit; scheduling review item 11)."""
     visit_number = StepExecution.get_visit_count_for_update(part, step) + 1
-    new_exec = StepExecution.objects.create(
+    new_exec = open_visit(
         part=part,
         step=step,
         visit_number=visit_number,
         assigned_to=_get_operator_for_step(part, step, visit_number),
         status='PENDING',
     )
+    _stamp_production_equipment(new_exec)
+    return new_exec
+
+
+def open_visit(**fields) -> StepExecution:
+    """Open a visit (StepExecution) — the one way one is created. Its substeps' sampling
+    decisions are made as it opens: a visit opened without them read every rule-sampled
+    substep as DESELECTED, so on a first-step batch no unit was ever inspected (start_load
+    and add_parts_to_batch; DWI hunt 2026-12-09, O1). A visit with no part (a receiving
+    lot's, a shipment's) has none to make. `test_dwi_hunt_1209` fails on a bare create
+    elsewhere."""
+    new_exec = StepExecution.objects.create(**fields)  # tenant-safe: callers pass tenant; open-visit-ok: this is the one place
     from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
     evaluate_substep_sampling(new_exec)
-    _stamp_production_equipment(new_exec)
     return new_exec
 
 
@@ -660,6 +671,7 @@ def advance_part_step(
             # commits, covering the bulk_create below.
             visit_number = StepExecution.get_visit_count_for_update(p, to) + 1
             assigned_operator = _get_operator_for_step(p, to, visit_number)
+            # open-visit-ok: bulk-created below, each one's sampling evaluated right after.
             step_executions.append(StepExecution(
                 part=p,
                 step=to,
@@ -977,7 +989,7 @@ def rollback_part_step(
     # Start Work and the start decision runs for them — repeat-visit rule, training,
     # holds (user ruling 2026-11-11). The rollback is a correction and is never refused
     # for a start gate; that includes an approved late rollback (same path).
-    rolled_back_exec = StepExecution.objects.create(
+    rolled_back_exec = open_visit(
         part=part,
         step=previous_step,
         visit_number=visit_number,

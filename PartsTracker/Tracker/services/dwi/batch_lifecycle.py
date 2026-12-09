@@ -216,7 +216,8 @@ def start_load(*, work_order, step, parts, user, authorizer=None, reason=None,
                      .filter(part=p, step=step, exited_at__isnull=True, archived=False)
                      .order_by('-entered_at').first())
             if visit is None:
-                visit = StepExecution.objects.create(
+                from Tracker.services.mes.parts import open_visit
+                visit = open_visit(
                     tenant=p.tenant, part=p, step=step, status='PENDING',
                     visit_number=StepExecution.get_visit_count(p, step) + 1)
             # Its machine, as every other way of opening a visit records it: the start
@@ -455,16 +456,27 @@ def add_parts_to_batch(*, batch: "BatchExecution", parts, user: "User", reason: 
         # Each newcomer's visit is started for the holder through the one start
         # decision. Its tools count its parts; the load's cycle was counted already.
         from Tracker.services.life_tracking.tool_life import one_cycle_per_load
+        from Tracker.services.mes.parts import open_visit
+        visits = []
+        for p in new:
+            visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+                     .filter(part=p, step_id=batch.step_id, exited_at__isnull=True,
+                             archived=False).order_by('-entered_at').first())
+            if visit is None:
+                visit = open_visit(
+                    tenant=p.tenant, part=p, step_id=batch.step_id, status='PENDING',
+                    visit_number=StepExecution.get_visit_count(p, batch.step) + 1)
+            _stamp_production_equipment(visit)
+            visits.append(visit)
+        # The same checks as starting the load (the docstring's promise): a Per Equipment
+        # first piece needs the whole load on one known machine — the newcomers checked
+        # with the parts already in it (DWI hunt 2026-12-09, O3).
+        members = list(StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
+                       .filter(step_id=batch.step_id, part_id__in=current, exited_at__isnull=True,
+                               archived=False).select_related('part'))
+        _assert_one_machine_for_first_piece(batch.step, members + visits)
         with one_cycle_per_load(cycle_counted=True):
-            for p in new:
-                visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-                         .filter(part=p, step_id=batch.step_id, exited_at__isnull=True,
-                                 archived=False).order_by('-entered_at').first())
-                if visit is None:
-                    visit = StepExecution.objects.create(
-                        tenant=p.tenant, part=p, step_id=batch.step_id, status='PENDING',
-                        visit_number=StepExecution.get_visit_count(p, batch.step) + 1)
-                _stamp_production_equipment(visit)
+            for visit in visits:
                 start_execution(visit, holder, authorizer=authorizer, reason=override_reason)
 
         batch.parts.add(*new)

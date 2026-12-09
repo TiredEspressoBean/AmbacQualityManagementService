@@ -49,6 +49,22 @@ export type DraftPayload = {
 
 type SaveResult = { status: number; detail?: string };
 
+/** Keys a capture carries credentials in — the finder's password, a verifier's email
+ *  and password. Checked at Complete, never saved: autosave wrote them into the draft
+ *  in plain text (DWI hunt 2026-12-09, D1). The server strips them too
+ *  (operator_capture.CREDENTIAL_KEYS). */
+const CREDENTIAL_KEYS = new Set(["password", "cosign_password", "cosign_email"]);
+
+export function withoutCredentials(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(withoutCredentials);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+            .filter(([k]) => !CREDENTIAL_KEYS.has(k))
+            .map(([k, v]) => [k, withoutCredentials(v)]));
+    }
+    return value;
+}
+
 function request(d: DraftPayload, keepalive: boolean) {
     const config = {
         params: { id: d.executionId },
@@ -56,7 +72,7 @@ function request(d: DraftPayload, keepalive: boolean) {
         // axios's fetch adapter, for `keepalive`: the request outlives the page.
         ...(keepalive ? { adapter: "fetch" as const, fetchOptions: { keepalive: true } } : {}),
     };
-    const body = { substep: d.substepId, responses: d.responses };
+    const body = { substep: d.substepId, responses: withoutCredentials(d.responses) as Record<string, unknown> };
     return d.kind === "batch"
         ? api.api_BatchExecutions_save_draft_create(body, config)
         : api.api_StepExecutions_save_draft_create(body, config);
@@ -149,7 +165,8 @@ export function useDraftAutosave({
             debug("send: nothing to send", { keepalive, pending: !!d, stopped: stopped.current });
             return;
         }
-        const json = JSON.stringify(d.responses);
+        // Compared without credentials, as it's sent: typing a password isn't a change to save.
+        const json = JSON.stringify(withoutCredentials(d.responses));
         if ((saved.current.get(key(d)) ?? "{}") === json) {
             debug("send: unchanged since last save", key(d), json);
             return;

@@ -148,6 +148,18 @@ def submit_substep(
             "submit_substep requires exactly one of step_execution / batch_execution."
         )
     is_batch = batch_execution is not None
+    # A replay of a committed substep, unchanged: a no-op — no use-time check runs and
+    # nothing is re-attributed (user ruling 2026-12-09; R1, R2).
+    replayed = _committed_replay(substep, step_execution, batch_execution, captures, sample_number)
+    if replayed is not None:
+        report = (QualityReports.objects  # tenant-safe: keyed to a scoped visit
+                  .filter(substep=substep, step_execution=step_execution,
+                          batch_execution=batch_execution, archived=False,
+                          superseded_at__isnull=True).first()
+                  if substep.is_inspection_point else None)
+        return SubmitResult(completion_id=str(replayed.id), response_count=0,
+                            quality_report_id=str(report.id) if report else None,
+                            measurement_count=0)
     if is_batch:
         _assert_batch_phase_open(batch_execution, substep)
     # Work is recorded on a started visit: one nobody has started never passed the
@@ -410,17 +422,13 @@ def submit_substep(
             # switching count never ran (walk 2026-11-10, N9/R1).
             from Tracker.services.qms.receiving_inspection import evaluate_lot_acceptance
             evaluate_lot_acceptance(report)
-        elif report is not None and report.status == "PENDING":
-            has_findings = (
-                report.annotations.exists()
-                or QualityReportDefect.objects.filter(report=report).exists()
-            )
-            # A real save, not a queryset .update(): the disposition signal and the
-            # FAIL consequences (quarantine, ncr.opened) must see the transition.
-            from Tracker.services.qms.quality_report import on_report_failed
-            report.status = "FAIL" if has_findings else "PASS"
-            report.save(update_fields=["status"])
-            on_report_failed(report, "PENDING")
+        elif report is not None:
+            # The substep is submitted: the report's status is the worst of the explicit
+            # verdict, the readings and the findings (resolve_report_status). Rolled up
+            # only from PENDING, an explicit Pending became PASS (V2) and a major defect
+            # after an in-spec reading left it PASS with no NCR (V4).
+            from Tracker.services.qms.quality_report import set_report_status
+            set_report_status(report, submitted=True)
 
         # The report's defects and readings are in now; its NCR was opened the moment
         # it went FAIL, before them, and said only "Failed <step>".
@@ -842,12 +850,18 @@ def _handle_measurement(cap, substep, step_execution, user, sample_number=None, 
     md_id = cap.get("measurement_definition_id")
     if not md_id:
         return
-    md = MeasurementDefinition.objects.filter(pk=md_id).first()
+    md = MeasurementDefinition.objects.filter(pk=md_id).first()  # tenant-safe: .objects auto-scopes
     if md is None:
         return
 
     value = cap.get("value_numeric")
     value_string = cap.get("value_string") or ""
+    if value is None and not value_string:
+        # An optional reading left empty (a required one was refused above, by
+        # find_missing_required): nothing to record. With a gauge picked it reached
+        # record_dwi_measurement and raised an unmapped ValueError — a 500 (DWI hunt
+        # 2026-12-09, O2).
+        return None
     equipment_id = cap.get("equipment_id")
     equipment = None
     if equipment_id:
@@ -889,6 +903,88 @@ def _handle_measurement(cap, substep, step_execution, user, sample_number=None, 
     return None
 
 
+def _committed_replay(substep, step_execution, batch_execution, captures, sample_number):
+    """The committed completion this submit replays UNCHANGED, or None (user ruling
+    2026-12-09). Checked once, at the top of submit_substep: a replay is a no-op that
+    keeps the original completed_by / responded_by, time, signatures and equipment
+    state, and runs no use-time check. The page re-sent every substep on Complete, so a
+    gauge that went overdue overnight or a tool that hit its last cycle blocked it (R1),
+    and the upserts credited the work to whoever pressed Complete (R2, against the
+    11/04 credit-the-worker ruling).
+
+    Anything that differs from what's stored is not a replay: it takes the normal path,
+    where each kind's own rule (refuse a changed reading, carry a stored signature)
+    applies. Receiving's per-sample captures correct in place, so aren't replays."""
+    from types import SimpleNamespace
+    from Tracker.models import StepExecutionMeasurement
+    if sample_number is not None or not captures:
+        return None
+    live = _live_completion(substep, step_execution, batch_execution)
+    if live is None:
+        return None
+    keyed = dict(step_execution=step_execution, batch_execution=batch_execution, substep=substep)
+    for cap in captures:
+        kind, node_id = cap.get("kind"), cap.get("node_id")
+        if not kind or not node_id:
+            continue
+        if kind == "measurement":
+            md_id = cap.get("measurement_definition_id")
+            if not md_id:
+                continue
+            prior = (StepExecutionMeasurement.objects  # tenant-safe: keyed to a scoped visit
+                     .filter(measurement_definition_id=md_id, is_current_version=True, **keyed)
+                     .order_by('-recorded_at').first())
+            eq = SimpleNamespace(pk=cap["equipment_id"]) if cap.get("equipment_id") else None
+            if prior is None or not _same_reading(prior, cap.get("value_numeric"),
+                                                  cap.get("value_string") or "", eq):
+                return None
+            continue
+        sr = SubstepResponse.objects.filter(node_id=node_id, **keyed).first()  # tenant-safe: keyed to a scoped visit
+        if sr is None:
+            return None
+        if sr.value_json is not None:
+            sent = strip_credentials({k: v for k, v in cap.items() if k not in ("node_id", "kind")})
+            if sent != strip_credentials(sr.value_json):
+                return None
+        elif ((cap.get("value_text") or "") != (sr.value_text or "")
+              or str(cap.get("document_id") or "") != str(sr.value_document_id or "")):
+            return None
+    return live
+
+
+def _live_completion(substep, step_execution, batch_execution):
+    """The substep's committed (non-voided) completion on this visit or load, or None. A
+    voided completion is never a replay target: void means capture it again (ruling
+    2026-11-18) — comparing against it refused a re-capture forever (R5) and carried its
+    old signatures over (R6)."""
+    from Tracker.models import SubstepCompletion
+    return (SubstepCompletion.objects  # tenant-safe: keyed to a scoped visit
+            .filter(substep=substep, step_execution=step_execution,
+                    batch_execution=batch_execution, is_voided=False).first())
+
+
+def _same_reading(prior, value, value_string, equipment) -> bool:
+    """Whether a capture is the reading `prior` (a StepExecutionMeasurement) holds — the
+    value compared at the precision it is stored at. Compared raw, a 5+ decimal entry
+    never matched its own stored (4-decimal) self (DWI hunt 2026-12-09, R3)."""
+    from decimal import Decimal, InvalidOperation
+    from Tracker.models import StepExecutionMeasurement
+    places = StepExecutionMeasurement._meta.get_field('value').decimal_places
+    try:
+        if value is None:
+            same_value = prior.value is None
+        else:
+            q = Decimal(1).scaleb(-places)
+            same_value = (prior.value is not None
+                          and Decimal(str(value)).quantize(q) == Decimal(prior.value).quantize(q))
+    except (InvalidOperation, TypeError, ValueError):
+        same_value = False
+    eq = getattr(equipment, 'pk', None)
+    return (same_value and (value_string or '') == (prior.string_value or '')
+            and (str(eq) if eq is not None else None)
+            == (str(prior.equipment_id) if prior.equipment_id is not None else None))
+
+
 def _already_recorded(cap, substep, md, step_execution, batch_execution, value, value_string,
                       equipment) -> bool:
     """One record per capture (user ruling 2026-11-17): a reading this substep already
@@ -901,24 +997,17 @@ def _already_recorded(cap, substep, md, step_execution, batch_execution, value, 
     Raises:
         ValidationError: the substep already holds a different reading.
     """
-    from decimal import Decimal, InvalidOperation
     from django.core.exceptions import ValidationError
-    from Tracker.models import StepExecutionMeasurement, SubstepCompletion
+    from Tracker.models import StepExecutionMeasurement
     keyed = dict(step_execution=step_execution, batch_execution=batch_execution, substep=substep)
-    live = SubstepCompletion.objects.filter(is_voided=False, **keyed)  # tenant-safe: keyed to a scoped visit
-    if not live.exists():
+    if _live_completion(substep, step_execution, batch_execution) is None:
         return False    # first capture, or a re-capture after a void
     prior = (StepExecutionMeasurement.objects  # tenant-safe: keyed to a scoped visit
              .filter(measurement_definition=md, is_current_version=True, **keyed)
              .order_by('-recorded_at').first())
     if prior is None:
         return False
-    try:
-        same_value = (Decimal(str(value)) == prior.value) if value is not None else prior.value is None
-    except (InvalidOperation, TypeError, ValueError):
-        same_value = False
-    if same_value and (value_string or '') == (prior.string_value or '') \
-            and getattr(equipment, 'pk', None) == prior.equipment_id:
+    if _same_reading(prior, value, value_string, equipment):
         return True
     shown = prior.string_value or (f"{prior.value.normalize():f}" if prior.value is not None else "—")
     raise ValidationError(
@@ -994,22 +1083,23 @@ def _apply_status(report: QualityReports, cap) -> None:
         why = repair_result_refusal(report.part, report.step)
         if why:
             raise ValidationError(why)
-    report.refresh_from_db(fields=["status"])
-    prior = report.status
-    if prior == raw:
-        return
-    # A recorded verdict is frozen: correcting it is a void, which supersedes this
-    # report and gives the re-capture a new one. Rewriting it here turned a FAIL into
-    # a PASS with only the audit log to say otherwise (walk 2026-10-22).
-    if prior in ("PASS", "FAIL", "REPAIR"):
+    report.refresh_from_db(fields=["status", "explicit_status"])
+    # A recorded VERDICT is frozen: correcting it is a void, which supersedes this report
+    # and gives the re-capture a new one (walk 2026-10-22). Only an explicit verdict
+    # freezes — a status derived from an in-spec reading earlier in the same submit
+    # refused the inspector's FAIL as "recorded as PASS" (DWI hunt 2026-12-09, V1).
+    if report.explicit_status and report.explicit_status != raw \
+            and report.explicit_status != "PENDING":
         from django.core.exceptions import ValidationError
         raise ValidationError(
-            f"{report.report_number or 'This report'} is recorded as {prior}. To correct "
-            "it, void the capture; the re-capture records a new report.")
-    report.status = raw
-    report.save(update_fields=["status"])
-    from Tracker.services.qms.quality_report import on_report_failed
-    on_report_failed(report, prior)
+            f"{report.report_number or 'This report'} is recorded as {report.explicit_status}. "
+            "To correct it, void the capture; the re-capture records a new report.")
+    if report.explicit_status != raw:
+        report.explicit_status = raw
+        report.save(update_fields=["explicit_status"])
+    # The status is the worst of this verdict, the readings and the findings.
+    from Tracker.services.qms.quality_report import set_report_status
+    set_report_status(report)
 
 
 def _visits_of(step_execution, batch_execution) -> list:
@@ -1144,9 +1234,11 @@ def _check_detected_assurance(cap, *, user, substep, stored=None):
         return cap
     detected = dict(cap["detected"])
     password = detected.pop("password", "") or ""
-    # Already signed by this person and unchanged: don't ask again on a re-save.
-    if (isinstance(stored, dict) and str(stored.get("user_id")) == str(user.pk)
-            and not password):
+    # Already signed and unchanged: don't ask again on a re-save — whoever presses
+    # Complete. Only the signer's own re-save was carried, so a handover's Complete was
+    # refused (DWI hunt 2026-12-09, R4). A different signer still signs afresh.
+    if (isinstance(stored, dict) and stored.get("user_id") is not None and not password
+            and str(detected.get("user_id") or stored.get("user_id")) == str(stored.get("user_id"))):
         return {**cap, "detected": stored}
     if not detected.get("data_uri"):
         raise ValidationError(
@@ -1222,10 +1314,13 @@ def _stamp_signers(cap, *, user, substep, step_execution, batch_execution):
     # FPI co-sign or a disposition authorisation. Nothing used to stop the operator
     # filling both slots and being recorded as the independent check on their own
     # finding.
-    stored = (SubstepResponse.objects  # tenant-safe: keyed to a tenant-scoped execution
-              .filter(step_execution=step_execution, batch_execution=batch_execution,
-                      substep=substep, node_id=cap.get("node_id"))
-              .values_list("value_json", flat=True).first()) or {}
+    # What a committed completion holds — never a voided one's: a re-capture after a
+    # void kept the old signed_at and drawing (R6).
+    stored = ((SubstepResponse.objects  # tenant-safe: keyed to a tenant-scoped execution
+               .filter(step_execution=step_execution, batch_execution=batch_execution,
+                       substep=substep, node_id=cap.get("node_id"))
+               .values_list("value_json", flat=True).first()) or {}
+              if _live_completion(substep, step_execution, batch_execution) is not None else {})
     if cap.get("kind") != "attestation":
         if isinstance(cap.get("detected"), dict):
             cap = _check_detected_assurance(cap, user=user, substep=substep,
@@ -1437,6 +1532,9 @@ def _replayed_rows(substep, step_execution, node_id, cap) -> bool:
     from django.core.exceptions import ValidationError
     from Tracker.models import SubstepResponse
 
+    # A voided completion's rows aren't a replay target: void means re-capture (R5).
+    if _live_completion(substep, step_execution, None) is None:
+        return False
     prior = SubstepResponse.objects.filter(archived=False,   # tenant-safe: .objects auto-scopes to the request tenant
         step_execution=step_execution, substep=substep, node_id=node_id,
     ).first()
@@ -1563,6 +1661,23 @@ def _build_state(owner: dict, step, draft) -> dict:
 # Drafts — work in progress between substeps
 # -------------------------------------------------------------------------
 
+# The keys a capture carries credentials in: the finder's own password
+# (_check_detected_assurance) and a verifier's email and password (_resolve_verifier),
+# which those pop and check at submit. They are never stored: the page put them in the
+# node response, so autosave wrote plaintext passwords into capture_draft — and the audit
+# log copied them (DWI hunt 2026-12-09, D1; user ruling).
+CREDENTIAL_KEYS = frozenset({"password", "cosign_password", "cosign_email"})
+
+
+def strip_credentials(value):
+    """`value` (a draft's JSON) without any CREDENTIAL_KEYS, at any depth."""
+    if isinstance(value, dict):
+        return {k: strip_credentials(v) for k, v in value.items() if k not in CREDENTIAL_KEYS}
+    if isinstance(value, list):
+        return [strip_credentials(v) for v in value]
+    return value
+
+
 def save_capture_draft(step_execution, substep, responses: dict, *, by=None) -> dict:
     """Save one substep's in-progress responses on its step execution.
 
@@ -1598,7 +1713,7 @@ def save_capture_draft(step_execution, substep, responses: dict, *, by=None) -> 
         locked = StepExecution.objects.select_for_update().get(pk=step_execution.pk)  # tenant-safe: by pk of an already-scoped row
         draft = dict(locked.capture_draft or {})
         if responses:
-            draft[str(substep.id)] = responses
+            draft[str(substep.id)] = strip_credentials(responses)   # never a password (D1)
         else:
             draft.pop(str(substep.id), None)
         locked.capture_draft = draft
@@ -1629,7 +1744,7 @@ def save_batch_capture_draft(batch_execution, substep, responses: dict) -> dict:
         _assert_batch_phase_open(locked, substep)
         draft = dict(locked.capture_draft or {})
         if responses:
-            draft[str(substep.id)] = responses
+            draft[str(substep.id)] = strip_credentials(responses)   # never a password (D1)
         else:
             draft.pop(str(substep.id), None)
         locked.capture_draft = draft

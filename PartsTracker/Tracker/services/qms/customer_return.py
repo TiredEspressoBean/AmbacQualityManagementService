@@ -310,7 +310,8 @@ def undo_return_unrepaired(part, *, user, reason: str) -> str:
         object_id=part.pk, field_name='part_status', old_value=part.part_status, new_value=prior,
         reason=f"Shipment voided — not returned unrepaired after all: {reason}", edited_by=user)
     if part.step_id and StepExecution.get_current_execution(part) is None:
-        StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        open_visit(
             tenant=part.tenant, part=part, step=part.step, status='PENDING',
             visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1)
     ncr_ids = set()

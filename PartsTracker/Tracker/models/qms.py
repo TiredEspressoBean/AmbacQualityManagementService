@@ -403,6 +403,13 @@ class QualityReports(SecureModel):
 
     sampling_method = models.CharField(max_length=50, default="manual")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES)
+    # The verdict a person gave explicitly (an inspector's InspectionStatus, a reject),
+    # blank when the status is only derived. The status is the WORST of this, the
+    # readings and the findings (quality_report.resolve_report_status; user ruling
+    # 2026-12-09): a derived status never overrides or blocks an explicit one, and an
+    # explicit Pending waits.
+    explicit_status = models.CharField(max_length=10, choices=STATUS_CHOICES, blank=True,
+                                       default='')
 
     # Superseded: the capture behind this report was voided and taken again. The report
     # stays exactly as recorded — a recorded result is frozen — and the re-capture

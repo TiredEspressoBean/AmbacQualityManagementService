@@ -138,7 +138,8 @@ def _active_execution_for(part, step):
                   status__in=["PENDING", "CLAIMED", "IN_PROGRESS"])
           .order_by("-entered_at").first())
     if ex is None:
-        ex = StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        ex = open_visit(
             tenant=part.tenant, part=part, step=step, status="IN_PROGRESS",
         )
     return ex
@@ -263,7 +264,8 @@ def receive_parts_back(shipment, user=None):
                 ex.part.save(update_fields=["part_status"])
 
         # Shipment-subject execution: the DWI carrier for the batch return inspection.
-        StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        open_visit(
             tenant=shipment.tenant,
             step=step,
             subject_content_type=ContentType.objects.get_for_model(shipment.__class__),
@@ -403,7 +405,15 @@ def reject_return(report, user=None):
                 from Tracker.services.mes.part_status import quarantine
                 quarantine(ex.part)
         _finalize_return_execution(shipment, user)
-        if report.status == "PENDING":
+        # The reject is the inspector's explicit FAIL, and the worst verdict wins
+        # (resolve_report_status). Set only from PENDING, a report the DWI rollup had
+        # already PASSed on flush stayed PASS on a rejected return (DWI hunt
+        # 2026-12-09, P1).
+        if report.explicit_status != "FAIL":
+            report.explicit_status = "FAIL"
+            report.save(update_fields=["explicit_status"])
+        report.refresh_from_db(fields=["status"])
+        if report.status != "FAIL":
             report.status = "FAIL"
             report.save(update_fields=["status"])
         shipment.status = "CLOSED"

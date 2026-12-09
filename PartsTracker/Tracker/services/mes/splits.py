@@ -79,7 +79,8 @@ def move_split_part_to_rework(part, target, user, *, why: str):
         # Not the decider's: the rework waits for whoever the step's revisit rule names
         # (usually nobody — anyone can pick it up). The decider is on the transition log.
         from Tracker.services.mes.parts import _get_operator_for_step
-        new_exec = StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        new_exec = open_visit(
             part=part, step=dest, visit_number=visit, status='PENDING',
             assigned_to=_get_operator_for_step(part, dest, visit))
         from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling

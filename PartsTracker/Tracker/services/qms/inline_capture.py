@@ -381,14 +381,14 @@ def _compute_report_status(report: QualityReports) -> str:
     - All in-spec, at least one present → 'PASS'
     - No measurements yet → 'PENDING' (shouldn't happen by the time we call
       this, but safe default)
+
+    Now the one verdict rule (quality_report.resolve_report_status): the worst of the
+    inspector's explicit verdict, the readings and the findings. Readings alone
+    recomputed a FAIL the inspector entered first to PASS when an in-spec reading came
+    after — a PASS report with its NCR open and the part quarantined (DWI hunt
+    2026-12-09, V3). An explicit "Needs repair" stands while the readings are in spec,
+    as it did.
     """
-    measurements = list(report.measurements.all())
-    if not measurements:
-        return "PENDING"
-    if any(m.is_within_spec is False for m in measurements):
-        return "FAIL"
-    # An inspector's "Needs repair" stands while the readings are in spec: in-spec
-    # numbers don't make planned repair work a pass.
-    if report.status == "REPAIR":
-        return "REPAIR"
-    return "PASS"
+    from Tracker.services.qms.quality_report import resolve_report_status
+    report.refresh_from_db(fields=["explicit_status"])
+    return resolve_report_status(report)

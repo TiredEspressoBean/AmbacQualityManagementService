@@ -174,7 +174,8 @@ def _move(part, step, user) -> None:
             part.part_status = PartsStatus.IN_PROGRESS
         part.save(update_fields=['step', 'part_status'])
         visit = StepExecution.get_visit_count_for_update(part, step) + 1
-        execution = StepExecution.objects.create(
+        from Tracker.services.mes.parts import open_visit
+        execution = open_visit(
             part=part, step=step, visit_number=visit, status='PENDING')
         from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
         evaluate_substep_sampling(execution)

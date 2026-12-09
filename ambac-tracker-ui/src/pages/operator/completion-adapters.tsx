@@ -256,8 +256,11 @@ async function completePart(ctx: CompletionContext): Promise<void> {
         });
         return;
     }
-    // Phase 1: commit per-substep captures. A signed substep already committed is
-    // left alone (see committedSubstepIds) — its signatures are recorded.
+    // Phase 1: commit per-substep captures. A substep already committed is left alone
+    // (see committedSubstepIds): only what isn't recorded yet is sent. Re-sending every
+    // substep re-ran today's gauge and tool checks on yesterday's readings and credited
+    // them to whoever pressed Complete (user ruling 2026-12-09; the server also treats
+    // an unchanged resubmit as a no-op).
     let committed: Set<string>;
     try {
         committed = await committedSubstepIds(stepExecutionId);
@@ -270,7 +273,8 @@ async function completePart(ctx: CompletionContext): Promise<void> {
         // panel, and accepted for each part by the server's gate. Submitting it per part
         // asked each part for the load's signature again (Operator walk 2026-10-21).
         if (s.scope === "batch") return false;
-        if (needsSignature(s)) return !committed.has(s.id);
+        if (committed.has(s.id)) return false;
+        if (needsSignature(s)) return true;
         return Object.keys(responsesBySubstepId[s.id] ?? {}).length > 0;
     });
     let okCount = 0;

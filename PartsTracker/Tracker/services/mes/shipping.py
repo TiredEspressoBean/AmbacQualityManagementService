@@ -390,7 +390,8 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                 p.part_status = returns.undo_return_unrepaired(p, user=user, reason=reason.strip())
             elif is_ship_step(p.step):
                 p.part_status = PartsStatus.IN_PROGRESS
-                StepExecution.objects.create(
+                from Tracker.services.mes.parts import open_visit
+                open_visit(
                     tenant=p.tenant, part=p, step=p.step, status="PENDING",
                     visit_number=StepExecution.get_visit_count_for_update(p, p.step) + 1)
             else:

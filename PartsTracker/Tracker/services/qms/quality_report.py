@@ -123,6 +123,64 @@ def visit_verdict(part, step, step_execution=None):
     return None, None
 
 
+def resolve_report_status(report, *, submitted: bool = False) -> str:
+    """A report's status: the WORST (VERDICT_ORDER) of the inspector's explicit verdict
+    (`explicit_status`), its readings (any out of spec → FAIL, else PASS) and its
+    findings (a defect or an annotation → FAIL). User ruling 2026-12-09, as for two
+    reports on one visit. An explicit Pending waits — never overwritten to PASS — and a
+    derived status never overrides or blocks an explicit one.
+
+    With no evidence at all: PENDING, or PASS once the substep is `submitted` (an
+    inspection point completed with nothing found).
+
+    The one rule — `_apply_status`, the substep rollup and inline_capture's per-reading
+    status all call it. Each had its own: an in-spec reading set PASS, then the
+    inspector's FAIL was refused as rewriting it (V1); an explicit Pending was rolled up
+    to PASS (V2); a FAIL entered before an in-spec reading was recomputed to PASS, with
+    its NCR open (V3); a major defect after an in-spec reading left the report PASS with
+    no NCR (V4)."""
+    from Tracker.models import QualityReportDefect
+    found = []
+    # Only ever an inspector's verdict, REPAIR counts as one on rows from before
+    # explicit_status too.
+    verdict = report.explicit_status or ("REPAIR" if report.status == "REPAIR" else "")
+    if verdict:
+        found.append(verdict)
+    readings = list(report.measurements.all())
+    if readings:
+        found.append("FAIL" if any(m.is_within_spec is False for m in readings) else "PASS")
+    if report.pk:
+        defects = QualityReportDefect.objects.filter(report=report)  # tenant-safe: keyed to a scoped report
+        if verdict:
+            # An inspector's verdict is overridden only by a MAJOR or CRITICAL defect (or
+            # an out-of-spec reading, above). A MINOR one is recorded with it and counts
+            # in defect analytics — no NCR, no quarantine (user ruling 2026-12-09).
+            if defects.filter(severity__in=("MAJOR", "CRITICAL")).exists():
+                found.append("FAIL")
+        elif report.annotations.exists() or defects.exists():
+            # No verdict given: the findings are the only evidence, so any of them fails
+            # it, as before.
+            found.append("FAIL")
+    if not found:
+        return "PASS" if submitted else "PENDING"
+    return next(v for v in VERDICT_ORDER if v in found)
+
+
+def set_report_status(report, *, submitted: bool = False) -> bool:
+    """Write `resolve_report_status` to the report when it changed, with the FAIL
+    consequences on a move into FAIL (a real save: the disposition signal and quarantine
+    must see the transition). Returns whether it changed."""
+    report.refresh_from_db(fields=["status", "explicit_status"])
+    prior = report.status
+    new = resolve_report_status(report, submitted=submitted)
+    if new == prior:
+        return False
+    report.status = new
+    report.save(update_fields=["status"])
+    on_report_failed(report, prior)
+    return True
+
+
 def record_quality_report_side_effects(report) -> None:
     """Run all create-time side effects for a newly created QualityReports row.
 
