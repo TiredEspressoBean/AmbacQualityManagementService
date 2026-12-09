@@ -92,6 +92,10 @@ def sign_off_step(work_order, step, user, *, password: str = '', ip_address=None
         raise ValueError(f"{step.name} is signed off through its first piece inspection.")
     if QaApproval.objects.filter(step=step, work_order=work_order, archived=False).exists():  # tenant-safe: scoped FKs
         raise ValueError(f"{step.name} is already signed off for {work_order.ERP_id}.")
+    # Nothing waiting, nothing to sign: a sign-off recorded then (the API, a stale inbox
+    # row) let later arrivals pass with no QA review (quality hunt 2026-12-09, Q8).
+    if not any(row["step_id"] == str(step.pk) for row in pending_signoffs(work_order=work_order)):
+        raise ValueError(f"Nothing at {step.name} on {work_order.ERP_id} is waiting for a sign-off.")
     # Segregation of duties, as for FPI buy-off: whoever signed this step's
     # substeps on this work order can't also sign it off — nor whoever ran the step
     # (an open visit assigned to or completed by them), substeps or not (user

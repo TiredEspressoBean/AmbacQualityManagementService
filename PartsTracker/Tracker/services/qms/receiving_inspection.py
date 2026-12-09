@@ -236,11 +236,23 @@ def _held_for_unqualified_supplier(lot) -> bool:
     return True
 
 
+# The approved-source gates a supplier can fall off and come back onto: (hold, still
+# failing?, hold it). One lifecycle for supplier qualifications and part approvals
+# (user ruling 2026-12-09): whatever takes a source off the approved list — suspend,
+# disqualify, expire, for either — holds that source's undecided dock lots, and a grant
+# releases them. Customer-owned lots are exempt, as at receipt (route_received_lot).
+def _source_gates():
+    return ((HOLD_SUPPLIER_UNQUALIFIED, _supplier_unqualified_for, _held_for_unqualified_supplier),
+            (HOLD_PART_UNAPPROVED, _part_unapproved_for, _held_for_unapproved_part))
+
+
 def hold_supplier_lots_at_dock(supplier) -> list:
-    """A supplier's qualification was suspended or withdrawn: its lots still at the dock
-    (received, awaiting inspection, or held at receiving) get the same unqualified-supplier hold receipt
-    would have given them, so QA releases each on its merits. Stock already accepted or
-    in use is a separate decision and is untouched. Returns the lots held."""
+    """The supplier came off the approved list (a qualification or a part approval
+    suspended, disqualified or expired): its lots still at the dock (received, awaiting
+    inspection, or held at receiving) get the hold receipt would have given them, so QA
+    releases each on its merits. Customer-owned lots aren't bought from it — exempt
+    (Q5). Stock already accepted or in use is a separate decision and is untouched.
+    Returns the lots held."""
     from Tracker.models import MaterialLot
     held = []
     from django.db.models import Q
@@ -250,35 +262,45 @@ def hold_supplier_lots_at_dock(supplier) -> list:
     at_dock = (Q(status__in=["RECEIVED", "AWAITING_INSPECTION"])
                | (Q(status="QUARANTINE") & ~Q(hold_reason="")))
     for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
-                .filter(at_dock, archived=False, supplier=supplier)
+                .filter(at_dock, archived=False, supplier=supplier, owner__isnull=True)
                 .select_related("material_type", "material")):
-        if HOLD_SUPPLIER_UNQUALIFIED in lot_holds.holds(lot):
-            continue
         # Stock held by hand isn't at the dock: accepted / in-use stock is untouched
         # (round-3 #12).
         if _held_from_stock(lot):
             continue
-        if _held_for_unqualified_supplier(lot):
+        holds = lot_holds.holds(lot)
+        took = False
+        for code, _failing, hold_it in _source_gates():
+            if code not in holds:
+                took |= hold_it(lot)
+        if took:
             held.append(lot)
     return held
 
 
 def release_supplier_lots_at_dock(supplier, user=None) -> list:
-    """The supplier was (re)qualified: lots held at the dock only because it wasn't
-    qualified come off that hold once a qualification covers them — the inverse of
-    hold_supplier_lots_at_dock (corrections #18: a grant after a suspension left them
-    held). Other holds stay; a lot with none left goes back to its inspection, or is
-    routed on as if just received. Returns the lots released."""
+    """The supplier is back on the approved list (a qualification or a part approval
+    granted): lots held at the dock only because it wasn't come off those holds once
+    they're covered — the inverse of hold_supplier_lots_at_dock (corrections #18: a
+    grant after a suspension left them held). Other holds stay; a lot with none left
+    goes back to its inspection, or is routed on as if just received. Returns the lots
+    released."""
     from Tracker.models import MaterialLot
     released = []
     for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
                 .filter(status="QUARANTINE", archived=False, supplier=supplier)
                 .exclude(hold_reason="")
                 .select_related("material_type", "material")):
-        if HOLD_SUPPLIER_UNQUALIFIED not in lot_holds.holds(lot) or _supplier_unqualified_for(lot):
+        holds = lot_holds.holds(lot)
+        clear = [code for code, failing, _hold in _source_gates()
+                 if code in holds and not failing(lot)]
+        if not clear:
             continue
         with transaction.atomic():
-            if not lot_holds.remove_hold(lot, HOLD_SUPPLIER_UNQUALIFIED):
+            left = True
+            for code in clear:
+                left = lot_holds.remove_hold(lot, code)
+            if not left:
                 if _held_from_stock(lot):
                     inventory.restore_after_hold(lot, _held_from_stock(lot))
                 elif receiving_execution(lot) is not None:
@@ -316,16 +338,21 @@ def _emit_supplier_unqualified(lot) -> None:
     )
 
 
+def _part_unapproved_for(lot) -> bool:
+    """Whether ``lot``'s part type requires part approval (PPAP / FAI) and its (part
+    type, supplier) has no active one."""
+    part_type = lot.material_type if lot.material_type_id else None
+    if part_type is None or not getattr(part_type, "requires_part_approval", False):
+        return False
+    from Tracker.services.qms.part_approval import is_part_approved
+    return not is_part_approved(part_type=part_type, supplier=lot.supplier)
+
+
 def _held_for_unapproved_part(lot) -> bool:
     """Soft-hold a received lot whose part type requires part approval and whose
     (part type, supplier) has no active part approval (PPAP / FAI). Quarantines +
     emits `part.unapproved`. Returns True when the lot was held."""
-    part_type = lot.material_type if lot.material_type_id else None
-    if part_type is None or not getattr(part_type, "requires_part_approval", False):
-        return False
-
-    from Tracker.services.qms.part_approval import is_part_approved
-    if is_part_approved(part_type=part_type, supplier=lot.supplier):
+    if not _part_unapproved_for(lot):
         return False
 
     lot_holds.hold(lot, HOLD_PART_UNAPPROVED)
@@ -648,8 +675,14 @@ def record_sample_units(report, units, user):
     ``units`` = [{'sample_number': int, 'measurements': [{'definition',
     'value_numeric'?, 'value_pass_fail'?}]}]. Each sample_number is one inspected
     unit; a unit is *defective* if any of its measurements is out of spec.
+
+    Each reading goes through the DWI's capture (inline_capture.record_sample_reading,
+    user ruling 2026-12-09): one per unit per characteristic, a resubmitted cell
+    corrects its reading — the page resends every cell, and appending them left a
+    corrected reading's defect standing (Q2).
     """
-    from Tracker.models import MeasurementDefinition, MeasurementResult
+    from Tracker.models import MeasurementDefinition
+    from Tracker.services.qms.inline_capture import record_sample_reading
 
     if report.material_lot_id is None:
         raise ValueError("Report is not a receiving inspection (no material_lot).")
@@ -659,14 +692,9 @@ def record_sample_units(report, units, user):
         for unit in units:
             sn = unit.get("sample_number")
             for m in unit.get("measurements", []):
-                defn = MeasurementDefinition.unscoped.get(pk=m["definition"])
-                MeasurementResult.objects.create(
-                    tenant=report.tenant, report=report, definition=defn,
-                    value_numeric=m.get("value_numeric"),
-                    value_pass_fail=m.get("value_pass_fail"),
-                    sample_number=sn,
-                    created_by=user if (user and user.is_authenticated) else None,
-                )
+                defn = MeasurementDefinition.unscoped.get(pk=m["definition"])  # tenant-safe: pk from the report's own step
+                record_sample_reading(report, defn, sn, value_numeric=m.get("value_numeric"),
+                                      value_pass_fail=m.get("value_pass_fail"), user=user)
         evaluate_lot_acceptance(report)
     return report
 
@@ -686,6 +714,49 @@ def record_bulk(report, defectives_found, user):
     return report
 
 
+def unit_readings(report) -> dict:
+    """{sample_number: {definition_id: reading}} — each unit's latest reading of each
+    characteristic. One per unit per characteristic even where older duplicate rows
+    exist (written before the shared capture), so nothing counts twice (Q2)."""
+    out: dict = {}
+    for r in report.measurements.order_by('created_at'):
+        out.setdefault(r.sample_number, {})[r.definition_id] = r
+    return out
+
+
+def lot_tally(report) -> tuple[int, int]:
+    """(defective units, units inspected) for a receiving lot — the one count the lot's
+    verdict and the Z1.4 switching both read (quality hunt 2026-12-09, Q1: switching
+    counted readings only and classified a reduced-plan gap lot A instead of G).
+
+    A unit is inspected only when every characteristic the step asks for is recorded
+    (Q3: one reading made a unit count, so a half-measured sample decided PASS and
+    skipped the accept-incomplete approval); it is defective when any reading is out of
+    spec. A bulk tally from the review covers the whole sample and counts — never below
+    what the readings failed. A recorded nonconformity makes at least one defective
+    (attributes sampling; its count is occurrences, possibly on one piece — user ruling
+    2026-11-18)."""
+    n = report.sample_size or 0
+    by_unit = unit_readings(report)
+    if by_unit:
+        wanted = {m.pk for m in receiving_characteristics(report.step)}
+        units_recorded = sum(1 for readings in by_unit.values()
+                             if not wanted or wanted <= set(readings))
+        defectives = sum(1 for readings in by_unit.values()
+                         if any(r.is_within_spec is False for r in readings.values()))
+        if report.defectives_found is not None:
+            defectives = max(defectives, report.defectives_found)
+            units_recorded = max(units_recorded, n)
+    elif report.defectives_found is not None:
+        # Bulk/attribute: the whole sample of n was inspected as a batch.
+        defectives, units_recorded = report.defectives_found, n
+    else:
+        defectives, units_recorded = 0, 0
+    if defectives < 1 and report.defects.exists():
+        defectives = 1
+    return defectives, units_recorded
+
+
 def evaluate_lot_acceptance(report):
     """Set report.status from defectives vs the snapshot Ac/Re.
 
@@ -696,40 +767,13 @@ def evaluate_lot_acceptance(report):
     - full sample inspected AND defectives ≤ Ac → PASS.
     - otherwise → PENDING (still inspecting).
     """
-    from collections import defaultdict
-
     # Z1.9 variables: a non-null k means decide on x̄/s vs k, not defective-count.
     if report.acceptability_constant_k is not None:
         _evaluate_variables_lot(report)
         _fire_lot_gate(report)
         return report
 
-    n = report.sample_size or 0
-    results = list(report.measurements.all())
-    if results:
-        by_unit = defaultdict(list)
-        for r in results:
-            by_unit[r.sample_number].append(r)
-        units_recorded = len(by_unit)
-        defectives = sum(1 for unit_results in by_unit.values()
-                         if any(r.is_within_spec is False for r in unit_results))
-        if report.defectives_found is not None:
-            # Readings captured in the DWI AND a bulk tally from the review: the tally
-            # covers the whole sample, so it counts — but never below what the readings
-            # themselves failed. (Readings alone used to win, dropping the tally.)
-            defectives = max(defectives, report.defectives_found)
-            units_recorded = max(units_recorded, n)
-    elif report.defectives_found is not None:
-        # Bulk/attribute: the whole sample of n was inspected as a batch.
-        defectives = report.defectives_found
-        units_recorded = n
-    else:
-        defectives, units_recorded = 0, 0
-    # A unit carrying a recorded nonconformity is a defective unit (attributes sampling):
-    # a defect on the lot's record is at least one, even with every reading in spec.
-    # Not its count — that's occurrences, possibly on one piece (user ruling 2026-11-18).
-    if defectives < 1 and report.defects.exists():
-        defectives = 1
+    defectives, units_recorded = lot_tally(report)
 
     ac = report.accept_number if report.accept_number is not None else 0
     re = report.reject_number if report.reject_number is not None else (ac + 1)
@@ -797,8 +841,10 @@ def _evaluate_variables_lot(report):
     if char is None:
         return report  # misconfigured Z1.9 plan (no characteristic) → leave PENDING
 
-    values = [float(r.value_numeric) for r in report.measurements.all()
-              if r.definition_id == char.id and r.value_numeric is not None]
+    # One value per unit (unit_readings): duplicates counted toward n and into x̄ / s,
+    # so a lot could pass on repeated values (quality hunt 2026-12-09, Q2).
+    values = [float(readings[char.id].value_numeric) for readings in unit_readings(report).values()
+              if char.id in readings and readings[char.id].value_numeric is not None]
 
     usl = (float(char.nominal) + float(char.upper_tol)) if (char.nominal is not None and char.upper_tol is not None) else None
     lsl = (float(char.nominal) - float(char.lower_tol)) if (char.nominal is not None and char.lower_tol is not None) else None

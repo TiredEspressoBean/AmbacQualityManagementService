@@ -67,10 +67,13 @@ def _get_or_create_state(step, supplier, starting_severity):
 def classify_lot(report) -> str:
     """One lot's outcome from its snapshot: 'R' reject | 'G' reduced accept/reject
     gap (accepted, but reduced discontinues) | 'A' clean accept."""
-    from Tracker.services.qms.quality_gate import _report_defective_count
+    # The lot's verdict count (receiving_inspection.lot_tally): readings, the review's
+    # tally and a recorded defect — switching counted readings only, and a reduced-plan
+    # gap lot classified A instead of G (quality hunt 2026-12-09, Q1).
+    from Tracker.services.qms.receiving_inspection import lot_tally
     ac = report.accept_number if report.accept_number is not None else 0
     re = report.reject_number if report.reject_number is not None else (ac + 1)
-    d = _report_defective_count(report)
+    d, _ = lot_tally(report)
     if report.status == "FAIL" or d >= re:
         return "R"
     if d > ac:                # only reachable on reduced (re > ac + 1)

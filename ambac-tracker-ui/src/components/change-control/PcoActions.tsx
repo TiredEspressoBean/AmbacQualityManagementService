@@ -213,6 +213,7 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                 onOpenChange={(open) => { if (!open) setOutOfDate(null); }}
                 pcrId={pcrId ?? null}
                 message={outOfDate}
+                status="APPROVED"
             />
         </div>
     );

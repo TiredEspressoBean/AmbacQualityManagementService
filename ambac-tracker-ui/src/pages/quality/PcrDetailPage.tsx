@@ -143,7 +143,8 @@ export function PcrDetailPage() {
                             )}
                         </div>
                     )}
-                    <PcrOutOfDateDialog open={bringOpen} onOpenChange={setBringOpen} pcrId={pcr.id} />
+                    <PcrOutOfDateDialog open={bringOpen} onOpenChange={setBringOpen} pcrId={pcr.id}
+                                        status={pcr.status ?? undefined} />
                     <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                         <div>
                             <div className="text-xs text-muted-foreground">Target process</div>
@@ -284,7 +285,8 @@ export function PcrDetailPage() {
                     <CardDescription>Structured diff between the approved baseline and the draft.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <PcrDiffViewer diff={pcr.proposed_change_diff ?? null} />
+                    <PcrDiffViewer diff={pcr.proposed_change_diff ?? null}
+                                   notSubmittedYet={pcr.status === "DRAFT"} />
                     {/* The draft edited under review: each refresh of these changes, and
                         the approvals it withdrew (user ruling 2026-11-16). */}
                     {(pcr.diff_refreshes?.length ?? 0) > 0 && (

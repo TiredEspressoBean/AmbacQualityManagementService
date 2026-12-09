@@ -134,6 +134,7 @@ export function PcrActions({ pcrId, status }: Props) {
                 onOpenChange={(open) => { if (!open) setOutOfDate(null); }}
                 pcrId={pcrId}
                 message={outOfDate}
+                status={status}
             />
         </div>
     );

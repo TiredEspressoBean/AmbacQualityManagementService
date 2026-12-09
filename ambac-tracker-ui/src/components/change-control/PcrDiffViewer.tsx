@@ -74,12 +74,17 @@ function ChangesTable({ changes }: { changes: Record<string, ScalarDiff | { chan
     );
 }
 
-export function PcrDiffViewer({ diff }: { diff: ProcessDiff | null | undefined }) {
+export function PcrDiffViewer({ diff, notSubmittedYet }: {
+    diff: ProcessDiff | null | undefined;
+    /** A DRAFT change: its diff is taken when it's submitted (walk 2026-12-09, W3). */
+    notSubmittedYet?: boolean;
+}) {
     if (!diff) {
         return (
             <div className="text-sm text-muted-foreground italic p-4">
-                No diff captured. The PCR was submitted without a linked draft, or no
-                changes were made to the draft.
+                {notSubmittedYet
+                    ? "Not submitted yet — the changes are taken from the draft when it's submitted."
+                    : "No diff captured. The PCR was submitted without a linked draft, or no changes were made to the draft."}
             </div>
         );
     }

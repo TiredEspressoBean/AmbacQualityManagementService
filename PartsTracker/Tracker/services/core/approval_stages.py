@@ -230,7 +230,11 @@ def assign_from_template(request, template, tenant) -> None:
 
 def describe(request) -> list[dict]:
     """The request's stages for display, in order: each with its number, whether it's
-    the open one or done, and its people and groups with where they stand."""
+    the open one or done, and its people and groups with where they stand.
+
+    A closed request (approved in one click, cancelled, withdrawn) has no open stage, and
+    whoever never answered is NOT_ASKED, not PENDING: its card read "Cancelled — nobody
+    is waiting" over a stage "Waiting on this stage" (walk 2026-12-09, W1)."""
     from Tracker.models import ApprovalDecision, TenantGroup, User
     all_stages = stages(request)
     st_open = open_stage(request)
@@ -240,7 +244,9 @@ def describe(request) -> list[dict]:
     users = {u.id: u for u in User.objects.filter(id__in={u for st in all_stages for u in st.user_ids})}
     groups = {g.id: g for g in TenantGroup.objects.filter(  # tenant-safe: the request's own groups
         id__in={g for st in all_stages for g in st.group_ids})}
-    open_order = st_open.order if st_open else None
+    closed = request.status != 'PENDING'
+    unanswered = 'NOT_ASKED' if closed else 'PENDING'
+    open_order = None if closed else (st_open.order if st_open else None)
     out = []
     for n, st in enumerate(all_stages, start=1):
         rows = []
@@ -250,16 +256,20 @@ def describe(request) -> list[dict]:
                            if uid in members.get(g, set()) and uid in st.claimed_ids and g in groups]
             rows.append({'kind': 'user', 'id': str(uid),
                          'name': (u.get_full_name() or u.get_username()) if u else str(uid),
-                         'status': decisions.get(uid, 'PENDING'),
+                         'status': decisions.get(uid, unanswered),
                          'for_group': claimed_for[0] if claimed_for else None})
         present = set(st.user_ids)
         for gid in st.group_ids:
             covered_by = members.get(gid, set()) & present
             rows.append({'kind': 'group', 'id': str(gid),
                          'name': groups[gid].name if gid in groups else str(gid),
-                         'status': 'COVERED' if covered_by else 'PENDING', 'for_group': None})
-        out.append({'number': n, 'open': st.order == open_order,
-                    'done': open_order is None or st.order < open_order, 'members': rows})
+                         'status': 'COVERED' if covered_by else unanswered, 'for_group': None})
+        if closed:
+            done = all(r['status'] not in ('PENDING', 'NOT_ASKED') for r in rows)
+        else:
+            done = open_order is None or st.order < open_order
+        out.append({'number': n, 'open': open_order is not None and st.order == open_order,
+                    'done': done, 'members': rows})
     return out
 
 

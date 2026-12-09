@@ -14,7 +14,8 @@ export type ApprovalStageView = {
         kind: "user" | "group";
         id: string;
         name: string;
-        status: string;            // a user's decision, PENDING; a group's COVERED / PENDING
+        status: string;            // a user's decision, PENDING; a group's COVERED / PENDING;
+                                   // NOT_ASKED on a closed request for whoever never answered
         for_group: string | null;  // the group a user claimed, if any
     }[];
 };
@@ -41,11 +42,14 @@ export function ApprovalStagesList({ stages }: { stages: ApprovalStageView[] }) 
                                 </span>
                                 {m.kind === "group" ? (
                                     <Badge variant="outline" className="text-[10px]">
-                                        {m.status === "COVERED" ? "Covered" : "Any one member"}
+                                        {m.status === "COVERED" ? "Covered"
+                                            : m.status === "NOT_ASKED" ? "Not needed" : "Any one member"}
                                     </Badge>
                                 ) : (
                                     <StatusBadge status={m.status}
-                                                 label={m.status === "PENDING" ? "Pending" : m.status.charAt(0) + m.status.slice(1).toLowerCase()} />
+                                                 label={m.status === "PENDING" ? "Pending"
+                                                     : m.status === "NOT_ASKED" ? "Not needed"
+                                                     : m.status.charAt(0) + m.status.slice(1).toLowerCase()} />
                                 )}
                             </div>
                         ))}

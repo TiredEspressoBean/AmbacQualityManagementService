@@ -37,8 +37,11 @@ class PartApprovalServiceTests(TenantTestCase):
         self.assertEqual(a.status, "CONDITIONAL")
 
     def test_expired_excluded(self):
-        svc.grant(self._open(), user=self.user_a,
-                  effective_date=datetime.date(2020, 1, 1), expiry_date=datetime.date(2020, 2, 1))
+        # A grant refuses an expiry already past (Q7): the expired record is set directly.
+        a = self._open()
+        svc.grant(a, user=self.user_a, effective_date=datetime.date(2020, 1, 1))
+        a.expiry_date = datetime.date(2020, 2, 1)
+        a.save(update_fields=["expiry_date"])
         self.assertFalse(self._approved())
 
     def test_suspend_and_disqualify(self):
@@ -75,7 +78,11 @@ class PartApprovalServiceTests(TenantTestCase):
 
     def test_expire_task_logic(self):
         a = self._open()
-        svc.grant(a, user=self.user_a, expiry_date=datetime.date(2020, 1, 1))
+        svc.grant(a, user=self.user_a)
+        # A grant refuses a past expiry (quality hunt 2026-12-09, Q7): an expired record
+        # is set up directly.
+        a.expiry_date = datetime.date(2020, 1, 1)
+        a.save(update_fields=["expiry_date"])
         # past-expiry record is still APPROVED until expire() runs, but not "active"
         self.assertFalse(self._approved())
         svc.expire(a)

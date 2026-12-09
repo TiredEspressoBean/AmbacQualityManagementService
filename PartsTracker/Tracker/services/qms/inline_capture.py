@@ -100,9 +100,14 @@ def record_dwi_measurement(
         recapture = _is_recapture(substep, step_execution, batch_execution)
         prior_sem = None
         if recapture:
-            prior_sem = (StepExecutionMeasurement.objects
+            # The reading this one re-captures: the same unit's, when the substep reads
+            # several units of one characteristic — the newest of ANY unit was
+            # superseded, so re-capturing unit 1 replaced unit 3 (quality hunt
+            # 2026-12-09, P1).
+            prior_sem = (StepExecutionMeasurement.objects  # tenant-safe: keyed to a scoped execution
                          .filter(step_execution=step_execution, batch_execution=batch_execution,
-                                 substep=substep, measurement_definition=measurement_definition)
+                                 substep=substep, measurement_definition=measurement_definition,
+                                 sample_number=sample_number, is_current_version=True)
                          .order_by('-recorded_at').first())
         sem = _supersede_or_create(StepExecutionMeasurement, prior_sem, dict(
             step_execution=step_execution,
@@ -113,6 +118,7 @@ def record_dwi_measurement(
             recorded_by=recorded_by,
             equipment=equipment,
             substep=substep,
+            sample_number=sample_number,
         ))
 
         # Tier 2: only when the substep is a binding inspection point.
@@ -132,6 +138,35 @@ def record_dwi_measurement(
             )
 
     return sem
+
+
+def record_sample_reading(report, definition, sample_number, *, value_numeric=None,
+                          value_pass_fail=None, user=None) -> MeasurementResult:
+    """One unit's reading of one characteristic on an inspection: exactly one per
+    (report, definition, unit). Idempotent — a re-flush (a network retry, or an
+    inspector correcting a unit and re-submitting) UPDATES the reading instead of
+    appending a duplicate, which double-counted the lot verdict.
+
+    The one way to record a sampled reading (user ruling 2026-12-09): the DWI capture
+    and the receiving page both call it — the page appended a row per submit, so a
+    corrected reading never cleared its defect and Z1.9 counted duplicates (Q2).
+
+    Saved whole, not through update_or_create: that saves only the given fields, so a
+    corrected reading kept its old `is_within_spec` (save() recomputes it) and the
+    defect stood — on the DWI's own path too."""
+    by = user if (user and getattr(user, "is_authenticated", False)) else None
+    reading = (MeasurementResult.objects  # tenant-safe: keyed to a scoped report
+               .filter(report=report, definition=definition, sample_number=sample_number)
+               .order_by('-created_at').first())
+    if reading is None:
+        return MeasurementResult.objects.create(
+            report=report, definition=definition, sample_number=sample_number,
+            value_numeric=value_numeric, value_pass_fail=value_pass_fail, created_by=by)
+    reading.value_numeric = value_numeric
+    reading.value_pass_fail = value_pass_fail
+    reading.created_by = by
+    reading.save()
+    return reading
 
 
 def _is_recapture(substep, step_execution, batch_execution) -> bool:
@@ -272,20 +307,11 @@ def _promote_to_inspection_record(
 
     # Auto-evaluates is_within_spec in MeasurementResult.save().
     if sample_number is not None:
-        # Receiving unit-by-unit: exactly one reading per (report, definition, unit).
-        # Idempotent — a re-flush (network retry, or an operator correcting a unit's
-        # reading and re-submitting) UPDATES rather than appending a duplicate, which
-        # would double-count the lot verdict.
-        MeasurementResult.objects.update_or_create(
-            report=report,
-            definition=measurement_definition,
-            sample_number=sample_number,
-            defaults={
-                "value_numeric": value,
-                "value_pass_fail": value_string if value_string in ("PASS", "FAIL") else None,
-                "created_by": recorded_by,
-            },
-        )
+        # Unit-by-unit: one reading per (report, definition, unit) — the shared capture.
+        record_sample_reading(
+            report, measurement_definition, sample_number, value_numeric=value,
+            value_pass_fail=value_string if value_string in ("PASS", "FAIL") else None,
+            user=recorded_by)
     else:
         # Part / single-pass DWI: multiple readings of one characteristic are legitimate
         # (re-measure, a late failing reading that flips the report to FAIL), so append.

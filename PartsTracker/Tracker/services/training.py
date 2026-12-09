@@ -909,8 +909,10 @@ def _emit_training_expiring_soon(record, *, days_to_expiry: int, window: int) ->
         tenant=record.tenant,
         payload=payload,
         correlation_id=f"training_record:{record.id}",
-        # One reminder per window (60, then 30) — keyed by window so it doesn't repeat daily.
-        idempotency_key=f"training.expiring_soon:{record.id}:{window}",
+        # One reminder per window (60, then 30) — keyed by window so it doesn't repeat
+        # daily, and by the expiry so a record renewed in place is reminded again
+        # (sibling of quality hunt 2026-12-09, Q4).
+        idempotency_key=f"training.expiring_soon:{record.id}:{record.expires_date.isoformat()}:{window}",
     )
 
 
@@ -938,5 +940,5 @@ def _emit_training_expired(record) -> None:
         tenant=record.tenant,
         payload=payload,
         correlation_id=f"training_record:{record.id}",
-        idempotency_key=f"training.expired:{record.id}",
+        idempotency_key=f"training.expired:{record.id}:{record.expires_date.isoformat()}",
     )

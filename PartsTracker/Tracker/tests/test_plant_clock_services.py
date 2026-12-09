@@ -46,7 +46,11 @@ class PlantClockServiceTests(TenantTestCase):
             part_type = PartTypes.objects.create(tenant=tenant, name=f"Gear {self._n}")
             q = sq.open_qualification(supplier=supplier, part_type=part_type, basis="AUDIT")
             if grant:
-                sq.grant(q, effective_date=effective_date, expiry_date=expiry_date)
+                # The expiry set directly: a grant refuses one already past (Q7), and
+                # these dates are judged against a pinned plant day.
+                sq.grant(q, effective_date=effective_date)
+                q.expiry_date = expiry_date
+                q.save(update_fields=["expiry_date"])
         return q, supplier, part_type
 
     # --- expiry ---------------------------------------------------------------

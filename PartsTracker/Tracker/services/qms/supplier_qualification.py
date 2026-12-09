@@ -112,11 +112,23 @@ def open_qualification(*, supplier, scope_type=SupplierQualification.SCOPE_PART_
     )
 
 
+def assert_live_expiry(expiry_date, tenant) -> None:
+    """Refuse a grant whose effective expiry is already past (quality hunt 2026-12-09,
+    Q7): re-granting an expired record with no new date kept the old one, so it read
+    APPROVED without being active and flipped back to EXPIRED that night. Part approvals
+    call it too."""
+    if expiry_date is not None and expiry_date < tenant_today(tenant):
+        raise ValueError(f"Its expiry ({expiry_date:%Y-%m-%d}) has passed — set a new expiry "
+                         "to grant it.")
+
+
 def grant(qualification, *, user=None, conditional=False, effective_date=None, expiry_date=None):
     """Directly grant a qualification (-> APPROVED, or CONDITIONAL). Used after an
     approval completes, or by an authorized user. Idempotent on the target status."""
     if qualification.status == 'DISQUALIFIED':
         raise ValueError("A disqualified supplier must be re-opened, not granted.")
+    assert_live_expiry(expiry_date if expiry_date is not None else qualification.expiry_date,
+                       qualification.tenant)
     qualification.status = 'CONDITIONAL' if conditional else 'APPROVED'
     qualification.effective_date = effective_date or qualification.effective_date or tenant_today(qualification.tenant)
     if expiry_date is not None:
@@ -175,6 +187,9 @@ def expire(qualification):
     qualification.status = 'EXPIRED'
     qualification.save(update_fields=['status', 'updated_at'])
     _emit_qualification_expired(qualification)
+    # Off the approved list like a suspension: its dock lots hold (one lifecycle, user
+    # ruling 2026-12-09; expiry left them acceptable — Q6).
+    _hold_lots_at_dock(qualification)
     return qualification
 
 
@@ -220,7 +235,9 @@ def _emit_expiring_soon(qualification, *, days_to_expiry: int, window: int) -> N
         payload=payload,
         correlation_id=f"supplier_qualification:{qualification.id}",
         # One reminder per window (60, then 30) — keyed by window so it doesn't repeat daily.
-        idempotency_key=f"supplier.qualification_expiring_soon:{qualification.id}:{window}",
+        # Keyed by the expiry too: a renewed record is reminded again (Q4).
+        idempotency_key=(f"supplier.qualification_expiring_soon:{qualification.id}:"
+                         f"{qualification.expiry_date.isoformat()}:{window}"),
     )
 
 
@@ -247,5 +264,7 @@ def _emit_qualification_expired(qualification) -> None:
         payload=payload,
         correlation_id=f"supplier_qualification:{qualification.id}",
         # One notification per qualification expiry (status only flips to EXPIRED once).
-        idempotency_key=f"supplier.qualification_expired:{qualification.id}",
+        # Per expiry date: a renewed record that lapses again is notified again (Q4).
+        idempotency_key=(f"supplier.qualification_expired:{qualification.id}:"
+                         f"{qualification.expiry_date.isoformat() if qualification.expiry_date else ''}"),
     )

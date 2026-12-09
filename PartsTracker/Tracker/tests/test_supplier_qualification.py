@@ -37,8 +37,11 @@ class SupplierQualificationServiceTests(TenantTestCase):
         self.assertEqual(q.status, "CONDITIONAL")
 
     def test_expired_excluded(self):
-        svc.grant(self._open(), user=self.user_a,
-                  effective_date=datetime.date(2020, 1, 1), expiry_date=datetime.date(2020, 2, 1))
+        # A grant refuses an expiry already past (Q7): the expired record is set directly.
+        q = self._open()
+        svc.grant(q, user=self.user_a, effective_date=datetime.date(2020, 1, 1))
+        q.expiry_date = datetime.date(2020, 2, 1)
+        q.save(update_fields=["expiry_date"])
         self.assertFalse(self._qualified())
 
     def test_suspend_and_disqualify(self):
@@ -67,7 +70,11 @@ class SupplierQualificationServiceTests(TenantTestCase):
 
     def test_expire_task_logic(self):
         q = self._open()
-        svc.grant(q, user=self.user_a, expiry_date=datetime.date(2020, 1, 1))
+        svc.grant(q, user=self.user_a)
+        # A grant refuses a past expiry (quality hunt 2026-12-09, Q7): an expired record
+        # is set up directly.
+        q.expiry_date = datetime.date(2020, 1, 1)
+        q.save(update_fields=["expiry_date"])
         # past-expiry record is still APPROVED until expire() runs, but not "active"
         self.assertFalse(self._qualified())
         svc.expire(q)
@@ -80,7 +87,9 @@ class SupplierQualificationServiceTests(TenantTestCase):
         notification_event.connect(receiver, weak=False)
         try:
             q = self._open()
-            svc.grant(q, user=self.user_a, expiry_date=datetime.date(2020, 1, 1))
+            svc.grant(q, user=self.user_a)
+            q.expiry_date = datetime.date(2020, 1, 1)   # expired, set directly (Q7)
+            q.save(update_fields=["expiry_date"])
             svc.expire(q)
         finally:
             notification_event.disconnect(receiver)

@@ -3701,6 +3701,13 @@ class StepExecutionMeasurement(SecureModel):
             'recorded at the Op level (legacy path or non-DWI workflow).'
         ),
     )
+    # Which unit of the sample the reading is of, when a substep reads several units of
+    # one characteristic: a re-capture supersedes that unit's reading, not the newest
+    # of any (quality hunt 2026-12-09, P1). Null for single-reading captures.
+    sample_number = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text='Unit of the sample this reading is of (multi-unit captures).',
+    )
 
     # Current versions only (see CurrentReadingManager); `unscoped` sees superseded.
     objects = CurrentReadingManager()

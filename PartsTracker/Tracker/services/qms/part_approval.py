@@ -99,6 +99,9 @@ def grant(approval, *, user=None, conditional=False, effective_date=None, expiry
     approval completes, or by an authorized user. Idempotent on the target status."""
     if approval.status == 'DISQUALIFIED':
         raise ValueError("A disqualified part approval must be re-opened, not granted.")
+    from Tracker.services.qms.supplier_qualification import assert_live_expiry
+    assert_live_expiry(expiry_date if expiry_date is not None else approval.expiry_date,
+                       approval.tenant)
     approval.status = 'CONDITIONAL' if conditional else 'APPROVED'
     approval.effective_date = effective_date or approval.effective_date or tenant_today(approval.tenant)
     if expiry_date is not None:
@@ -106,6 +109,11 @@ def grant(approval, *, user=None, conditional=False, effective_date=None, expiry
     if user and getattr(user, 'is_authenticated', False):
         approval.approved_by = user
     approval.save(update_fields=['status', 'effective_date', 'expiry_date', 'approved_by', 'updated_at'])
+    # Back on the approved list: lots held at the dock for it come off that hold (one
+    # lifecycle with supplier qualifications, user ruling 2026-12-09 — Q6).
+    from Tracker.services.qms.receiving_inspection import release_supplier_lots_at_dock
+    release_supplier_lots_at_dock(approval.supplier,
+                                  user if getattr(user, 'is_authenticated', False) else None)
     return approval
 
 
@@ -129,6 +137,7 @@ def suspend(approval, *, user=None, reason=''):
     if reason:
         approval.notes = (approval.notes + f"\n[SUSPENDED] {reason}").strip()
     approval.save(update_fields=['status', 'notes', 'updated_at'])
+    _hold_lots_at_dock(approval)
     return approval
 
 
@@ -137,10 +146,21 @@ def disqualify(approval, *, user=None, reason=''):
     if reason:
         approval.notes = (approval.notes + f"\n[DISQUALIFIED] {reason}").strip()
     approval.save(update_fields=['status', 'notes', 'updated_at'])
+    _hold_lots_at_dock(approval)
     return approval
 
 
 def expire(approval):
     approval.status = 'EXPIRED'
     approval.save(update_fields=['status', 'updated_at'])
+    _hold_lots_at_dock(approval)
     return approval
+
+
+def _hold_lots_at_dock(approval) -> None:
+    """Off the approved list: the supplier's undecided dock lots take the hold receipt
+    would have given them — the one lifecycle shared with supplier qualifications (user
+    ruling 2026-12-09; a part approval's suspension, disqualification or expiry left
+    them acceptable — Q6)."""
+    from Tracker.services.qms.receiving_inspection import hold_supplier_lots_at_dock
+    hold_supplier_lots_at_dock(approval.supplier)
