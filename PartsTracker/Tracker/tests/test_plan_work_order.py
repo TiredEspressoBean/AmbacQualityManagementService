@@ -2,6 +2,7 @@
 at the process's first step so it schedules on the next solve.
 """
 from django.test import TestCase
+from django.utils import timezone
 
 from Tracker.models import (
     Parts,
@@ -124,9 +125,11 @@ class ReduceWorkOrderQuantityTests(TenantContextMixin, TestCase):
     def test_reduce_refuses_when_parts_worked(self):
         from Tracker.models import StepExecution
         from Tracker.services.mes.work_order import reduce_work_order_quantity
-        # mark 4 of 5 as worked (have a StepExecution) → only 1 unstarted removable
+        # mark 4 of 5 as worked (a visit actually started; a pending arrival doesn't
+        # count) → only 1 unstarted removable
         for p in Parts.objects.filter(work_order=self.wo).order_by("ERP_id")[:4]:
-            StepExecution.objects.create(tenant=self.tenant, part=p, step=self.s1, visit_number=1)
+            StepExecution.objects.create(tenant=self.tenant, part=p, step=self.s1, visit_number=1,
+                                         status='IN_PROGRESS', started_at=timezone.now())
         with self.assertRaises(ValueError):
             reduce_work_order_quantity(self.wo, 1, user=None)  # needs to remove 4, only 1 removable
 
