@@ -130,22 +130,30 @@ def create_core(*, tenant, work_order=None, step=None, core_number=None,
         return core
 
 
-def move_core(core, *, work_order=..., step=...) -> None:
+def move_core(core, *, work_order=..., step=..., user=None, reason: str = '') -> None:
     """Move the unit: put the core's part on a work order and/or at a step.
 
     The core's position is its part's, so this is the one way to change it. The part
     status is re-derived, since RECEIVED means something different on a work order.
+
+    A step move goes through the one movement rule (parts.place_part_at_step): the visit
+    it was on is closed and the move logged. A bare step write left the teardown visit
+    open — the unit sat in the wrong step's queue and its current visit read stale
+    (batch 14's single-movement rule; reman hunt 2026-12-09, H2).
     """
+    from Tracker.services.mes.parts import end_open_executions, place_part_at_step
     part = core.part
-    fields = []
     if work_order is not ...:
         part.work_order = work_order
-        fields.append('work_order')
+        part.save(update_fields=['work_order', 'updated_at'])
     if step is not ...:
-        part.step = step
-        fields.append('step')
-    if fields:
-        part.save(update_fields=[*fields, 'updated_at'])
+        if step is None:
+            end_open_executions(part)
+            part.step = None
+            part.save(update_fields=['step', 'updated_at'])
+        else:
+            place_part_at_step(part, step, user=user,
+                               reason=reason or f"{core.core_number}: moved with its reman stage")
     sync_part_status(core)
 
 

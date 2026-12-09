@@ -148,8 +148,10 @@ def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,
                 f"RELOCATE target_step_id {target_id!r} is not a step in the new "
                 f"process version."
             )
-        part.step = target
-        part.save(update_fields=["step", "updated_at"])
+        # The one movement rule: the visit at the removed step closes and the move is
+        # logged — a bare write left it open (sibling of reman hunt 2026-12-09, H2).
+        from Tracker.services.mes.parts import place_part_at_step
+        place_part_at_step(part, target, user=user, reason=f"Relocated by {why}")
     elif action == HOLD:
         from Tracker.services.mes.parts import end_open_executions
         from Tracker.services.qms.ncr import raise_ncr_for_parts

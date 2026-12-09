@@ -70,9 +70,10 @@ def release_core_to_rebuild(core, user=None):
 
     core.status = 'IN_REBUILD'
     core.save(update_fields=['status', 'updated_at'])
-    # The unit enters rebuild at the next step on its route after teardown.
-    # Position is the part's.
-    move_core(core, step=step)
+    # The unit enters rebuild at the next step on its route after teardown. Position is
+    # the part's; the move closes the teardown visit (H2).
+    move_core(core, step=step, user=user,
+              reason=f"{core.core_number} released into rebuild")
     return core, plan
 
 
@@ -111,6 +112,10 @@ def release_core_to_inventory(core, user=None):
     core.disassembly_completed_at = core.disassembly_completed_at or timezone.now()
     core.save(update_fields=['status', 'disassembly_completed_at', 'updated_at'])
     sync_part_status(core)
+    # The unit's work has ended: its open visit closes with it, the one way every path
+    # ends one (H2) — left open, it sat in its step's queue after release.
+    from Tracker.services.mes.parts import end_open_executions
+    end_open_executions(core.part)
     return core, accepted
 
 

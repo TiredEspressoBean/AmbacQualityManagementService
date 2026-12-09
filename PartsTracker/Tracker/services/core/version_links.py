@@ -248,6 +248,19 @@ LINKS = {
 }
 
 
+# Generic links (content type + object id) that point at a versioned record, by
+# "<Model>.<GenericForeignKey name>" -> policy. Only FOLLOWS is carried out. The other
+# generic links in the app — an approval request's object, a record edit, a document
+# link, an escalation's or a notice's source — are records about that row: they stay.
+GENERIC_LINKS = {
+    # Life on a tracked thing (a die's shot count, a gauge's hours): the same tool,
+    # updated. A machine edit left its counts on the old row, so a die blocked at its
+    # hard limit, then renamed, passed the start gate with life 0 (reman hunt
+    # 2026-12-09, H1).
+    'LifeTracking.tracked_object': FOLLOWS,
+}
+
+
 _BY_TARGET = None
 
 
@@ -298,6 +311,28 @@ def apply_version_links(old, new, *, supersede_source: bool = True) -> None:
             _follow(owner, field, old, new)
         elif policy == COPIES:
             _copy(owner, field, old, new)
+
+    if supersede_source:
+        for key, policy in GENERIC_LINKS.items():
+            if policy == FOLLOWS:
+                _follow_generic(key, old, new)
+
+
+def _follow_generic(key, old, new) -> None:
+    """Re-point the generic links named by `key` from `old` to `new`. One the new
+    version already has for the same definition stands; the old one stays as history."""
+    from django.apps import apps
+    from django.contrib.contenttypes.models import ContentType
+    owner_name, gfk_name = key.split('.')
+    owner = {m.__name__: m for m in apps.get_models()}[owner_name]
+    gfk = next(f for f in owner._meta.private_fields if f.name == gfk_name)
+    ct = ContentType.objects.get_for_model(type(old))
+    rows = owner._base_manager.filter(**{gfk.ct_field: ct, gfk.fk_field: old.pk})  # tenant-safe: rows keyed to one in-tenant target
+    if any(f.name == 'definition' for f in owner._meta.concrete_fields):
+        taken = set(owner._base_manager.filter(  # tenant-safe: rows keyed to one in-tenant target
+            **{gfk.ct_field: ct, gfk.fk_field: new.pk}).values_list('definition_id', flat=True))
+        rows = rows.exclude(definition_id__in=taken)
+    rows.update(**{gfk.fk_field: new.pk})
 
 
 def _before_follow(owner, field, old, new) -> None:
