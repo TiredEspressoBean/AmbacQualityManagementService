@@ -262,7 +262,7 @@ def hold_supplier_lots_at_dock(supplier) -> list:
     at_dock = (Q(status__in=["RECEIVED", "AWAITING_INSPECTION"])
                | (Q(status="QUARANTINE") & ~Q(hold_reason="")))
     for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
-                .filter(at_dock, archived=False, supplier=supplier, owner__isnull=True)
+                .our_stock().filter(at_dock, archived=False, supplier=supplier)
                 .select_related("material_type", "material")):
         # Stock held by hand isn't at the dock: accepted / in-use stock is untouched
         # (round-3 #12).
