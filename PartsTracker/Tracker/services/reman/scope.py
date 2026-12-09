@@ -176,7 +176,13 @@ def _expected_repairs(core, raised: dict) -> list:
     if preset is not None:
         sold = {c.code for c in preset.codes.filter(archived=False)}
 
+    from Tracker.services.reman.repair_routing import pre_approved_codes
+    # The one approval rule (repair_routing.pre_approved_codes, R5): a code pre-approved
+    # at any check offering it goes ahead there, so routing passes a Repair node reached
+    # only through checks where it isn't pre-approved — that node isn't expected.
+    pre = pre_approved_codes(process, set(because_by_code))
     by_step: dict = {}
+    reached_pre: set = set()   # Repair nodes with a pre-approved way in
     for edge in (StepEdge.objects  # tenant-safe: scoped by the process FK
                  .filter(process=process, to_step__repair_code__code__in=list(because_by_code))
                  .select_related('from_step', 'to_step__repair_code')
@@ -184,6 +190,8 @@ def _expected_repairs(core, raised: dict) -> list:
         step = edge.to_step
         code, because = because_by_code[step.repair_code.code]
         key = str(step.id)
+        if edge.pre_approved:
+            reached_pre.add(key)
         entry = by_step.get(key)
         ok = edge.pre_approved or code.code in approved or code.code in sold
         if entry is None:
@@ -195,4 +203,6 @@ def _expected_repairs(core, raised: dict) -> list:
         elif ok and entry.needs_approval:
             # Offered at two checks, pre-approved at one: it can go ahead there.
             by_step[key] = ExpectedRepair(**{**entry.__dict__, 'needs_approval': False})
-    return list(by_step.values())
+    return [r for r in by_step.values()
+            if not (r.code in pre and r.step_id not in reached_pre
+                    and r.code not in approved and r.code not in sold)]

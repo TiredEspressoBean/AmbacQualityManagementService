@@ -313,13 +313,26 @@ def _add_hours(equipment, hours) -> None:
             _count(tracking, equipment, hours)
 
 
+def _overlaps_visit(visit_start, visit_end):
+    """Q: a load whose run overlaps a visit's [start, end] (end None: still open)."""
+    from django.db.models import Q
+    q = Q(completed_at__isnull=True) | Q(completed_at__gte=visit_start)
+    if visit_end is not None:
+        q &= Q(started_at__lte=visit_end)
+    return q
+
+
 def in_load(execution) -> bool:
+    """Was this visit run in a load — its part a member of a load at the step whose run
+    overlaps the visit? Membership, not start order: a part added to a running load
+    (add_parts_to_batch) started after the load and had its own hours counted on top of
+    the load's (life-tracking hunt 2026-12-09, R3)."""
     from Tracker.models import BatchExecution
     if not execution.part_id or execution.started_at is None:
         return False
     return BatchExecution.objects.filter(  # tenant-safe: .objects auto-scopes
-        step_id=execution.step_id, parts=execution.part_id,
-        started_at__gte=execution.started_at).exists()
+        step_id=execution.step_id, parts=execution.part_id, started_at__isnull=False,
+    ).filter(_overlaps_visit(execution.started_at, execution.exited_at)).exists()
 
 
 def on_complete(execution) -> None:
@@ -335,9 +348,13 @@ def on_complete(execution) -> None:
 def on_load_complete(batch) -> None:
     from Tracker.models import Equipments, StepExecution
     from Tracker.models.qms import StepExecutionEquipment
+    # The members' visits the load's run overlaps — a part added mid-run included (R3),
+    # the same overlap in_load reads from the visit's side.
     visits = StepExecution.objects.filter(  # tenant-safe: .objects auto-scopes
-        step_id=batch.step_id, part__in=batch.parts.all(), started_at__lte=batch.started_at,
+        step_id=batch.step_id, part__in=batch.parts.all(), started_at__isnull=False,
     ).exclude(exited_at__lt=batch.started_at)
+    if batch.completed_at is not None:
+        visits = visits.filter(started_at__lte=batch.completed_at)
     ids = set(StepExecutionEquipment.objects.filter(  # tenant-safe: FK-correlated to scoped visits
         step_execution__in=visits, role__in=TOOL_ROLES).values_list('equipment_id', flat=True))
     hours = _hours(batch.started_at, batch.completed_at)

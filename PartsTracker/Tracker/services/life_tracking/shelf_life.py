@@ -71,6 +71,9 @@ def resolve_lot_shelf_life_definition(lot):
             part_type_id=lot.material_type_id,
             definition__is_calendar_based=True,
             definition__is_current_version=True,
+            # A deleted definition doesn't apply to new lots (R6): the link's own flag
+            # isn't enough (archiving handles what points at it).
+            definition__archived=False,
         )
         .select_related("definition")
         .first()
@@ -100,12 +103,17 @@ def attach_shelf_life(lot):
         # A lot received already past its date lands negative → immediately EXPIRED.
         if definition is None:
             definition = get_or_create_shelf_life_definition(lot.tenant)
-        override = Decimal((lot.expiration_date - reference_date).days)
+        # In the definition's own unit (days_per_unit): days against a limit in months
+        # or years let expired material pass (R4).
+        override = (Decimal((lot.expiration_date - reference_date).days)
+                    / definition.days_per_unit)
     else:
-        # Derive the display date from the type's shelf-life duration.
+        # Derive the display date from the type's shelf-life duration, in its unit
+        # (12 months is ~365 days, not 12). FEFO orders by this mirror.
         source = LifeTracking.Source.CALCULATED
         if definition.hard_limit is not None:
-            lot.expiration_date = reference_date + timedelta(days=int(definition.hard_limit))
+            days = int(round(definition.hard_limit * definition.days_per_unit))
+            lot.expiration_date = reference_date + timedelta(days=days)
             lot.save(update_fields=["expiration_date", "updated_at"])
 
     tracking, _created = LifeTracking.for_object(
@@ -196,7 +204,8 @@ def extend_shelf_life(lot, new_expiration_date: date, reason: str, approved_by=N
         raise ValueError("A reason is required to extend shelf life.")
 
     reference_date = lt.reference_date or lot.manufacture_date or lot.received_date
-    new_limit = Decimal((new_expiration_date - reference_date).days)
+    # In the definition's unit (R4): days written to a months/years limit.
+    new_limit = Decimal((new_expiration_date - reference_date).days) / lt.definition.days_per_unit
     apply_life_override(
         lt,
         hard_limit=new_limit,

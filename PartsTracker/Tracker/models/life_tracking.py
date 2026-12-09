@@ -90,6 +90,19 @@ class LifeLimitDefinition(SecureModel):
     def __str__(self):
         return f"{self.name} ({self.unit_label})"
 
+    @property
+    def days_per_unit(self) -> Decimal:
+        """Days in one unit of a calendar definition (days 1, months 30.44, years
+        365.25). The one conversion between dates and limits: shelf life wrote days
+        against a limit counted in months or years, so expired material passed
+        (life-tracking hunt 2026-12-09, R4)."""
+        unit = (self.unit or '').lower()
+        if unit in ('months', 'month'):
+            return Decimal('30.44')
+        if unit in ('years', 'year'):
+            return Decimal('365.25')
+        return Decimal(1)
+
     def create_new_version(self, *, user=None, change_description=None, **field_updates):
         """Thin wrapper — delegates to `services.life_tracking.life_limit_definition.create_new_life_limit_definition_version`."""
         from Tracker.services.life_tracking.life_limit_definition import create_new_life_limit_definition_version
@@ -370,12 +383,7 @@ class LifeTracking(SecureModel):
         if self.definition.is_calendar_based and self.reference_date:
             from Tracker.services.core.clock import tenant_today
             days = (tenant_today(self.tenant) - self.reference_date).days
-            unit = self.definition.unit.lower()
-            if unit in ('months', 'month'):
-                return Decimal(days) / Decimal('30.44')
-            elif unit in ('years', 'year'):
-                return Decimal(days) / Decimal('365.25')
-            return Decimal(days)
+            return Decimal(days) / self.definition.days_per_unit
         return self.accumulated
 
     @property

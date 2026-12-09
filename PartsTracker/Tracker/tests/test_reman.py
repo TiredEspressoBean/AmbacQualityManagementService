@@ -2270,6 +2270,24 @@ class RepairRoutingTests(TenantTestCase):
         with self.assertRaisesMessage(ValidationError, "Work has started"):
             correct_authorisation(self.core, False, self.user_a, "too late")
 
+    def test_a_repair_offered_at_two_checks_pre_approved_at_one_doesnt_strand(self):
+        """Reman hunt 2026-12-09 (R5): NZL-RECON offered at Check (not pre-approved) and at
+        a second check (pre-approved). Asking said "goes ahead there" and never asked;
+        routing held the unit at Check for an approval nobody would give."""
+        from Tracker.models import EdgeType, ProcessStep, StepEdge, Steps
+        from Tracker.services.reman.repair_routing import codes_needing_approval
+        self.hone_edge.pre_approved = False
+        self.hone_edge.save(update_fields=['pre_approved'])
+        recheck = Steps.objects.create(tenant=self.tenant_a, part_type=self.core_type, name='Recheck')
+        ProcessStep.objects.create(process=self.process, step=recheck, order=9)
+        StepEdge.objects.create(process=self.process, from_step=recheck, to_step=self.steps['Hone'],
+                                edge_type=EdgeType.ALTERNATE, pre_approved=True)
+        self._grade('C')
+        self._advance()                        # → Check
+        self.assertEqual(codes_needing_approval(self.core), [])
+        self._advance()                        # carries on: the repair goes ahead at Recheck
+        self.assertEqual(self.core.part.step.name, 'Assemble')
+
     def test_correcting_a_decline_reopens_the_order_it_closed(self):
         """Shop-floor close-out 2026-12-09 (9): the decline ended the order's only core
         and closed the order; correcting it to approved put the core back in rebuild on

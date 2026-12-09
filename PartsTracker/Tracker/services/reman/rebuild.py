@@ -126,7 +126,7 @@ def _harvested_by_position(core):
     loose = {}
     for hc in (core.harvested_components
                .filter(is_scrapped=False, archived=False)
-               .select_related('component_type')):
+               .select_related('component_type').order_by('created_at')):
         key = (str(hc.component_type_id), hc.position or '')
         out.setdefault(key, []).append(hc)
         loose.setdefault(str(hc.component_type_id), []).append(hc)
@@ -207,21 +207,34 @@ def _with_note(finding: str, component) -> str:
     return f"{finding} — {note}" if note else finding
 
 
-def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings, torn_down=True):
+def _first_untaken(components, taken):
+    return next((c for c in components or [] if c.id not in taken), None)
+
+
+def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings,
+                  torn_down=True, taken=None):
     """Propose a resolution for one slot, and say why.
 
     The reason is not decoration: a planner confirming "grade B, original, within
     spec" is doing something different from one confirming a blank default, and the
     over-and-above quote has to show a customer WHY a line costs money.
+
+    `taken`: the components already given a slot in this plan. Each fills at most one
+    — every unpositioned slot of a quantity-N line read the same first component, so
+    one recovered nozzle "filled" four slots and three missing ones went unbought
+    (reman hunt 2026-12-09, R1).
     """
+    taken = taken if taken is not None else set()
     ct_id = str(component_type.id)
     key = (ct_id, position or '')
 
     # Prefer the component that came out of this very position; fall back to one of
     # the same type from this core when teardown recorded no position.
-    mine = (own.get(key) or [None])[0]
+    mine = _first_untaken(own.get(key), taken)
     if mine is None and not position:
-        mine = (loose.get(ct_id) or [None])[0]
+        mine = _first_untaken(loose.get(ct_id), taken)
+    if mine is not None:
+        taken.add(mine.id)
 
     candidates = []
     if mine is not None:
@@ -259,9 +272,14 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
     if mine is None and torn_down:
         # Recovered but scrapped at the bench: what the customer is deciding on is that
         # finding ("hairline crack at the needle guide"), not "not recovered".
-        scrapped_qs = core.harvested_components.filter(
-            is_scrapped=True, archived=False, component_type=component_type)
-        scrapped = (scrapped_qs.filter(position=position).first() if position else None)             or scrapped_qs.first()
+        # One finding per scrapped component, as for the usable ones (R1).
+        scrapped_qs = (core.harvested_components
+                       .filter(is_scrapped=True, archived=False, component_type=component_type)
+                       .exclude(id__in=taken).order_by('created_at'))
+        scrapped = (scrapped_qs.filter(position=position).first() if position else None) \
+            or scrapped_qs.first()
+        if scrapped is not None:
+            taken.add(scrapped.id)
     if mine is not None:
         finding = _with_note(f"Grade {mine.condition_grade}", mine)
     elif scrapped is not None:
@@ -384,6 +402,7 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
         )
     slots = []
     slot_lines = []   # parallel to `slots`: the BOM line each slot came from
+    taken = set()     # components given a slot: each fills one (R1)
     # `.objects` scopes by tenant but does NOT exclude soft-deleted rows, so every
     # query in this module says `archived=False` explicitly.
     lines = (bom.lines.filter(archived=False)
@@ -396,7 +415,7 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
         for i in range(qty):
             slots.append(_resolve_slot(
                 core, line.component_type, positions[i], line, own, loose, warnings,
-                torn_down=torn_down,
+                torn_down=torn_down, taken=taken,
             ))
             slot_lines.append(line)
 

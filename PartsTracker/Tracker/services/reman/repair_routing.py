@@ -97,6 +97,22 @@ def is_approved(core, code: str, edge=None, *, sold=None) -> bool:
     return code in (sold if sold is not None else sold_codes(core))
 
 
+def pre_approved_codes(process, codes) -> set:
+    """Of `codes`, those pre-approved at ANY check in `process` that offers them. The one
+    rule for "does it need approval" (user ruling via reman hunt 2026-12-09, R5): asking
+    (codes_needing_approval), planning (scope._expected_repairs) and routing
+    (repair_route) all read it. A code offered at two checks and pre-approved at one goes
+    ahead THERE: routing judged edge by edge and held the unit at the other check for an
+    approval nobody was asked for."""
+    from Tracker.models import StepEdge
+    if process is None or not codes:
+        return set()
+    return set(StepEdge.objects  # tenant-safe: scoped by the process FK
+               .filter(process=process, to_step__repair_code__code__in=list(codes),
+                       pre_approved=True)
+               .values_list('to_step__repair_code__code', flat=True))
+
+
 def codes_needing_approval(core) -> list[str]:
     """Raised codes whose Repair nodes are offered only without pre-approval in this
     unit's process, and that haven't been approved — what a lead approves, or what the
@@ -108,17 +124,15 @@ def codes_needing_approval(core) -> list[str]:
         return []
     raised = raised_codes(core)
     sold = sold_codes(core)
-    edges = (StepEdge.objects  # tenant-safe: scoped by the process FK
-             .filter(process=process, to_step__repair_code__code__in=list(raised))
-             .select_related('to_step__repair_code'))
-    offered: dict = {}
-    for e in edges:
-        code = e.to_step.repair_code.code
-        offered[code] = offered.get(code, False) or e.pre_approved
+    offered = set(StepEdge.objects  # tenant-safe: scoped by the process FK
+                  .filter(process=process, to_step__repair_code__code__in=list(raised))
+                  .values_list('to_step__repair_code__code', flat=True))
+    pre = pre_approved_codes(process, offered)
     # A repair the customer declined has its answer: it isn't asked about again.
     declined = set(core.declined_repair_codes or [])
-    return sorted(code for code, pre in offered.items()
-                  if not pre and code not in declined and not is_approved(core, code, sold=sold))
+    return sorted(code for code in offered
+                  if code not in pre and code not in declined
+                  and not is_approved(core, code, sold=sold))
 
 
 def _branch_codes_for(component, step, process) -> list:
@@ -186,12 +200,15 @@ def repair_route(part, step):
     sold = sold_codes(core)
     # The customer declined it (an optional repair): the unit carries on without it.
     declined = set(core.declined_repair_codes or [])
+    pre_elsewhere = pre_approved_codes(process, {e.to_step.repair_code.code for e in edges})
     for e in edges:
         rc = e.to_step.repair_code
         if rc.code not in raised or rc.code in done or rc.code in declined:
             continue
         if is_approved(core, rc.code, e, sold=sold):
             return e.to_step
+        if rc.code in pre_elsewhere:
+            continue   # pre-approved at another check: it goes ahead there (R5)
         who = ("the customer's answer — a lead sends it for authorisation and records what "
                "they say" if core.returns_to_customer else "a lead's approval on the core")
         raise RepairHold(

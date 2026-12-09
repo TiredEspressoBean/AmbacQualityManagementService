@@ -65,7 +65,9 @@ def create_new_life_limit_definition_version(
             **field_updates,
         )
 
-        for link in instance.part_type_links.all():
+        # Live links only: an archived (removed) link came back live on the new version
+        # (life-tracking hunt 2026-12-09, R2).
+        for link in instance.part_type_links.filter(archived=False):
             PartTypeLifeLimit.objects.create(
                 definition=new_version,
                 part_type=link.part_type,

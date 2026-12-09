@@ -182,7 +182,9 @@ def create_new_bom_version(
             **field_updates,
         )
 
-        for line in bom.lines.all():
+        # Live lines only: a deleted line came back live on the new revision (sibling of
+        # the life-limit link copy, reman/life hunt 2026-12-09, R2).
+        for line in bom.lines.filter(archived=False):
             # tenant-safe: scoped via bom FK (BOM is tenant-scoped)
             BOMLine.objects.create(
                 bom=new_version,
