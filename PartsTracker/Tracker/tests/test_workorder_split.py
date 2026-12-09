@@ -95,7 +95,10 @@ class WorkOrderSplitTests(TestCase):
         p = Parts.objects.get(id=parts[0].id)
         self.assertEqual(p.work_order_id, child.id)
         self.assertEqual(child.process_id, self.rework_proc.id)
-        self.assertIsNone(p.step_id)
+        # Starts the rework routing as a new order's unit starts: PENDING at its first
+        # step. Reset to no step it was stranded — nothing places a unit with none
+        # (shop-floor hunt 2026-12-08, I).
+        self.assertEqual(p.step_id, self.rs1.id)
         self.assertEqual(p.part_status, PartsStatus.PENDING)
 
     def test_split_clears_orphaned_lot_split_flag_but_keeps_genealogy(self):
@@ -112,7 +115,7 @@ class WorkOrderSplitTests(TestCase):
 
     def test_undo_split_returns_untouched_parts_unstarted(self):
         # An untouched REWORK-split part (never worked in the child routing) is reversible;
-        # it returns to the parent unstarted (step=None), not fabricated onto some step.
+        # it returns to the parent unstarted, at the parent routing's first step.
         wo, parts = self._wo("WO-U", 3, status=PartsStatus.IN_PROGRESS, step=self.s2)
         child = split_work_order(
             wo, WorkOrderSplitReason.REWORK, self.user, new_erp_id="WO-U-C",
@@ -122,7 +125,8 @@ class WorkOrderSplitTests(TestCase):
         p = Parts.objects.get(id=parts[0].id)
         self.assertEqual(p.work_order_id, wo.id, "part returned to parent")
         self.assertFalse(p.split_from_lot)
-        self.assertIsNone(p.step_id, "an untouched REWORK-split part returns unstarted")
+        self.assertEqual((p.step_id, p.part_status), (self.s1.id, PartsStatus.PENDING),
+                         "an untouched REWORK-split part returns unstarted")
         child.refresh_from_db()
         self.assertTrue(child.archived)
 
@@ -134,10 +138,14 @@ class WorkOrderSplitTests(TestCase):
         child = split_work_order(
             wo, WorkOrderSplitReason.REWORK, self.user, new_erp_id="WO-UW-C",
             part_ids=[str(parts[0].id)], target_process_id=str(self.rework_proc.id))
-        # Simulate work in the child routing: the part now sits on a rework-process step.
+        # Simulate work in the child routing: started at its rework-process step.
+        from Tracker.models import StepExecution
         p = Parts.objects.get(id=parts[0].id)
-        p.step = self.rs1
-        p.save(update_fields=['step'])
+        self.assertEqual(p.step_id, self.rs1.id)
+        StepExecution.objects.create(tenant=self.tenant, part=p, step=self.rs1, visit_number=1,
+                                     status="IN_PROGRESS")
+        p.part_status = PartsStatus.IN_PROGRESS
+        p.save(update_fields=['part_status'])
         with self.assertRaises(ValueError):
             undo_split(child, self.user)
         p.refresh_from_db()

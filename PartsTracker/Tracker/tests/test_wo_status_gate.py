@@ -96,7 +96,21 @@ class WorkOrderStatusGateTests(TenantTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         row, = resp.data["results"]
         self.assertFalse(row["ok"])
+        # Refused for the reason — not "not found", which is how it read for every row
+        # while the ids missed the lookup (shop-floor hunt 2026-12-08).
+        self.assertIn("needs a resolution note", row["error"])
         self.assertEqual(self._status(), WorkOrderStatus.ON_HOLD)
+
+    def test_bulk_hold_and_clear_find_their_orders(self):
+        resp = self.client.post("/api/WorkOrders/bulk_place_on_hold/",
+                                {"ids": [str(self.wo.id)], "reason": "MATERIAL"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual([r["ok"] for r in resp.data["results"]], [True], resp.data)
+        self.assertEqual(self._status(), WorkOrderStatus.ON_HOLD)
+        resp = self.client.post("/api/WorkOrders/bulk_clear_hold/",
+                                {"ids": [str(self.wo.id)], "notes": "material arrived"}, format="json")
+        self.assertEqual([r["ok"] for r in resp.data["results"]], [True], resp.data)
+        self.assertNotEqual(self._status(), WorkOrderStatus.ON_HOLD)
 
     def test_cancel_is_its_own_action(self):
         resp = self.client.post(f"/api/WorkOrders/{self.wo.id}/cancel/", {}, format="json")

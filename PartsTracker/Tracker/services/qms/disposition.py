@@ -145,7 +145,6 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
     auditlog attributes the `part.save()` to `request.user` via middleware.
     """
     from Tracker.models import PartsStatus, Parts
-    from Tracker.services.mes.parts import end_open_executions
 
     if disposition.part_id is None or not disposition.disposition_type:
         return
@@ -261,15 +260,19 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
             if scrap_if_core(part, reason=f"disposition {disposition.disposition_number}"):
                 return  # scrap_core ends the open visit too
 
+        # Scrap and return take the unit out of the work: the one way every path does it
+        # (its visit ends, its lot is offered the move, its order completes if it was the
+        # last), as the decision that ends it — so its own openness isn't a refusal.
+        from Tracker.services.mes.part_status import UNIT_ENDS, end_unit
+        if new_status in UNIT_ENDS:
+            end_unit(part, new_status, user=user, by_disposition=disposition, record=False)
+            return
         part.part_status = new_status
         if disposition.disposition_type in ('REWORK', 'REPAIR'):
             part.total_rework_count += 1
         part.save(update_fields=['part_status', 'total_rework_count'])
-        # Scrap and return end the unit's time here, so the visit it was on ends too.
-        if new_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED):
-            end_open_executions(part)
-        # A customer return follows its unit — a scrap closes it, a scrap re-decided as
-        # rework opens it again (services/qms/customer_return.follow).
+        # A customer return follows its unit — a scrap re-decided as rework opens it
+        # again (services/qms/customer_return.follow).
         from Tracker.services.qms.customer_return import follow
         follow(part)
 

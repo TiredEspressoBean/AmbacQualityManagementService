@@ -130,8 +130,10 @@ def evaluate_release(work_order: WorkOrder, ctx: _Context | None = None) -> Rele
 
     # A reman core is a part, so the open parts ARE the open units (this used to add the
     # cores again from a separate list).
+    # A deleted (archived) unit isn't open work: it was counted, and its route held the
+    # release (shop-floor hunt 2026-12-08, G).
     open_parts = [p for p in work_order.parts.all()
-                  if p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
+                  if not p.archived and p.part_status not in data._UNSCHEDULABLE_PART_STATUSES]
     if not open_parts:
         if not any(not p.archived for p in work_order.parts.all()):
             # Nothing created yet — not "all finished" (PM walk 2026-10-21).

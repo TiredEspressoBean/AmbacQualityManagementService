@@ -242,10 +242,7 @@ def _scrap_split_part(part) -> None:
     queue; and its work order completes if this was its last live part. A "Split —
     scrap" used to set the status alone (hunt 2026-11-05). Raises ValidationError."""
     from Tracker.models import PartsStatus
-    from Tracker.services.mes.parts import (
-        _blocks_terminal_exit, _cascade_work_order_completion, end_open_executions,
-        status_set_refusal,
-    )
+    from Tracker.services.mes.parts import _blocks_terminal_exit, status_set_refusal
     from Tracker.services.reman.core_part import scrap_if_core
 
     refusal = status_set_refusal(part, PartsStatus.SCRAPPED)
@@ -256,10 +253,11 @@ def _scrap_split_part(part) -> None:
     # A core is scrapped by its stage, which its part follows and which ends its visit.
     if scrap_if_core(part, reason="scrapped from its lot"):
         return
-    part.part_status = PartsStatus.SCRAPPED
-    part.save(update_fields=['part_status'])
-    end_open_executions(part)
-    _cascade_work_order_completion(part)
+    # The one way a unit leaves the work (services/mes/part_status.end_unit): its visit
+    # ends, its lot is offered the move it was waiting on, its order completes if it was
+    # the last.
+    from Tracker.services.mes.part_status import end_unit
+    end_unit(part, PartsStatus.SCRAPPED, record=False)
 
 
 def rejoin_part_to_lot(

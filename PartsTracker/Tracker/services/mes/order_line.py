@@ -133,7 +133,10 @@ def short_closed_shortfall(line) -> int:
     # tenant-safe: reverse FK from an in-tenant OrderLine row.
     for wo in line.work_orders.filter(short_closed=True):
         built = Parts.objects.filter(work_order=wo, part_status__in=PROGRESS_DONE_STATUSES).count()
-        short += max(0, (wo.quantity or 0) - built - wo.short_close_returned_quantity)
+        # Against the GOOD units it owed, not the units it started: a yield gross-up or
+        # make-up units aren't the customer's (shop-floor hunt 2026-12-08, E).
+        owed = wo.target_good_quantity or wo.quantity or 0
+        short += max(0, owed - built - wo.short_close_returned_quantity)
     return short
 
 

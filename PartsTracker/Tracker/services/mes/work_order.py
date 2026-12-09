@@ -21,6 +21,8 @@ from django.utils import timezone
 
 from django.db import IntegrityError
 
+from Tracker.services.core.ids import by_id
+
 from Tracker.models import (
     Parts, PartsStatus, WorkOrder, WorkOrderHold, WorkOrderHoldReason,
     WorkOrderSplitReason, WorkOrderStatus, OrdersStatus, ScheduleSlot,
@@ -277,17 +279,21 @@ def reduce_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=No
             f"worked and can't be cancelled by a quantity change."
         )
 
+    from Tracker.services.mes.part_status import end_unit
     from Tracker.services.reman.core_part import release_from_order_if_core
 
     with transaction.atomic():
+        work_order.quantity = new_quantity
+        work_order.save(update_fields=['quantity'])
         for p in removable[:to_remove]:
             # A core is not cancelled — it goes back to the bank (core_part).
             if release_from_order_if_core(p):
                 continue
-            p.part_status = PartsStatus.CANCELLED
-            p.save(update_fields=['part_status'])
-        work_order.quantity = new_quantity
-        work_order.save(update_fields=['quantity'])
+            # The one way a unit leaves the work: recorded, and its order completes if
+            # the rest are done — a smaller order never checked (shop-floor hunt
+            # 2026-12-08).
+            end_unit(p, PartsStatus.CANCELLED, user=user,
+                     reason=f"{work_order.ERP_id}'s quantity reduced to {new_quantity}")
     logger.info("Reduced WO %s to qty %s (cancelled %s unstarted parts) by user=%s",
                 work_order.ERP_id, new_quantity, to_remove, getattr(user, 'id', None))
     return to_remove
@@ -637,13 +643,23 @@ def clear_hold(work_order: WorkOrder, cleared_by, notes: str = "",
         work_order.workorder_status = (WorkOrderStatus.IN_PROGRESS if _work_started(work_order)
                                        else WorkOrderStatus.PENDING)
         work_order.save(update_fields=['workorder_status', 'updated_at'])
+        # A lot staged while the order was held (a lot-mate scrapped or split off then)
+        # waited on a move nothing re-offered.
+        move_staged_lots_on(work_order, cleared_by)
     return hold
 
 
 def _work_started(work_order: WorkOrder) -> bool:
-    """Has work begun on any of the order's parts? (What `mark_started` records.)"""
+    """Has work begun on any of the order's parts? (What `mark_started` records.) A visit
+    actually started — not any visit: a refused start's PENDING arrival visit read as
+    work begun, so clearing a hold set an unstarted order In progress (shop-floor hunt
+    2026-12-08, F)."""
+    from django.db.models import Q
     from Tracker.models import StepExecution
-    return StepExecution.objects.filter(part__work_order=work_order).exists()  # tenant-safe: FK-scoped to the work order
+    return (StepExecution.objects  # tenant-safe: FK-scoped to the work order
+            .filter(part__work_order=work_order)
+            .filter(Q(started_at__isnull=False) | Q(status__in=('IN_PROGRESS', 'COMPLETED')))
+            .exists())
 
 
 def cancel_work_order(work_order: WorkOrder) -> WorkOrder:
@@ -721,7 +737,7 @@ def short_close_targets(work_order) -> dict:
         .order_by('ERP_id')
     ) if work_order.process_id else []
     allowed = {}
-    for p in Parts.objects.filter(work_order=work_order):
+    for p in Parts.objects.filter(work_order=work_order, archived=False):
         if _part_has_ended(p):
             continue
         allowed[str(p.id)] = [str(t.id) for t in targets if move_refusal(p, work_order, t) is None]
@@ -775,7 +791,8 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
     from Tracker.models import RecordEdit
     from Tracker.models.mes_lite import PROGRESS_DONE_STATUSES
     from Tracker.services.core.clock import tenant_today
-    from Tracker.services.mes.parts import _part_has_ended
+    from Tracker.services.mes.part_status import end_unit
+    from Tracker.services.mes.parts import _part_has_ended, status_set_refusal
     from Tracker.services.reman.core_part import scrap_if_core
 
     reason = (reason or '').strip()
@@ -787,7 +804,8 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         raise ValueError("The work order is on hold — clear the hold first.")
 
     with transaction.atomic():
-        parts = list(Parts.objects.select_for_update().filter(work_order=work_order))
+        # Its units, not deleted ones: an archived unit isn't the closer's to dispose of.
+        parts = list(Parts.objects.select_for_update().filter(work_order=work_order, archived=False))
         open_parts = [p for p in parts if not _part_has_ended(p)]
         built = [p for p in parts if p.part_status in PROGRESS_DONE_STATUSES]
         if not built:
@@ -806,6 +824,12 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
                     raise ValueError(f"{p.ERP_id} is quarantined — disposition it, or move it, rather than scrap it here.")
                 if p.part_status == PartsStatus.AT_OUTSIDE_PROCESS:
                     raise ValueError(f"{p.ERP_id} is out at a vendor — it can be moved, not scrapped, until it's back.")
+                # Any open disposition, not only a quarantine's: the decision is QA's. A
+                # unit in rework was scrapped with its disposition left open (shop-floor
+                # hunt 2026-12-08, M). Asked of every unit before anything is written.
+                refusal = status_set_refusal(p, PartsStatus.SCRAPPED)
+                if refusal:
+                    raise ValueError(refusal)
             elif action == SHORT_CLOSE_MOVE:
                 tid = str(d.get('target_work_order') or '')
                 if tid not in targets:
@@ -834,7 +858,11 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         if unanswered:
             raise ValueError(f"Say whether to raise the quantity of {', '.join(unanswered)} "
                              f"for the units moved onto it.")
-        shortfall = max(0, (work_order.quantity or 0) - len(built))
+        # What it still owes is the GOOD units ordered, not the units started: started
+        # counts a yield gross-up and make-up units, and gave the order line back units
+        # it never asked for (shop-floor hunt 2026-12-08, E).
+        owed = work_order.target_good_quantity or work_order.quantity or 0
+        shortfall = max(0, owed - len(built))
         covered = sum(n for tid, n in moved_into.items()
                       if raise_targets[tid] and work_order.order_line_id
                       and targets[tid].order_line_id == work_order.order_line_id)
@@ -859,14 +887,19 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
             d = dispositions[str(p.id)]
             if d['action'].upper() == SHORT_CLOSE_SCRAP:
                 old = p.part_status
-                if not scrap_if_core(p, reason=f"short-close: {reason}"):
-                    p.part_status = PartsStatus.SCRAPPED
+                if scrap_if_core(p, reason=f"short-close: {reason}"):
+                    RecordEdit.objects.create(
+                        tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name='part_status',
+                        old_value=old, new_value=PartsStatus.SCRAPPED,
+                        reason=f"Short-close of {work_order.ERP_id}: {reason}", edited_by=user)
+                else:
+                    # The one way a unit leaves the work: its visit ends (short-close left
+                    # it open), recorded with the reason. Its order's completion is this
+                    # function's own, below.
+                    end_unit(p, PartsStatus.SCRAPPED, user=user, reoffer=False,
+                             reason=f"Short-close of {work_order.ERP_id}: {reason}")
                     p.step = None
-                    p.save(update_fields=['part_status', 'step', 'updated_at'])
-                RecordEdit.objects.create(
-                    tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name='part_status',
-                    old_value=old, new_value=PartsStatus.SCRAPPED,
-                    reason=f"Short-close of {work_order.ERP_id}: {reason}", edited_by=user)
+                    p.save(update_fields=['step', 'updated_at'])
             else:
                 target = targets[str(d['target_work_order'])]
                 p.work_order = target
@@ -969,9 +1002,9 @@ def bulk_place_on_hold(
         raise ValueError(f"Invalid hold reason: {reason}")
 
     results: list[BulkResult] = []
-    wos = {wo.id: wo for wo in WorkOrder.unscoped.filter(
-        tenant_id=tenant_id, id__in=work_order_ids,
-    )}
+    # By id as a string: request ids are strings, and a UUID-keyed map found none — every
+    # row read "not found" (shop-floor hunt 2026-12-08).
+    wos = by_id(WorkOrder.unscoped.filter(tenant_id=tenant_id, id__in=work_order_ids))
     with transaction.atomic():
         for wo_id in work_order_ids:
             wo = wos.get(wo_id)
@@ -993,9 +1026,7 @@ def bulk_clear_hold(tenant_id, work_order_ids: list, cleared_by, notes: str = ""
     """Clear each order's hold with the same resolution note. A Quality or Tooling hold
     with no note is refused on its own row; the others still clear."""
     results: list[BulkResult] = []
-    wos = {wo.id: wo for wo in WorkOrder.unscoped.filter(
-        tenant_id=tenant_id, id__in=work_order_ids,
-    )}
+    wos = by_id(WorkOrder.unscoped.filter(tenant_id=tenant_id, id__in=work_order_ids))
     with transaction.atomic():
         for wo_id in work_order_ids:
             wo = wos.get(wo_id)
@@ -1078,7 +1109,8 @@ def split_work_order(
 
     QUANTITY: move first N PENDING parts, same process.
     OPERATION: move the given part_ids, same process.
-    REWORK: move the given part_ids onto `target_process_id`; parts reset to PENDING with step cleared.
+    REWORK: move the given part_ids onto `target_process_id`; parts restart PENDING at its
+    first step (their open visit closed).
 
     Parent retains provenance via child.parent_workorder. No merges. Parts keep their identity.
 
@@ -1135,6 +1167,11 @@ def split_work_order(
             split_by=actor,
         )
 
+        from Tracker.models import ProcessStep
+        from Tracker.services.mes.parts import end_open_executions, place_part_at_step
+        first_ps = (ProcessStep.objects.filter(process=target_process).order_by('order')
+                    .select_related('step').first())
+
         # Reassign per-instance via save() rather than a bulk .update(): bulk update
         # fires no signals, so django-auditlog would record NO LogEntry for parts moving
         # between work orders (or their step/status reset) — a traceability hole for an
@@ -1153,10 +1190,21 @@ def split_work_order(
                 p.split_from_lot = False
                 fields.append('split_from_lot')
             if reason == WorkOrderSplitReason.REWORK:
-                p.step = None
                 p.part_status = PartsStatus.PENDING
-                fields += ['step', 'part_status']
+                fields += ['part_status']
             p.save(update_fields=fields)
+            if reason == WorkOrderSplitReason.REWORK:
+                # Starts the rework routing as any new order's unit starts — PENDING at
+                # its first step (plan_work_order's rule). Reset to no step, it was
+                # stranded (nothing places a unit with none) with its old visit still
+                # open (shop-floor hunt 2026-12-08, I). Placing closes that visit.
+                if first_ps is not None:
+                    place_part_at_step(p, first_ps.step, user=actor,
+                                       reason=f"Split for rework onto {new_erp_id}")
+                else:
+                    end_open_executions(p)
+                    p.step = None
+                    p.save(update_fields=['step'])
 
     return child
 
@@ -1172,8 +1220,11 @@ def move_staged_lots_on(work_order: WorkOrder, actor) -> list:
     move is advance_part_step's own lot move, run now that no lot-mate is pending.
     """
     from django.db import transaction
+    from Tracker.services.mes.advancement import movement_frozen
     from Tracker.services.mes.parts import advance_part_step
 
+    if movement_frozen(work_order):
+        return []   # nothing moves on a held order; clearing its hold offers this again
     staged = (Parts.objects  # tenant-safe: .objects auto-scopes; scoped by the WO FK
               .filter(archived=False, work_order=work_order, part_status=PartsStatus.READY_FOR_NEXT_STEP,
                       step__isnull=False)
@@ -1222,14 +1273,23 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
         # worked there, its current step is foreign to the parent's routing and can't be
         # cleanly restored (cross-routing step identity doesn't transfer). Refuse the undo
         # rather than fabricate a position — the shop should complete the rework and rejoin,
-        # or disposition those parts. (QUANTITY/OPERATION splits keep parent-process steps,
-        # and an untouched REWORK part is step=None → returns as unstarted; both pass.)
+        # or disposition those parts. (QUANTITY/OPERATION splits keep parent-process steps;
+        # an untouched REWORK part, still PENDING at the child's first step with no visit
+        # opened, returns unstarted to the parent's first step; both pass.)
         parent_step_ids = set(
             ProcessStep.objects.filter(process=parent_wo.process)
             .values_list('step_id', flat=True)
         )
-        worked = [p for p in child_parts
-                  if p.step_id is not None and p.step_id not in parent_step_ids]
+        # Untouched on the child's routing: still PENDING at the step it was placed at,
+        # with no visit opened there (a rework split places its units at the child's
+        # first step).
+        from Tracker.models import StepExecution
+        opened = set(StepExecution.objects.filter(  # tenant-safe: FK-correlated to the child's parts
+            part__in=child_parts).exclude(status='CANCELLED').values_list('part_id', 'step_id'))
+        foreign = [p for p in child_parts
+                   if p.step_id is not None and p.step_id not in parent_step_ids]
+        worked = [p for p in foreign
+                  if p.part_status != PartsStatus.PENDING or (p.pk, p.step_id) in opened]
         if worked:
             raise ValueError(
                 f"Cannot undo split: {len(worked)} part(s) have been worked in the child "
@@ -1239,6 +1299,9 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
 
         # Per-instance save() so django-auditlog logs each part's return to the parent
         # (bulk .update() would bypass the signal and leave the move untraced).
+        from Tracker.services.mes.parts import place_part_at_step
+        parent_first = (ProcessStep.objects.filter(process=parent_wo.process).order_by('order')
+                        .select_related('step').first())
         for p in child_parts:
             p.work_order = parent_wo
             p.updated_at = now
@@ -1247,6 +1310,10 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
                 p.split_from_lot = False   # back in the parent cohort
                 fields.append('split_from_lot')
             p.save(update_fields=fields)
+            if p in foreign and parent_first is not None:
+                # An untouched rework unit goes back unstarted, at the parent's first step.
+                place_part_at_step(p, parent_first.step, user=actor,
+                                   reason=f"Split onto {child_wo.ERP_id} undone")
 
         child_wo.archived = True
         child_wo.save(update_fields=['archived', 'updated_at'])

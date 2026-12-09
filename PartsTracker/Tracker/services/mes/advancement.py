@@ -78,10 +78,7 @@ def try_advance_lot(
         except WorkOrder.DoesNotExist:
             return LotAdvanceResult(status='noop', reason='work_order_not_found')
 
-        if wo.workorder_status not in (
-            WorkOrderStatus.IN_PROGRESS,
-            WorkOrderStatus.PENDING,
-        ):
+        if movement_frozen(wo):
             return LotAdvanceResult(
                 status='halted',
                 reason=f"workorder_status={wo.workorder_status}",
@@ -174,6 +171,16 @@ def try_advance_lot(
             )
 
         return result
+
+
+def movement_frozen(wo) -> str | None:
+    """Why nothing on work order `wo` may move on now (on hold, ended), or None. The one
+    rule for every mover — the lot engine, Release, a staged lot's sweep: Release moved a
+    unit on while its order was on hold (shop-floor hunt 2026-12-08, O)."""
+    from Tracker.models import WorkOrderStatus
+    if wo is None or wo.workorder_status in (WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.PENDING):
+        return None
+    return f"{wo.ERP_id} is {wo.get_workorder_status_display().lower()}"
 
 
 def moves_with_its_lot(part) -> bool:
@@ -422,6 +429,10 @@ def _evaluate_and_advance(
                                             finish_held=True)
             if outcome == "held":
                 result.split_parts_blocked[str(p.id)] = [_held_note(p)]
+            elif outcome == "marked_ready":
+                # Staged, not moved: said as it is (it read "advanced"; shop-floor hunt
+                # 2026-12-08, L).
+                result.split_parts_blocked[str(p.id)] = [f"{p.ERP_id} is waiting for its lot."]
             else:
                 result.split_parts_advanced.append(str(p.id))
         except Exception as exc:  # noqa: BLE001

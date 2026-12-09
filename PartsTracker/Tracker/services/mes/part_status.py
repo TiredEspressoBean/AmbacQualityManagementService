@@ -109,10 +109,79 @@ def ends_visit(new_status) -> bool:
     return new_status in LEAVES_WORK
 
 
+# A unit leaves the work: scrapped or cancelled. One service for every path that does
+# it (`end_unit`), so each gets all of what it means.
+UNIT_ENDS = frozenset({S.SCRAPPED, S.CANCELLED})
+
+
+def end_unit(part, new_status, *, user=None, reason: str = "", by_disposition=None,
+             record: bool = True, reoffer: bool = True) -> None:
+    """Take a unit out of the work — SCRAPPED or CANCELLED — the one way every path does
+    it (a hand scrap or cancel, a disposition's scrap or return, short-close, a smaller
+    work order, a split's scrap). In the caller's transaction:
+
+    1. Refused while a disposition is open on it, unless that disposition is the caller
+       (`by_disposition`): the decision is QA's, and a short-close scrap left one open
+       with the unit scrapped (shop-floor hunt 2026-12-08, M).
+    2. Its open visit ends — left open, the traveler read the step In Progress for good
+       (short-close and a smaller order left it open).
+    3. Its lot is offered the move it was waiting on: lot-mates staged for it, or a
+       lock-step lot it was the last one holding.
+    4. Its work order completes if this was its last live unit (a smaller order never
+       checked).
+
+    `record` writes the change and its reason on the part (a disposition is its own
+    record). `reoffer=False` for a caller ending the whole order (short-close), whose
+    other units it disposes of itself."""
+    from Tracker.services.mes.parts import (
+        _cascade_work_order_completion, end_open_executions, status_set_refusal,
+    )
+    if new_status not in UNIT_ENDS:
+        raise ValueError(f"{new_status} doesn't take a unit out of the work.")
+    if by_disposition is None:
+        refusal = status_set_refusal(part, new_status)
+        if refusal:
+            raise StatusChangeRefused(refusal)
+    old, step_id = part.part_status, part.step_id
+    part.part_status = new_status
+    part.save(update_fields=['part_status', 'updated_at'])
+    if record and user is not None:   # a record names who; a system change has no one
+        _record(part, old, new_status, reason, user)
+    end_open_executions(part)
+    _cascade_work_order_completion(part)   # follows a customer return too
+    if reoffer:
+        _reoffer_lot(part, step_id, user)
+
+
+def _reoffer_lot(part, step_id, user) -> None:
+    """The lot `part` has just left, offered the move it was waiting on."""
+    from Tracker.models import WorkOrderStatus
+    wo = part.work_order
+    if wo is None or step_id is None:
+        return
+    wo.refresh_from_db(fields=['workorder_status'])
+    if wo.workorder_status not in (WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.PENDING):
+        return
+    from Tracker.services.mes.advancement import try_advance_lot
+    from Tracker.services.mes.work_order import move_staged_lots_on
+    try:
+        # Its own savepoint: moving the rest on mustn't undo the unit leaving.
+        with transaction.atomic():
+            move_staged_lots_on(wo, user)
+            try_advance_lot(work_order_id=str(wo.id), step_id=str(step_id),
+                            tenant_id=str(part.tenant_id), operator=user)
+    except Exception:  # noqa: BLE001 - the unit has left; the lot waits for the next event
+        import logging
+        logging.getLogger(__name__).exception("Re-offering %s's lot after it left failed", part.pk)
+
+
 def _write(part, new, reason, user) -> None:
     from Tracker.services.mes.parts import (
         TERMINAL_PART_STATUSES, _cascade_work_order_completion, end_open_executions,
     )
+    if new in UNIT_ENDS:
+        end_unit(part, new, user=user, reason=reason)
+        return
     old = part.part_status
     part.part_status = new
     part.save(update_fields=['part_status', 'updated_at'])
@@ -268,11 +337,18 @@ def release_part(part, *, reason: str, user) -> None:
     if refusal:
         raise StatusChangeRefused(refusal)
     finished = _visit_finished_while_held(part, hold)
+    from Tracker.services.mes.advancement import movement_frozen, moves_with_its_lot, try_advance_lot
+    # Release carries a finished unit on, as its completion would have — and a completion
+    # doesn't move anything on an order that's on hold. Refused until the order's hold
+    # clears: it moved the unit on regardless (shop-floor hunt 2026-12-08, O).
+    frozen = movement_frozen(part.work_order) if finished is not None else None
+    if frozen:
+        raise StatusChangeRefused(f"{frozen} — clear the order's hold first; "
+                                  f"{part.ERP_id} moves on with it then.")
     _write(part, prior, reason, user)
     wo, step_id = part.work_order, part.step_id
     if wo is None or step_id is None:
         return
-    from Tracker.services.mes.advancement import moves_with_its_lot, try_advance_lot
     if finished is not None and not moves_with_its_lot(part):
         # On its own (a per-part step, a split part): on from the finished visit now.
         advance_part_step(part, operator=user, decision_result=finished.decision_result or None,

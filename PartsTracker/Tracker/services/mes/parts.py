@@ -232,21 +232,25 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     An order already COMPLETED or CANCELLED is left alone: running again — as it does
     when a core goes on from REBUILT to RETURNED — must not move its completion date.
 
-    Scrapped units count as ended (the work was done even if yield was zero). When every
-    unit was scrapped the WO is CANCELLED; otherwise COMPLETED.
+    Scrapped and cancelled units count as ended. When none was built — every unit
+    scrapped or cancelled — the WO is CANCELLED (user ruling 2026-12-08: scrapped plus
+    cancelled read COMPLETED, and its order read fulfilled); otherwise COMPLETED.
+
+    A deleted (archived) unit isn't one of its units: one never ended blocked the order
+    completing for good (shop-floor hunt 2026-12-08, K).
     """
     if not wo:
         return
     if wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
         return
 
-    parts = list(wo.parts.select_related('core_role'))
+    parts = list(wo.parts.filter(archived=False).select_related('core_role'))
     if not parts:
         return
     if not all(_part_has_ended(p) for p in parts):
         return
 
-    if all(p.part_status == PartsStatus.SCRAPPED for p in parts):
+    if all(p.part_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED) for p in parts):
         wo.workorder_status = WorkOrderStatus.CANCELLED
     else:
         wo.workorder_status = WorkOrderStatus.COMPLETED
@@ -519,11 +523,20 @@ def advance_part_step(
         current_execution.next_step = next_step
         current_execution.save()
 
-    if part.work_order and getattr(part.step, 'requires_batch_completion', False):
+    # A part split off its lot moves on its own, at a lot-moves-together step too: staged
+    # there, it waited on a lot it no longer belongs to, reported "moved" (shop-floor
+    # hunt 2026-12-08, L).
+    if (part.work_order and getattr(part.step, 'requires_batch_completion', False)
+            and not part.split_from_lot):
         # Preserve HELD statuses through batch-completion staging. A
         # QUARANTINED part in a batch shouldn't be marked READY_FOR_NEXT_STEP
-        # — it's on hold pending disposition, not ready to move.
-        if part.part_status not in HELD_PART_STATUSES:
+        # — it's on hold pending disposition, not ready to move. Leaving a rework step,
+        # though, the rework is done (the step's inspection gated it), as on the per-part
+        # path below: kept REWORK_*, the units never read ready and the lot never moved
+        # (P).
+        finished_rework = leaving_rework_step and part.part_status in (
+            PartsStatus.REWORK_NEEDED, PartsStatus.REWORK_IN_PROGRESS)
+        if part.part_status not in HELD_PART_STATUSES or finished_rework:
             part.part_status = PartsStatus.READY_FOR_NEXT_STEP
         part.save()
 
@@ -551,8 +564,21 @@ def advance_part_step(
             work_order=part.work_order,
             part_type=part.part_type,
             step=part.step,
+            split_from_lot=False,   # a split part isn't the lot's to carry
             part_status=PartsStatus.READY_FOR_NEXT_STEP,
         ))
+
+        # Each part goes where ITS OWN visit here routed it — the next step its
+        # completion recorded. A decision step that moves its lot as a unit sent every
+        # part where the last one's decision went: a pass followed a fail to rework
+        # (shop-floor hunt 2026-12-08, J).
+        own_next = {}
+        for se in (StepExecution.objects  # tenant-safe: FK-correlated to the lot's parts
+                   .filter(part__in=ready_parts, step=part.step, next_step__isnull=False)
+                   .select_related('next_step').order_by('part_id', '-visit_number')):
+            own_next.setdefault(se.part_id, se.next_step)
+        own_next[part.pk] = next_step
+        dest = {p.pk: own_next.get(p.pk, next_step) for p in ready_parts}
 
         transition_logs = []
         step_executions = []
@@ -562,7 +588,7 @@ def advance_part_step(
         # the cohort out of the count: every-Nth never fired on a lot advance.
         before = {p.pk: (p.step_id, p.part_status) for p in ready_parts}
         for p in ready_parts:
-            p.step = next_step
+            p.step = dest[p.pk]
             p.part_status = PartsStatus.IN_PROGRESS
         Parts.objects.bulk_update(ready_parts, ["step", "part_status"])
         _log_bulk_part_moves(ready_parts, before, operator)
@@ -575,18 +601,19 @@ def advance_part_step(
             p.sampling_ruleset = result.get("ruleset")
             p.sampling_context = result.get("context", {})
 
-            transition_logs.append(StepTransitionLog(part=p, step=next_step, operator=operator, authorized_by=authorizer))
+            to = dest[p.pk]
+            transition_logs.append(StepTransitionLog(part=p, step=to, operator=operator, authorized_by=authorizer))
 
             # Lock the target step's executions for this part while assigning the
             # visit number — two advances converging on the same step (e.g. from
             # different source steps) would otherwise both read the same count and
             # mint duplicate visit numbers. Held until the enclosing transaction
             # commits, covering the bulk_create below.
-            visit_number = StepExecution.get_visit_count_for_update(p, next_step) + 1
-            assigned_operator = _get_operator_for_step(p, next_step, visit_number)
+            visit_number = StepExecution.get_visit_count_for_update(p, to) + 1
+            assigned_operator = _get_operator_for_step(p, to, visit_number)
             step_executions.append(StepExecution(
                 part=p,
-                step=next_step,
+                step=to,
                 visit_number=visit_number,
                 assigned_to=assigned_operator,
                 status='PENDING',
@@ -597,6 +624,10 @@ def advance_part_step(
         ])
         for p in ready_parts:
             reman.after_advance(p)
+            if leaving_rework_step:
+                # The rework passed its re-inspection: its disposition closes, as for a
+                # unit leaving a rework step on its own.
+                _close_open_rework_disposition(p, operator)
 
         # tenant-safe: each row's part / step FKs constrain it to the same tenant
         StepTransitionLog.objects.bulk_create(transition_logs)
@@ -616,9 +647,10 @@ def advance_part_step(
                 open_for_escalation(p, capped_step=escalated_from[0], visits=escalated_from[1])
             return "escalated"
         from Tracker.services.qms.mrb import is_hold_step, open_for_failure
-        if is_hold_step(part.work_order.process, next_step):
-            for p in ready_parts:
-                open_for_failure(p, failed_step=leaving_step)
+        held_at = [p for p in ready_parts if is_hold_step(part.work_order.process, dest[p.pk])]
+        for p in held_at:
+            open_for_failure(p, failed_step=leaving_step)
+        if held_at:
             return "escalated"
 
         return "escalated" if was_escalated else "advanced"

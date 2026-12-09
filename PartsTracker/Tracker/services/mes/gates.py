@@ -616,7 +616,18 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
 
     # Sampling (Parts only).
     if part is not None and step.sampling_required and part.requires_sampling:
-        report = QualityReports.objects.filter(part=part, step=step, archived=False).first()  # tenant-safe: FK-correlated to a scoped part
+        # This visit's sample, the latest not superseded (user ruling 2026-12-08). Any
+        # report at the step satisfied it, so a unit back on a rework loop was released
+        # on its first visit's sample (shop-floor hunt, H). A report tied to the visit,
+        # or one made since the visit began that isn't tied to any.
+        reports = (QualityReports.objects  # tenant-safe: FK-correlated to a scoped part
+                   .filter(part=part, step=step, archived=False, superseded_at__isnull=True))
+        if step_execution is not None:
+            from django.db.models import Q
+            began = step_execution.entered_at or step_execution.started_at
+            unlinked = Q(step_execution__isnull=True) & (Q(created_at__gte=began) if began else Q())
+            reports = reports.filter(Q(step_execution=step_execution) | unlinked)
+        report = reports.order_by('-created_at').first()
         if not report:
             out.append(Blocker(GateCode.SAMPLING_REQUIRED, "Sampling inspection required but not completed"))
         elif report.status == 'FAIL':
