@@ -3,10 +3,9 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { ReasonPromptDialog } from "./ReasonPromptDialog";
-import { PcrConflictDialog } from "./PcrConflictDialog";
+import { PcrOutOfDateDialog } from "./PcrConflictDialog";
 import {
-    useApprovePcr, useRejectPcr, useCancelPcr,
-    PcrRebaseConflictError, type RebaseConflict,
+    useApprovePcr, useRejectPcr, useCancelPcr, PcrOutOfDateError,
 } from "@/hooks/useChangeControlActions";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { useTenantContext } from "@/components/tenant-provider";
@@ -17,7 +16,7 @@ type Props = { pcrId: string; status: string };
 export function PcrActions({ pcrId, status }: Props) {
     const [rejectOpen, setRejectOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
-    const [conflict, setConflict] = useState<RebaseConflict | null>(null);
+    const [outOfDate, setOutOfDate] = useState<string | null>(null);
 
     const approve = useApprovePcr();
     const reject = useRejectPcr();
@@ -53,17 +52,11 @@ export function PcrActions({ pcrId, status }: Props) {
                         size="sm"
                         onClick={async () => {
                             try {
-                                const result = await approve.mutateAsync({ id: pcrId });
-                                if (result?.rebase?.rebased) {
-                                    toast.success("PCR approved", {
-                                        description: "Your draft was re-anchored onto the newer approved baseline before approval — non-conflicting changes were lifted forward.",
-                                    });
-                                } else {
-                                    toast.success("PCR approved");
-                                }
+                                await approve.mutateAsync({ id: pcrId });
+                                toast.success("PCR approved");
                             } catch (e) {
-                                if (e instanceof PcrRebaseConflictError) {
-                                    setConflict(e.conflict);
+                                if (e instanceof PcrOutOfDateError) {
+                                    setOutOfDate(e.message);
                                     return;
                                 }
                                 toast.error("Approve failed", { description: e instanceof Error ? e.message : undefined });
@@ -136,10 +129,11 @@ export function PcrActions({ pcrId, status }: Props) {
                     }
                 }}
             />
-            <PcrConflictDialog
-                open={conflict !== null}
-                onOpenChange={(open) => { if (!open) setConflict(null); }}
-                conflict={conflict}
+            <PcrOutOfDateDialog
+                open={outOfDate !== null}
+                onOpenChange={(open) => { if (!open) setOutOfDate(null); }}
+                pcrId={pcrId}
+                message={outOfDate}
             />
         </div>
     );

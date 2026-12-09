@@ -177,6 +177,19 @@ def claim_approval(request: ApprovalRequest, user) -> ApproverAssignment:
     return assignment
 
 
+def _answered_by(user):
+    """Exists: `user` has a live answer on the request — a WITHDRAWN one (an approval
+    taken back when the draft changed) doesn't count. The one rule for "already
+    answered", as claim_approval and get_pending_approvers read it: excluding any
+    response dropped users whose only answer was withdrawn from their inbox
+    (approvals hunt 2026-12-09, A4)."""
+    from django.db.models import Exists, OuterRef
+    from Tracker.models import ApprovalDecision, ApprovalResponse
+    return Exists(ApprovalResponse.objects  # tenant-safe: correlated to a tenant-scoped request
+                  .filter(approval_request=OuterRef('pk'), approver=user)
+                  .exclude(decision=ApprovalDecision.WITHDRAWN))
+
+
 def claimable_approvals(queryset, user):
     """Filter a (tenant-scoped) ApprovalRequest queryset to what `user` can claim:
     PENDING, routed to one of their groups, no individual assignment yet,
@@ -187,9 +200,7 @@ def claimable_approvals(queryset, user):
         status=Approval_Status_Type.PENDING,
         group_assignments__group_id__in=[g.id for g in user_groups],
         approver_assignments__isnull=True,
-    ).exclude(
-        responses__approver=user,
-    ).distinct()
+    ).annotate(_answered=_answered_by(user)).exclude(_answered=True).distinct()
     own_barred = [r.pk for r in qs.filter(requested_by=user)
                   if not self_approval_permitted(r, user)]
     return qs.exclude(pk__in=own_barred) if own_barred else qs
@@ -204,18 +215,29 @@ def pending_approvals_for(queryset, user, tenant=None):
     endpoint and the "Needs you" list. ``tenant``: whose groups count (default: the
     request's / the user's home tenant)."""
     from django.db.models import Exists, OuterRef, Q
-    from Tracker.models import ApproverAssignment
+    from Tracker.models import ApprovalDecision, ApprovalResponse, ApproverAssignment
     user_groups = user.get_tenant_groups(tenant) if hasattr(user, 'get_tenant_groups') else []
+    group_ids = [g.id for g in user_groups]
     mine = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
         approval_request=OuterRef('pk'), user=user)
-    others = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
-        approval_request=OuterRef('pk')).exclude(user=user)
+    # Claimed = another member of my group took it (Claim) or answered it — not any other
+    # assignment: a named or role approver on the request hid it from every group member,
+    # common with the default templates (approvals hunt 2026-12-09, A3).
+    claimed = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
+        approval_request=OuterRef('pk'),
+        assignment_source=ApproverAssignmentSource.CLAIMED,
+        user__user_roles__group_id__in=group_ids).exclude(user=user)
+    answered_by_mate = (ApprovalResponse.objects  # tenant-safe: correlated to a tenant-scoped request
+                        .filter(approval_request=OuterRef('pk'),
+                                approver__user_roles__group_id__in=group_ids)
+                        .exclude(approver=user).exclude(decision=ApprovalDecision.WITHDRAWN))
     qs = (queryset.filter(status=Approval_Status_Type.PENDING)
-          .annotate(_mine=Exists(mine), _others=Exists(others))
-          .filter(Q(_mine=True) | Q(group_assignments__group_id__in=[g.id for g in user_groups]))
-          # Routed to a group I'm in, but claimed by someone else: theirs now.
-          .exclude(Q(_mine=False) & Q(_others=True))
-          .exclude(responses__approver=user).distinct())
+          .annotate(_mine=Exists(mine), _claimed=Exists(claimed),
+                    _mate_answered=Exists(answered_by_mate), _answered=_answered_by(user))
+          .filter(Q(_mine=True) | Q(group_assignments__group_id__in=group_ids))
+          # Routed to a group I'm in, but taken by someone else in it: theirs now.
+          .exclude(Q(_mine=False) & (Q(_claimed=True) | Q(_mate_answered=True)))
+          .exclude(_answered=True).distinct())
     own_undecidable = [a.pk for a in qs.filter(requested_by=user)
                        if not self_approval_permitted(a, user)]
     if own_undecidable:
@@ -284,11 +306,8 @@ def create_approval_from_template(
         )
 
     if template.auto_assign_by_role:
-        role_users = User.objects.filter(
-            user_roles__group__name=template.auto_assign_by_role,
-            user_roles__group__tenant=tenant,
-        )
-        for user in role_users:
+        from Tracker.services.core.tenant_membership import active_role_members
+        for user in active_role_members(tenant, template.auto_assign_by_role):
             add_approver(
                 approval,
                 user,
@@ -472,7 +491,7 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
         # Lazy import to avoid a circular dependency with change_control
         # services (which import from core).
         from Tracker.services.change_control.process_change import (
-            approve_pcr, reject_pcr, PcrRebaseConflict,
+            approve_pcr, reject_pcr, PcrOutOfDate,
             resolve_change_control_mode,
         )
         approver = request.get_primary_approver()
@@ -486,18 +505,16 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
                     obj, user=approver,
                     mode=resolve_change_control_mode(obj.tenant),
                 )
-            except PcrRebaseConflict:
-                # Baseline shifted while signatures were being collected.
+            except PcrOutOfDate:
+                # The routing moved on while signatures were being collected.
                 # Roll BOTH the PCR back to UNDER_REVIEW and the
                 # ApprovalRequest back to PENDING — leaving the AR at
                 # APPROVED would let the REGULATED `/approve/` gate
                 # immediately re-fire `approve_pcr` and loop on the
-                # same conflict with no escape path for the engineer.
-                # Resetting the AR forces a fresh approval cycle once
-                # the rebase is resolved manually, which is also the
-                # right audit outcome since signatures collected
-                # against the prior baseline shouldn't carry over to a
-                # different proposed intent.
+                # same refusal with no escape path for the engineer.
+                # Its author brings it up to date (a fresh draft on the
+                # current routing), which withdraws the signatures given:
+                # they were collected against the prior baseline.
                 obj.status = obj.Status.UNDER_REVIEW
                 obj.save(update_fields=['status', 'updated_at'])
                 request.status = Approval_Status_Type.PENDING
@@ -644,6 +661,7 @@ def submit_approval_response(
     ip_address: str | None = None,
     require_signature: bool = False,
     decided_at=None,
+    delegate_to=None,
 ) -> ApprovalResponse:
     """Record an approval decision with signature capture + password
     re-auth. After creating the response, recomputes the parent
@@ -660,7 +678,29 @@ def submit_approval_response(
         ValidationError: duplicate response, self-approval not permitted
             (or insufficient justification), a rejection without a reason, a
             missing signature, or password verification failed or throttled.
+
+    A DELEGATED decision hands the approver's place to `delegate_to` (required) through
+    delegate_approval — it is never a final answer: recorded as one, it was dropped on the
+    floor with nobody assigned, and a group-only ALL_REQUIRED request then APPROVED with
+    no approval (approvals hunt 2026-12-09, A5).
     """
+    if decision == ApprovalDecision.DELEGATED:
+        from Tracker.services.core.tenant_membership import active_staff
+        delegatee_id = getattr(delegate_to, 'pk', delegate_to)
+        delegatee = (active_staff(approval_request.tenant_id).filter(pk=delegatee_id).first()
+                     if delegatee_id else None)
+        if delegatee is None:
+            raise ValidationError("Choose who to delegate this approval to — someone on staff here.")
+        if delegatee.pk == getattr(approver, 'pk', None):
+            raise ValidationError("You can't delegate an approval to yourself.")
+        if approval_request.responses.filter(approver=approver).exclude(
+                decision=ApprovalDecision.WITHDRAWN).exists():
+            raise ValidationError("You have already responded to this request.")
+        response = (approval_request.responses.filter(approver=approver).first()
+                    or ApprovalResponse(tenant=approval_request.tenant,
+                                        approval_request=approval_request, approver=approver))
+        return delegate_approval(response, delegatee, (comments or '').strip())
+
     sequential = approval_request.sequence_type == SequenceTypes.SEQUENTIAL
     claim_group = None
     stage_before = None
@@ -832,15 +872,48 @@ def withdraw_approval_request(request: ApprovalRequest, user, reason: str) -> Ap
             tenant=request.tenant, content_type=ContentType.objects.get_for_model(ApprovalRequest),
             object_id=request.id, field_name='status', old_value=Approval_Status_Type.PENDING,
             new_value=Approval_Status_Type.CANCELLED, reason=reason, edited_by=user)
-        obj = request.content_object
-        if type(obj).__name__ == 'Documents' and obj.status == 'UNDER_REVIEW':
-            obj.status = 'DRAFT'
-            obj.save(update_fields=['status'])
-        # A withdrawn life-limit extension: the asked-for limit drops.
-        if type(obj).__name__ == 'LifeTracking' and request.approval_type == 'LIFE_LIMIT_EXTENSION':
-            from Tracker.services.life_tracking.extension import decided
-            decided(obj, request, approved=False)
+        revert = _REVERT_ON_WITHDRAW.get(type(request.content_object).__name__)
+        if revert is not None:
+            revert(request.content_object, request)
     return request
+
+
+# What a withdrawn request gives back to the thing it asked about: back to where it can
+# be edited and submitted again. One rule per content type — a Process stayed PENDING_
+# APPROVAL and a PCR stayed SUBMITTED, both stuck, when only documents and life limits
+# were handled (approvals hunt 2026-12-09, A7).
+
+def _revert_document(obj, request) -> None:
+    if obj.status == 'UNDER_REVIEW':
+        obj.status = 'DRAFT'
+        obj.save(update_fields=['status'])
+
+
+def _revert_life_tracking(obj, request) -> None:
+    # A withdrawn life-limit extension: the asked-for limit drops.
+    if request.approval_type == 'LIFE_LIMIT_EXTENSION':
+        from Tracker.services.life_tracking.extension import decided
+        decided(obj, request, approved=False)
+
+
+def _revert_process(obj, request) -> None:
+    if obj.status == 'PENDING_APPROVAL':
+        obj.status = 'DRAFT'
+        obj.save(update_fields=['status', 'updated_at'])
+
+
+def _revert_pcr(obj, request) -> None:
+    if obj.status in ('SUBMITTED', 'UNDER_REVIEW'):
+        obj.status = 'DRAFT'
+        obj.save(update_fields=['status', 'updated_at'])
+
+
+_REVERT_ON_WITHDRAW = {
+    'Documents': _revert_document,
+    'LifeTracking': _revert_life_tracking,
+    'Processes': _revert_process,
+    'ProcessChangeRequest': _revert_pcr,
+}
 
 
 def delegate_approval(response: ApprovalResponse, delegatee, reason: str):

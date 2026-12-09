@@ -18,30 +18,15 @@ import { getCookie } from "@/lib/utils";
 type Artifact = "process-change-requests" | "process-change-orders" | "process-change-notices";
 
 /**
- * Conflict surfaced by the PCR approve endpoint when the draft can't be
- * lifted onto the current baseline (another PCR approved an overlapping
- * change while this PCR was open). Thrown as a typed error so the UI
- * can render the structured conflict list instead of a string.
+ * The change's routing moved on since it was proposed (another change shipped):
+ * approving a PCR or implementing its PCO answers 409 `{detail, code: "out_of_date"}`.
+ * Thrown as a typed error so the UI can offer "Bring up to date" — the author redoes the
+ * change on a fresh draft of the current routing (user ruling 2026-12-09).
  */
-export type RebaseConflict = {
-    detail: string;
-    baseline_version_id: string;
-    current_approved_id: string;
-    conflicts: Array<{
-        step_identity_id: string;
-        step_name: string;
-        field: string;
-        intent_value: unknown;
-        approved_value: unknown;
-    }>;
-};
-
-export class PcrRebaseConflictError extends Error {
-    readonly conflict: RebaseConflict;
-    constructor(conflict: RebaseConflict) {
-        super(conflict.detail);
-        this.name = "PcrRebaseConflictError";
-        this.conflict = conflict;
+export class PcrOutOfDateError extends Error {
+    constructor(detail: string) {
+        super(detail);
+        this.name = "PcrOutOfDateError";
     }
 }
 
@@ -56,10 +41,10 @@ async function post(artifact: Artifact, id: string, action: string, body?: unkno
         },
         body: body ? JSON.stringify(body) : "{}",
     });
-    if (r.status === 409 && artifact === "process-change-requests" && action === "approve") {
-        const conflict = (await r.json().catch(() => null)) as RebaseConflict | null;
-        if (conflict && Array.isArray(conflict.conflicts)) {
-            throw new PcrRebaseConflictError(conflict);
+    if (r.status === 409) {
+        const body = (await r.clone().json().catch(() => null)) as { detail?: string; code?: string } | null;
+        if (body?.code === "out_of_date") {
+            throw new PcrOutOfDateError(body.detail ?? "The routing changed since this was proposed.");
         }
     }
     if (!r.ok) {
@@ -99,17 +84,22 @@ function makeInvalidator(qc: ReturnType<typeof useQueryClient>) {
 export type ApprovePcrResponse = {
     pcr?: Record<string, unknown>;
     pco?: Record<string, unknown>;
-    rebase?: {
-        rebased: boolean;
-        previous_draft_id?: string | null;
-        new_draft_id?: string | null;
-    };
 };
 
 export function useApprovePcr() {
     const qc = useQueryClient();
     return useMutation<ApprovePcrResponse, Error, { id: string }>({
         mutationFn: ({ id }) => post("process-change-requests", id, "approve") as Promise<ApprovePcrResponse>,
+        onSuccess: makeInvalidator(qc),
+    });
+}
+
+/** Re-anchor the change on the current routing: a fresh draft, the earlier proposal kept
+ *  beside it, and the change sent for approval again. */
+export function useBringPcrUpToDate() {
+    const qc = useQueryClient();
+    return useMutation<unknown, Error, { id: string }>({
+        mutationFn: ({ id }) => post("process-change-requests", id, "bring_up_to_date"),
         onSuccess: makeInvalidator(qc),
     });
 }

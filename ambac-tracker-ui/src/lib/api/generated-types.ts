@@ -21184,6 +21184,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/process-change-requests/{id}/bring_up_to_date/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Re-anchor the change on the current approved routing: a fresh draft from it, the earlier proposal kept in previous_change_diff for the author to re-make, and the change sent for approval again. */
+        post: operations["api_process_change_requests_bring_up_to_date_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/process-change-requests/{id}/cancel/": {
         parameters: {
             query?: never;
@@ -35621,6 +35638,9 @@ export interface components {
             draft_process_version?: string | null;
             /** @description Structured diff between target_process and draft_process_version, populated at submit time. */
             proposed_change_diff?: unknown;
+            /** @description The diff this change proposed before it was brought up to date. */
+            readonly previous_change_diff: unknown;
+            readonly out_of_date: boolean;
             /** @description A deviation for named work orders, not a new baseline. */
             is_temporary?: boolean;
             /**
@@ -80413,6 +80433,16 @@ export interface operations {
                     };
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
         };
     };
     api_process_change_orders_mark_approved_create: {
@@ -80646,6 +80676,38 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    api_process_change_requests_bring_up_to_date_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Process Change Request. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessChangeRequest"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

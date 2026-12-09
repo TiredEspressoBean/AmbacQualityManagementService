@@ -128,6 +128,8 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         'approve': ['change_processchangerequest', 'change_processes'],
         'reject': ['change_processchangerequest', 'change_processes'],
         'cancel': ['change_processchangerequest'],
+        # The author redoes the change on the current routing: editing the request.
+        'bring_up_to_date': ['change_processchangerequest'],
         # Extending a temporary change raises a new PCR, so it is raising a request.
         'extend': ['add_processchangerequest'],
         # Moving a work order off a deviation re-points its parts, as a migration does.
@@ -138,7 +140,7 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     # CRUD gate so `action_permissions` is the sole gate. `propose` is NOT exempt:
     # it genuinely creates a PCR, so add_processchangerequest is the right gate.
     crud_exempt_actions = {'submit', 'approve', 'reject', 'cancel', 'extend',
-                           'return_to_baseline'}
+                           'return_to_baseline', 'bring_up_to_date'}
 
     def update(self, request, *args, **kwargs):
         # PATCH comes through here too (partial_update -> update).
@@ -213,8 +215,8 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         """Engineer entry point — fork a DRAFT and create a linked PCR row.
 
         Multiple open PCRs against the same target_process are allowed —
-        conflicts between drafts are resolved at approval time by the
-        rebase service (see `services/change_control/rebase.py`).
+        one whose routing moved on is refused at approval until its author
+        brings it up to date (see `services/change_control/rebase.py`).
         """
         from Tracker.services.change_control.process_change import propose_process_change
         from Tracker.models import Processes
@@ -273,7 +275,7 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     )
     @action(detail=True, methods=['post'], url_path='approve')
     def approve(self, request, pk=None):
-        from Tracker.services.change_control.process_change import PcrRebaseConflict
+        from Tracker.services.change_control.process_change import PcrOutOfDate
         from Tracker.services.change_control.process_change import ChangeControlMode
         pcr = self.get_object()
         mode = _resolve_mode(request)
@@ -315,45 +317,21 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                     'pco': ProcessChangeOrderSerializer(
                         existing_pco, context=self.get_serializer_context(),
                     ).data,
-                    'rebase': {'rebased': False},
                     'idempotent': True,
                 })
 
         try:
             pco = approve_pcr(pcr, user=request.user, mode=mode)
+        except PcrOutOfDate as exc:
+            # Before ValueError: it is one. The routing moved on since this was
+            # proposed; the author brings it up to date (user ruling 2026-12-09).
+            return Response({'detail': str(exc), 'code': 'out_of_date'},
+                            status=status.HTTP_409_CONFLICT)
         except ValueError as exc:
             return _bad_request(exc)
-        except PcrRebaseConflict as exc:
-            return Response(
-                {
-                    'detail': (
-                        'This PCR conflicts with changes that were approved '
-                        'while it was open. Resolve the conflicting fields '
-                        'and re-submit.'
-                    ),
-                    'baseline_version_id': exc.conflict.baseline_version_id,
-                    'current_approved_id': exc.conflict.current_approved_id,
-                    'conflicts': [
-                        {
-                            'step_identity_id': c.step_identity_id,
-                            'step_name': c.step_name,
-                            'field': c.field,
-                            'intent_value': c.intent_value,
-                            'approved_value': c.approved_value,
-                        }
-                        for c in exc.conflict.conflicts
-                    ],
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
         return Response({
             'pcr': self.get_serializer(pcr).data,
             'pco': ProcessChangeOrderSerializer(pco, context=self.get_serializer_context()).data,
-            # When the rebase actually moved the draft onto a newer
-            # baseline (not a no-op), surface the metadata so the UI
-            # can toast "your draft was re-anchored." `_rebase_metadata`
-            # is attached by `approve_pcr` after rebase.
-            'rebase': getattr(pco, '_rebase_metadata', {'rebased': False}),
         })
 
     @extend_schema(
@@ -367,6 +345,24 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         payload.is_valid(raise_exception=True)
         try:
             reject_pcr(pcr, user=request.user, reason=payload.validated_data['reason'])
+        except ValueError as exc:
+            return _bad_request(exc)
+        pcr.refresh_from_db()
+        return Response(self.get_serializer(pcr).data)
+
+    @extend_schema(
+        request=None,
+        responses={200: ProcessChangeRequestSerializer, 400: OpenApiTypes.OBJECT},
+        description=("Re-anchor the change on the current approved routing: a fresh draft "
+                     "from it, the earlier proposal kept in previous_change_diff for the "
+                     "author to re-make, and the change sent for approval again."),
+    )
+    @action(detail=True, methods=['post'], url_path='bring_up_to_date')
+    def bring_up_to_date(self, request, pk=None):
+        from Tracker.services.change_control.rebase import bring_pcr_up_to_date
+        pcr = self.get_object()
+        try:
+            bring_pcr_up_to_date(pcr, user=request.user)
         except ValueError as exc:
             return _bad_request(exc)
         pcr.refresh_from_db()
@@ -701,7 +697,7 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                 'pco': ProcessChangeOrderSerializer(),
                 'pcn': ProcessChangeNoticeSerializer(),
             },
-        ), 400: OpenApiTypes.OBJECT},
+        ), 400: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT},
     )
     @action(detail=True, methods=['post'], url_path='implement')
     def implement(self, request, pk=None):
@@ -710,6 +706,7 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         payload.is_valid(raise_exception=True)
         mode = _resolve_mode(request)
         from Tracker.services.change_control.part_remap import StrandedPartsNeedResolution
+        from Tracker.services.change_control.process_change import PcrOutOfDate
         try:
             pcn = implement_pco(
                 pco,
@@ -723,6 +720,10 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         except StrandedPartsNeedResolution as exc:
             # 400 with the stranded list so the picker can prompt for resolutions.
             return Response({'detail': str(exc), 'stranded': exc.stranded}, status=400)
+        except PcrOutOfDate as exc:
+            # The routing moved on since this was approved (user ruling 2026-12-09).
+            return Response({'detail': str(exc), 'code': 'out_of_date'},
+                            status=status.HTTP_409_CONFLICT)
         except ValueError as exc:
             return _bad_request(exc)
         pco.refresh_from_db()

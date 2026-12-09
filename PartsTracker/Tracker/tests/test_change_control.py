@@ -17,6 +17,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from Tracker.models import (
+    ApprovalRequest,
     ApprovalTemplate,
     Approval_Type,
     ArtifactSequence,
@@ -439,13 +440,14 @@ class PcrParallelOpenTestCase(TenantTestCase):
 # ---------------------------------------------------------------------------
 
 class PcrRebaseTestCase(TenantTestCase):
-    """Two PCRs against the same process: the second is rebased onto the
-    first's approved version at approval time, with conflict detection
-    on overlapping field changes.
+    """Two PCRs against the same process. Once one ships, the other no longer applies
+    to the routing as proposed: approving or implementing it is refused until its
+    author brings it up to date — a fresh draft on the current routing, the earlier
+    proposal kept beside it (user ruling 2026-12-09; nothing is replayed).
 
-    The rebase scenarios require real draft Process versions with their
-    own Steps — built via `propose_process_change` so the fork chain is
-    populated (target → draft, with `previous_version` linking back).
+    The scenarios require real draft Process versions with their own Steps — built via
+    `propose_process_change` so the fork chain is populated (target → draft, with
+    `previous_version` linking back).
     """
 
     def setUp(self):
@@ -518,86 +520,46 @@ class PcrRebaseTestCase(TenantTestCase):
             mode=ChangeControlMode.SIMPLIFIED,
         )
 
-    def test_disjoint_edits_both_approve_cleanly(self):
-        # PCR-A edits Cleaning.description; PCR-B edits Milling.description.
-        # Different steps → no overlap. PCR-A implements (new baseline),
-        # then PCR-B rebases onto the new baseline and approves.
-        cleaning_identity = self.cleaning.identity_id
-        milling_identity = self.milling.identity_id
-
-        pcr_a, draft_a = self._propose(title='PCR-A')
-        self._edit_step_on_draft(
-            draft_a, cleaning_identity, description='Updated cleaning notes',
-        )
-        pcr_b, draft_b = self._propose(title='PCR-B')
-        self._edit_step_on_draft(
-            draft_b, milling_identity, description='Updated milling notes',
-        )
-
-        self._approve_and_implement(pcr_a)
-        # PCR-A's draft is now the new APPROVED baseline.
-
-        submit_pcr(pcr_b, user=self.user_a)
-        # Rebase should detect no overlap and lift PCR-B's intent onto
-        # the new baseline silently.
-        approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
-
-        pcr_b.refresh_from_db()
-        self.assertEqual(pcr_b.status, ProcessChangeRequest.Status.APPROVED)
-
-    def test_overlapping_edits_block_second_approval(self):
-        # Both PCRs edit Cleaning.description. PCR-A implements first;
-        # PCR-B's approval surfaces a RebaseConflict because the same
-        # field was modified by both.
-        from Tracker.services.change_control.process_change import (
-            PcrRebaseConflict,
-        )
-        cleaning_identity = self.cleaning.identity_id
-
-        pcr_a, draft_a = self._propose(title='PCR-A')
-        self._edit_step_on_draft(
-            draft_a, cleaning_identity, description='Cleaning A',
-        )
-        pcr_b, draft_b = self._propose(title='PCR-B')
-        self._edit_step_on_draft(
-            draft_b, cleaning_identity, description='Cleaning B',
-        )
-
-        self._approve_and_implement(pcr_a)
-
-        submit_pcr(pcr_b, user=self.user_a)
-        with self.assertRaises(PcrRebaseConflict) as ctx:
-            approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
-
-        conflict = ctx.exception.conflict
-        self.assertEqual(len(conflict.conflicts), 1)
-        c = conflict.conflicts[0]
-        self.assertEqual(c.step_identity_id, str(cleaning_identity))
-        self.assertEqual(c.field, 'description')
-
-    def test_a_gate_change_rebases_onto_the_new_baseline(self):
-        # PCR-B adds QA sign-off to Milling; PCR-A edits Cleaning and ships first, so
-        # B rebases. The gate change is not a Steps field: rebasing it used to pass
-        # 'gate:qa_signoff' to create_new_step_version and crash.
-        from Tracker.services.mes.step_gates import rows_of, set_step_gates
+    def test_approval_is_refused_once_another_change_shipped(self):
+        from Tracker.services.change_control.process_change import PcrOutOfDate
         pcr_a, draft_a = self._propose(title='PCR-A')
         self._edit_step_on_draft(draft_a, self.cleaning.identity_id, description='Cleaning A')
         pcr_b, draft_b = self._propose(title='PCR-B')
         self._edit_step_on_draft(draft_b, self.milling.identity_id, description='Milling B')
-        milling_b = ProcessStep.objects.get(process=draft_b,
-                                            step__identity_id=self.milling.identity_id).step
-        set_step_gates(milling_b, rows_of(milling_b) + [{'gate': 'qa_signoff', 'qa_assurance': 'PASSWORD'}])
 
         self._approve_and_implement(pcr_a)
         submit_pcr(pcr_b, user=self.user_a)
-        approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
-
+        with self.assertRaisesMessage(PcrOutOfDate, "bring the change up to date"):
+            approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
         pcr_b.refresh_from_db()
-        rebased = ProcessStep.objects.get(process=pcr_b.draft_process_version,
-                                          step__identity_id=self.milling.identity_id).step
-        self.assertTrue(rebased.requires_qa_signoff)
-        self.assertEqual(rebased.qa_signoff_assurance, 'PASSWORD')
-        self.assertEqual(rebased.description, 'Milling B')
+        self.assertEqual(pcr_b.status, ProcessChangeRequest.Status.SUBMITTED)
+
+    def test_bringing_it_up_to_date_keeps_the_old_proposal_on_a_fresh_draft(self):
+        from Tracker.services.change_control.rebase import bring_pcr_up_to_date
+        pcr_a, draft_a = self._propose(title='PCR-A')
+        self._edit_step_on_draft(draft_a, self.cleaning.identity_id, description='Cleaning A')
+        pcr_b, draft_b = self._propose(title='PCR-B')
+        self._edit_step_on_draft(draft_b, self.cleaning.identity_id, description='Cleaning B')
+        self._approve_and_implement(pcr_a)
+        submit_pcr(pcr_b, user=self.user_a)
+        pcr_b.refresh_from_db()
+        proposed = pcr_b.proposed_change_diff
+
+        bring_pcr_up_to_date(pcr_b, user=self.user_a)
+        pcr_b.refresh_from_db()
+        draft_b.refresh_from_db()
+        current = Processes.objects.get(pk=draft_a.pk)
+        self.assertEqual(pcr_b.target_process_id, current.pk)
+        self.assertEqual(pcr_b.draft_process_version.previous_version_id, current.pk)
+        self.assertTrue(draft_b.archived)
+        self.assertEqual(pcr_b.previous_change_diff, proposed)
+        self.assertEqual(pcr_b.status, ProcessChangeRequest.Status.SUBMITTED)
+        # Made again on the fresh draft, it approves on the routing as it stands.
+        self._edit_step_on_draft(pcr_b.draft_process_version, self.cleaning.identity_id,
+                                 description='Cleaning B')
+        approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        pcr_b.refresh_from_db()
+        self.assertEqual(pcr_b.status, ProcessChangeRequest.Status.APPROVED)
 
     def _wire_baseline(self):
         """Cleaning → Milling → Done (DEFAULT), plus a Milling → Cleaning rework
@@ -649,28 +611,6 @@ class PcrRebaseTestCase(TenantTestCase):
         self.assertEqual(removed['to_step_identity'], str(self.cleaning.identity_id))
         self.assertTrue(diff_has_changes(diff))
 
-    def test_rebase_removes_a_connection_off_a_step_edited_in_the_same_draft(self):
-        # PCR-B edits Cleaning (a new version on its draft) and takes out the rework
-        # loop into it; PCR-A edits Milling and ships first, so B rebases. The removed
-        # edge's row ids are the BASELINE's, which B's draft can't resolve once
-        # Cleaning was versioned there — the removal used to be silently skipped.
-        from Tracker.models import StepEdge
-        self._wire_baseline()
-        pcr_a, draft_a = self._propose(title='PCR-A')
-        self._edit_step_on_draft(draft_a, self.milling.identity_id, description='Milling A')
-        pcr_b, draft_b = self._propose(title='PCR-B')
-        self._edit_step_on_draft(draft_b, self.cleaning.identity_id, description='Cleaning B')
-        StepEdge.objects.filter(process=draft_b, edge_type='ALTERNATE').delete()
-
-        self._approve_and_implement(pcr_a)
-        submit_pcr(pcr_b, user=self.user_a)
-        approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
-
-        pcr_b.refresh_from_db()
-        rebased = pcr_b.draft_process_version
-        self.assertFalse(StepEdge.objects.filter(process=rebased, edge_type='ALTERNATE').exists())
-        self.assertEqual(StepEdge.objects.filter(process=rebased, edge_type='DEFAULT').count(), 2)
-
     def test_single_pcr_approves_with_no_rebase(self):
         # Sanity: when there's nothing to rebase against, approval is
         # the normal flow. Refresh-from-db inside approve_pcr was the
@@ -684,52 +624,45 @@ class PcrRebaseTestCase(TenantTestCase):
         pcr.refresh_from_db()
         self.assertEqual(pcr.status, ProcessChangeRequest.Status.APPROVED)
 
-    def test_approved_sibling_blocks_second_approval_pre_implement(self):
-        # The Maria/Jen story: PCR-A and PCR-B both fork from the same
-        # baseline and edit Cleaning.description differently. PCR-A
-        # approves (no rebase needed — baseline hasn't shifted). Then
-        # PCR-B comes up for approval BEFORE PCR-A's PCO has been
-        # implemented. Without the approved-sibling check this used to
-        # sail through, leaving the implementation order to silently
-        # decide whose value won. With it, PCR-B's approval raises
-        # `PcrRebaseConflict` against the sibling's intended diff so a
-        # human reconciles before either ships.
-        from Tracker.services.change_control.process_change import (
-            PcrRebaseConflict,
-        )
-        cleaning_identity = self.cleaning.identity_id
-
+    def test_a_stale_approved_change_is_refused_at_implement_then_brought_up_to_date(self):
+        # Both approved before either ships (approved siblings no longer block each
+        # other). A ships; B's implementation would overwrite it, so it's refused. B is
+        # brought up to date — back to SUBMITTED with a new approval request, its order
+        # back to DRAFT — made again, re-approved, and implemented.
+        from Tracker.models import ProcessChangeOrder
+        from Tracker.services.change_control.process_change import PcrOutOfDate
+        from Tracker.services.change_control.rebase import bring_pcr_up_to_date
         pcr_a, draft_a = self._propose(title='PCR-A')
-        self._edit_step_on_draft(
-            draft_a, cleaning_identity, description='Cleaning A intent',
-        )
+        self._edit_step_on_draft(draft_a, self.cleaning.identity_id, description='Cleaning A')
         pcr_b, draft_b = self._propose(title='PCR-B')
-        self._edit_step_on_draft(
-            draft_b, cleaning_identity, description='Cleaning B intent',
-        )
-
-        # Approve PCR-A only — do NOT implement. This is the gap the
-        # earlier rebase code missed: baseline is still v1, no shift
-        # has happened in the version chain.
+        self._edit_step_on_draft(draft_b, self.cleaning.identity_id, description='Cleaning B')
         submit_pcr(pcr_a, user=self.user_a)
-        approve_pcr(pcr_a, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
-        pcr_a.refresh_from_db()
-        self.assertEqual(pcr_a.status, ProcessChangeRequest.Status.APPROVED)
-
+        pco_a = approve_pcr(pcr_a, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
         submit_pcr(pcr_b, user=self.user_a)
-        with self.assertRaises(PcrRebaseConflict) as ctx:
-            approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        pco_b = approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        implement_pco(pco_a, user=self.user_b, mode=ChangeControlMode.SIMPLIFIED,
+                      migration_disposition=ProcessChangeMigrationDisposition.KEEP_ALL)
 
-        conflict = ctx.exception.conflict
-        self.assertEqual(len(conflict.conflicts), 1)
-        c = conflict.conflicts[0]
-        self.assertEqual(c.step_identity_id, str(cleaning_identity))
-        self.assertEqual(c.field, 'description')
-        # The sibling's intent value is what the dialog surfaces as
-        # "current approved" — points the approver at the other PCR's
-        # claim so they can reconcile.
-        self.assertEqual(c.intent_value, 'Cleaning B intent')
-        self.assertEqual(c.approved_value, 'Cleaning A intent')
+        with self.assertRaises(PcrOutOfDate):
+            implement_pco(pco_b, user=self.user_b, mode=ChangeControlMode.SIMPLIFIED,
+                          migration_disposition=ProcessChangeMigrationDisposition.KEEP_ALL)
+
+        bring_pcr_up_to_date(pcr_b, user=self.user_a)
+        pcr_b.refresh_from_db()
+        pco_b.refresh_from_db()
+        self.assertEqual(pcr_b.status, ProcessChangeRequest.Status.SUBMITTED)
+        self.assertEqual(pco_b.status, ProcessChangeOrder.Status.DRAFT)
+        self.assertEqual(pco_b.draft_process_version_id, pcr_b.draft_process_version_id)
+        self.assertTrue(ApprovalRequest.objects.filter(object_id=str(pcr_b.id),
+                                                       status='PENDING').exists())
+
+        self._edit_step_on_draft(pcr_b.draft_process_version, self.cleaning.identity_id,
+                                 description='Cleaning B on A')
+        pco_b = approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        implement_pco(pco_b, user=self.user_b, mode=ChangeControlMode.SIMPLIFIED,
+                      migration_disposition=ProcessChangeMigrationDisposition.KEEP_ALL)
+        pco_b.refresh_from_db()
+        self.assertEqual(pco_b.status, ProcessChangeOrder.Status.IMPLEMENTED)
 
     def test_approved_sibling_with_disjoint_edits_does_not_block(self):
         # PCR-A and PCR-B both forked from the same baseline but edit

@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useProcessChangeRequest } from "@/hooks/useProcessChangeRequest";
 import { PcrDiffViewer, type ProcessDiff } from "@/components/change-control/PcrDiffViewer";
 import { PcrActions } from "@/components/change-control/PcrActions";
+import { PcrOutOfDateDialog } from "@/components/change-control/PcrConflictDialog";
 import { ApprovalSignaturePanel } from "@/components/approval/ApprovalSignaturePanel";
-import { FileEdit, Send } from "lucide-react";
+import { AlertTriangle, FileEdit, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { SubmitPcrDialog } from "@/components/change-control/SubmitPcrDialog";
 import { TemporaryChangeCard, type TemporaryInfo } from "@/components/change-control/TemporaryChangeCard";
@@ -27,6 +28,11 @@ type PcrRow = {
     target_process_name?: string;
     draft_process_version?: string | null;
     proposed_change_diff?: ProcessDiff | null;
+    /** What it proposed before it was brought up to date onto a newer routing. */
+    previous_change_diff?: ProcessDiff | Record<string, never> | null;
+    /** The routing moved on since this was proposed: it can't be approved or carried out
+     *  until it is brought up to date. */
+    out_of_date?: boolean;
     created_at?: string;
     created_by_username?: string | null;
     submitted_at?: string | null;
@@ -58,6 +64,7 @@ export function PcrDetailPage() {
     const { data, isLoading, error } = useProcessChangeRequest(id);
     const { has } = usePermissionSet();
     const [submitOpen, setSubmitOpen] = useState(false);
+    const [bringOpen, setBringOpen] = useState(false);
 
     if (isLoading) {
         return (
@@ -121,6 +128,22 @@ export function PcrDetailPage() {
                     </div>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
+                    {pcr.out_of_date && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3">
+                            <AlertTriangle className="h-4 w-4 text-warning" />
+                            <span className="flex-1">
+                                The routing changed since this was proposed. It can't be approved or carried
+                                out until it is brought up to date.
+                            </span>
+                            {has("change_processchangerequest") && (
+                                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setBringOpen(true)}>
+                                    <RefreshCw className="h-4 w-4 mr-2" />
+                                    Bring up to date…
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    <PcrOutOfDateDialog open={bringOpen} onOpenChange={setBringOpen} pcrId={pcr.id} />
                     <div className="grid grid-cols-2 gap-x-6 gap-y-2">
                         <div>
                             <div className="text-xs text-muted-foreground">Target process</div>
@@ -236,6 +259,24 @@ export function PcrDetailPage() {
                 contentTitle={pcr.artifact_number ?? pcr.id}
                 contentKind="Process Change Request"
             />
+
+            {/* Brought up to date onto a newer routing (user ruling 2026-12-09): nothing was
+                carried over automatically — the earlier proposal, to make again in the new
+                draft. */}
+            {pcr.previous_change_diff && Object.keys(pcr.previous_change_diff).length > 0 && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-base">Proposed before it was brought up to date</CardTitle>
+                        <CardDescription>
+                            The routing changed after this was first proposed. These are the edits it
+                            made then, against the older routing — make them again in the new draft.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <PcrDiffViewer diff={pcr.previous_change_diff as ProcessDiff} />
+                    </CardContent>
+                </Card>
+            )}
 
             <Card>
                 <CardHeader>

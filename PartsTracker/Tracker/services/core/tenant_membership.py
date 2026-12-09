@@ -131,6 +131,17 @@ def active_staff(tenant):
             .exclude(id__in=suspended))
 
 
+def active_role_members(tenant, role_name):
+    """The working staff (active_staff) in the `role_name` group of `tenant` — who a
+    template's role makes an approver. Suspended members and inactive users became
+    required approvers, so every request stalled after staff turnover (approvals hunt
+    2026-12-09, A1). A queryset of Users."""
+    tenant_id = getattr(tenant, 'pk', tenant)
+    return (active_staff(tenant_id)
+            .filter(user_roles__group__name=role_name, user_roles__group__tenant_id=tenant_id)
+            .distinct())
+
+
 def _clear_perm_cache(user, tenant):
     try:
         from Tracker.services.core.user import clear_user_permission_cache

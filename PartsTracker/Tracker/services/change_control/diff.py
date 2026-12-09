@@ -42,8 +42,9 @@ Notes:
   stays the same across versions: editing a step in a PCR draft forks a new Step
   row, and only a real change should show.
 - Substeps are grouped under their parent step's identity (`substeps` block).
-- Computing the diff is read-only. `rebase.py` re-applies a PCR's diff onto a fresh
-  draft when the approved process moved underneath it.
+- Computing the diff is read-only. Nothing replays a diff: when the approved process
+  moved underneath a PCR, its author brings it up to date (`rebase.py`) and the diff it
+  proposed before is kept beside the fresh draft (`previous_change_diff`).
 """
 from __future__ import annotations
 

@@ -8803,6 +8803,11 @@ export type ProcessChangeRequest = {
    * Structured diff between target_process and draft_process_version, populated at submit time.
    */
   unknown | undefined;
+  /**
+   * The diff this change proposed before it was brought up to date.
+   */
+  previous_change_diff: unknown;
+  out_of_date: boolean;
   is_temporary?: /**
    * A deviation for named work orders, not a new baseline.
    */
@@ -31192,6 +31197,8 @@ const ProcessChangeRequest = z.object({
   data_origin: DataOriginEnum,
   draft_process_version: z.string().uuid().nullish(),
   proposed_change_diff: z.unknown().nullish(),
+  previous_change_diff: z.unknown(),
+  out_of_date: z.boolean(),
   is_temporary: z.boolean().optional(),
   temporary_until: z.string().nullish(),
   extends_request: z.string().uuid().nullable(),
@@ -52860,6 +52867,10 @@ Lifecycle endpoints:
         status: 400,
         schema: z.object({}).partial().passthrough(),
       },
+      {
+        status: 409,
+        schema: z.object({}).partial().passthrough(),
+      },
     ],
   },
   {
@@ -53086,6 +53097,27 @@ Lifecycle endpoints:
       },
       {
         status: 409,
+        schema: z.object({}).partial().passthrough(),
+      },
+    ],
+  },
+  {
+    method: "post",
+    path: "/api/process-change-requests/:id/bring_up_to_date/",
+    alias: "api_process_change_requests_bring_up_to_date_create",
+    description: `Re-anchor the change on the current approved routing: a fresh draft from it, the earlier proposal kept in previous_change_diff for the author to re-make, and the change sent for approval again.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: ProcessChangeRequest,
+    errors: [
+      {
+        status: 400,
         schema: z.object({}).partial().passthrough(),
       },
     ],
@@ -58137,7 +58169,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
         schema: z.unknown(),
       },
     ],
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/Shifts/import-status/:task_id/",
@@ -58152,10 +58187,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: ImportStatusResponse,
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Shifts/import-template/:template_format/",
@@ -63888,7 +63920,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.array(VersionSummary),
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "get",
     path: "/api/ThreeDModels/export/:export_format/",
@@ -63918,10 +63953,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/ThreeDModels/metadata/",

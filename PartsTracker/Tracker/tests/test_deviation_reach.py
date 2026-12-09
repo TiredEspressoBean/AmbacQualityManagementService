@@ -139,6 +139,25 @@ class DeviationReachTests(TenantTestCase):
         wo.refresh_from_db()
         self.assertEqual(wo.process_id, self.v1.id)    # v1, not the current v2
 
+    def test_a_regulated_extension_can_go_for_approval(self):
+        """Approvals hunt 2026-12-09 (A8): an extension's PCO has no draft (it extends
+        the versions in force), and approve_pco demanded one — a REGULATED extension
+        could never be approved."""
+        from Tracker.services.change_control.process_change import approve_pco
+        pcr, draft = self._deviation(self.grind, 'Grind on GR-1')
+        pco = self._approved(pcr)
+        implement_pco(pco, user=self.user_a, mode=SIMPLE, selected_workorder_ids=[self.wo_v1.id],
+                      migration_disposition=ProcessChangeMigrationDisposition.MIGRATE_SELECTED)
+        ext = propose_temporary_extension(pcr, user=self.user_a,
+                                          temporary_until=self.today + timedelta(days=60),
+                                          justification='GR-2 spindle still on order')
+        submit_pcr(ext, user=self.user_a)
+        ext_pco = approve_pcr(ext, user=self.user_a, mode=ChangeControlMode.REGULATED)
+        self.assertIsNone(ext_pco.draft_process_version_id)
+        ext_pco.implementation_plan = ext_pco.implementation_plan or 'Extend the dates.'
+        ext_pco.save(update_fields=['implementation_plan'])
+        self.assertIsNotNone(approve_pco(ext_pco, user=self.user_a))
+
     def test_an_extension_moves_every_version_it_is_in_force_on(self):
         pcr, draft = self._deviation(self.grind, 'Grind on GR-1')
         pco = self._implement(pcr, ProcessChangeMigrationDisposition.MIGRATE_SELECTED,

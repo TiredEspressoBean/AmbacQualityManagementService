@@ -82,6 +82,19 @@ class ProcessChangeRequestSerializer(SecureModelMixin):
         source='extends_request.artifact_number', read_only=True, allow_null=True)
     temporary_info = serializers.SerializerMethodField()
     diff_refreshes = serializers.SerializerMethodField()
+    out_of_date = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_out_of_date(self, obj) -> bool:
+        """The routing moved on since this was proposed, while it is still to be approved
+        or carried out — its author brings it up to date (rebase.pcr_out_of_date)."""
+        if obj.status not in ('DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'):
+            return False
+        order = getattr(obj, 'order', None)
+        if obj.status == 'APPROVED' and (order is None or order.status not in ('DRAFT', 'APPROVED')):
+            return False
+        from Tracker.services.change_control.rebase import pcr_out_of_date
+        return pcr_out_of_date(obj) is not None
 
     @extend_schema_field(PcrDiffRefreshSerializer(many=True))
     def get_diff_refreshes(self, obj):
@@ -158,6 +171,8 @@ class ProcessChangeRequestSerializer(SecureModelMixin):
             'data_origin',
             'draft_process_version',
             'proposed_change_diff',
+            'previous_change_diff',
+            'out_of_date',
             'is_temporary',
             'temporary_until',
             'extends_request',
@@ -181,6 +196,8 @@ class ProcessChangeRequestSerializer(SecureModelMixin):
             'created_by',
             'updated_at',
             'data_origin',
+            # Kept by Bring up to date, never written by a client.
+            'previous_change_diff',
         ]
 
     def get_affected_workorders_count(self, obj) -> int:

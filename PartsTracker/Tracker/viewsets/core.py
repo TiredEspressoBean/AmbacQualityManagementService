@@ -2579,6 +2579,8 @@ class ApprovalRequestViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMix
                 password=request.data.get('password'),
                 ip_address=get_client_ip(request),
                 require_signature=True,
+                # A delegation names who takes it (A5): it was dropped here.
+                delegate_to=request.data.get('delegate_to'),
             )
 
             return Response(ApprovalResponseSerializer(response).data)

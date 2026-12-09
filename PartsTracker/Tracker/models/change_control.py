@@ -425,6 +425,14 @@ class ProcessChangeRequest(BaseChangeRequest):
         help_text='Structured diff between target_process and '
                   'draft_process_version, populated at submit time.',
     )
+    # What the change proposed before it was brought up to date onto a newer routing
+    # (services/change_control/rebase.bring_pcr_up_to_date): shown beside the fresh draft
+    # so the author can re-make the edits. Empty when it never was.
+    previous_change_diff = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='The diff this change proposed before it was brought up to date.',
+    )
 
     class Meta:
         verbose_name = 'Process Change Request'
@@ -436,9 +444,9 @@ class ProcessChangeRequest(BaseChangeRequest):
         ]
         constraints = []
         # Multiple open PCRs against the same target_process are
-        # permitted. Conflicts are detected at PCR approval time by
-        # comparing intent diffs against the diff that produced the
-        # current approved baseline — see
+        # permitted. One whose target is no longer the current approved
+        # version is refused at approval and implementation until its
+        # author brings it up to date — see
         # `services/change_control/rebase.py`.
 
     def __str__(self):

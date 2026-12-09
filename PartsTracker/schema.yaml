@@ -50590,6 +50590,13 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/process-change-orders/{id}/mark-approved/:
     post:
       operationId: api_process_change_orders_mark_approved_create
@@ -50920,6 +50927,39 @@ paths:
                 additionalProperties: {}
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/process-change-requests/{id}/bring_up_to_date/:
+    post:
+      operationId: api_process_change_requests_bring_up_to_date_create
+      description: 'Re-anchor the change on the current approved routing: a fresh
+        draft from it, the earlier proposal kept in previous_change_diff for the author
+        to re-make, and the change sent for approval again.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Process Change Request.
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessChangeRequest'
+          description: ''
+        '400':
           content:
             application/json:
               schema:
@@ -79186,6 +79226,12 @@ components:
           nullable: true
           description: Structured diff between target_process and draft_process_version,
             populated at submit time.
+        previous_change_diff:
+          readOnly: true
+          description: The diff this change proposed before it was brought up to date.
+        out_of_date:
+          type: boolean
+          readOnly: true
         is_temporary:
           type: boolean
           description: A deviation for named work orders, not a new baseline.
@@ -79235,6 +79281,8 @@ components:
       - is_open
       - justification
       - order_id
+      - out_of_date
+      - previous_change_diff
       - proposed_change
       - rejected_reason
       - risk_analysis

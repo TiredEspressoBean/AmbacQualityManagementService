@@ -201,22 +201,31 @@ def assign_from_template(request, template, tenant) -> None:
                 assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP)
 
     if template.auto_assign_by_role:
-        # A template without stages keeps its role in the same final stage as its groups
-        # — its role is usually one of them (a PCR's QA Manager), and a later stage of
-        # the same people would bar them from the group stage before it.
-        final = len(raw) - 1 if (legacy and raw and raw[-1].get('groups')) else len(raw)
+        from Tracker.services.core.tenant_membership import active_role_members
         group = TenantGroup.objects.filter(tenant=tenant, name=template.auto_assign_by_role).first()  # tenant-safe
+        # The role joins the stage its group is already in — staged templates as well as
+        # legacy ones (A2): a later stage of the same people barred them from their
+        # group's stage ("named elsewhere") and the request deadlocked. Saving the seeded
+        # PCR/PCO templates in the editor makes exactly this shape. A legacy template
+        # keeps its role in its groups' final stage, as before.
+        in_stage = next((i for i, s in enumerate(raw) if group is not None
+                         and str(group.id) in {str(g) for g in (s.get('groups') or [])}), None)
+        if in_stage is not None:
+            final = in_stage
+        else:
+            final = len(raw) - 1 if (legacy and raw and raw[-1].get('groups')) else len(raw)
         if template.approval_flow_type == ApprovalFlows.ALL_REQUIRED or group is None:
-            for user in User.objects.filter(user_roles__group__name=template.auto_assign_by_role,
-                                            user_roles__group__tenant=tenant).distinct():
+            for user in active_role_members(tenant, template.auto_assign_by_role):
                 ApproverAssignment.objects.get_or_create(
                     approval_request=request, user=user,
                     defaults=dict(is_required=True, sequence_order=final,
                                   assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP))
         else:
-            GroupApproverAssignment.objects.create(
-                approval_request=request, group=group, sequence_order=final,
-                assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP)
+            # Already routed to the group by its stage: once (the unique constraint).
+            GroupApproverAssignment.objects.get_or_create(
+                approval_request=request, group=group,
+                defaults=dict(sequence_order=final,
+                              assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP))
 
 
 def describe(request) -> list[dict]:

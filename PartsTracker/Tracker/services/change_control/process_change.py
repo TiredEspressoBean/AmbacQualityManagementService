@@ -208,24 +208,13 @@ def approve_pcr(
     (auto-approved + DRAFT version pre-created in SIMPLIFIED mode;
     DRAFT-only in REGULATED mode awaiting explicit author).
 
-    Performs a lazy rebase at approval time: if another PCR has been
-    approved against the same process line since this PCR was opened,
-    the draft is re-anchored against the new baseline. Non-overlapping
-    changes are carried forward automatically; overlapping field
-    changes raise a `PcrRebaseConflict` so the caller can return a
-    structured 409 with the conflicting (step, field) tuples.
-
-    Rebase metadata (when the draft was actually re-anchored) is
-    attached to the returned PCO as `_rebase_metadata` so the viewset
-    can surface a "your draft was re-anchored" notice without changing
-    the return signature.
+    A change whose routing moved on since it was proposed (another change shipped)
+    is refused: its author brings it up to date — a fresh draft on the current
+    routing — and it is approved on that (user ruling 2026-12-09; nothing is replayed).
 
     Raises:
         ValueError: PCR is not in SUBMITTED or UNDER_REVIEW status.
-        PcrRebaseConflict: the PCR conflicts with intervening approved
-            changes and cannot be lifted onto the current baseline. The
-            engineer must reconcile manually before approval can
-            proceed. Exception carries the conflict list.
+        PcrOutOfDate: the PCR's target is no longer the current approved version.
     """
     valid_pre_states = (
         ProcessChangeRequest.Status.SUBMITTED,
@@ -236,74 +225,58 @@ def approve_pcr(
             f"Cannot approve PCR with status {pcr.status}. "
             f"Must be SUBMITTED or UNDER_REVIEW."
         )
-
-    from Tracker.services.change_control.rebase import (
-        rebase_pcr_draft,
-        RebaseConflict,
-        RebaseSuccess,
-    )
+    from Tracker.services.change_control.rebase import pcr_out_of_date
+    stale = pcr_out_of_date(pcr)
+    if stale:
+        raise PcrOutOfDate(stale)
 
     with transaction.atomic():
-        rebase_result = rebase_pcr_draft(pcr, user=user)
-        if isinstance(rebase_result, RebaseConflict):
-            raise PcrRebaseConflict(rebase_result)
-
-        # `pcr.draft_process_version` may have been swapped if the
-        # rebase produced a fresh DRAFT. Refresh in case.
-        pcr.refresh_from_db()
-
         pcr.status = ProcessChangeRequest.Status.APPROVED
         pcr.save(update_fields=['status', 'updated_at'])
 
-        # Resolve any still-PENDING ApprovalRequests for this PCR.
-        # The SIMPLIFIED single-click path approves the PCR without
-        # the AR ever transitioning, which used to leave a PENDING AR
-        # dangling in approvers' inboxes forever. In the REGULATED
-        # cascade path the AR is already APPROVED (terminal) and is
-        # left untouched. `.update()` deliberately bypasses signals so
-        # the approval cascade doesn't re-fire on this bookkeeping.
-        from django.contrib.contenttypes.models import ContentType
-        from Tracker.models import Approval_Status_Type
-        pcr_ct = ContentType.objects.get_for_model(ProcessChangeRequest)
-        # tenant-safe: .objects auto-scopes to the request tenant; further bound to this PCR via object_id
-        ApprovalRequest.objects.filter(archived=False,
-            content_type=pcr_ct,
-            object_id=str(pcr.id),
-            status=Approval_Status_Type.PENDING,
-        ).update(
-            status=Approval_Status_Type.CANCELLED,
-            completed_at=timezone.now(),
-        )
+        # The SIMPLIFIED single-click path approves the PCR without the AR ever
+        # transitioning; in the REGULATED cascade path the AR is already APPROVED.
+        close_open_approval_requests(pcr)
 
+        existing = getattr(pcr, 'order', None)
+        if existing is not None and existing.status == ProcessChangeOrder.Status.DRAFT:
+            # Approved again after it was brought up to date: its order carries on, on
+            # the fresh draft (bring_pcr_up_to_date pointed it there) — approved at
+            # once in SIMPLIFIED mode, awaiting its own approval in REGULATED.
+            existing.draft_process_version = pcr.draft_process_version
+            fields = ['draft_process_version', 'updated_at']
+            if mode == ChangeControlMode.SIMPLIFIED:
+                existing.status = ProcessChangeOrder.Status.APPROVED
+                existing.approved_at = timezone.now()
+                existing.approved_by = user
+                fields += ['status', 'approved_at', 'approved_by']
+            existing.save(update_fields=fields)
+            return existing
         pco = create_pco_from_approved_pcr(pcr, user=user, mode=mode)
-
-    rebased = (
-        isinstance(rebase_result, RebaseSuccess)
-        and rebase_result.previous_draft_id != rebase_result.new_draft_id
-        and rebase_result.previous_draft_id != ''
-    )
-    pco._rebase_metadata = {
-        'rebased': rebased,
-        'previous_draft_id': rebase_result.previous_draft_id if rebased else None,
-        'new_draft_id': rebase_result.new_draft_id if rebased else None,
-    }
     return pco
 
 
-class PcrRebaseConflict(Exception):
-    """Raised when `approve_pcr` cannot rebase a PCR onto the current
-    baseline because the PCR's intent overlaps with intervening approved
-    changes. Carries the structured conflict from the rebase service so
-    the viewset can surface it as a 409 response.
-    """
+class PcrOutOfDate(ValueError):
+    """The change's routing moved on since it was proposed: approving or implementing it
+    is refused until its author brings it up to date (rebase.bring_pcr_up_to_date)."""
 
-    def __init__(self, conflict):
-        self.conflict = conflict
-        super().__init__(
-            f"PCR {conflict.pcr_id} cannot be approved: "
-            f"{len(conflict.conflicts)} field conflict(s) with intervening "
-            f"approved changes. Resolve manually before re-submitting."
-        )
+
+def close_open_approval_requests(obj) -> int:
+    """Close `obj`'s still-PENDING approval requests (CANCELLED) when it reaches a terminal
+    state — approved by the single-click path, rejected, cancelled. The one rule for every
+    terminal transition: reject_pcr, cancel_pcr and cancel_pco left theirs PENDING in
+    approvers' inboxes for good (approvals hunt 2026-12-09, A6). `.update()` deliberately
+    bypasses signals so the approval cascade doesn't re-fire on this bookkeeping. Returns
+    how many were closed."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import Approval_Status_Type
+    # tenant-safe: .objects auto-scopes to the request tenant; bound to obj via object_id
+    return ApprovalRequest.objects.filter(
+        archived=False,
+        content_type=ContentType.objects.get_for_model(type(obj)),
+        object_id=str(obj.pk),
+        status=Approval_Status_Type.PENDING,
+    ).update(status=Approval_Status_Type.CANCELLED, completed_at=timezone.now())
 
 
 def reject_pcr(
@@ -337,6 +310,7 @@ def reject_pcr(
     pcr.rejected_reason = reason.strip()
     pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
     _archive_attached_draft(pcr.draft_process_version)
+    close_open_approval_requests(pcr)
 
     return pcr
 
@@ -369,6 +343,7 @@ def cancel_pcr(
         pcr.rejected_reason = f"Cancelled: {reason.strip()}"
     pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
     _archive_attached_draft(pcr.draft_process_version)
+    close_open_approval_requests(pcr)
 
     return pcr
 
@@ -547,7 +522,10 @@ def approve_pco(
     if not pco.implementation_plan or not pco.implementation_plan.strip():
         raise ValueError("PCO must have an implementation_plan before approval.")
 
-    if pco.draft_process_version_id is None:
+    # An extension of a temporary change has no draft — it extends the versions in force
+    # (create_pco_from_approved_pcr) — so a REGULATED extension could never be approved
+    # (approvals hunt 2026-12-09, A8).
+    if pco.draft_process_version_id is None and pco.request.extends_request_id is None:
         raise ValueError(
             "PCO must reference a draft_process_version before approval."
         )
@@ -643,6 +621,13 @@ def implement_pco(
 
     if pco.draft_process_version_id is None:
         raise ValueError("PCO has no linked draft_process_version to implement.")
+
+    # Another change shipped since this was approved: implementing it would overwrite
+    # that one. Its author brings it up to date and it is approved again.
+    from Tracker.services.change_control.rebase import pcr_out_of_date
+    stale = pcr_out_of_date(pcr)
+    if stale:
+        raise PcrOutOfDate(stale)
 
     if migration_disposition not in ProcessChangeMigrationDisposition.values:
         raise ValueError(
@@ -801,6 +786,7 @@ def cancel_pco(
     pco.status = ProcessChangeOrder.Status.CANCELLED
     pco.save(update_fields=['status', 'updated_at'])
     _archive_attached_draft(pco.draft_process_version)
+    close_open_approval_requests(pco)
     return pco
 
 

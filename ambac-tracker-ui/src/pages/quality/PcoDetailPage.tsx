@@ -105,6 +105,7 @@ export function PcoDetailPage() {
                                 effectiveDate={pco.effective_date}
                                 temporary={pco.request_is_temporary}
                                 extension={pco.request_is_extension}
+                                pcrId={pco.request ?? null}
                             />
                         </div>
                     </div>

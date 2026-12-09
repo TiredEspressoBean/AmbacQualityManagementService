@@ -14,12 +14,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Loader2 } from "lucide-react";
 import { ReasonPromptDialog } from "./ReasonPromptDialog";
+import { PcrOutOfDateDialog } from "./PcrConflictDialog";
 import {
     useAuthorPco,
     useMarkPcoApproved,
     useImplementPco,
     useCancelPco,
     useSubmitPcoForApproval,
+    PcrOutOfDateError,
     type MigrationDisposition,
 } from "@/hooks/useChangeControlActions";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
@@ -36,12 +38,15 @@ type Props = {
     temporary?: boolean;
     /** The PCR extends a temporary change: implementing moves its end date only. */
     extension?: boolean;
+    /** The PCR this order carries out — brought up to date when the routing moved on. */
+    pcrId?: string | null;
 };
 
-export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, temporary, extension }: Props) {
+export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, temporary, extension, pcrId }: Props) {
     const [authorOpen, setAuthorOpen] = useState(false);
     const [implementOpen, setImplementOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
+    const [outOfDate, setOutOfDate] = useState<string | null>(null);
 
     const author = useAuthorPco();
     const markApproved = useMarkPcoApproved();
@@ -174,6 +179,11 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                         toast.success("PCO implemented");
                         setImplementOpen(false);
                     } catch (e) {
+                        if (e instanceof PcrOutOfDateError) {
+                            setImplementOpen(false);
+                            setOutOfDate(e.message);
+                            return;
+                        }
                         toast.error("Implement failed", { description: e instanceof Error ? e.message : undefined });
                     }
                 }}
@@ -197,6 +207,12 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                         toast.error("Cancel failed", { description: e instanceof Error ? e.message : undefined });
                     }
                 }}
+            />
+            <PcrOutOfDateDialog
+                open={outOfDate !== null}
+                onOpenChange={(open) => { if (!open) setOutOfDate(null); }}
+                pcrId={pcrId ?? null}
+                message={outOfDate}
             />
         </div>
     );
