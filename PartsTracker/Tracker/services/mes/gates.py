@@ -629,8 +629,10 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
     # disposition, so its reading holds it as it stands.
     if step.block_on_measurement_failure and step_execution is not None:  # no visit, no readings
         from Tracker.models import StepExecutionMeasurement
-        if StepExecutionMeasurement.objects.filter(step_execution=step_execution,  # tenant-safe: FK-correlated to a scoped visit
-                                                   is_within_spec=False).exists():
+        # A voided reading is taken back (counting()): it doesn't hold the part — the
+        # void reopened its substep, which holds it until re-captured (S2).
+        if StepExecutionMeasurement.objects.counting().filter(  # tenant-safe: FK-correlated to a scoped visit
+                step_execution=step_execution, is_within_spec=False).exists():
             held(GateCode.MEASUREMENT_OUT_OF_SPEC,
                  nonconformance_hold(part, since=step_execution.started_at
                                     or step_execution.entered_at) if part is not None

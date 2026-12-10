@@ -22,7 +22,10 @@
 
 #grid(
   columns: (1fr, 1fr), column-gutter: 16pt, row-gutter: 6pt,
-  field("Supplier", text(weight: "semibold")[#opt(data.supplier_name)]),
+  field("Supplier", [
+    #text(weight: "semibold")[#opt(data.supplier_name)]
+    #if data.at("supplier_address", default: none) != none [ \ #text(size: 9pt, fill: muted)[#data.supplier_address] ]
+  ]),
   field("From", data.our_org),
   field("Issued by", opt(data.issued_by)),
   field("Date", str(data.issued_date)),

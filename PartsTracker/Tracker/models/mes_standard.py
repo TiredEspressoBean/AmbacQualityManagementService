@@ -120,6 +120,32 @@ class EquipmentQuerySet(SecureQuerySet):
         """Equipment that is in service."""
         return self.filter(status=EquipmentStatus.IN_SERVICE)
 
+    def calibration_planned(self):
+        """The gauges calibration planning covers, one row each: the current version, not
+        deleted, calibrated by the gauge's own rule (its type, or its per-gauge override),
+        and not retired. Out of service stays: it still needs calibrating before it comes
+        back. Read by both calibration reports and the calibration dashboard, which each
+        kept part of the rule (reports hunt 2a round 2, S1)."""
+        return (self.active_current().requiring_calibration()
+                .exclude(status=EquipmentStatus.RETIRED))
+
+    def calibration_planned_chain_ids(self) -> set:
+        """Every version id of the gauges `calibration_planned` covers — a gauge's
+        calibrations stay on the version they were recorded against."""
+        planned = set(self.calibration_planned().values_list('id', flat=True))
+        if not planned:
+            return set()
+        tenant_ids = set(self.filter(id__in=planned).values_list('tenant_id', flat=True))
+        previous = dict(self.model.all_tenants  # tenant-safe: limited to these gauges' tenants
+                        .filter(tenant_id__in=tenant_ids)
+                        .values_list('id', 'previous_version_id'))
+        ids = set()
+        for eid in planned:
+            while eid is not None and eid not in ids:
+                ids.add(eid)
+                eid = previous.get(eid)
+        return ids
+
     def calibration_overdue(self, tenant=None):
         """Equipment with overdue calibration.
 
@@ -175,6 +201,12 @@ class EquipmentManager(SecureManager):
 
     def operational(self):
         return self.get_queryset().operational()
+
+    def calibration_planned(self):
+        return self.get_queryset().calibration_planned()
+
+    def calibration_planned_chain_ids(self) -> set:
+        return self.get_queryset().calibration_planned_chain_ids()
 
     def calibration_overdue(self, tenant=None):
         return self.get_queryset().calibration_overdue(tenant=tenant)

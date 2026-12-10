@@ -552,7 +552,8 @@ class WorkOrderTravelerAdapter(ReportAdapter):
             if ex.outside_process_shipment_id:
                 shipments[ex.outside_process_shipment_id] = ex.step_id
         # tenant-safe: every query below is keyed to the tenant-checked part.
-        for m in (StepExecutionMeasurement.objects
+        # The readings that stand (counting()): a voided one is taken back (S2).
+        for m in (StepExecutionMeasurement.objects.counting()
                   .filter(tenant=tenant, step_execution__part=part)
                   .select_related("measurement_definition", "recorded_by", "step_execution")
                   .order_by("recorded_at")):
@@ -562,7 +563,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
             from django.contrib.contenttypes.models import ContentType
             from Tracker.models import OutsideProcessShipment
             ct = ContentType.objects.get_for_model(OutsideProcessShipment)
-            for m in (StepExecutionMeasurement.objects
+            for m in (StepExecutionMeasurement.objects.counting()
                       .filter(tenant=tenant, step_execution__subject_content_type=ct,
                               step_execution__subject_id__in=list(shipments))
                       .select_related("measurement_definition", "recorded_by", "step_execution")
@@ -705,7 +706,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
 
         # A reading out of spec on the step's latest visit rejects it, whatever a report says.
         out_of_spec = set(
-            StepExecutionMeasurement.objects  # tenant-safe: explicit tenant filter
+            StepExecutionMeasurement.objects.counting()  # tenant-safe: explicit tenant filter
             .filter(tenant=tenant, step_execution_id__in=[e.id for e in exec_by_step.values()],
                     is_within_spec=False)
             .values_list("step_execution__step_id", flat=True))

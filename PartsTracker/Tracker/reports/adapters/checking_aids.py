@@ -139,8 +139,8 @@ class CheckingAidsAdapter(ReportAdapter):
         equipment_qs = (
             Equipments.objects
             .filter(tenant=tenant)
-            .active_current()
-            .requiring_calibration()
+            # The gauges calibration planning covers (EquipmentQuerySet.calibration_planned).
+            .calibration_planned()
             .select_related("equipment_type")
             .order_by("name")
         )

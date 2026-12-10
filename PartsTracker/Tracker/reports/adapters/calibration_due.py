@@ -131,10 +131,11 @@ class CalibrationDueAdapter(ReportAdapter):
         # CalibrationRecord, so we only surface tracked instruments.
         equipment_qs = (
             Equipments.objects
-            # One row per gauge: its current version, not deleted (its history spans the
-            # chain) — the queryset's own rule, as the checking-aids list reads it.
+            # The gauges calibration planning covers (one row each, calibrated by the
+            # gauge's own rule, not retired) — the queryset's rule, as the checking-aids
+            # list and the dashboard read it. An exempt gauge printed OVERDUE (S1).
             .filter(tenant=tenant)
-            .active_current()
+            .calibration_planned()
             .select_related("equipment_type", "location")
             .order_by("name")
         )

@@ -80,8 +80,12 @@ def collect_spc_rows(*, tenant, measurement_id, start: datetime, end: datetime) 
     # reading as a promoted MeasurementResult above, so counting them would
     # double the point. SEMs with a null substep (legacy / direct-record) are
     # kept: they never promote, so they have no MR twin.
+    # Readings that stand (counting()): a reading whose substep completion was voided is
+    # taken back until re-captured — it stayed in the stats, Cp/Cpk and OOS (reports
+    # hunt 2a round 2, S2), as O1's report rule did for inspection readings.
     process_rows = (
         StepExecutionMeasurement.objects
+        .counting()
         .filter(
             tenant=tenant,
             measurement_definition_id=measurement_id,
@@ -89,7 +93,6 @@ def collect_spc_rows(*, tenant, measurement_id, start: datetime, end: datetime) 
             is_within_spec__isnull=False,
             recorded_at__gte=start,
             recorded_at__lte=end,
-            archived=False,
         )
         .exclude(substep__is_inspection_point=True)
         .select_related(

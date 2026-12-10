@@ -108,9 +108,16 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
         `unscoped`, whose queryset lacks latest_per_equipment; a hasattr fallback here
         silently used EVERY record, so an old pass made an overdue gauge read current and
         the dashboard's buckets summed past the equipment count (QA Manager sweep
-        2026-10-22)."""
+        2026-10-22).
+
+        Of the gauges calibration planning covers (EquipmentQuerySet.calibration_planned,
+        the reports' rule): an exempt, deleted, superseded or retired gauge's last record
+        counted overdue on the dashboard (reports hunt 2a round 2, S1)."""
+        from Tracker.models import Equipments
+        planned = Equipments.objects.calibration_planned_chain_ids()  # tenant-safe: .objects auto-scopes
         # tenant-safe: ids from the tenant-scoped viewset queryset
-        return CalibrationRecord.objects.filter(id__in=qs.values('id')).latest_per_equipment()
+        return (CalibrationRecord.objects.filter(id__in=qs.values('id'), equipment_id__in=planned)
+                .latest_per_equipment())
 
     def get_serializer_context(self):
         """Each gauge's latest record, so an older one reads SUPERSEDED, not Current

@@ -25,6 +25,8 @@ from Tracker.services.core.clock import tenant_today
 class RtvSheetContext(BaseModel):
     our_org: str
     supplier_name: Optional[str] = None
+    # Where it goes back to — Companies.address says it prints here, as on the SCAR.
+    supplier_address: Optional[str] = None
     lot_number: str
     supplier_lot_number: Optional[str] = None
     item_name: str
@@ -85,6 +87,7 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
     return RtvSheetContext(
         our_org=tenant.name,
         supplier_name=lot.supplier.name if lot.supplier_id else None,
+        supplier_address=(lot.supplier.address or None) if lot.supplier_id else None,
         lot_number=lot.lot_number,
         supplier_lot_number=lot.supplier_lot_number or None,
         item_name=lot.item_name or "—",

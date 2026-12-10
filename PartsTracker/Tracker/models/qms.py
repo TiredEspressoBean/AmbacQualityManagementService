@@ -3701,6 +3701,59 @@ class StepOverride(SecureModel):
         return True
 
 
+class StepExecutionMeasurementQuerySet(SecureQuerySet):
+    """Which routine readings count, in one home."""
+
+    def counting(self):
+        """Readings that stand: the current version, not deleted, and not taken back. A
+        reading whose substep completion was voided is taken back until it is re-captured
+        (the void reopens the substep for re-capture; user decision 2026-10-21) — it
+        stayed in SPC, Cp/Cpk, the OOS count and the traveler, and forever if never
+        re-captured (reports hunt 2a round 2, S2). A re-capture writes a live completion
+        and a new current reading, which counts."""
+        from django.db.models import Exists, OuterRef
+        from Tracker.models import SubstepCompletion
+
+        def completions(owner, voided):
+            return SubstepCompletion.unscoped.filter(  # tenant-safe: correlated to a scoped reading
+                **{f"{owner}_id": OuterRef(f"{owner}_id")}, substep_id=OuterRef("substep_id"),
+                is_voided=voided)
+
+        visit, batch = (Exists(completions(o, True)) & ~Exists(completions(o, False))
+                        for o in ("step_execution", "batch_execution"))
+        return (self.filter(is_current_version=True, archived=False)
+                .exclude(visit | batch))
+
+
+def _reading_queryset(qs):
+    """`qs` (already scoped by its manager) as a StepExecutionMeasurementQuerySet."""
+    return StepExecutionMeasurementQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class StepExecutionMeasurementManager(CurrentReadingManager):
+    """Tenant-scoped current readings, with `.counting()`."""
+
+    def get_queryset(self):
+        return _reading_queryset(super().get_queryset())
+
+    def counting(self):
+        return self.get_queryset().counting()
+
+
+class CurrentStepExecutionMeasurementManager(CurrentReadingUnscopedManager):
+    """The default manager (current versions, not tenant-filtered), with `.counting()`."""
+
+    def get_queryset(self):
+        return _reading_queryset(super().get_queryset())
+
+
+class UnscopedStepExecutionMeasurementManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants`, every version, with `.counting()`."""
+
+    def get_queryset(self):
+        return _reading_queryset(super().get_queryset())
+
+
 class StepExecutionMeasurement(SecureModel):
     """
     Measurement recorded during step execution.
@@ -3787,9 +3840,12 @@ class StepExecutionMeasurement(SecureModel):
         help_text='Unit of the sample this reading is of (multi-unit captures).',
     )
 
-    # Current versions only (see CurrentReadingManager); `unscoped` sees superseded.
-    objects = CurrentReadingManager()
-    current = CurrentReadingUnscopedManager()
+    # Current versions only (see CurrentReadingManager); `unscoped` sees superseded. All
+    # carry `.counting()` — the readings that stand (not taken back by a void).
+    objects = StepExecutionMeasurementManager()
+    current = CurrentStepExecutionMeasurementManager()
+    unscoped = UnscopedStepExecutionMeasurementManager()
+    all_tenants = UnscopedStepExecutionMeasurementManager()
 
     class Meta:
         verbose_name = 'Step Execution Measurement'

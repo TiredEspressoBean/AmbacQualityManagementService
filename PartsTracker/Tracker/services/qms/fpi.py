@@ -514,7 +514,8 @@ def first_piece_readings(fpi: FPIRecord) -> list[dict]:
     if not visits:
         return []
     rows = []
-    for m in (StepExecutionMeasurement.objects  # tenant-safe: FK-correlated to scoped executions
+    # The readings that stand (counting()): a voided one isn't evidence to attest (S2).
+    for m in (StepExecutionMeasurement.objects.counting()  # tenant-safe: FK-correlated to scoped executions
               .filter(step_execution_id__in=list(visits))
               .select_related('measurement_definition', 'recorded_by')
               .order_by('step_execution__part__ERP_id', 'recorded_at')):
