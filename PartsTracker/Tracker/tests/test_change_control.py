@@ -664,6 +664,96 @@ class PcrRebaseTestCase(TenantTestCase):
         pco_b.refresh_from_db()
         self.assertEqual(pco_b.status, ProcessChangeOrder.Status.IMPLEMENTED)
 
+    # --- change-control hunt round 2 (batch 27): K1, K2, K8 --------------------------
+
+    def _approved_then_brought_up(self, *, order_requests=(), pcr_requests=()):
+        """A and B approved; A ships; B is brought up to date (back to SUBMITTED, its
+        order to DRAFT). `order_requests`: statuses of approval requests B's order holds
+        before the bring-up (the REGULATED signatures)."""
+        from Tracker.models import ApprovalRequest, Approval_Type
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.services.change_control.rebase import bring_pcr_up_to_date
+        pcr_a, draft_a = self._propose(title='PCR-A')
+        self._edit_step_on_draft(draft_a, self.cleaning.identity_id, description='Cleaning A')
+        pcr_b, draft_b = self._propose(title='PCR-B')
+        self._edit_step_on_draft(draft_b, self.cleaning.identity_id, description='Cleaning B')
+        submit_pcr(pcr_a, user=self.user_a)
+        pco_a = approve_pcr(pcr_a, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        submit_pcr(pcr_b, user=self.user_a)
+        pco_b = approve_pcr(pcr_b, user=self.user_a, mode=ChangeControlMode.SIMPLIFIED)
+        for i, st in enumerate(pcr_requests):
+            ApprovalRequest.objects.create(
+                tenant=self.tenant_a, approval_number=f'APR-PCR-{i}', approval_type=Approval_Type.PCR_APPROVAL,
+                content_type=ContentType.objects.get_for_model(type(pcr_b)), object_id=str(pcr_b.pk),
+                requested_by=self.user_a, status=st)
+        for i, st in enumerate(order_requests):
+            ApprovalRequest.objects.create(
+                tenant=self.tenant_a, approval_number=f'APR-PCO-{i}', approval_type=Approval_Type.PCO_APPROVAL,
+                content_type=ContentType.objects.get_for_model(type(pco_b)), object_id=str(pco_b.pk),
+                requested_by=self.user_a, status=st)
+        implement_pco(pco_a, user=self.user_b, mode=ChangeControlMode.SIMPLIFIED,
+                      migration_disposition=ProcessChangeMigrationDisposition.KEEP_ALL)
+        bring_pcr_up_to_date(pcr_b, user=self.user_a)
+        pcr_b.refresh_from_db()
+        pco_b.refresh_from_db()
+        return pcr_b, pco_b
+
+    def test_k1_a_sent_back_order_cant_be_approved_or_implemented_by_itself(self):
+        from Tracker.services.change_control.process_change import mark_pco_approved
+        pcr_b, pco_b = self._approved_then_brought_up()
+        self.assertEqual(pco_b.status, 'DRAFT')
+        with self.assertRaisesMessage(ValueError, "can't go ahead until it is approved again"):
+            mark_pco_approved(pco_b, user=self.user_b)
+        with self.assertRaisesMessage(ValueError, "can't go ahead until it is approved again"):
+            approve_pco(pco_b, user=self.user_b)
+
+    def test_k1_regulated_its_old_approved_signatures_dont_count(self):
+        from Tracker.viewsets.change_control import _latest_approval_request_for
+        pcr_b, pco_b = self._approved_then_brought_up(order_requests=('APPROVED',))
+        latest = _latest_approval_request_for(pco_b)
+        self.assertTrue(latest is None or latest.status != 'APPROVED')
+
+    def test_k1_regulated_a_request_pending_at_the_bring_up_is_closed(self):
+        pcr_b, pco_b = self._approved_then_brought_up(order_requests=('PENDING',))
+        self.assertFalse(ApprovalRequest.objects.filter(object_id=str(pco_b.pk),
+                                                        status='PENDING').exists())
+
+    def test_k1_rejecting_the_change_after_a_bring_up_cancels_its_order(self):
+        from Tracker.services.change_control.process_change import reject_pcr
+        pcr_b, pco_b = self._approved_then_brought_up()
+        reject_pcr(pcr_b, user=self.user_b, reason='No longer needed')
+        pco_b.refresh_from_db()
+        self.assertEqual(pco_b.status, 'CANCELLED')
+
+    def test_k2_a_second_bring_up_keeps_the_proposal(self):
+        from Tracker.services.change_control.diff import diff_has_changes
+        from Tracker.services.change_control.rebase import bring_pcr_up_to_date
+        pcr_b, _pco = self._approved_then_brought_up()
+        self.assertTrue(diff_has_changes(pcr_b.previous_change_diff))
+        # Another change ships before B is made again; B is brought up again, unedited.
+        # C forks the routing as it now stands (A shipped), not the archived baseline.
+        from Tracker.services.change_control.process_change import propose_process_change
+        from Tracker.services.change_control.rebase import find_current_approved
+        pcr_c, draft_c = propose_process_change(
+            find_current_approved(self.baseline), user=self.user_a, title='PCR-C',
+            proposed_change='Edit', justification='Quality issue', risk_analysis='Low')
+        self._edit_step_on_draft(draft_c, self.milling.identity_id, description='Milling C')
+        self._approve_and_implement(pcr_c)
+        bring_pcr_up_to_date(pcr_b, user=self.user_a)
+        pcr_b.refresh_from_db()
+        self.assertTrue(diff_has_changes(pcr_b.previous_change_diff))
+
+    def test_k8_withdrawn_after_a_bring_up_the_change_is_editable(self):
+        from Tracker.services.core.approval import withdraw_approval_request
+        from Tracker.services.core.approval_lock import _frozen_reason
+        # REGULATED: the change holds an APPROVED request from its first round.
+        pcr_b, _pco = self._approved_then_brought_up(pcr_requests=('APPROVED',))
+        live = ApprovalRequest.objects.get(object_id=str(pcr_b.pk), status='PENDING')
+        withdraw_approval_request(live, self.user_a, 'Re-make the edit first')
+        pcr_b.refresh_from_db()
+        self.assertEqual(pcr_b.status, 'DRAFT')
+        self.assertIsNone(_frozen_reason(pcr_b))
+
     def test_approved_sibling_with_disjoint_edits_does_not_block(self):
         # PCR-A and PCR-B both forked from the same baseline but edit
         # *different* steps. The approved-sibling check should be a

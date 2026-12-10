@@ -65,6 +65,13 @@ def cancel_approval_request(request: ApprovalRequest) -> ApprovalRequest:
             "pending approval can be cancelled.")
     request.status = Approval_Status_Type.CANCELLED
     request.save(update_fields=['status'])
+    # What it asked about goes back to where it can be edited and submitted again — on
+    # every cancel, the DELETE path's too: only the requester's withdraw reverted, so a
+    # manager's cancel left a document UNDER_REVIEW or a CAPA PENDING with no request
+    # (change-control hunt round 2, plausible).
+    revert = _REVERT_ON_WITHDRAW.get(type(request.content_object).__name__)
+    if revert is not None:
+        revert(request.content_object, request)
     return request
 
 
@@ -223,13 +230,20 @@ def pending_approvals_for(queryset, user, tenant=None):
     # Claimed = another member of my group took it (Claim) or answered it — not any other
     # assignment: a named or role approver on the request hid it from every group member,
     # common with the default templates (approvals hunt 2026-12-09, A3).
+    # A mate in a group THIS request is routed to — the same role row is both one of my
+    # groups and one the request names (one filter() call, one join). Matched on all my
+    # groups, a multi-role user lost their turn to a mate from a group the request never
+    # asked (change-control hunt round 2, K9).
     claimed = ApproverAssignment.objects.filter(  # tenant-safe: correlated to a tenant-scoped request
         approval_request=OuterRef('pk'),
         assignment_source=ApproverAssignmentSource.CLAIMED,
-        user__user_roles__group_id__in=group_ids).exclude(user=user)
+        user__user_roles__group_id__in=group_ids,
+        user__user_roles__group__approval_assignments__approval_request=OuterRef('pk'),
+    ).exclude(user=user)
     answered_by_mate = (ApprovalResponse.objects  # tenant-safe: correlated to a tenant-scoped request
                         .filter(approval_request=OuterRef('pk'),
-                                approver__user_roles__group_id__in=group_ids)
+                                approver__user_roles__group_id__in=group_ids,
+                                approver__user_roles__group__approval_assignments__approval_request=OuterRef('pk'))
                         .exclude(approver=user).exclude(decision=ApprovalDecision.WITHDRAWN))
     qs = (queryset.filter(status=Approval_Status_Type.PENDING)
           .annotate(_mine=Exists(mine), _claimed=Exists(claimed),
@@ -621,12 +635,15 @@ SOLE_APPROVER_SELF_APPROVAL_TYPES = ('CAPA_MAJOR', 'CAPA_CRITICAL', 'CAPA_APPROV
 
 
 def other_eligible_approvers(approval_request: ApprovalRequest, approver):
-    """Active users other than `approver` who could approve this request: its assigned
-    approvers and the members of its approver groups."""
+    """Working staff other than `approver` who could approve this request: its assigned
+    approvers and the members of its approver groups. The tenant's working staff
+    (tenant_membership.active_staff) — a suspended member counted, so a sole QA
+    Manager couldn't self-approve a Major/Critical CAPA (change-control hunt round 2,
+    K3; the copy batch 19's A1 missed)."""
     from django.db.models import Q
+    from Tracker.services.core.tenant_membership import active_staff
     group_ids = list(approval_request.group_assignments.values_list('group_id', flat=True))
-    return (User.objects  # tenant-safe: groups and assignments are the request's own
-            .filter(is_active=True)
+    return (active_staff(approval_request.tenant_id)
             .filter(Q(user_roles__group_id__in=group_ids)
                     | Q(approval_assignments__approval_request=approval_request))
             .exclude(pk=approver.pk).distinct())
@@ -650,6 +667,12 @@ def self_approval_permitted(approval_request: ApprovalRequest, approver) -> bool
             and not other_eligible_approvers(approval_request, approver).exists())
 
 
+# One unit: the response, the request's new status and the cascade onto its object. A
+# cascade that refused (approve_process on a routing the validator rejects) left the
+# request saved APPROVED and the object stranded — the viewset caught the error, the
+# request committed (change-control hunt round 2, plausible). Now the refusal rolls the
+# whole answer back before the caller sees it.
+@transaction.atomic
 def submit_approval_response(
     approval_request: ApprovalRequest,
     approver,
@@ -685,6 +708,13 @@ def submit_approval_response(
     no approval (approvals hunt 2026-12-09, A5).
     """
     if decision == ApprovalDecision.DELEGATED:
+        # Only an open request can be handed on: checked before the delegation branch
+        # returned, so it landed on decided and cancelled requests (change-control hunt
+        # round 2, K10).
+        if approval_request.status != Approval_Status_Type.PENDING:
+            raise ValidationError(
+                f"{approval_request.approval_number} is "
+                f"{approval_request.get_status_display().lower()}; it can't be delegated.")
         from Tracker.services.core.tenant_membership import active_staff
         delegatee_id = getattr(delegate_to, 'pk', delegate_to)
         delegatee = (active_staff(approval_request.tenant_id).filter(pk=delegatee_id).first()
@@ -867,14 +897,11 @@ def withdraw_approval_request(request: ApprovalRequest, user, reason: str) -> Ap
         raise ValidationError("Say why the request is being withdrawn.")
     with transaction.atomic():
         request = ApprovalRequest.objects.select_for_update().get(pk=request.pk)  # tenant-safe: .objects auto-scopes
-        cancel_approval_request(request)
+        cancel_approval_request(request)   # reverts what it asked about (one rule)
         RecordEdit.objects.create(
             tenant=request.tenant, content_type=ContentType.objects.get_for_model(ApprovalRequest),
             object_id=request.id, field_name='status', old_value=Approval_Status_Type.PENDING,
             new_value=Approval_Status_Type.CANCELLED, reason=reason, edited_by=user)
-        revert = _REVERT_ON_WITHDRAW.get(type(request.content_object).__name__)
-        if revert is not None:
-            revert(request.content_object, request)
     return request
 
 
@@ -908,7 +935,21 @@ def _revert_pcr(obj, request) -> None:
         obj.save(update_fields=['status', 'updated_at'])
 
 
+def _revert_capa(obj, request) -> None:
+    # A withdrawn plan approval: back to where request_capa_approval can run again — it
+    # refuses PENDING, so the CAPA was stuck awaiting a request that no longer existed
+    # (change-control hunt round 2, K4). approval_required stays: it still needs one.
+    if obj.approval_status == 'PENDING':
+        obj.approval_status = 'NOT_REQUIRED'
+        obj.save(update_fields=['approval_status', 'updated_at'])
+
+
+# Every content type whose submit moves it (status → under review / pending). Part
+# approvals and supplier qualifications stay PENDING through their request and resubmit
+# freely; a gate firing's request is the system's, not withdrawn; an order's (PCO)
+# leaves it DRAFT.
 _REVERT_ON_WITHDRAW = {
+    'CAPA': _revert_capa,
     'Documents': _revert_document,
     'LifeTracking': _revert_life_tracking,
     'Processes': _revert_process,
@@ -952,12 +993,32 @@ def delegate_approval(response: ApprovalResponse, delegatee, reason: str):
         )
         original_assignment.delete()
     except ApproverAssignment.DoesNotExist:
+        # A group member answering for their group: the delegate takes their place at
+        # the GROUP's stage. Added with no stage, they landed in the final one
+        # (change-control hunt round 2, K6).
         add_approver(
             request,
             delegatee,
             is_required=True,
+            sequence_order=_delegators_stage(request, response.approver),
             assignment_source=ApproverAssignmentSource.DELEGATION,
             assigned_by=response.approver,
         )
 
     return response
+
+
+def _delegators_stage(request, delegator):
+    """The stage `delegator` was answering for as a group member: the open stage when
+    one of its groups is theirs, else their earliest group's on the request. None (the
+    final stage) only when they're in none of its groups."""
+    from Tracker.models import UserRole
+    from Tracker.services.core.approval_stages import FINAL, open_stage
+    theirs = set(UserRole.objects.filter(user=delegator)  # tenant-safe: the delegator's own roles
+                 .values_list('group_id', flat=True))
+    st = open_stage(request)
+    if st is not None and theirs & set(st.group_ids):
+        return None if st.order == FINAL else st.order
+    ga = (request.group_assignments.filter(group_id__in=theirs)
+          .order_by('sequence_order').first())
+    return ga.sequence_order if ga is not None else None

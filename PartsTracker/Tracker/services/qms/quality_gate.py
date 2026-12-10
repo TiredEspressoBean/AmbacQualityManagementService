@@ -328,12 +328,11 @@ def _default_capa_owner(tenant):
     the tenant has neither, which leaves the record unassigned rather than
     blocking the gate — the gate firing must not fail over staffing.
     """
-    from Tracker.models import User
+    # Working staff only (tenant_membership.active_role_members): a suspended or
+    # inactive QA owner was assigned the CAPA (change-control hunt round 2, K3 sibling).
+    from Tracker.services.core.tenant_membership import active_role_members
     for group_name in ('QA Manager', 'QA Inspector'):
-        owner = User.objects.filter(
-            user_roles__group__name=group_name,
-            user_roles__group__tenant=tenant,
-        ).first()
+        owner = active_role_members(tenant, group_name).order_by('pk').first()
         if owner is not None:
             return owner
     return None

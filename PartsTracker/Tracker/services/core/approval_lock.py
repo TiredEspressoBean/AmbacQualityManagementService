@@ -117,10 +117,12 @@ def _active_approval(instance):
     from Tracker.models import ApprovalRequest
     if type(instance).__name__ in ('ApprovalRequest', 'ApprovalResponse', 'ApprovalTemplate'):
         return None
-    # PENDING first: an open request outranks an older approved one.
+    # PENDING first: an open request outranks an older approved one. A live request
+    # only: one archived when its object was sent back for a fresh round no longer
+    # freezes it (change-control hunt round 2, K8).
     found = list(ApprovalRequest.objects  # tenant-safe: keyed to a tenant-scoped instance
                  .filter(content_type=ContentType.objects.get_for_model(type(instance)),
-                         object_id=str(instance.pk), status__in=_ACTIVE)
+                         object_id=str(instance.pk), status__in=_ACTIVE, archived=False)
                  .order_by('-requested_at'))
     return next((a for a in found if a.status == 'PENDING'), found[0] if found else None)
 

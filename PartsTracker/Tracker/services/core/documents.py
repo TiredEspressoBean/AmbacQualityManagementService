@@ -254,6 +254,11 @@ def clone_current_documents(*, source, target):
             if f.name not in _DOCUMENT_VERSION_RESET_FIELDS and not f.auto_created
         }
         clone_data['object_id'] = target.pk
+        if clone_data.get('status') == 'UNDER_REVIEW':
+            # Its review request stays with the original: a clone under review had no
+            # request behind it and was stranded. The new version's copy is a draft, to
+            # be submitted for it (change-control hunt round 2, K5).
+            clone_data['status'] = 'DRAFT'
         # tenant-safe: clone_data carries the tenant FK from the source doc.
         clone = Documents.objects.create(**clone_data)
         # Carry the source doc's secondary links onto the clone so the new

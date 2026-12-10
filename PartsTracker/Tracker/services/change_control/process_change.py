@@ -311,8 +311,17 @@ def reject_pcr(
     pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
     _archive_attached_draft(pcr.draft_process_version)
     close_open_approval_requests(pcr)
+    _cancel_draft_order(pcr, user, f"{pcr.artifact_number} rejected: {reason.strip()}")
 
     return pcr
+
+
+def _cancel_draft_order(pcr, user, reason: str) -> None:
+    """A change that ends (rejected, cancelled) ends its order too: one sent back to
+    DRAFT by a bring-up was left approvable on an archived draft (K1)."""
+    order = getattr(pcr, 'order', None)
+    if order is not None and order.status == ProcessChangeOrder.Status.DRAFT:
+        cancel_pco(order, user=user, reason=reason)
 
 
 def cancel_pcr(
@@ -344,6 +353,7 @@ def cancel_pcr(
     pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
     _archive_attached_draft(pcr.draft_process_version)
     close_open_approval_requests(pcr)
+    _cancel_draft_order(pcr, user, f"{pcr.artifact_number} cancelled")
 
     return pcr
 
@@ -493,6 +503,23 @@ def author_pco(
     return pco
 
 
+def assert_request_approved(pco: ProcessChangeOrder) -> None:
+    """The one rule for an order acting: it may be approved, marked approved or
+    implemented ONLY while its change request is APPROVED. Checking the order's own
+    status alone let a change sent back for re-approval (bring up to date, its order
+    back to DRAFT) be approved and implemented by itself (change-control hunt round 2,
+    K1). The viewset gates call it too.
+
+    Raises:
+        ValueError: the request isn't APPROVED.
+    """
+    pcr = pco.request
+    if pcr.status != ProcessChangeRequest.Status.APPROVED:
+        raise ValueError(
+            f"{pcr.artifact_number} is {pcr.get_status_display().lower()}; "
+            f"{pco.artifact_number} can't go ahead until it is approved again.")
+
+
 def approve_pco(
     pco: ProcessChangeOrder,
     *,
@@ -518,6 +545,7 @@ def approve_pco(
             f"Cannot submit PCO with status {pco.status} for approval. "
             f"Must be DRAFT."
         )
+    assert_request_approved(pco)
 
     if not pco.implementation_plan or not pco.implementation_plan.strip():
         raise ValueError("PCO must have an implementation_plan before approval.")
@@ -564,6 +592,7 @@ def mark_pco_approved(
         raise ValueError(
             f"Cannot approve PCO with status {pco.status}. Must be DRAFT."
         )
+    assert_request_approved(pco)
 
     if user is not None and pco.created_by_id == getattr(user, 'id', None):
         raise ValueError(
@@ -614,6 +643,7 @@ def implement_pco(
         raise ValueError(
             f"Cannot implement PCO with status {pco.status}. Must be APPROVED."
         )
+    assert_request_approved(pco)
 
     pcr = pco.request
     if pcr.extends_request_id is not None:

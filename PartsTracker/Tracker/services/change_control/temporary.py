@@ -248,6 +248,33 @@ def reach_rows(pcr, draft) -> list:
     return rows
 
 
+def _make_room(fork, ps, draft_ps) -> int:
+    """Where an added step goes in an older version's fork: right after the steps that
+    come before it in the draft, the rest moved down one. The draft's own `order`
+    collided on (process, order) in a fork of a different length — an IntegrityError
+    (change-control hunt round 2, K7). Shifted in two passes so the unique constraint
+    never sees two rows on one order mid-update."""
+    from django.db.models import F
+    from Tracker.models import ProcessStep
+    draft_order = {ident: row.order for ident, row in draft_ps.items()}
+    rows = list(ProcessStep.objects.filter(process=fork).select_related('step'))  # tenant-safe: scoped to the fork
+    before = [r.order for r in rows
+              if draft_order.get(str(r.step.identity_id), ps.order + 1) < ps.order]
+    if before:
+        at = max(before) + 1
+    elif rows:
+        at = min(r.order for r in rows)
+    else:
+        return ps.order
+    later = ProcessStep.objects.filter(process=fork, order__gte=at)  # tenant-safe: scoped to the fork
+    if later.exists():
+        bump = 10 ** 6
+        later.update(order=F('order') + bump)
+        ProcessStep.objects.filter(process=fork, order__gte=at + bump).update(  # tenant-safe: scoped to the fork
+            order=F('order') - bump + 1)
+    return at
+
+
 def _fork_with_change(version, draft, pcr, *, user):
     """A DRAFT fork of `version` carrying the edit `draft` made to its own base. Steps are
     shared rows across versions, so the fork points at the draft's own step rows for
@@ -290,7 +317,8 @@ def _fork_with_change(version, draft, pcr, *, user):
         StepEdge.objects.filter(process=fork, to_step_id=old_step).update(to_step=new_row)
     for entry in steps.get('added', []):
         ps = draft_ps[str(entry['identity_id'])]
-        ProcessStep.objects.create(process=fork, step=ps.step, order=ps.order,
+        ProcessStep.objects.create(process=fork, step=ps.step,
+                                   order=_make_room(fork, ps, draft_ps),
                                    is_entry_point=ps.is_entry_point)
 
     # Connections, by identity: drop what the change removed, add what it added.

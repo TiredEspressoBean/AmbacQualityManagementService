@@ -86,8 +86,11 @@ def _latest_approval_request_for(content_object):
     from Tracker.models import ApprovalRequest
     ct = ContentType.objects.get_for_model(type(content_object))
     # tenant-safe: SecureManager auto-scopes via TenantMiddleware.
+    # Live requests only: one archived when its object was sent back for fresh
+    # signatures (rebase._retire_order_approvals) no longer counts (K1).
     return (
-        ApprovalRequest.objects.filter(content_type=ct, object_id=str(content_object.id))
+        ApprovalRequest.objects.filter(content_type=ct, object_id=str(content_object.id),  # tenant-safe: SecureManager auto-scopes
+                                       archived=False)
         .order_by('-requested_at')
         .first()
     )

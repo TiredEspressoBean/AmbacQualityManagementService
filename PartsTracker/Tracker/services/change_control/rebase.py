@@ -96,6 +96,23 @@ def pcr_out_of_date(pcr: ProcessChangeRequest) -> str | None:
     return OUT_OF_DATE if current.pk != pcr.target_process_id else None
 
 
+def _retire_approvals(obj) -> None:
+    """`obj` sent back for fresh signatures (the change, its order): its pending
+    requests are closed (CANCELLED) and its decided ones archived — kept, but no longer
+    its live round. The REGULATED mark-approved gate read the order's old APPROVED
+    request, a request still pending at the bring-up could complete and approve the
+    order (K1), and the old APPROVED request kept the change's text frozen once
+    withdrawn to DRAFT (K8; change-control hunt round 2)."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import ApprovalRequest
+    from Tracker.services.change_control.process_change import close_open_approval_requests
+    close_open_approval_requests(obj)
+    (ApprovalRequest.objects  # tenant-safe: keyed to one scoped object
+     .filter(content_type=ContentType.objects.get_for_model(type(obj)),
+             object_id=str(obj.pk), archived=False)
+     .update(archived=True))
+
+
 def bring_pcr_up_to_date(pcr: ProcessChangeRequest, *, user) -> ProcessChangeRequest:
     """Re-anchor `pcr` on the routing as it now stands (user ruling 2026-12-09): fork a
     fresh draft from the current approved version and point the change at it, keeping
@@ -110,7 +127,7 @@ def bring_pcr_up_to_date(pcr: ProcessChangeRequest, *, user) -> ProcessChangeReq
     Raises:
         ValueError: the change has ended, is an extension, or is already up to date.
     """
-    from Tracker.services.change_control.diff import compute_process_diff
+    from Tracker.services.change_control.diff import compute_process_diff, diff_has_changes
     from Tracker.services.mes.processes import create_new_process_version
 
     S = ProcessChangeRequest.Status
@@ -131,8 +148,15 @@ def bring_pcr_up_to_date(pcr: ProcessChangeRequest, *, user) -> ProcessChangeReq
 
     with transaction.atomic():
         old_draft = pcr.draft_process_version
-        previous = pcr.proposed_change_diff or (
-            compute_process_diff(target, old_draft) if old_draft is not None else {})
+        # What the change proposed, read off the draft being archived — every time. The
+        # stored proposed_change_diff is stale while a DRAFT change is edited and empty
+        # after a first bring-up, so preferring it lost the proposal on a second
+        # bring-up or a withdraw-edit-bring-up (change-control hunt round 2, K2).
+        previous = (compute_process_diff(target, old_draft) if old_draft is not None else {})
+        if not diff_has_changes(previous):
+            # Nothing re-made on the new draft yet: what it proposed is still the earlier
+            # round's — never overwritten by an empty one.
+            previous = pcr.previous_change_diff or previous
         new_draft = create_new_process_version(
             current, user=user, allow_multiple_drafts=True, supersede_source=False,
             change_description=(f"{pcr.artifact_number} brought up to date: "
@@ -163,6 +187,9 @@ def bring_pcr_up_to_date(pcr: ProcessChangeRequest, *, user) -> ProcessChangeReq
                 order.status = 'DRAFT'
                 order.draft_process_version = new_draft
                 order.save(update_fields=['status', 'draft_process_version', 'updated_at'])
+                _retire_approvals(order)
+            # The change's last round is over: only the new request is live (K8).
+            _retire_approvals(pcr)
             template = ApprovalTemplate.default_for('PCR_APPROVAL')
             if template is None:
                 raise ValueError("PCR_APPROVAL approval template not found.")

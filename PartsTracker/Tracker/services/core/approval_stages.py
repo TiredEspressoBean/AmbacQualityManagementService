@@ -140,7 +140,10 @@ def pending_users(request) -> list:
     members = _members(st.group_ids)
     for gid in _unclaimed_groups(st, members):
         ids |= {u for u in members.get(gid, set()) if not _named_elsewhere(request, u, st.order)}
-    return list(User.objects.filter(id__in=ids, is_active=True))
+    # Working staff only (tenant_membership.active_staff): a suspended member isn't
+    # waited on (change-control hunt round 2, K3 sibling).
+    from Tracker.services.core.tenant_membership import active_staff
+    return list(active_staff(request.tenant_id).filter(id__in=ids))
 
 
 def claim_for_turn(request, user, group_id):
