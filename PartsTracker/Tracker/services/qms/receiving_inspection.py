@@ -273,19 +273,13 @@ def hold_supplier_lots_at_dock(supplier) -> list:
     Returns the lots held."""
     from Tracker.models import MaterialLot
     held = []
-    from django.db.models import Q
     # At the dock: received, awaiting inspection, or already held at receiving for
     # something else (holds are additive, so it keeps this one when the other clears —
-    # a lot held on a whole-lot request went back to inspection unheld).
-    at_dock = (Q(status__in=["RECEIVED", "AWAITING_INSPECTION"])
-               | (Q(status="QUARANTINE") & ~Q(hold_reason="")))
+    # a lot held on a whole-lot request went back to inspection unheld). Held stock isn't
+    # at the dock, whatever held it: accepted / in-use stock is untouched (round-3 #12).
     for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
-                .our_stock().filter(at_dock, archived=False, supplier=supplier)
+                .our_stock().at_dock().filter(archived=False, supplier=supplier)
                 .select_related("material_type", "material")):
-        # Stock held by hand isn't at the dock: accepted / in-use stock is untouched
-        # (round-3 #12).
-        if _held_from_stock(lot):
-            continue
         holds = lot_holds.holds(lot)
         took = False
         for code, _failing, hold_it in _source_gates():
@@ -319,13 +313,7 @@ def release_supplier_lots_at_dock(supplier, user=None) -> list:
             for code in clear:
                 left = lot_holds.remove_hold(lot, code)
             if not left:
-                if _held_from_stock(lot):
-                    inventory.restore_after_hold(lot, _held_from_stock(lot))
-                elif receiving_execution(lot) is not None:
-                    inventory.return_to_inspection(lot)
-                else:
-                    inventory.release_hold(lot)
-                    route_received_lot(lot, user, waive=_released_by_a_person(lot))
+                release_from_holds(lot, user)
         released.append(lot)
     return released
 
@@ -455,8 +443,7 @@ def reevaluate_hold(lot, user) -> bool:
     for code in cleared:
         remaining = lot_holds.remove_hold(lot, code)
     if not remaining:
-        inventory.release_hold(lot)
-        route_received_lot(lot, user, waive=_released_by_a_person(lot))
+        release_from_holds(lot, user)
     return True
 
 
@@ -469,8 +456,9 @@ def place_manual_hold(lot, user, reason: str):
     """A person holds a suspect lot (user decision 2026-10-28, B12): stock already
     accepted or in use, or a lot still in receiving. The lot is quarantined — no draw
     can take from it — with a MANUAL hold beside any it already has. The reason and the
-    person are recorded as an edit of ``hold_reason``; the status it was held from is
-    recorded as an edit of ``status``, so releasing it puts stock back as it was.
+    person are recorded as an edit of ``hold_reason``, the status change as an edit of
+    ``status``; the lot keeps the status it was held from (``held_from``, set by
+    lot_holds.hold), so releasing it puts stock back as it was.
     Released through `release_hold`, like every other hold."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit
@@ -500,13 +488,33 @@ def place_manual_hold(lot, user, reason: str):
 
 
 def _held_from_stock(lot) -> str | None:
-    """The stock status a manual hold took the lot from (ACCEPTED / IN_USE), or None."""
-    from django.contrib.contenttypes.models import ContentType
-    from Tracker.models import RecordEdit
-    edit = (RecordEdit.objects.filter(  # tenant-safe: .objects auto-scopes; a lot's own edits
-        content_type=ContentType.objects.get_for_model(lot.__class__), object_id=lot.id,
-        field_name="status", new_value="QUARANTINE").order_by("-edited_at").first())
-    return edit.old_value if edit is not None and edit.old_value in ("ACCEPTED", "IN_USE") else None
+    """The stock status the lot's holds took it from (ACCEPTED / IN_USE), or None — any
+    hold, not only a manual one: the hourly shelf-life sweep holds stock too."""
+    from Tracker.models import MaterialLot
+    return lot.held_from if lot.held_from in MaterialLot.ON_HAND_STATUSES else None
+
+
+def release_from_holds(lot, user, *, to_inspection: bool = False):
+    """The lot's last hold has cleared: put it back where it was held from (quality hunt
+    2 round 2, Q1). Every path that clears a last hold calls this — a person's release,
+    a shelf-life extension, the paperwork arriving, the supplier back on the list.
+
+    - Held from stock (ACCEPTED / IN_USE) → that status again, not received again.
+    - Held mid-inspection (its receiving execution still open, or a declined whole-lot
+      request: ``to_inspection``) → back to that same inspection; routing it again
+      opened a second report and execution.
+    - Otherwise (held at receipt) → routed on as if just received, with every gate a
+      person released waived."""
+    origin = _held_from_stock(lot)
+    lot.held_from = ""
+    lot.save(update_fields=["held_from", "updated_at"])
+    if origin:
+        inventory.restore_after_hold(lot, origin)
+    elif to_inspection or receiving_execution(lot) is not None:
+        inventory.return_to_inspection(lot)
+    else:
+        inventory.release_hold(lot)
+        route_received_lot(lot, user, waive=_released_by_a_person(lot))
 
 
 def release_hold(lot, user, reason: str, code: str | None = None):
@@ -544,21 +552,10 @@ def release_hold(lot, user, reason: str, code: str | None = None):
             # whatever other holds the lot still has.
             from Tracker.services.qms.lot_reject import decline_whole_lot_request
             decline_whole_lot_request(lot, user, reason)
-        if remaining:
-            pass  # still held for the others; nothing routes yet
-        elif _held_from_stock(lot):
-            # Stock held by hand goes back to what it was, not through receiving again —
-            # whichever hold is released last (round-3 #12: a supplier hold added on top
-            # of the manual one, released last, re-received accepted stock).
-            inventory.restore_after_hold(lot, _held_from_stock(lot))
-        elif released == "WHOLE_LOT_REJECT_REQUESTED" or receiving_execution(lot) is not None:
-            # Back to the SAME inspection: a declined whole-lot request, or a lot held
-            # mid-inspection (its supplier suspended). Routing it again opened a second
-            # report and execution, and left the first one's readings orphaned.
-            inventory.return_to_inspection(lot)
-        else:
-            inventory.release_hold(lot)
-            route_received_lot(lot, user, waive=_released_by_a_person(lot))
+        if not remaining:
+            # Still held for the others: nothing routes yet. A declined whole-lot request
+            # goes back to the inspection that asked for it.
+            release_from_holds(lot, user, to_inspection=released == "WHOLE_LOT_REJECT_REQUESTED")
     lot.refresh_from_db()
     return lot
 
@@ -653,40 +650,19 @@ def _detected_by(report, user):
 
 
 def record_inspection(report, measurements, user):
-    """Record measurement results against a receiving inspection and set PASS/FAIL.
+    """Record one sampled unit's readings against a receiving inspection, then evaluate
+    the lot against its plan.
 
-    ``measurements`` is an iterable of ``{definition, value_numeric?, value_pass_fail?}``.
-    PASS/FAIL derives from the measurements alone in Phase 1 (all within spec → PASS);
-    AQL defective-count vs Ac is Phase 2.
-    """
-    from Tracker.models import MeasurementDefinition, MeasurementResult
-
+    ``measurements`` is an iterable of ``{definition, value_numeric?, value_pass_fail?}``
+    — one unit, numbered after those already recorded. It goes through the one capture
+    (`record_sample_units`) and the lot's verdict through `evaluate_lot_acceptance`: it used to
+    set PASS / FAIL from this call's readings alone, ignoring n / Ac / Re / k, so one
+    reading passed a lot (quality hunt 2 round 2, Q4)."""
     if report.material_lot_id is None:
         raise ValueError("Report is not a receiving inspection (no material_lot).")
-
-    with transaction.atomic():
-        _detected_by(report, user)
-        any_recorded = False
-        all_ok = True
-        for m in measurements:
-            defn = MeasurementDefinition.unscoped.get(pk=m["definition"])
-            result = MeasurementResult.objects.create(
-                tenant=report.tenant,
-                report=report,
-                definition=defn,
-                value_numeric=m.get("value_numeric"),
-                value_pass_fail=m.get("value_pass_fail"),
-                created_by=user if (user and user.is_authenticated) else None,
-            )
-            any_recorded = True
-            if not result.is_within_spec:
-                all_ok = False
-
-        if any_recorded:
-            report.status = "PASS" if all_ok else "FAIL"
-            report.save(update_fields=["status"])
-
-    return report
+    numbers = [n for n in report.measurements.values_list("sample_number", flat=True) if n]
+    unit = {"sample_number": max(numbers, default=0) + 1, "measurements": list(measurements)}
+    return record_sample_units(report, [unit], user)
 
 
 def record_sample_units(report, units, user):
@@ -772,7 +748,9 @@ def lot_tally(report) -> tuple[int, int]:
         defectives, units_recorded = report.defectives_found, n
     else:
         defectives, units_recorded = 0, 0
-    if defectives < 1 and report.defects.exists():
+    # Defects FOUND: a rework's corrections aren't findings (QualityReportDefect
+    # findings(), F3 ruling).
+    if defectives < 1 and report.defects.findings().exists():
         defectives = 1
     return defectives, units_recorded
 
@@ -810,25 +788,31 @@ def evaluate_lot_acceptance(report):
     else:
         status = "PENDING"
 
-    decided_now = status in ("PASS", "FAIL") and report.status not in ("PASS", "FAIL")
-    if status != report.status:
-        was_fail = report.status == "FAIL"
-        report.status = status
-        report.save(update_fields=["status"])
-        if was_fail and report.ncr_id:
-            # Re-recorded within its accept number: if nothing was decided on its NCR,
-            # nothing is left to decide (services/qms/ncr.sync_state).
-            from Tracker.services.qms.ncr import sync_state
-            sync_state(report.ncr_id)
+    _set_verdict(report, status)
     _fire_lot_gate(report)
-    # Z1.4 switching counts LOTS: once, when this lot's verdict is decided. Every
-    # evaluation used to count — the evaluate endpoint, the Evaluate button, the bulk
-    # record in accept / reject — so one bad lot could tighten a supplier and reduced
-    # inspection came after ~5 lots, not 10 (hunt 2026-11-05).
-    if decided_now:
+    # Z1.4 switching counts LOTS: once, as the lot's final verdict. Every evaluation used
+    # to count (hunt 2026-11-05), then only the first decision did, so a corrected
+    # FAIL → PASS counted R + A and PASS → FAIL never re-counted (quality hunt 2 round 2,
+    # Q2). update_after_lot replaces the lot's entry when its verdict changes.
+    if status in ("PASS", "FAIL"):
         from Tracker.services.qms.severity_switching import update_after_lot
         update_after_lot(report)
     return report
+
+
+def _set_verdict(report, status):
+    """Write a receiving lot's verdict — attribute or Z1.9 alike. A failure re-recorded
+    into a pass syncs its NCR: with nothing decided on it, nothing is left to decide
+    (services/qms/ncr.sync_state). The Z1.9 branch kept its own copy without the sync, so
+    a corrected variables typo left the auto-raised NCR open (quality hunt 2 round 2, Q3)."""
+    if status == report.status:
+        return
+    was_fail = report.status == "FAIL"
+    report.status = status
+    report.save(update_fields=["status"])
+    if was_fail and report.ncr_id:
+        from Tracker.services.qms.ncr import sync_state
+        sync_state(report.ncr_id)
 
 
 def _fire_lot_gate(report):
@@ -875,9 +859,7 @@ def _evaluate_variables_lot(report):
         res = evaluate_variables(values=values, usl=usl, lsl=lsl, k=report.acceptability_constant_k)
         status = "PASS" if res["accept"] else "FAIL"
 
-    if status != report.status:
-        report.status = status
-        report.save(update_fields=["status"])
+    _set_verdict(report, status)
     return report
 
 
@@ -1084,8 +1066,9 @@ def reject(report, user):
     if report.status == "PENDING":
         report.status = "FAIL"
         report.save(update_fields=["status"])
-        # Rejected before its sample decided it: still a lot decided, and a rejected
-        # one, for Z1.4 switching (evaluate_lot_acceptance counts the others).
-        from Tracker.services.qms.severity_switching import update_after_lot
-        update_after_lot(report)
+    # A rejected lot, for Z1.4 switching — whatever its sample said: rejected before the
+    # sample decided it, or the whole lot rejected after a passing sample (which counted
+    # A; quality hunt 2 round 2, Q2). Its entry is replaced, not added.
+    from Tracker.services.qms.severity_switching import update_after_lot
+    update_after_lot(report, outcome="R")
     return report

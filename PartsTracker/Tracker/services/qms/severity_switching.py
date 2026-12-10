@@ -35,6 +35,8 @@ _WINDOW = 5
 _TIGHTENED_TO_NORMAL_ACCEPTS = 5
 _NORMAL_TO_REDUCED_ACCEPTS = 10
 _DISCONTINUE_TIGHTENED_REJECTS = 5   # lots not accepted, cumulative, on tightened
+# A lot whose rejection was decided (or carried out): it counts R whatever its sample says.
+_REJECTED_LOT = ("REJECTED", "RETURNED", "SCRAPPED")
 
 
 def effective_severity(step, supplier, ruleset) -> str:
@@ -91,9 +93,16 @@ def _reset_regime(state, severity):
     state.discontinued = False
 
 
-def update_after_lot(report) -> None:
-    """Apply the Z1.4 switching procedures after a receiving lot is decided,
-    incrementally (no reliance on timestamp ordering). No-op for non-Z14 plans."""
+def update_after_lot(report, outcome: str | None = None) -> None:
+    """Apply the Z1.4 switching procedures after a receiving lot is decided. No-op for
+    non-Z14 plans.
+
+    A lot counts once, as its final verdict (quality hunt 2 round 2, Q2): the report
+    records what it contributed (`counted_outcome`), a repeat with the same outcome is
+    a no-op, and a changed verdict — a corrected typo, PASS re-recorded to FAIL —
+    replaces the lot's entry in the current regime rather than adding a second lot.
+    ``outcome`` overrides the classification: a whole lot rejected after its sample
+    passed counts as a reject (`receiving_inspection.reject`)."""
     if report.material_lot_id is None or report.step_id is None:
         return
     step = report.step
@@ -104,9 +113,29 @@ def update_after_lot(report) -> None:
         return
 
     state = _get_or_create_state(step, supplier, ruleset.severity)
-    outcome = classify_lot(report)
+    outcome = outcome or classify_lot(report)
+    previous = report.counted_outcome
+    if previous == outcome:
+        return
+    if previous == "R" and report.material_lot.status in _REJECTED_LOT:
+        # The lot was rejected: a later evaluation of its sample doesn't un-reject it.
+        return
+    in_regime = bool(previous and report.counted_at and state.severity_since
+                     and report.counted_at >= state.severity_since)
+    if in_regime:
+        _replace(state, report, previous, outcome)
+    else:
+        # A first count — or one from before the current regime began, whose old entry
+        # isn't in these counters: it counts here as a lot of this regime.
+        _fold(state, outcome)
+        report.counted_at = timezone.now()
+    report.counted_outcome = outcome
+    report.save(update_fields=["counted_outcome", "counted_at"])
+    _switch(state, outcome, supplier)
 
-    # Fold this lot into the running counters.
+
+def _fold(state, outcome) -> None:
+    """Add one lot to the running counters."""
     window = (state.recent_outcomes or []) + [outcome]
     state.recent_outcomes = window[-_WINDOW:]
     state.consecutive_accepts = state.consecutive_accepts + 1 if outcome == "A" else 0
@@ -114,6 +143,41 @@ def update_after_lot(report) -> None:
     if outcome == "R":
         state.rejects_in_regime = state.rejects_in_regime + 1
 
+
+def _counted_in_regime(state, report):
+    """The regime's other counted lots of this (step, supplier)."""
+    from Tracker.models import QualityReports
+    return (QualityReports.objects  # tenant-safe: .objects auto-scopes
+            .filter(step_id=state.step_id, material_lot__supplier_id=state.supplier_id,
+                    counted_at__gte=state.severity_since)
+            .exclude(counted_outcome="").exclude(pk=report.pk))
+
+
+def _replace(state, report, previous, outcome) -> None:
+    """Change one already-counted lot's outcome in place: the same lot, not another."""
+    regime = _counted_in_regime(state, report)
+    later = regime.filter(counted_at__gt=report.counted_at).count()
+    window = list(state.recent_outcomes or [])
+    if later < len(window):
+        window[-1 - later] = outcome
+    state.recent_outcomes = window
+    state.rejects_in_regime = (max(0, state.rejects_in_regime - (previous == "R"))
+                               + (outcome == "R"))
+    # The trailing accept streak: this lot sits `later` lots back from the newest.
+    if previous == "A" and state.consecutive_accepts > later:
+        state.consecutive_accepts = later
+    elif outcome == "A" and state.consecutive_accepts == later:
+        before = 0
+        for o in (regime.filter(counted_at__lt=report.counted_at)
+                  .order_by("-counted_at").values_list("counted_outcome", flat=True)):
+            if o != "A":
+                break
+            before += 1
+        state.consecutive_accepts = later + 1 + before
+
+
+def _switch(state, outcome, supplier) -> None:
+    """Apply the standard's switching rules to the counters and save them."""
     transitioned = False
     emit_discontinue = False
 

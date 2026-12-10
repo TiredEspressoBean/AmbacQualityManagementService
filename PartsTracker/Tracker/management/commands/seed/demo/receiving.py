@@ -173,8 +173,11 @@ class DemoReceivingSeeder(BaseSeeder):
         accepted = make_lot('0005', '120', 5)
         try:
             report = receiving_inspection.open_inspection(accepted, received_by)
-            receiving_inspection.record_inspection(
-                report, [{'definition': str(visual.id), 'value_pass_fail': 'PASS'}], received_by)
+            # The whole sample, one unit per call: the lot is decided on its plan, so
+            # one reading leaves it pending and the accept would be refused.
+            for _ in range(report.sample_size or 1):
+                receiving_inspection.record_inspection(
+                    report, [{'definition': str(visual.id), 'value_pass_fail': 'PASS'}], received_by)
             receiving_inspection.accept(report, received_by)
             result['lots'].append(accepted)
         except ValueError as e:

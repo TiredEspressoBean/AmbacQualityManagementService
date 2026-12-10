@@ -77,6 +77,11 @@ def hold(lot, code: str) -> None:
     reason added beside any it already has."""
     from Tracker.services.mes import inventory
     if lot.status != "QUARANTINE":
+        # Where it was held from, so the last hold to clear puts it back there
+        # (receiving_inspection.release_from_holds).
+        origin = lot.status
         inventory.quarantine_lot(lot)
         lot.refresh_from_db(fields=["status"])
+        lot.held_from = origin
+        lot.save(update_fields=["held_from", "updated_at"])
     add_hold(lot, code)

@@ -448,8 +448,8 @@ def compute_sample_plan(
         n, k = _z19_plan(letter, aql_s)
         n = min(n, lot_size) if lot_size > 0 else 0
         # Ac/Re sentinels (0/1) keep attribute consumers happy; the verdict uses k.
-        return SamplePlan(n, 0, 1, "Z19", level, severity, method="K_SINGLE", k=k)
+        return SamplePlan(n, 0, 1, "Z19", level, sev, method="K_SINGLE", k=k)
 
     # Default C=0
     n = _c0_sample_size(lot_size, aql_s) if lot_size > 0 else 0
-    return SamplePlan(n, 0, 1, "C0", level, severity)
+    return SamplePlan(n, 0, 1, "C0", level, sev)

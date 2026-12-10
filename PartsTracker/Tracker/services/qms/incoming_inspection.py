@@ -13,8 +13,6 @@ new state; rows are normalized dicts the serializer renders.
 """
 from __future__ import annotations
 
-from django.db.models import Q
-
 
 def visible(model, user):
     """`model`'s rows `user` may see (SecureManager.for_user: tenant, order scope,
@@ -32,9 +30,12 @@ def awaiting_inspection(qs):
     MaterialLot list's `inspection_pending` lens (MaterialLotViewSet.get_queryset),
     which calls this too."""
     from django.db.models import F
+    from Tracker.models.mes_standard import MaterialLotQuerySet
     return (qs.filter(archived=False)  # .objects doesn't exclude soft-deleted; the per-model queue does
-            .filter(Q(status__in=["RECEIVED", "AWAITING_INSPECTION"])
-                    | (Q(status="QUARANTINE") & ~Q(hold_reason="")))
+            # At the dock (MaterialLotQuerySet.AT_DOCK): held STOCK is a hold to clear on
+            # the lot — the Held tab, Needs you, the lot's hold panel — not a lot to
+            # inspect (quality hunt 2 round 2, Q1: the hourly expiry sweep holds stock).
+            .filter(MaterialLotQuerySet.AT_DOCK)
             # A customer's bulk cores are graded unit by unit as they're identified,
             # not sampled as supplier stock.
             .filter(holds_cores=False)

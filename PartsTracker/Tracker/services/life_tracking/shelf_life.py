@@ -214,20 +214,17 @@ def extend_shelf_life(lot, new_expiration_date: date, reason: str, approved_by=N
         approved_by=approved_by,
     )
     lot.expiration_date = new_expiration_date
-    fields = ["expiration_date", "updated_at"]
-    # If the lot was quarantined *solely* for shelf life and the extension clears
-    # the expiry, re-qualify it: back to RECEIVED so it re-enters the receiving
-    # queue and flows normally. ("SHELF_LIFE_EXPIRED" is the hold_reason set by
-    # services.qms.receiving_inspection; kept as a literal to avoid a circular import.)
-    lot.save(update_fields=fields)
+    lot.save(update_fields=["expiration_date", "updated_at"])
     from Tracker.services.qms import lot_holds
+    from Tracker.services.qms.receiving_inspection import HOLD_SHELF_LIFE_EXPIRED, release_from_holds
     if (
         lot.status == "QUARANTINE"
-        and "SHELF_LIFE_EXPIRED" in lot_holds.holds(lot)
+        and HOLD_SHELF_LIFE_EXPIRED in lot_holds.holds(lot)
         and not lt.is_blocked
     ):
-        # Its other holds, if any, still stand; with none left it goes back to RECEIVED.
-        if not lot_holds.remove_hold(lot, "SHELF_LIFE_EXPIRED"):
-            lot.status = "RECEIVED"
-            lot.save(update_fields=["status", "updated_at"])
+        # Its other holds, if any, still stand; with none left it goes back where it was
+        # held from — stock to stock, a lot mid-inspection to its inspection. It went to
+        # RECEIVED whatever it had been (quality hunt 2 round 2, Q1).
+        if not lot_holds.remove_hold(lot, HOLD_SHELF_LIFE_EXPIRED):
+            release_from_holds(lot, approved_by)
     return lt

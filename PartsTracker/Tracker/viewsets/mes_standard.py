@@ -1445,7 +1445,6 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     )
     @action(detail=True, methods=['get'])
     def evaluate_receiving(self, request, pk=None):
-        from collections import defaultdict
         lot = self.get_object()
         report = lot.quality_reports.order_by('-created_at').first()
         if report is None:
@@ -1453,11 +1452,9 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
                             status=status.HTTP_400_BAD_REQUEST)
         report = receiving_inspection.evaluate_lot_acceptance(report)
         results = list(report.measurements.all())
-        by_unit = defaultdict(list)
-        for r in results:
-            by_unit[r.sample_number].append(r)
-        defectives = sum(1 for rs in by_unit.values()
-                         if any(x.is_within_spec is False for x in rs))
+        # The verdict's own count (lot_tally): a hand recount missed the review's bulk
+        # tally and a recorded defect, so the DWI stage disagreed with the verdict.
+        defectives, units_recorded = receiving_inspection.lot_tally(report)
         return Response({
             'status': report.status,
             'is_variables': report.acceptability_constant_k is not None,
@@ -1466,7 +1463,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
             'reject_number': report.reject_number,
             'k': report.acceptability_constant_k,
             'defectives': defectives,
-            'units_recorded': len(by_unit),
+            'units_recorded': units_recorded,
             'readings': len(results),
         })
 

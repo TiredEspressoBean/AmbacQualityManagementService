@@ -504,6 +504,12 @@ class QualityReports(SecureModel):
     # (quality_report.on_report_resolved). Written only there.
     resolved_at = models.DateTimeField(null=True, blank=True,
         help_text="When the report first resolved to PASS or FAIL. Null while pending.")
+    # What this lot contributed to Z1.4 switching ('A' accept, 'G' reduced gap, 'R'
+    # reject) and when: a lot counts once, as its final verdict — a changed verdict
+    # replaces its entry rather than adding another (quality hunt 2 round 2, Q2). Written
+    # only by severity_switching.update_after_lot.
+    counted_outcome = models.CharField(max_length=1, blank=True, default="")
+    counted_at = models.DateTimeField(null=True, blank=True)
     variables_characteristic = models.ForeignKey(
         'Tracker.MeasurementDefinition', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='variables_reports',

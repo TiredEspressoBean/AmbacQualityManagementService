@@ -220,8 +220,9 @@ class ShelfLifeGateTests(TenantContextMixin, TestCase):
             reason="Re-tested", approved_by=self.user,
         )
         lot.refresh_from_db()
-        # Un-expired + re-qualified back into the receiving flow.
-        self.assertEqual(lot.status, "RECEIVED")
+        # Un-expired + routed on as if just received (release_from_holds): no receiving
+        # plan here, so dock-to-stock. It used to be left RECEIVED, routed by nothing.
+        self.assertEqual(lot.status, "ACCEPTED")
         self.assertEqual(lot.hold_reason, "")
 
     def test_extend_requires_reason(self):

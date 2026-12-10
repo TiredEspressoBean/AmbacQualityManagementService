@@ -38,6 +38,7 @@ SPLIT_NOT_CARRIED = {
     "quantity": "the piece's own", "quantity_remaining": "the piece's own",
     "status": "set by the split from the parent's", "hold_reason": "set with the status",
     "hold_reasons": "set with the status", "held_at": "set with the status",
+    "held_from": "set with the status",
     # The delivery's own record: a piece isn't a delivery, and copying these would count
     # it as one on its PO line, the receipts sheet and the late-deliveries list.
     "ordered_quantity": "the delivery's", "short_receipt": "the delivery's",
@@ -124,6 +125,8 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
                           if child_hold else []),
             # Held since the lot was, not since the split (review 2026-12-01).
             held_at=locked.held_at if child_hold else None,
+            # And where it was held from, so a piece of held stock goes back to stock.
+            held_from=locked.held_from if child_hold else "",
         )
         # The same shelf life, so an expired parent's piece is expired too: the record,
         # not `expiration_date`, is what the usable gate reads.

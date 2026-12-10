@@ -245,6 +245,10 @@ class SuspensionReachesTheDockTests(_Fixture):
             status="APPROVED")
         lot = MaterialLot.objects.get(pk=self._receive(material=str(self.seal.id), quantity="50",
                                                        lot_number="S-3").json()["id"])
+        # A whole-lot request is made on a lot under inspection (lot_reject.reject_lot);
+        # this fixture has no receiving plan, so the lot landed in stock.
+        MaterialLot.objects.filter(pk=lot.pk).update(status="AWAITING_INSPECTION")
+        lot.refresh_from_db()
         lot_holds.hold(lot, "WHOLE_LOT_REJECT_REQUESTED")
         suspend(qual, user=self.user, reason="Audit finding")
         lot.refresh_from_db()

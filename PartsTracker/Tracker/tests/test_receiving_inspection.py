@@ -293,8 +293,11 @@ class ReceivingFlowTests(_ReceivingFixtureMixin, TenantTestCase):
     def test_record_pass_then_accept(self):
         lot = self._make_lot()
         report = receiving_inspection.open_inspection(lot, self.user_a)
-        receiving_inspection.record_inspection(
-            report, [{"definition": str(self.char.id), "value_pass_fail": "PASS"}], self.user_a)
+        # One unit per call, decided against the plan: PASS once the whole sample is in
+        # (quality hunt 2 round 2, Q4 — one reading used to pass the lot).
+        for _ in range(report.sample_size):
+            receiving_inspection.record_inspection(
+                report, [{"definition": str(self.char.id), "value_pass_fail": "PASS"}], self.user_a)
         report.refresh_from_db()
         self.assertEqual(report.status, "PASS")
         receiving_inspection.accept(report, self.user_a)

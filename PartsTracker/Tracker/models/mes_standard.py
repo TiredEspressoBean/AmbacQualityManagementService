@@ -1744,6 +1744,17 @@ class MaterialLotQuerySet(SecureQuerySet):
         """Customers' free-issue lots — stock only for their owner's jobs."""
         return self.filter(owner__isnull=False)
 
+    # Lots still waiting at the dock for a receiving decision: received, under inspection,
+    # or held at receiving. Not stock held after it was accepted — by hand or by the
+    # hourly shelf-life sweep (`held_from`): that is a hold to clear on the lot, not a lot
+    # to inspect (quality hunt 2 round 2, Q1). A Q, for querysets of other classes.
+    AT_DOCK = (models.Q(status__in=("RECEIVED", "AWAITING_INSPECTION"))
+               | (models.Q(status="QUARANTINE") & ~models.Q(hold_reason="")
+                  & ~models.Q(held_from__in=LOT_ON_HAND_STATUSES)))
+
+    def at_dock(self):
+        return self.filter(self.AT_DOCK)
+
 
 def _lot_queryset(qs):
     """`qs` (already scoped by its manager) as a MaterialLotQuerySet."""
@@ -1946,6 +1957,11 @@ class MaterialLot(SecureModel):
     # Written only by services/qms/lot_holds.py. A held lot is overdue on "Needs you"
     # this long after, plus the shop's receiving grace.
     held_at = models.DateTimeField(null=True, blank=True)
+    # The status the lot's first hold took it from, so the last one to clear puts it back:
+    # stock to stock, a lot mid-inspection to that inspection (the lot twin of a part's
+    # status_before_quarantine; quality hunt 2 round 2, Q1). Written by lot_holds.hold,
+    # cleared by receiving_inspection.release_from_holds.
+    held_from = models.CharField(max_length=20, blank=True, default="")
 
     # Shelf life tracking
     manufacture_date = models.DateField(null=True, blank=True)

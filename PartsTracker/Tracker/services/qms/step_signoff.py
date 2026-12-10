@@ -34,7 +34,9 @@ def pending_signoffs(work_order=None, user=None) -> list[dict]:
     from Tracker.models import QaApproval, StepExecution, StepRequirement, Substep, SubstepCompletion
     submitted = SubstepCompletion.objects.filter(  # tenant-safe: correlated to a scoped execution
         step_execution=OuterRef("pk"), is_voided=False)
-    has_substeps = Substep.objects.filter(step=OuterRef("step"))  # tenant-safe: correlated to a scoped step
+    # Live substeps only: a step whose substeps were all deleted has none to submit, as
+    # the gates and advancement read it — it parked invisibly (quality hunt 2 round 2, Q5).
+    has_substeps = Substep.objects.filter(step=OuterRef("step"), archived=False)  # tenant-safe: correlated to a scoped step
     signed = QaApproval.objects.filter(  # tenant-safe: correlated to a scoped execution
         step=OuterRef("step"), work_order=OuterRef("part__work_order"), archived=False)
     # The step's gates are its StepRequirement rows.
