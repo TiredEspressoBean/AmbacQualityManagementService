@@ -584,12 +584,16 @@ export function buildCaptures(
                     value_numeric:
                         parsed != null && Number.isFinite(parsed) ? parsed : null,
                     value_string: isPassFail ? val : "",
-                    // Operator's chosen gauge; fall back to the spec's configured
-                    // default when the selector was left untouched.
-                    equipment_id:
-                        (equipmentId as string | null) ??
-                        (attrs.default_equipment_id as string | null) ??
-                        null,
+                    // Exactly the gauge the picker shows. The node writes its selection
+                    // with every reading (the default when it is live) and clears one
+                    // the server would refuse, so `null` means the operator sees "None".
+                    // Filling the default back in here sent an overdue gauge they never
+                    // saw selected, and the refusal named it (DWI walk 2026-12-09). Only
+                    // a legacy bare-string reading, which carries no gauge, takes the
+                    // default.
+                    equipment_id: isObj
+                        ? ((equipmentId as string | null) ?? null)
+                        : ((attrs.default_equipment_id as string | null) ?? null),
                 });
                 break;
             }
