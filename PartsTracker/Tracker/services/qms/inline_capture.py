@@ -4,14 +4,13 @@ DWI inline measurement capture — two-tier write per architectural decision #21
 Routine `MeasurementInput` substep captures land as process data
 (`StepExecutionMeasurement`). When the parent substep has
 `is_inspection_point=True`, the capture additionally creates an inspection
-record (`QualityReports` + `MeasurementResult`), firing the existing
-`record_quality_report_side_effects()` pipeline: auto-quarantine on out-of-
-spec, `ncr.opened` notification to QA Manager, sampling fallback,
-analytics updates.
+record (`QualityReports` + `MeasurementResult`); when a reading resolves the report
+it fires `quality_report.on_report_resolved`: auto-quarantine on out-of-spec,
+sampling state and the gate, analytics.
 
 Design references:
 - `Documents/DIGITAL_WORK_INSTRUCTIONS_DESIGN.md` (decision #21)
-- `services/qms/quality_report.py::record_quality_report_side_effects`
+- `services/qms/quality_report.py::on_report_resolved`
 
 The semantic distinction (process data vs. inspection record) matches the
 shape established MES/QMS systems (Plex, SAP QM, Aegis FactoryLogix, Siemens
@@ -35,7 +34,6 @@ from Tracker.models import (
     StepExecutionMeasurement,
     Substep,
 )
-from Tracker.services.qms.quality_report import record_quality_report_side_effects
 
 
 def record_dwi_measurement(
@@ -55,8 +53,8 @@ def record_dwi_measurement(
     If `substep.is_inspection_point` is True, additionally finds or creates a
     `QualityReports` row for this (step_execution, substep) tuple and attaches
     a `MeasurementResult` (Tier 2 — inspection record). The Tier 2 path fires
-    `record_quality_report_side_effects()` when the report is created OR when
-    a new measurement transitions the report into FAIL status.
+    the report's resolution effects (`on_report_resolved`) when a reading moves it
+    into PASS or FAIL.
 
     Args:
         step_execution: The StepExecution the operator is working when the
@@ -211,14 +209,8 @@ def _promote_to_inspection_record(
     inspection event. Subsequent captures during the same substep attach as
     additional MeasurementResult rows under the existing report.
 
-    Side effects (`record_quality_report_side_effects`) fire when:
-    1. The QualityReports is created for the first time, OR
-    2. A new MeasurementResult transitions the report's status into FAIL.
-
-    Auto-quarantine, NCR notification, and sampling fallback are idempotent
-    at the system level (setting same state again is a no-op; the
-    `ncr.opened` event uses the QualityReports id as its idempotency key so
-    repeated emits dedupe).
+    The report's resolution effects (`quality_report.on_report_resolved`) fire when a
+    reading moves its status into PASS or FAIL — not when the row is created.
     """
     from Tracker.models import MaterialLot, OutsideProcessShipment
 
@@ -329,12 +321,13 @@ def _promote_to_inspection_record(
             sample_number=sample_number,
         ))
 
-    if 'material_lot' in report_fields:
-        # A receiving lot's verdict is the sampling plan's: defectives vs Ac/Re once
-        # n units are in. Any-OOS → FAIL / else PASS here failed the lot on its first
-        # defective with Ac ≥ 1, passed it after one good reading, and — the verdict
-        # already written — kept the lot out of Z1.4 switching (hunt 2026-11-10, N9/R1).
-        # evaluate_lot_acceptance also fires the lot gate and counts the lot.
+    if report.decided_by_plan:
+        # A sampled lot's or return's verdict is the sampling plan's: defectives vs
+        # Ac/Re once n units are in. Any-OOS → FAIL / else PASS here failed the lot on
+        # its first defective with Ac ≥ 1, passed it after one good reading, and — the
+        # verdict already written — kept the lot out of Z1.4 switching (hunt 2026-11-10,
+        # N9/R1); an OSP return still was until DWI hunt round 2 (D3).
+        # evaluate_lot_acceptance also fires a lot's gate and counts the lot.
         from Tracker.services.qms.receiving_inspection import evaluate_lot_acceptance
         evaluate_lot_acceptance(report)
         new_status = report.status
@@ -347,31 +340,13 @@ def _promote_to_inspection_record(
             report.status = new_status
             report.save(update_fields=["status"])
 
-    # Fire side effects on first creation OR when the status transitions
-    # into FAIL (auto-quarantine, ncr.opened, sampling fallback). Subsequent
-    # measurements that keep the report in FAIL don't re-fire (would be
-    # noise even though events are idempotent).
-    #
-    # Batch-cycle reports are excluded: every side effect here is part-scoped
-    # (sampling-trigger state, auto-quarantine, sibling fallback-sampling), and
-    # a batch report has no single part to react on — SamplingTriggerManager
-    # would dereference a null part. A failed batch cycle is recorded as a FAIL
-    # on the report (visible in the inbox); reacting to it is not v1 behavior.
-    transitioning_into_fail = (prior_status != "FAIL" and new_status == "FAIL")
-    if batch_execution is None:
-        if is_new_report:
-            record_quality_report_side_effects(report)
-        elif transitioning_into_fail:
-            # The create-time effects ran once already (sampling analytics, audit-log
-            # link); running them again counted the inspection twice. A later FAIL gets
-            # the FAIL consequences only (round-3 #16).
-            from Tracker.services.qms.quality_report import (
-                _apply_fail_consequences, on_report_failed)
-            if report.part_id:
-                on_report_failed(report, prior_status)
-            else:
-                # A lot / OSP report has no part, but its failure is still an NCR.
-                _apply_fail_consequences(report)
+    # The report's result sets off its effects when it changes — into PASS or FAIL,
+    # once per resolution (quality_report.on_report_resolved). Tied to the row's
+    # creation, a DWI report (created PENDING before its first reading) never ran its
+    # PASS effects (DWI hunt round 2, D1). A batch cycle's report, a lot's and a
+    # return's have no part to react on; on_report_resolved passes them by.
+    from Tracker.services.qms.quality_report import on_report_resolved
+    on_report_resolved(report, prior_status)
 
 
 def _compute_report_status(report: QualityReports) -> str:

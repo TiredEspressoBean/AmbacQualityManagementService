@@ -257,7 +257,8 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
     def components(self, request, pk=None):
         """List all harvested components from this core"""
         core = self.get_object()
-        components = core.harvested_components.all()
+        # A voided teardown's components are archived: not this core's any more.
+        components = core.harvested_components.filter(archived=False)
         return Response(HarvestedComponentSerializer(components, many=True, context={'request': request}).data)
 
     @extend_schema(

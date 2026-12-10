@@ -31,6 +31,8 @@ class SignatureStampingTests(TenantTestCase):
                               batch_execution=None)
 
     def test_the_submitter_is_the_signer_whatever_the_client_says_about_time(self):
+        """A block nobody signed beforehand is signed at submit, by the submitter. One
+        signed on its block (sign_gate) names that signer instead — the next test."""
         cap = {"node_id": "n1", "kind": "attestation",
                "signature": {"user_id": None, "signed_at": "1999-01-01T00:00:00Z"}}
         sig = self._stamp(cap, self.user_a)["signature"]
@@ -40,6 +42,19 @@ class SignatureStampingTests(TenantTestCase):
         # A name to show on the record, not the login.
         self.assertEqual(sig["display_name"],
                          self.user_a.get_full_name().strip() or self.user_a.get_username())
+
+    def test_a_block_signed_beforehand_names_its_signer_not_the_submitter(self):
+        """User ruling 2026-12-09 (D5): the actual signer is named — the block's gate row
+        (who, when, the drawing) — whoever presses Complete."""
+        from Tracker.models import SubstepGateCompletion
+        SubstepGateCompletion.objects.create(
+            tenant=self.tenant_a, step_execution=self.se, substep=self.substep, node_id="n1",
+            completed_by=self.inspector, signature_data="data:image/png;base64,x",
+            signature_meaning="Checked by", verification_method="PASSWORD")
+        cap = {"node_id": "n1", "kind": "attestation", "signature": {"data_uri": "y"}}
+        sig = self._stamp(cap, self.user_a)["signature"]
+        self.assertEqual((sig["user_id"], sig["data_uri"]),
+                         (self.inspector.pk, "data:image/png;base64,x"))
 
     def test_signing_as_someone_else_is_refused(self):
         cap = {"node_id": "n1", "kind": "attestation",
@@ -110,8 +125,14 @@ class SignatureStampingTests(TenantTestCase):
         self.assertEqual(out["detected"]["user_id"], self.user_a.pk)
 
     def test_an_earlier_signature_by_someone_else_carries_over_unchanged(self):
+        from Tracker.models import SubstepCompletion
         verified = {"user_id": self.inspector.pk, "username": "qa-sig",
                     "signed_at": "2026-10-13T09:00:00+00:00"}
+        # QA's verification is on record: the substep was submitted (its completion is
+        # live). Only a committed capture's signatures carry over — a voided one's don't
+        # (DWI hunt 2026-12-09, R6) — and a carried signature keeps its signer (D5).
+        SubstepCompletion.objects.create(tenant=self.tenant_a, step_execution=self.se,
+                                         substep=self.substep, completed_by=self.inspector)
         SubstepResponse.objects.create(
             tenant=self.tenant_a, step_execution=self.se, substep=self.substep, node_id="n1",
             kind=SubstepResponseKind.SIGNATURES, value_json={"verified": verified},

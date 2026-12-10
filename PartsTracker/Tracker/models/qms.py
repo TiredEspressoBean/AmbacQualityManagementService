@@ -75,6 +75,18 @@ class DefectSeverity(models.TextChoices):
     CRITICAL = 'CRITICAL', 'Critical'
 
 
+class QualityReportDefectQuerySet(models.QuerySet):
+    def findings(self):
+        """Defects FOUND — what judges a report, opens an NCR and counts in the defect
+        Pareto. Not a rework's corrections (user ruling 2026-12-09): the failing
+        inspection already recorded that defect."""
+        return self.filter(is_correction=False)
+
+    def corrections(self):
+        """Defects a rework CORRECTED: recorded as work done, never a finding."""
+        return self.filter(is_correction=True)
+
+
 class QualityReportDefect(models.Model):
     """
     Through model linking QualityReports to QualityErrorsList with per-defect metadata.
@@ -84,6 +96,8 @@ class QualityReportDefect(models.Model):
     - Location tracking for pattern detection
     - Per-instance severity classification
     """
+    objects = QualityReportDefectQuerySet.as_manager()
+
     report = models.ForeignKey(
         'QualityReports',
         on_delete=models.CASCADE,
@@ -114,6 +128,12 @@ class QualityReportDefect(models.Model):
         blank=True,
         help_text="Additional details about this defect"
     )
+    # Recorded in a "defects corrected" capture (an errorTypesField authored with
+    # purpose 'corrected' — a rework's): work done, not a finding. It never fails the
+    # report, opens an NCR or counts again in the Pareto (user ruling 2026-12-09, F3).
+    is_correction = models.BooleanField(
+        default=False,
+        help_text="A defect a rework corrected, not one found: never a finding.")
 
     class Meta:
         ordering = ['-severity', 'error_type__error_name']
@@ -479,6 +499,11 @@ class QualityReports(SecureModel):
     # (reports hunt 2026-12-09, R3).
     sampling_plan = models.JSONField(default=dict, blank=True,
         help_text="Snapshot at inspection: plan, standard, aql, inspection_level, severity.")
+    # When the report first resolved (PASS or FAIL): the once-per-report effects — its
+    # sampling-audit link and the analytics count — ran then, and never again
+    # (quality_report.on_report_resolved). Written only there.
+    resolved_at = models.DateTimeField(null=True, blank=True,
+        help_text="When the report first resolved to PASS or FAIL. Null while pending.")
     variables_characteristic = models.ForeignKey(
         'Tracker.MeasurementDefinition', null=True, blank=True,
         on_delete=models.SET_NULL, related_name='variables_reports',
@@ -556,10 +581,14 @@ class QualityReports(SecureModel):
             # this pair, so the constraint is what makes those two races converge on one
             # row instead of minting duplicates. Partial: the many reports with no
             # capture behind them (receiving, OSP, hand-logged) leave both null.
+            # One LIVE report per pair: an archived one (a manager's Archive) is no
+            # longer the pair's, so the re-capture gets a new one. Counting archived
+            # rows here while the capture paths looked only at live ones gave an
+            # IntegrityError after an archive (DWI hunt round 2, P5).
             models.UniqueConstraint(
                 fields=['step_execution', 'substep'],
                 condition=(models.Q(step_execution__isnull=False) & models.Q(substep__isnull=False)
-                           & models.Q(superseded_at__isnull=True)),
+                           & models.Q(superseded_at__isnull=True) & models.Q(archived=False)),
                 name='qualityreport_exec_substep_uniq',
             ),
             # Batch counterpart: one report per (batch, substep) inspection event.
@@ -567,7 +596,7 @@ class QualityReports(SecureModel):
             models.UniqueConstraint(
                 fields=['batch_execution', 'substep'],
                 condition=(models.Q(batch_execution__isnull=False) & models.Q(substep__isnull=False)
-                           & models.Q(superseded_at__isnull=True)),
+                           & models.Q(superseded_at__isnull=True) & models.Q(archived=False)),
                 name='qualityreport_batch_substep_uniq',
             ),
             # The two provenance modes are exclusive: a report is per-part
@@ -632,6 +661,15 @@ class QualityReports(SecureModel):
         if self.part and not self.part.requires_sampling:
             from django.core.exceptions import ValidationError
             raise ValidationError("Cannot create quality report for non-sampled part")
+
+    @property
+    def decided_by_plan(self) -> bool:
+        """A sampled lot's or return's report: a receiving lot (`material_lot`) or an
+        outside-process return (`osp_shipment`). Its verdict is its sampling plan's —
+        defectives vs the snapshot Ac/Re, or x̄/s vs k — never any-reading-fails or one
+        substep's verdict (DWI hunt round 2, D3: an OSP return was failed on its first
+        defective with Ac ≥ 1). The one test every capture path reads."""
+        return bool(self.material_lot_id or self.osp_shipment_id)
 
     @property
     def primary_machine(self):

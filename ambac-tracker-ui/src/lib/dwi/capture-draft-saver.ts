@@ -55,11 +55,18 @@ type SaveResult = { status: number; detail?: string };
  *  (operator_capture.CREDENTIAL_KEYS). */
 const CREDENTIAL_KEYS = new Set(["password", "cosign_password", "cosign_email"]);
 
+const holdsCredentials = (v: unknown): boolean =>
+    !!v && typeof v === "object" && !Array.isArray(v)
+    && Object.keys(v as Record<string, unknown>).some((k) => CREDENTIAL_KEYS.has(k));
+
+/** The draft without credentials. A signature slot that held one is dropped whole —
+ *  unsigned — not left as a husk that resumes looking signed and is then refused
+ *  (DWI hunt round 2, P1). Same rule as the server's strip_credentials. */
 export function withoutCredentials(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(withoutCredentials);
+    if (Array.isArray(value)) return value.filter((v) => !holdsCredentials(v)).map(withoutCredentials);
     if (value && typeof value === "object") {
         return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-            .filter(([k]) => !CREDENTIAL_KEYS.has(k))
+            .filter(([k, v]) => !CREDENTIAL_KEYS.has(k) && !holdsCredentials(v))
             .map(([k, v]) => [k, withoutCredentials(v)]));
     }
     return value;

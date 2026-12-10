@@ -303,6 +303,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         error_filters = {
             'report_instances__report__created_at__gte': start_date,
             'report_instances__report__status': 'FAIL',
+            # A rework's corrections aren't counted again (user ruling 2026-12-09, F3).
+            'report_instances__is_correction': False,
             'archived': False,
         }
         # Same matching as defect-records / defect-trend, reached through the
@@ -669,7 +671,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         ))
         if defect_type:
             # distinct(): joining errors multiplies a report by its matching rows.
-            failed_qs = failed_qs.filter(errors__error_name__icontains=defect_type).distinct()
+            failed_qs = failed_qs.filter(defects__error_type__error_name__icontains=defect_type,
+                                         defects__is_correction=False).distinct()   # findings (F3)
         total_failed = failed_qs.count()
 
         # Disposition counts by type. Scoped through the related part/step on
@@ -1177,14 +1180,17 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
         )
         if defect_type:
-            step_qs = step_qs.filter(errors__error_name__icontains=defect_type)
+            # A finding of that type — not a rework's correction of it (F3); one filter()
+            # so both conditions are on the same defect row.
+            step_qs = step_qs.filter(defects__error_type__error_name__icontains=defect_type,
+                                     defects__is_correction=False)
         if part_type:
             step_qs = step_qs.filter(part__part_type__name__icontains=part_type)
 
         step_counts = step_qs.values(
             'step__name'
         ).annotate(
-            # distinct=True because filtering on `errors__` joins the error rows:
+            # distinct=True because filtering on `defects__` joins the defect rows:
             # a report with three matching defects would otherwise count as three.
             count=Count('id', distinct=True)
         ).order_by('-count')[:limit]
@@ -1261,6 +1267,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         repeat_errors = self.qs_for_user(QualityErrorsList).filter(
             report_instances__report__created_at__gte=start_date,
             report_instances__report__status='FAIL',
+            report_instances__is_correction=False,   # corrections aren't findings (F3)
             archived=False,
         ).annotate(
             count=Count('report_instances')
@@ -1276,6 +1283,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             # Path: QualityReports -> defects (QualityReportDefect) -> error_type (QualityErrorsList)
             related_reports = self.qs_for_user(QualityReports).filter(
                 defects__error_type=error,
+                defects__is_correction=False,
                 created_at__gte=start_date,
                 status='FAIL',
             ).select_related('part__part_type', 'step')
@@ -1427,7 +1435,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
 
         # Apply filters
         if defect_type:
-            queryset = queryset.filter(errors__error_name__icontains=defect_type)
+            # A finding of that type, not a rework's correction of it (F3).
+            queryset = queryset.filter(defects__error_type__error_name__icontains=defect_type,
+                                       defects__is_correction=False)
 
         if process:
             queryset = queryset.filter(step__name__icontains=process)
@@ -1578,6 +1588,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             report_instances__report__created_at__gte=start_date,
             report_instances__report__status='FAIL',
             report_instances__report__archived=False,
+            report_instances__is_correction=False,   # corrections aren't findings (F3)
         )
 
         # Defect types with counts
@@ -1690,7 +1701,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Identical matching to defect-records, so the chart and the table
         # below it never disagree about what is being counted.
         if defect_type:
-            trend_qs = trend_qs.filter(errors__error_name__icontains=defect_type)
+            trend_qs = trend_qs.filter(defects__error_type__error_name__icontains=defect_type,
+                                       defects__is_correction=False)   # findings (F3)
         if process:
             trend_qs = trend_qs.filter(step__name__icontains=process)
         if part_type:

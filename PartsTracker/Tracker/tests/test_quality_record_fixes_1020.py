@@ -14,7 +14,7 @@ from django.contrib.contenttypes.models import ContentType
 from Tracker.models import (
     Parts, PartTypes, QualityReports, QuarantineDisposition, Steps, WorkOrder,
 )
-from Tracker.services.qms.quality_report import on_report_failed
+from Tracker.services.qms.quality_report import on_report_resolved
 from Tracker.tests.base import TenantTestCase
 from Tracker.tests.base import make_disposition
 
@@ -44,12 +44,14 @@ class EditedToFailTests(_Fixture):
         self.assertEqual(self.part.part_status, "QUARANTINED")
         self.assertEqual(QuarantineDisposition.objects.filter(quality_reports=qr).count(), 1)
 
-    def test_only_the_transition_into_fail_reacts(self):
+    def test_only_a_transition_reacts(self):
+        # on_report_resolved: a move into a result reacts (into PASS too, DWI hunt round
+        # 2, D1); staying where it was doesn't.
         qr = QualityReports.objects.create(tenant=self.tenant_a, part=self.part, step=self.step,
                                            status="FAIL", detected_by=self.user_a)
-        self.assertFalse(on_report_failed(qr, "FAIL"))
-        qr.status = "PASS"
-        self.assertFalse(on_report_failed(qr, "PENDING"))
+        self.assertFalse(on_report_resolved(qr, "FAIL"))
+        qr.status = "PENDING"
+        self.assertFalse(on_report_resolved(qr, "FAIL"))   # not a result
 
 
 class QuarantineIsAuditedTests(_Fixture):

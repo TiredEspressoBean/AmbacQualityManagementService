@@ -183,8 +183,10 @@ class OspRejectFailsTests(_OSPFixtureMixin, TenantTestCase):                 # P
         report = osp.receive_parts_back(shipment, self.user_a)
         submit_substep(substep=sub, step_execution=osp._return_execution(shipment),
                        user=self.user_a, captures=[])
+        # The plan decides a return now (DWI hunt round 2, D3), so an empty submit leaves
+        # it PENDING; set the PASS a rollup used to give, to test the reject over it.
+        QualityReports.objects.filter(pk=report.pk).update(status="PASS")
         report.refresh_from_db()
-        self.assertEqual(report.status, "PASS")
         osp.reject_return(report, self.user_a)
         report.refresh_from_db()
         self.assertEqual(report.status, "FAIL")

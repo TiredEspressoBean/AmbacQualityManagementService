@@ -104,7 +104,7 @@ def record_operator_rework(part, user, reason: str):
                             step=part.step, work_order=part.work_order, raised_by=user)
         # PENDING first, linked, then FAIL: the post_save disposition signal sees it
         # already on its NCR and a disposition, and opens no second one. A plain save,
-        # not on_report_failed — the part isn't quarantined; it's going to rework now.
+        # not on_report_resolved — the part isn't quarantined; it's going to rework now.
         report = QualityReports.objects.create(
             tenant=part.tenant, part=part, step=part.step, status="PENDING", ncr=ncr,
             description=f"Sent to rework: {reason}", detected_by=user)

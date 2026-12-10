@@ -440,24 +440,24 @@ class FailOnShippedPartTests(_PartFixture):
     """#18: a FAIL report on a shipped part put it back in quarantine."""
 
     def test_a_shipped_part_stays_shipped(self):
-        from Tracker.services.qms.quality_report import on_report_failed
+        from Tracker.services.qms.quality_report import on_report_resolved
         part = self._part("SH-1", status="SHIPPED")
         qr = QualityReports.objects.create(tenant=self.tenant_a, part=part, step=self.step,
                                            status="PENDING", detected_by=self.user_a)
         qr.status = "FAIL"
         qr.save()
-        self.assertTrue(on_report_failed(qr, "PENDING"))
+        self.assertTrue(on_report_resolved(qr, "PENDING"))
         part.refresh_from_db()
         self.assertEqual(part.part_status, "SHIPPED")
 
     def test_a_part_in_production_is_still_quarantined(self):
-        from Tracker.services.qms.quality_report import on_report_failed
+        from Tracker.services.qms.quality_report import on_report_resolved
         part = self._part("SH-2")
         qr = QualityReports.objects.create(tenant=self.tenant_a, part=part, step=self.step,
                                            status="PENDING", detected_by=self.user_a)
         qr.status = "FAIL"
         qr.save()
-        on_report_failed(qr, "PENDING")
+        on_report_resolved(qr, "PENDING")
         part.refresh_from_db()
         self.assertEqual(part.part_status, "QUARANTINED")
 

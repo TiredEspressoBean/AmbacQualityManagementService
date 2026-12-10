@@ -1,21 +1,23 @@
 """
 QualityReports aggregate services.
 
-Side effects that fire when a quality report is first created (audit log
-linkage, sampling fallback trigger, sampling analytics update). These were
-extracted from QualityReports.save() so that save() remains storage-only
-and callers (serializers, viewsets) invoke record_quality_report_side_effects
-explicitly after the report row is committed.
+A report's resolution effects run when it RESOLVES — reaches PASS or FAIL — not when
+its row is created (DWI hunt round 2, 2026-12-09, D1): `on_report_resolved` is the one
+rule. A DWI inspection's report is created PENDING before its readings, so tied to
+creation a passed DWI inspection never ran its PASS effects: the sampling state never
+reverted a tightened ruleset, the gate never read the pass, and analytics and the
+audit-log link were missing.
 
-All three helpers are create-only: they should run once per report, not on
-every subsequent save. The serializer is the sole production create path;
-tests that call QualityReports.objects.create() directly bypass these side
-effects by design (they are testing model/DB behaviour, not the full flow).
+- Once per report (marked by `resolved_at`): the sampling-audit link and the analytics
+  count.
+- On a move into PASS: the part's sampling state and the step's gate.
+- On a move into FAIL: the FAIL consequences — sampling state and gate, quarantine,
+  the step-failure notice.
 
-A report that becomes FAIL later — edited to FAIL, or resolved to FAIL by its
-findings — gets the FAIL consequences through `on_report_failed`, the same ones a
-report created at FAIL gets. (The disposition is opened by the post_save signal on
-any save at FAIL, so the trigger must be a real save, never a queryset .update().)
+Every path that creates or resolves a report calls it: `set_report_status` (DWI),
+`record_quality_report_side_effects` (a report created resolved: the form, NCR, FPI),
+the form's edit. The disposition is opened by the post_save signal on any save at
+FAIL, so the status change must be a real save, never a queryset .update().
 """
 from __future__ import annotations
 
@@ -150,7 +152,8 @@ def resolve_report_status(report, *, submitted: bool = False) -> str:
     if readings:
         found.append("FAIL" if any(m.is_within_spec is False for m in readings) else "PASS")
     if report.pk:
-        defects = QualityReportDefect.objects.filter(report=report)  # tenant-safe: keyed to a scoped report
+        # Findings only: a rework's "defects corrected" rows are work done (F3).
+        defects = QualityReportDefect.objects.filter(report=report).findings()  # tenant-safe: keyed to a scoped report
         if verdict:
             # An inspector's verdict is overridden only by a MAJOR or CRITICAL defect (or
             # an out-of-spec reading, above). A MINOR one is recorded with it and counts
@@ -167,9 +170,9 @@ def resolve_report_status(report, *, submitted: bool = False) -> str:
 
 
 def set_report_status(report, *, submitted: bool = False) -> bool:
-    """Write `resolve_report_status` to the report when it changed, with the FAIL
-    consequences on a move into FAIL (a real save: the disposition signal and quarantine
-    must see the transition). Returns whether it changed."""
+    """Write `resolve_report_status` to the report when it changed, with the resolution
+    effects (`on_report_resolved`) on the move — a real save: the disposition signal and
+    quarantine must see the transition. Returns whether it changed."""
     report.refresh_from_db(fields=["status", "explicit_status"])
     prior = report.status
     new = resolve_report_status(report, submitted=submitted)
@@ -177,52 +180,55 @@ def set_report_status(report, *, submitted: bool = False) -> bool:
         return False
     report.status = new
     report.save(update_fields=["status"])
-    on_report_failed(report, prior)
+    on_report_resolved(report, prior)
     return True
 
 
 def record_quality_report_side_effects(report) -> None:
-    """Run all create-time side effects for a newly created QualityReports row.
-
-    Call this once, after the report has been persisted (i.e. report.pk is
-    set). Callers are responsible for wrapping this in transaction.on_commit
-    if the side effects should be deferred past the current transaction.
-
-    Side effects performed:
-    - Link report to the sampling audit log that triggered this inspection.
-    - Update the SamplingTriggerManager state (PASS or FAIL).
-    - If FAIL: trigger sampling fallback for remaining parts.
-    - If FAIL: auto-quarantine the associated part.
-    - Update sampling analytics counters for the ruleset / work-order pair.
-    """
-    _link_sampling_audit_log(report)
-
-    # Sampling state is per part; a receiving lot's or an OSP return's report has none.
-    if report.status == "PASS" and report.part:
-        SamplingTriggerManager(report.part, report.status).update_state()
-        # The gate reads PASS and FAIL alike (quality_gate: "on each PASS/FAIL report"):
-        # a fail rate reached on a pass, or defectives carried on one, never fired
-        # (quality hunt 2026-12-09, P5). Idempotent per window.
-        _trigger_sampling_fallback(report)
-
-    if report.status == "FAIL":
-        _apply_fail_consequences(report)
-
-    _update_sampling_analytics(report)
+    """The resolution effects for a report CREATED at its status (the form, an NCR's
+    failure, an FPI's): `on_report_resolved` from nothing. A report created PENDING gets
+    them later, when it resolves. Call once, after the row is saved."""
+    on_report_resolved(report, None)
 
 
-def on_report_failed(report, prior_status) -> bool:
-    """Run the FAIL consequences when `report` has just moved into FAIL from
-    `prior_status` — the same ones a report created at FAIL gets: sampling state and
-    fallback, quarantine of the part, the step-failure notification.
-    Returns True when it ran. No-op when the report was already FAIL or isn't now."""
-    if prior_status == "FAIL" or report.status != "FAIL":
+RESOLVED = ("PASS", "FAIL")
+
+
+def on_report_resolved(report, prior_status) -> bool:
+    """The one rule for what a report's result sets off (DWI hunt round 2, D1). Runs
+    when `report` has just moved from `prior_status` (None: just created) to its current
+    status; a no-op unless that is a move into PASS or FAIL.
+
+    - First resolution only (claimed atomically on `resolved_at`): the link to the
+      sampling decision that called for it, and the analytics count.
+    - Into PASS: the part's sampling state (a tightened or fallback ruleset reverts on
+      enough passes) and the step's gate, which reads passes too (P5).
+    - Into FAIL: `_apply_fail_consequences` — sampling state and gate, quarantine, the
+      step-failure notice.
+
+    A batch cycle's report has no single part to react on (the disposition signal
+    contains the load); a lot's or a return's has no part either — the lot / shipment
+    flow decides those (evaluate_lot_acceptance, evaluate_return_acceptance). Returns
+    whether anything ran."""
+    status = report.status
+    if status == prior_status or status not in RESOLVED:
         return False
-    # A batch cycle's report has no single part to react on; the disposition signal
-    # contains the whole load instead (batch_disposition.contain_failed_batch).
     if report.batch_execution_id or report.part_id is None:
         return False
-    _apply_fail_consequences(report)
+    from django.utils import timezone
+    from Tracker.models import QualityReports
+    first = QualityReports.objects.filter(  # tenant-safe: keyed to one scoped report
+        pk=report.pk, resolved_at__isnull=True).update(resolved_at=timezone.now()) == 1
+    if first:
+        _link_sampling_audit_log(report)
+    if status == "PASS":
+        SamplingTriggerManager(report.part, "PASS").update_state()
+        _trigger_sampling_fallback(report)   # idempotent per window
+    else:
+        _apply_fail_consequences(report)
+    if first or status == "FAIL":
+        # Counted once as sampled; a later move into FAIL counts its defect.
+        _update_sampling_analytics(report, sampled=first)
     return True
 
 
@@ -264,7 +270,8 @@ def _notify_step_failure(report) -> None:
     from Tracker.services.qms.events import StepFailurePayload
 
     part = report.part
-    step = getattr(part, 'step', None)
+    # The step the failure was found at (the report's), not the part's current one (P6).
+    step = report.step or getattr(part, 'step', None)
 
     # Current StepExecution for this part+step. Phase 3 rules can match on
     # this via `payload.step_execution_id` if they need to route to the
@@ -306,12 +313,15 @@ def _notify_step_failure(report) -> None:
 _SEVERITY_RANK = {'MINOR': 1, 'MAJOR': 2, 'CRITICAL': 3}
 
 
-def upsert_defect_rows(report, rows) -> int:
+def upsert_defect_rows(report, rows, *, corrections: bool = False) -> int:
     """Write defect rows on an inspection record — one per error type (a second row for
     the same type updates it). `rows`: dicts of error_type (or error_type_id), severity,
     location, notes, count. The one writer of QualityReportDefect: the DWI capture, the
     Record Inspection form, Raise NCR / Add parts and an NCR's later finding all come
-    here. An error type of another tenant is skipped."""
+    here. An error type of another tenant is skipped.
+
+    `corrections`: the rows are defects a rework CORRECTED (a "defects corrected"
+    capture), recorded as work done — never findings (user ruling 2026-12-09, F3)."""
     from Tracker.models import QualityErrorsList, QualityReportDefect
     written = 0
     for row in rows or []:
@@ -325,7 +335,8 @@ def upsert_defect_rows(report, rows) -> int:
             defaults={'severity': row.get('severity') or 'MAJOR',
                       'location': row.get('location') or '',
                       'notes': row.get('notes') or '',
-                      'count': row.get('count') or 1})
+                      'count': row.get('count') or 1,
+                      'is_correction': corrections})
         written += 1
     return written
 
@@ -349,7 +360,7 @@ def report_severity(report) -> str:
     NCR's own default. Not the report's PASS/FAIL status, which the ncr.opened payload
     used to carry as its severity (doc audit 2026-11-17). An NCR raised from a report
     starts at it."""
-    found = list(report.defects.values_list('severity', flat=True)) if report.pk else []
+    found = list(report.defects.findings().values_list('severity', flat=True)) if report.pk else []
     return max(found, key=lambda s: _SEVERITY_RANK.get(s, 0)) if found else 'MAJOR'
 
 
@@ -386,7 +397,9 @@ def _trigger_sampling_fallback(report) -> None:
     if not part:
         return
 
-    ruleset = gate_ruleset_for_step(part.step, part.part_type)
+    # The step the inspection was AT, not wherever the part is now: a late re-capture
+    # after the part moved on evaluated the next step's gate (DWI hunt round 2, P6).
+    ruleset = gate_ruleset_for_step(report.step or part.step, part.part_type)
     evaluate_step_gate(
         ruleset=ruleset,
         work_order=part.work_order,
@@ -396,8 +409,9 @@ def _trigger_sampling_fallback(report) -> None:
     )
 
 
-def _update_sampling_analytics(report) -> None:
-    """Increment sampling analytics counters for the report's ruleset / work-order."""
+def _update_sampling_analytics(report, *, sampled: bool = True) -> None:
+    """Increment sampling analytics counters for the report's ruleset / work-order:
+    `sampled` counts the inspection (once per report), a FAIL its defect."""
     from Tracker.models import SamplingAnalytics
 
     if not report.part or not report.part.sampling_ruleset:
@@ -416,7 +430,8 @@ def _update_sampling_analytics(report) -> None:
         },
     )
 
-    analytics.parts_sampled += 1
+    if sampled:
+        analytics.parts_sampled += 1
     if report.status == "FAIL":
         analytics.defects_found += 1
 

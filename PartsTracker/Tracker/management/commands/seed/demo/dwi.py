@@ -165,7 +165,10 @@ def _inspection_signatures(step, key, label="Inspection sign-off",
     }
 
 
-def _error_types(step, key, label="Defects observed", required=False, min_rows=0):
+def _error_types(step, key, label="Defects observed", required=False, min_rows=0,
+                 purpose="found"):
+    """`purpose`: 'found' (findings — they judge the report) or 'corrected' (a rework's
+    record of what it fixed: work done, never a finding; user ruling 2026-12-09)."""
     return {
         "type": "errorTypesField",
         "attrs": {
@@ -174,6 +177,7 @@ def _error_types(step, key, label="Defects observed", required=False, min_rows=0
             "required": required,
             "min_rows": min_rows,
             "default_severity": "MAJOR",
+            "purpose": purpose,
         },
     }
 
@@ -622,7 +626,8 @@ class DemoDwiSeeder(BaseSeeder):
                     "body": _doc(
                         _para("Repair the failure recorded on the NCR, then inspect the repair before the unit goes back to inspection."),
                         _callout("note", "Work to the disposition's rework instruction. Anything beyond it needs a new disposition."),
-                        _error_types("Rework", "rework-defects", "Defects corrected", required=True, min_rows=1),
+                        _error_types("Rework", "rework-defects", "Defects corrected", required=True, min_rows=1,
+                                     purpose="corrected"),
                         _photo("Rework", "rework-photo", "Photograph the repaired area", required=False),
                         _quality_status("Rework", "rework-result", "Rework inspection result"),
                         _inspection_signatures("Rework", "rework-signoff", require_detected=True),
@@ -825,7 +830,8 @@ class DemoDwiSeeder(BaseSeeder):
                     "body": _doc(
                         _para("Repair the failure recorded on the NCR, then inspect the repair before the unit goes back to inspection."),
                         _callout("note", "Work to the disposition's rework instruction. Anything beyond it needs a new disposition."),
-                        _error_types(b("Rework"), "rework-defects", "Defects corrected", required=True, min_rows=1),
+                        _error_types(b("Rework"), "rework-defects", "Defects corrected", required=True, min_rows=1,
+                                     purpose="corrected"),
                         _photo(b("Rework"), "rework-photo", "Photograph the repaired area", required=False),
                         _quality_status(b("Rework"), "rework-result", "Rework inspection result"),
                         _inspection_signatures(b("Rework"), "rework-signoff", require_detected=True),

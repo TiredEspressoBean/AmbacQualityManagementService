@@ -196,14 +196,14 @@ def _record_first_piece_failure(fpi: FPIRecord, user) -> None:
     """The failed first piece is nonconforming product (user decision 2026-10-20): a
     FAIL quality report on it at the FPI's step, through the same path as any failed
     inspection — the disposition (unassigned, the QA queue) from the report's save, and
-    quarantine, the step-failure notice and ncr.opened from on_report_failed. The run
+    quarantine, the step-failure notice and ncr.opened from on_report_resolved. The run
     stays held by the FPI itself. The FPI's own reason is the report's description, so
     the disposition doesn't read "No description".
 
     One report per failed piece (`failed_parts`); the record's own report link is the
     designated piece's, kept for the buy-off history."""
     from Tracker.models import QualityReports
-    from Tracker.services.qms.quality_report import on_report_failed, sync_personnel
+    from Tracker.services.qms.quality_report import on_report_resolved, sync_personnel
     bad = list(fpi.failed_parts.all())
     if not bad and fpi.designated_part_id is not None:
         bad = [fpi.designated_part]
@@ -242,7 +242,7 @@ def _record_first_piece_failure(fpi: FPIRecord, user) -> None:
             if ncr is not None and report.ncr_id is None:
                 report.ncr = ncr
             report.save(update_fields=["status", "description", "ncr"])
-        on_report_failed(report, prior)
+        on_report_resolved(report, prior)
 
 
 def waive_fpi(fpi: FPIRecord, user, reason: str, performed_by=None, *,

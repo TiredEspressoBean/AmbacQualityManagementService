@@ -168,6 +168,18 @@ def submit_substep(
     if step_execution is not None and step_execution.status not in ('IN_PROGRESS', 'COMPLETED'):
         who = step_execution.part.ERP_id if step_execution.part_id else "this step"
         raise ValidationError(f"Start Work on {who} before recording work on it.")
+    if step_execution is not None and step_execution.status == 'COMPLETED':
+        # The correction flow only: a substep whose result was voided, taken again. New
+        # work on a finished visit was accepted as though the visit were still open (DWI
+        # hunt round 2, P3).
+        from Tracker.models import SubstepCompletion
+        voided = SubstepCompletion.objects.filter(  # tenant-safe: keyed to a scoped visit
+            substep=substep, step_execution=step_execution, is_voided=True).exists()
+        if not voided or _live_completion(substep, step_execution, None) is not None:
+            who = step_execution.part.ERP_id if step_execution.part_id else "This unit"
+            raise ValidationError(
+                f"{who} has finished this step. Only a voided result is captured again on "
+                "it; void the substep first to correct it.")
 
     # Server-side sequencing gate. `Steps.sequencing_mode='sequential'` means a
     # substep can't be completed until the earlier *required* substeps are done —
@@ -394,7 +406,7 @@ def submit_substep(
                 elif kind == "signatures":
                     _apply_inspection_signatures(report, cap)
                 elif kind == "defects":
-                    _apply_defects(report, cap)
+                    _apply_defects(report, cap, substep)
                 elif kind == "attestation":
                     # Attestation signatures contribute to the QR personnel
                     # roster too — generic AttestationCheckpoint signatures
@@ -416,10 +428,11 @@ def submit_substep(
         # PASS-reading report.
         if report is not None:
             report.refresh_from_db(fields=["status"])
-        if report is not None and report.material_lot_id:
-            # A receiving lot: the plan decides (and, decided, the lot counts for Z1.4
-            # switching). Rolled up here, one reading set the lot PASS/FAIL and the
-            # switching count never ran (walk 2026-11-10, N9/R1).
+        if report is not None and report.decided_by_plan:
+            # A receiving lot or an OSP return: the plan decides (and, decided, a lot
+            # counts for Z1.4 switching). Rolled up here, one reading set the lot
+            # PASS/FAIL and the switching count never ran (walk 2026-11-10, N9/R1); an
+            # OSP return still was (DWI hunt round 2, D3).
             from Tracker.services.qms.receiving_inspection import evaluate_lot_acceptance
             evaluate_lot_acceptance(report)
         elif report is not None:
@@ -750,6 +763,7 @@ def ensure_quality_report(substep, step_execution=None, user=None, *, batch_exec
             batch_execution=batch_execution,
             substep=substep,
             superseded_at__isnull=True,
+            archived=False,   # the same live report inline_capture finds (P5)
             defaults={
                 "step": batch_execution.step,
                 "detected_by": user,
@@ -773,6 +787,7 @@ def ensure_quality_report(substep, step_execution=None, user=None, *, batch_exec
             step_execution=step_execution,
             substep=substep,
             superseded_at__isnull=True,
+            archived=False,   # the same live report inline_capture finds (P5)
             defaults={
                 "step": step_execution.step,
                 "part": step_execution.part,
@@ -931,6 +946,8 @@ def _committed_replay(substep, step_execution, batch_execution, captures, sample
             md_id = cap.get("measurement_definition_id")
             if not md_id:
                 continue
+            if cap.get("value_numeric") is None and not cap.get("value_string"):
+                continue   # an optional reading left empty: never stored (O2), so nothing to match
             prior = (StepExecutionMeasurement.objects  # tenant-safe: keyed to a scoped visit
                      .filter(measurement_definition_id=md_id, is_current_version=True, **keyed)
                      .order_by('-recorded_at').first())
@@ -943,13 +960,41 @@ def _committed_replay(substep, step_execution, batch_execution, captures, sample
         if sr is None:
             return None
         if sr.value_json is not None:
+            # What the runtime SENT against what's stored: the stored row carries the
+            # server's additions too — stamped signatures, created row ids — so compared
+            # whole, an unchanged replay of such a substep never matched (DWI hunt
+            # round 2, P2). Credentials aren't stored, so they aren't compared.
             sent = strip_credentials({k: v for k, v in cap.items() if k not in ("node_id", "kind")})
-            if sent != strip_credentials(sr.value_json):
+            if kind in ("timer", "computed"):
+                sent = stored_payload(kind, sent)
+            if not _sent_matches(sent, stored_payload(kind, sr.value_json)):
                 return None
         elif ((cap.get("value_text") or "") != (sr.value_text or "")
               or str(cap.get("document_id") or "") != str(sr.value_document_id or "")):
             return None
     return live
+
+
+def _report_committed(report) -> bool:
+    """Whether `report`'s capture was committed by an earlier submit: its substep has a
+    live completion on the visit or load. A report with no capture behind it (a hand-
+    logged one) is committed by being saved."""
+    if not report.substep_id or not (report.step_execution_id or report.batch_execution_id):
+        return True
+    return _live_completion(report.substep, report.step_execution,
+                            report.batch_execution) is not None
+
+
+def _sent_matches(sent, stored) -> bool:
+    """Whether everything the runtime sent is what's stored: each sent key present with
+    a matching value, at any depth; keys only the server added are ignored."""
+    if isinstance(sent, dict):
+        return isinstance(stored, dict) and all(
+            k in stored and _sent_matches(v, stored[k]) for k, v in sent.items())
+    if isinstance(sent, list):
+        return (isinstance(stored, list) and len(sent) == len(stored)
+                and all(_sent_matches(a, b) for a, b in zip(sent, stored)))
+    return sent == stored
 
 
 def _live_completion(substep, step_execution, batch_execution):
@@ -1014,6 +1059,18 @@ def _already_recorded(cap, substep, md, step_execution, batch_execution, value, 
         f"{substep.title} was already recorded as {shown}; void it and re-capture to change it.")
 
 
+def stored_payload(kind, value_json):
+    """A timer's / computed value's payload, out of the `{value_json: …}` envelope the
+    runtime sends it in. Rows written before D4 hold the envelope; every reader goes
+    through this, so old and new rows read alike."""
+    kind = getattr(kind, "value", kind)
+    if (kind in (SubstepResponseKind.TIMER.value, SubstepResponseKind.COMPUTED.value)
+            and isinstance(value_json, dict) and set(value_json) == {"value_json"}
+            and isinstance(value_json["value_json"], dict)):
+        return value_json["value_json"]
+    return value_json
+
+
 def _write_substep_response(*, substep, step_execution=None, batch_execution=None, user, cap) -> Optional[SubstepResponse]:
     """Generic per-node audit row. Upserts on (step_execution|batch_execution,
     substep, node_id) so re-submits replace the prior capture rather than
@@ -1046,6 +1103,11 @@ def _write_substep_response(*, substep, step_execution=None, batch_execution=Non
         # Drop bookkeeping fields the model doesn't need; keep everything
         # else as a generic blob.
         value_json = {k: v for k, v in cap.items() if k not in {"node_id", "kind"}}
+        if kind in (SubstepResponseKind.TIMER, SubstepResponseKind.COMPUTED):
+            # The runtime sends these as {value_json: <payload>}: store the payload, not
+            # the envelope — stored wrapped, resume showed "—" and read the substep
+            # unconfirmed (DWI hunt round 2, D4).
+            value_json = stored_payload(kind, value_json)
 
     sr, _ = SubstepResponse.objects.update_or_create(
         step_execution=step_execution,
@@ -1070,11 +1132,12 @@ def _apply_status(report: QualityReports, cap) -> None:
     raw = (cap.get("status") or "").upper()
     if raw not in {"PASS", "FAIL", "PENDING", "REPAIR"}:
         return
-    if report.material_lot_id:
-        # A receiving lot's verdict is its sampling plan's (defectives vs Ac/Re over
-        # n units), not one substep's result. Applied here, a Pending after an
-        # out-of-spec reading was refused as rewriting a FAIL and the whole run was
-        # lost; a Pass decided the lot on one reading (walk 2026-11-10).
+    if report.decided_by_plan:
+        # A receiving lot's or OSP return's verdict is its sampling plan's (defectives
+        # vs Ac/Re over n units), not one substep's result. Applied here, a Pending
+        # after an out-of-spec reading was refused as rewriting a FAIL and the whole
+        # run was lost; a Pass decided the lot on one reading (walk 2026-11-10; the
+        # return, DWI hunt round 2, D3). Reject the return to fail it.
         return
     if raw == "REPAIR":
         # Only where the server offers it — refused with the reason, never stored.
@@ -1085,14 +1148,21 @@ def _apply_status(report: QualityReports, cap) -> None:
             raise ValidationError(why)
     report.refresh_from_db(fields=["status", "explicit_status"])
     # A recorded VERDICT is frozen: correcting it is a void, which supersedes this report
-    # and gives the re-capture a new one (walk 2026-10-22). Only an explicit verdict
-    # freezes — a status derived from an in-spec reading earlier in the same submit
-    # refused the inspector's FAIL as "recorded as PASS" (DWI hunt 2026-12-09, V1).
-    if report.explicit_status and report.explicit_status != raw \
-            and report.explicit_status != "PENDING":
+    # and gives the re-capture a new one (walk 2026-10-22). Recorded means COMMITTED by an
+    # earlier submit — its substep's completion exists (this submit's own is written
+    # after its captures) — whether the verdict was explicit or derived; every row from
+    # before explicit_status is derived-looking, so the flag alone reopened them (batch 22
+    # follow-up, F1). Within the submit that's recording it, a status derived from a
+    # reading gives way to the inspector's explicit verdict (V1); an explicit verdict
+    # already given stands, Pending excepted.
+    frozen = (report.explicit_status if report.explicit_status not in ("", "PENDING")
+              else report.status if (report.status in ("PASS", "FAIL", "REPAIR")
+                                     and _report_committed(report))
+              else "")
+    if frozen and frozen != raw:
         from django.core.exceptions import ValidationError
         raise ValidationError(
-            f"{report.report_number or 'This report'} is recorded as {report.explicit_status}. "
+            f"{report.report_number or 'This report'} is recorded as {frozen}. "
             "To correct it, void the capture; the re-capture records a new report.")
     if report.explicit_status != raw:
         report.explicit_status = raw
@@ -1328,6 +1398,16 @@ def _stamp_signers(cap, *, user, substep, step_execution, batch_execution):
         if isinstance(cap.get("verified"), dict):
             cap = _resolve_verifier(cap, user=user, substep=substep,
                                     stored=stored.get("verified"))
+    if cap.get("kind") == "attestation":
+        signed = _gate_signature(cap.get("node_id"), substep, step_execution, batch_execution)
+        if signed is not None:
+            # Signed beforehand on its block (gate_signature.sign_gate): the record names
+            # who signed it, when, with their drawing — never whoever pressed Complete
+            # (user ruling 2026-12-09, D5). The submitter stays the substep's
+            # completed_by. What the runtime sent (`confirmed`, …) stays: its resume
+            # check reads it; only identity, time and drawing come from the gate.
+            sent = cap.get("signature") if isinstance(cap.get("signature"), dict) else {}
+            return {**cap, "signature": {**sent, **signed}}
     slots = ("signature",) if cap.get("kind") == "attestation" else ("detected",)
     now = timezone.now().isoformat()
     out = dict(cap)
@@ -1352,6 +1432,27 @@ def _stamp_signers(cap, *, user, substep, step_execution, batch_execution):
         raise ValidationError("You can only sign as yourself.")
 
     return out
+
+
+def _gate_signature(node_id, substep, step_execution, batch_execution):
+    """The signature a block was signed with beforehand (its live SubstepGateCompletion),
+    as the response stores one — or None when it wasn't."""
+    from Tracker.models import SubstepGateCompletion
+    if not node_id:
+        return None
+    gate = (SubstepGateCompletion.objects  # tenant-safe: keyed to a scoped execution
+            .filter(substep=substep, step_execution=step_execution,
+                    batch_execution=batch_execution, node_id=str(node_id),
+                    deleted_at__isnull=True)
+            .select_related("completed_by").first())
+    if gate is None or gate.completed_by is None:
+        return None
+    who = gate.completed_by
+    return {"user_id": who.pk, "username": who.get_username(),
+            "display_name": who.get_full_name().strip() or who.get_username(),
+            "signed_at": gate.completed_at.isoformat(),
+            "data_uri": gate.signature_data or "",
+            "meaning": gate.signature_meaning or ""}
 
 
 def _apply_inspection_signatures(report: QualityReports, cap) -> None:
@@ -1398,11 +1499,25 @@ def _apply_attestation_signature(report: QualityReports, cap) -> None:
     )
 
 
-def _apply_defects(report: QualityReports, cap) -> None:
+CORRECTED_PURPOSE = "corrected"
+
+
+def _apply_defects(report: QualityReports, cap, substep) -> None:
     # The one defect writer (services/qms/quality_report); the NCR refresh follows
-    # once the whole capture is in (submit_substep).
+    # once the whole capture is in (submit_substep). A field authored as "defects
+    # corrected" (a rework's) records corrections, not findings (user ruling 2026-12-09,
+    # F3) — read from the authored node, never from what the client sends.
     from Tracker.services.qms.quality_report import upsert_defect_rows
-    upsert_defect_rows(report, cap.get("rows") or [])
+    attrs = _node_attrs(substep, cap.get("node_id"))
+    upsert_defect_rows(report, cap.get("rows") or [],
+                       corrections=attrs.get("purpose") == CORRECTED_PURPOSE)
+
+
+def _node_attrs(substep, node_id) -> dict:
+    """The authored attrs of the capture node `node_id` in `substep`'s body ({} if none)."""
+    nodes = []
+    _collect_capture_nodes(substep.body_blocks or {}, nodes)
+    return next((attrs for _t, attrs in nodes if str(attrs.get("node_id")) == str(node_id)), {})
 
 
 # -------------------------------------------------------------------------
@@ -1560,7 +1675,7 @@ def _response_from_stored(node_type, attrs, sr):
                     'file_name': payload.get('file_name') or ''}
         return sr.value_text or ''
     if node_type in ('timer', 'computedValue'):
-        return payload
+        return stored_payload(sr.kind, payload)   # a pre-D4 row holds the envelope
     if node_type == 'attestationCheckpoint':
         # Confirm-mode wants boolean true; signature-mode wants the payload object.
         return payload if attrs.get('kind') == 'signature' else True
@@ -1669,12 +1784,20 @@ def _build_state(owner: dict, step, draft) -> dict:
 CREDENTIAL_KEYS = frozenset({"password", "cosign_password", "cosign_email"})
 
 
+def _holds_credentials(value) -> bool:
+    return isinstance(value, dict) and not CREDENTIAL_KEYS.isdisjoint(value)
+
+
 def strip_credentials(value):
-    """`value` (a draft's JSON) without any CREDENTIAL_KEYS, at any depth."""
+    """`value` (a draft's JSON) without any credentials, at any depth. A signature slot
+    that held one is dropped whole — unsigned — not left as a husk: its drawing without
+    the password read as signed on resume, then the submit refused it (DWI hunt round 2,
+    P1). Mirrors `withoutCredentials` in the runtime's draft saver."""
     if isinstance(value, dict):
-        return {k: strip_credentials(v) for k, v in value.items() if k not in CREDENTIAL_KEYS}
+        return {k: strip_credentials(v) for k, v in value.items()
+                if k not in CREDENTIAL_KEYS and not _holds_credentials(v)}
     if isinstance(value, list):
-        return [strip_credentials(v) for v in value]
+        return [strip_credentials(v) for v in value if not _holds_credentials(v)]
     return value
 
 

@@ -139,7 +139,7 @@ def record_findings_from_capture(step_execution, rows: list[dict], user) -> dict
     with transaction.atomic():
         for idx, row in enumerate(rows):
             component = HarvestedComponent.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-                pk=row.get('harvested_id'), core=core).first()
+                pk=row.get('harvested_id'), core=core, archived=False).first()
             if component is None:
                 raise ValidationError(f"row {idx}: not one of this unit's own components.")
             try:

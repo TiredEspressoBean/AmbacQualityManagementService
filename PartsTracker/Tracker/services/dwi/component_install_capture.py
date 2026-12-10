@@ -70,7 +70,9 @@ def install_components_from_capture(step_execution, substep, rows: list[dict], u
         # tenant's component is simply not found.
         harvested = part = bom_line = None
         if row.harvested_id:
-            harvested = HarvestedComponent.objects.filter(pk=row.harvested_id).first()  # tenant-safe: .objects auto-scopes to the request tenant
+            # Not one a voided teardown retired (services/reman/capture_void).
+            harvested = HarvestedComponent.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
+                pk=row.harvested_id, archived=False).first()
             if harvested is None:
                 raise ValueError(f"row {idx}: harvested component not found")
         else:

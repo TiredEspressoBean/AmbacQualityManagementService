@@ -258,7 +258,7 @@ def _findings(report) -> list[str]:
     out-of-spec readings — with their limits, so QA can decide without opening it."""
     if (report.description or "").strip():
         return [report.description.strip()]
-    out = [d for d in report.defects.select_related("error_type")
+    out = [d for d in report.defects.findings().select_related("error_type")
            .values_list("error_type__error_name", flat=True)[:3] if d]
     out += [_reading_text(m) for m in
             report.measurements.select_related("definition").filter(is_within_spec=False)[:3]]

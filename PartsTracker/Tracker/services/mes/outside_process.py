@@ -353,11 +353,21 @@ def accept_return(report, user=None):
     if shipment is None:
         raise ValueError("Report is not an outside-process return inspection.")
 
+    # The plan's verdict on what was recorded, then: a return that failed its plan is
+    # rejected, not accepted — accepting it advanced the parts past a FAIL with its NCR
+    # open (DWI hunt round 2, D3). Its disposition can still decide use-as-is.
+    evaluate_return_acceptance(report)
+    if report.status == "FAIL":
+        raise ValueError(
+            f"{report.report_number or 'This return inspection'} failed its sampling plan; "
+            "reject the return. Its disposition can still decide to use the parts as they are.")
+
     held = []
     from Tracker.services.qms.quality_report import claim_inspection
     with transaction.atomic():
         claim_inspection(report, user)
-        # The verdict first: the step's own gate reads the inspection.
+        # The verdict first: the step's own gate reads the inspection. A sample not
+        # finished is the inspector's call to accept, as before.
         if report.status == "PENDING":
             report.status = "PASS"
             report.save(update_fields=["status"])

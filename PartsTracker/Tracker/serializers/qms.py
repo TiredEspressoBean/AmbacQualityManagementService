@@ -435,10 +435,10 @@ class QualityReportsSerializer(SecureModelMixin):
         if people_changed:
             from Tracker.services.qms.quality_report import sync_personnel
             sync_personnel(instance)
-        # Edited to FAIL: the save above opened the disposition (signal); quarantine and
-        # the rest follow on the same transition, as they do for a report created FAIL.
-        from Tracker.services.qms.quality_report import on_report_failed
-        on_report_failed(instance, prior_status)
+        # Edited to a result: its effects follow on the transition, as for a report
+        # created at it (an edit to FAIL: the save above opened the disposition).
+        from Tracker.services.qms.quality_report import on_report_resolved
+        on_report_resolved(instance, prior_status)
         if defect_rows:
             from Tracker.services.qms.quality_report import record_defects
             record_defects(instance, defect_rows)

@@ -589,8 +589,13 @@ class SubstepCompletionViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet)
             )
         # Voiding also supersedes the report the capture recorded: it stays as recorded,
         # and the re-capture writes a new one (services/qms/report_supersede.py).
+        from django.core.exceptions import ValidationError as DjangoValidationError
         from Tracker.services.qms.report_supersede import void_completion
-        void_completion(completion, request.user, reason)
+        try:
+            void_completion(completion, request.user, reason)
+        except DjangoValidationError as e:
+            # What the capture made has moved on (services/reman/capture_void): say what.
+            return Response({'detail': ' '.join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
             'id': str(completion.id),
             'is_voided': completion.is_voided,

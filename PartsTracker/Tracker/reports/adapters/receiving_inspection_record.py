@@ -270,7 +270,8 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
                   .select_related("substep", "responded_by").order_by("responded_at")):
             answer = r.value_text or ("Document attached" if r.value_document_id else "")
             if not answer and r.value_json:
-                answer = _structured_answer(r.kind, r.value_json, lot.tenant)
+                from Tracker.services.dwi.operator_capture import stored_payload
+                answer = _structured_answer(r.kind, stored_payload(r.kind, r.value_json), lot.tenant)
             checklist.append(ChecklistAnswerRow(
                 question=getattr(r.substep, "title", None) or getattr(r.substep, "name", None) or r.node_id,
                 answer=answer or "—", by=_name(r.responded_by)))

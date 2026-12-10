@@ -52,6 +52,10 @@ type Attrs = {
     required: boolean;
     min_rows: number;
     default_severity: Severity;
+    /** "found": findings — they judge the report. "corrected": a rework's record of
+     *  what it fixed — work done, never a finding (user ruling 2026-12-09). The server
+     *  reads it from the authored node (operator_capture._apply_defects). */
+    purpose: "found" | "corrected";
 };
 
 // The shape DefectRowsEditor edits (DefectRow).
@@ -71,6 +75,26 @@ export function ErrorTypesFieldEditForm({ node, updateAttributes }: NodeViewProp
     return (
         <div className="space-y-3">
             <TextAttrRow attrName="label" label="Label" initial={a.label} update={update} />
+            <div className="space-y-1">
+                <Label className="text-xs">Records</Label>
+                <Select
+                    value={a.purpose ?? "found"}
+                    onValueChange={(v) => updateAttributes({ purpose: v })}
+                >
+                    <SelectTrigger className="h-8 text-sm">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="found">Defects found</SelectItem>
+                        <SelectItem value="corrected">Defects corrected (rework)</SelectItem>
+                    </SelectContent>
+                </Select>
+                {a.purpose === "corrected" && (
+                    <p className="text-xs text-muted-foreground">
+                        Recorded as work done. They don't fail the inspection, open an NCR or count again as defects.
+                    </p>
+                )}
+            </div>
             <div className="space-y-1">
                 <Label className="text-xs">Default severity for new rows</Label>
                 <Select
@@ -168,6 +192,7 @@ export const ErrorTypesField = Node.create({
             required: { default: false },
             min_rows: { default: 0 },
             default_severity: { default: "MAJOR" },
+            purpose: { default: "found" },
         };
     },
     parseHTML() {

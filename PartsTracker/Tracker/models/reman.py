@@ -386,13 +386,14 @@ class Core(SecureModel):
 
     @property
     def harvested_component_count(self):
-        """Number of components harvested from this core."""
-        return self.harvested_components.count()
+        """Number of components harvested from this core (a voided teardown's are
+        archived and not counted)."""
+        return self.harvested_components.filter(archived=False).count()
 
     @property
     def usable_component_count(self):
         """Number of harvested components that are usable (not scrapped)."""
-        return self.harvested_components.filter(is_scrapped=False).count()
+        return self.harvested_components.filter(archived=False, is_scrapped=False).count()
 
     @property
     def pending_finding_count(self):

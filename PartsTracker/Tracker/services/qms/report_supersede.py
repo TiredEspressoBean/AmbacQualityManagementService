@@ -25,9 +25,13 @@ def _pair_filter(completion) -> dict:
 
 @transaction.atomic
 def void_completion(completion, user, reason: str):
-    """Void a substep completion; supersede the recorded report it produced."""
+    """Void a substep completion; supersede the recorded report it produced, and take
+    back what a reman capture on it made (services/reman/capture_void) — refused, with
+    nothing changed, when one of those rows has moved on."""
     from Tracker.models import QualityReports
+    from Tracker.services.reman.capture_void import retract_capture
 
+    retract_capture(completion, user, reason)
     completion.void(user, reason)
     if not completion.substep_id:
         return completion
@@ -44,14 +48,26 @@ def void_completion(completion, user, reason: str):
         gate.save(update_fields=['deleted_at', 'archived', 'updated_at'])  # audited, as an undo is
     for report in (QualityReports.objects  # tenant-safe: scoped by the execution FK
                    .select_for_update()
-                   .filter(superseded_at__isnull=True, **_pair_filter(completion))
-                   .exclude(status='PENDING')):
+                   .filter(superseded_at__isnull=True, **_pair_filter(completion))):
+        if _empty_placeholder(report):
+            continue   # nothing recorded on it: the re-capture fills it
+        # A PENDING report with something on it — the inspector's explicit Pending, a
+        # reading, a finding — is a recorded result like any other. Skipped as PENDING,
+        # the re-capture reused it, retracted findings and all (DWI hunt round 2, P4).
         report.superseded_at = timezone.now()
         report.superseded_by = user
         report.superseded_reason = reason
         report.save(update_fields=['superseded_at', 'superseded_by', 'superseded_reason',
                                    'updated_at'])
     return completion
+
+
+def _empty_placeholder(report) -> bool:
+    """A report bound ahead of capture (ensure_inspection_qr) with nothing on it yet."""
+    from Tracker.models import QualityReportDefect
+    return (report.status == 'PENDING' and not report.explicit_status
+            and not report.measurements.exists() and not report.annotations.exists()
+            and not QualityReportDefect.objects.filter(report=report).exists())  # tenant-safe: keyed to a scoped report
 
 
 def link_replacement(new_report) -> None:

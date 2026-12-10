@@ -4592,6 +4592,7 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
         defect_counts = self.qs_for_user(QualityErrorsList).filter(
             report_instances__report__part__part_type=part_type,
             report_instances__report__status='FAIL',
+            report_instances__is_correction=False,   # corrections aren't findings (F3)
         ).values('error_name').annotate(
             count=Count('report_instances'),
         ).order_by('-count')[:8]
