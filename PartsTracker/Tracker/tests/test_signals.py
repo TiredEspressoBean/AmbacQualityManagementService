@@ -26,12 +26,16 @@ class ApprovalSignalTestCase(TenantTestCase):
         self.requester = User.objects.create_user(
             username='requester',
             email='requester@example.com',
-            password='testpass'
+            password='testpass',
+            tenant=self.tenant_a,
         )
+        # Staff of the tenant: only working staff are assigned as approvers
+        # (approval.assignable_approvers).
         self.approver = User.objects.create_user(
             username='approver',
             email='approver@example.com',
-            password='testpass'
+            password='testpass',
+            tenant=self.tenant_a,
         )
 
         self.template, _ = ApprovalTemplate.objects.update_or_create(
@@ -131,12 +135,15 @@ class CAPASignalTestCase(TenantTestCase):
         self.user = User.objects.create_user(
             username='user',
             email='user@example.com',
-            password='testpass'
+            password='testpass',
+            tenant=self.tenant_a,
         )
+        # Staff of the tenant: only working staff are assigned as approvers.
         self.qa_manager = User.objects.create_user(
             username='qa_manager',
             email='qa@example.com',
-            password='testpass'
+            password='testpass',
+            tenant=self.tenant_a,
         )
 
         # Create approval template for CAPAs
