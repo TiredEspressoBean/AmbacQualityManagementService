@@ -201,12 +201,7 @@ class WorkOrderTravelerParamsSerializer(serializers.Serializer):
 # ---------------------------------------------------------------------------
 
 
-def _fmt_dec(d: Decimal) -> str:
-    """Format a Decimal without trailing zeros or scientific notation."""
-    normalized = d.normalize()
-    if normalized == normalized.to_integral_value():
-        return str(int(normalized))
-    return str(normalized)
+from Tracker.reports.adapters.base import quantity_text as _fmt_dec  # noqa: E402 — the one formatter
 
 
 def _fmt_duration(td) -> Optional[str]:

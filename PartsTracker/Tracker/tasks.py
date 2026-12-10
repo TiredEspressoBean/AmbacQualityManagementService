@@ -1911,3 +1911,38 @@ def expire_part_approvals():
 
     logger.info("expire_part_approvals: expired=%d", expired)
     return {'status': 'success', 'expired': expired}
+
+
+@shared_task
+def hold_expired_stock():
+    """Celery Beat task: put accepted or in-use lots whose shelf life has run out on
+    the SHELF_LIFE_EXPIRED hold receipt already uses (receiving_inspection.
+    hold_if_expired), so they show as held with a reason rather than as usable stock.
+    QA extends (shelf_life.extend_shelf_life clears the hold) or disposes them.
+    Idempotent: a held lot is no longer ACCEPTED / IN_USE, so it isn't picked up
+    again (user ruling 2026-12-10, reports hunt 2b E1).
+
+    Cross-tenant via `.all_tenants`, prefiltered on the expiration-date mirror, then
+    each lot judged by its shelf-life record on ITS plant's day inside its tenant's
+    context. Runs hourly so each plant's midnight is caught within the hour."""
+    from Tracker.models import MaterialLot
+    from Tracker.services.qms.receiving_inspection import hold_if_expired
+
+    _, latest_day = _plant_day_bounds()
+    today_for = _plant_today_by_tenant()
+    held = 0
+    due = (
+        MaterialLot.all_tenants
+        .filter(archived=False, expiration_date__isnull=False, expiration_date__lte=latest_day)
+        .on_hand()   # the shelf as it is — expired lots are what this looks for
+        .iterator()
+    )
+    for lot in due:
+        if lot.expiration_date > today_for(lot.tenant_id):
+            continue
+        with tenant_context(str(lot.tenant_id)):
+            if hold_if_expired(lot):   # the shelf-life record's rule decides
+                held += 1
+
+    logger.info("hold_expired_stock: held=%d", held)
+    return {'status': 'success', 'held': held}

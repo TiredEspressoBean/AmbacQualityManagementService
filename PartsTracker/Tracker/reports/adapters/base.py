@@ -127,13 +127,7 @@ class ReportAdapter:
         return f"{self.name}_{identifier}.pdf"
 
 
-def quantity_text(value) -> str:
-    """A quantity as a person writes it: 40, 2.5 — never "40.0000" (a Decimal's stored
-    places) or "4E+1". Empty for None. The one formatter adapters share (reports hunt
-    2026-12-09, N2: an NCR printed "40.0000 pcs")."""
-    if value is None:
-        return ""
-    from decimal import Decimal
-    d = value if isinstance(value, Decimal) else Decimal(str(value))
-    text = f"{d:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
+# The one number formatter adapters share (reports hunt 2026-12-09, N2: an NCR printed
+# "40.0000 pcs"). Its home is services/core/numbers, so the plan rows services build
+# for documents format the same way.
+from Tracker.services.core.numbers import quantity_text  # noqa: E402,F401

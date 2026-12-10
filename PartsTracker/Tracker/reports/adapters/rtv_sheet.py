@@ -61,9 +61,7 @@ class RtvSheetParamsSerializer(serializers.Serializer):
         return value
 
 
-def _num(v) -> str:
-    text = f"{v:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
+from Tracker.reports.adapters.base import quantity_text as _num  # noqa: E402 — the one formatter
 
 
 def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> RtvSheetContext:

@@ -129,7 +129,7 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     for row in (MaterialLot.objects
                 # Our own stock: one pool netted across every job here, so a customer's
                 # free-issue lot can't be in it (it covers only its owner's job).
-                .filter(archived=False, tenant=tenant).on_hand().our_stock()
+                .filter(archived=False, tenant=tenant).usable(tenant).our_stock()
                 .values('material', 'material_type')
                 .annotate(q=Sum('quantity_remaining'))):
         if row['material'] is None and row['material_type'] is None:
@@ -140,7 +140,7 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     # short with their kit on the shelf (inventory hunt 2026-12-08, B).
     theirs: dict = {}
     for row in (MaterialLot.objects
-                .filter(archived=False, tenant=tenant).on_hand().customer_property()
+                .filter(archived=False, tenant=tenant).usable(tenant).customer_property()
                 .values('owner', 'material', 'material_type')
                 .annotate(q=Sum('quantity_remaining'))):
         if row['material'] is None and row['material_type'] is None:
@@ -161,8 +161,8 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     # out of — it isn't short for what's in its own tote (S5).
     own_picks: dict = {}
     # tenant-safe: explicit tenant filter
-    rows = list(MaterialStagingLine.objects
-                .filter(archived=False, tenant=tenant, issued_at__isnull=True)
+    rows = list(MaterialStagingLine.objects.holding()   # not a closed or deleted job's (E4)
+                .filter(tenant=tenant)
                 .values('material', 'material_type', 'staging__work_order_id', 'staging__step_id',
                         'qty_picked', 'qty_issued', 'picked_lots'))
     lot_ids = {e['lot_id'] for r in rows for e in (r['picked_lots'] or []) if e.get('lot_id')}
@@ -227,6 +227,13 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
                  for js in stations.values() for j in js])
     picked = _picked_map(tenant, [(j['work_order_id'], j['step_id'])
                                   for js in stations.values() for j in js])
+    # Where each recorded pick's lots live, for its pick text (one query).
+    from Tracker.models import MaterialLot
+    picked_ids = {e.get('lot_id') for p in picked.values() for e in (p['picked_lots'] or [])
+                  if e.get('lot_id')}
+    place_of = {str(l.id): l.storage_location for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, pk__in=picked_ids).select_related('location')} if picked_ids else {}
+    from Tracker.services.mes.consumption import pick_text
     for js in stations.values():
         for j in js:
             st = staged.get((j['work_order_id'], j['step_id']), {})
@@ -245,6 +252,14 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
                 m['deviated'] = bool(
                     p and {l.get('lot_id') for l in (p['picked_lots'] or [])}
                     != {l.get('lot_id') for l in m.get('lots', [])})
+                # Picked: the tote's lots are what the draw takes first (choose_lots),
+                # so a reprint names them, not the plan's (reports hunt 2b).
+                if p and p['picked_lots']:
+                    m['pick'] = pick_text([
+                        {'lot_number': e.get('lot_number') or '',
+                         'storage_location': place_of.get(str(e.get('lot_id')), ''),
+                         'take': e.get('qty') or 0}
+                        for e in p['picked_lots']])
 
     return {
         'from': now, 'to': until, 'window_hours': hours,
@@ -271,10 +286,11 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
     arrives in two batches shouldn't have its whole order's material staged for the
     first one.
     """
-    from Tracker.services.mes.bom import buy_line_item, line_allows_recovery
-    from Tracker.services.mes.consumption import _released_bom_lines, plan_draw
+    from Tracker.services.mes.bom import buy_line_item
+    from Tracker.services.mes.consumption import _released_bom_lines, draws_from_stock, plan_lines
 
     out = []
+    to_plan = []   # (row, item key, needed): planned together below, per item
     for line in _released_bom_lines(part_type_id, bom_cache):
         if str(line.consumed_at_step_id) != str(step_id):
             continue
@@ -292,7 +308,7 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
         # `consume_for_step` skips those lines. Listing them as picks would have the
         # picker pulling a new part that is then never issued — the pick list and the
         # issue disagreeing about the same line. Shown, flagged, and not counted short.
-        from_teardown = is_reman and line_allows_recovery(line)
+        from_teardown = not draws_from_stock(line, is_reman=is_reman)   # the draw's own rule
         if from_teardown:
             out.append({
                 'kind': item.kind,
@@ -323,7 +339,7 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
         have = (onhand.get(item.key, Decimal('0')) + (theirs or {}).get(item.key, Decimal('0'))
                 + tote.get(None, Decimal('0'))
                 + (tote.get(customer_id, Decimal('0')) if customer_id else Decimal('0')))
-        out.append({
+        row = {
             'from_teardown': False,
             'recovered_on_hand': 0.0,    # kept for a uniform row shape
             # Confirming a pick has to name the subject, not just show it. `kind` rides
@@ -342,12 +358,23 @@ def _materials_for(part_type_id, step_id, units: int, onhand: dict,
             # sheet reads "up to N, expected M" like the WO's Materials panel rather than
             # kitting the full quantity as if every unit took one. None without a usage %.
             'expected': _expected_use(line, needed),
-            # The lots consumption WILL draw, so the picker pulls those and the
-            # traceability record matches what physically went in.
-            'lots': plan_draw(item.key, tenant, needed,
-                              exclude_job=(work_order_id, step_id) if work_order_id else None,
-                              customer_id=customer_id),
-        })
+        }
+        out.append(row)
+        to_plan.append((row, item.key, needed))
+
+    # The lots consumption WILL draw, so the picker pulls those and the traceability
+    # record matches what physically went in — each item planned once across the job's
+    # lines, so two lines of it don't both claim the same lot (B9).
+    # Owed lines claim first, optional ones after (E2).
+    plans = plan_lines([(key, needed, row['optional']) for row, key, needed in to_plan], tenant,
+                       exclude_job=(work_order_id, step_id) if work_order_id else None,
+                       customer_id=customer_id)
+    from Tracker.services.mes.consumption import pick_text
+    for (row, _key, _needed), plan in zip(to_plan, plans):
+        row['lots'] = plan
+        row['pick'] = pick_text(plan)   # each lot with its own location (U1)
+    for row in out:
+        row.setdefault('pick', '')
     return sorted(out, key=lambda m: (-m['short'], m['material']))
 
 
@@ -410,7 +437,8 @@ def set_staged(tenant, work_order_id, step_id, staged: bool, user, note: str = "
     row, _ = MaterialStaging.objects.get_or_create(
         tenant=tenant, work_order_id=work_order_id, step_id=step_id)
     if staged:
-        if row.staged_at is None:
+        # Idempotent on a current mark; a mark from a batch already drawn is restamped.
+        if not _still_staged(row.staged_at, _last_drawn({row.pk}).get(row.pk)):
             row.staged_at = timezone.now()
             row.staged_by = user if getattr(user, 'is_authenticated', False) else None
     else:
@@ -432,17 +460,39 @@ def _staged_map(tenant, keys) -> dict:
         return {}
     wo_ids = {k[0] for k in keys}
     step_ids = {k[1] for k in keys}
+    rows = list(MaterialStaging.objects
+                .filter(tenant=tenant, work_order_id__in=wo_ids, step_id__in=step_ids)
+                .select_related('staged_by'))
+    last_drawn = _last_drawn({r.pk for r in rows})
     out = {}
-    for r in (MaterialStaging.objects
-              .filter(tenant=tenant, work_order_id__in=wo_ids, step_id__in=step_ids)
-              .select_related('staged_by')):
+    for r in rows:
+        # A kit drawn since it was marked staged was that batch's: the job's next units
+        # at the step need a new one, so the old mark no longer counts (reports hunt 2b).
+        current = _still_staged(r.staged_at, last_drawn.get(r.pk))
         out[(str(r.work_order_id), str(r.step_id))] = {
-            'staged_at': r.staged_at,
+            'staged_at': r.staged_at if current else None,
             'staged_by': (r.staged_by.get_full_name() or r.staged_by.username
-                          if r.staged_by else None),
+                          if r.staged_by and current else None),
             'note': r.note,
         }
     return out
+
+
+def _last_drawn(staging_ids) -> dict:
+    """staging id -> when its kit was last drawn down (a line issued), for those drawn."""
+    from django.db.models import Max
+    from Tracker.models import MaterialStagingLine
+    if not staging_ids:
+        return {}
+    return dict(MaterialStagingLine.objects  # tenant-safe: keyed to the tenant's staging rows
+                .filter(staging_id__in=staging_ids, issued_at__isnull=False)
+                .values('staging_id').annotate(last=Max('issued_at'))
+                .values_list('staging_id', 'last'))
+
+
+def _still_staged(staged_at, last_drawn) -> bool:
+    """A staged mark counts until the kit it marked has been drawn."""
+    return bool(staged_at and (last_drawn is None or staged_at > last_drawn))
 
 
 def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS) -> dict:
@@ -465,7 +515,7 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
     if data.get('note'):
         return {**data, 'materials': []}
 
-    from Tracker.services.mes.consumption import plan_draw
+    from Tracker.services.mes.consumption import pick_text, plan_draw
 
     # Keyed by ('MATERIAL'|'PART_TYPE', id) rather than by NAME. The name was only ever
     # a stand-in for an id the row didn't carry — it needed a lookup back against
@@ -483,19 +533,31 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
         for job in st['jobs']:
             customer = customer_of.get(job['work_order_id'])
             for m in job['materials']:
+                if m.get('from_teardown'):
+                    # Supplied by the unit's own teardown; the draw never issues it
+                    # (consumption.draws_from_stock), so there's nothing to pull — summed
+                    # in, it was planned and pulled for nothing (reports hunt 2b, B5).
+                    continue
                 key = (m.get('kind', 'MATERIAL'), m['material_id'])
                 row = rows.get(key)
                 if row is None:
+                    # Summed in Decimal: float sums printed "0.30000000000000004" (B7).
                     row = rows[key] = {
-                        'material': m['material'], 'needed': 0.0, 'owed': 0.0,
+                        'material': m['material'], 'needed': Decimal('0'), 'owed': Decimal('0'),
                         'on_hand': m['on_hand'], 'drops': [],
                     }
-                row['needed'] += m['needed']
+                row['needed'] += Decimal(str(m['needed']))
                 if not m.get('optional'):
-                    row['owed'] += m['needed']
+                    row['owed'] += Decimal(str(m['needed']))
+                elif m.get('expected') is not None:
+                    row['expected_optional'] = (row.get('expected_optional', Decimal('0'))
+                                                + Decimal(str(m['expected'])))
+                # Each kit's share says whether it's optional and what's expected, so a
+                # sheet prints "up to N, expected M" as the screen does (E3, U2).
                 row['drops'].append({
                     'qty': m['needed'], 'station': st['name'], 'erp_id': job['erp_id'],
                     'step_name': job['step_name'], 'staged': bool(job.get('staged_at')),
+                    'optional': bool(m.get('optional')), 'expected': m.get('expected'),
                 })
                 row.setdefault('jobs', set()).add((job['work_order_id'], job['step_id']))
                 row.setdefault('by_customer', {}).setdefault(customer, Decimal('0'))
@@ -507,7 +569,7 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
     out = []
     for key, row in rows.items():
         name = row['material']
-        needed = Decimal(str(row['needed']))
+        needed = row['needed']
         jobs = sorted(row.pop('jobs', ()))
         # A customer's jobs take their own lots first, as the draw does; whatever their
         # kit doesn't cover joins every other job's share, planned once from our stock —
@@ -524,14 +586,23 @@ def consolidated_pick(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_H
             ours_needed += share - sum((Decimal(str(p['take'])) for p in own), Decimal('0'))
         plan += plan_draw(key, tenant, ours_needed, exclude_job=jobs)
         planned = sum(Decimal(str(p['take'])) for p in plan)
+        # Wholly optional when nothing in it is owed; its expected use is what's owed
+        # plus each optional share's expectation (None when no optional share has one).
+        optional = row['owed'] == 0
+        expected_optional = row.get('expected_optional')
         out.append({
             'material': name,
             'needed': float(needed),
+            'optional': optional,
+            'expected': (float(row['owed'] + expected_optional)
+                         if expected_optional is not None else None),
             'on_hand': row['on_hand'],
             # Short against what's owed: optional quantities are kitted when there's
             # stock, and never make the pull read short.
-            'short': float(max(Decimal('0'), Decimal(str(row['owed'])) - planned)),
+            'short': float(max(Decimal('0'), row['owed'] - planned)),
             'lots': plan,
+            'pick': pick_text(plan),   # each lot with its own location (U1)
+            # The first lot's place: what the walk is sorted by.
             'storage_location': next(
                 (p['storage_location'] for p in plan if p['storage_location']), ''),
             'drops': sorted(row['drops'], key=lambda d: (d['station'], d['erp_id'])),
@@ -624,7 +695,8 @@ def record_pick(tenant, work_order_id, step_id, material_id, qty, lots, user,
 
     # Picking IS staging for this job-operation — the handler shouldn't have to say so
     # twice, and a sheet reprinted mid-shift must show the work already done.
-    if staging.staged_at is None:
+    # A mark left from a batch already drawn doesn't cover this pick: it's restamped.
+    if not _still_staged(staging.staged_at, _last_drawn({staging.pk}).get(staging.pk)):
         staging.staged_at = timezone.now()
         staging.staged_by = user
         staging.save(update_fields=['staged_at', 'staged_by'])

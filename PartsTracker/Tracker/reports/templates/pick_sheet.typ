@@ -66,7 +66,12 @@
           ]
         ],
         align(right + horizon)[
-          #text(size: 12pt, weight: "bold")[#row.qty]
+          // An optional row reads as the screen does: up to N, expected M (E3).
+          #if row.at("optional", default: false) [#text(size: 8pt, fill: muted)[up to ]]#text(size: 12pt, weight: "bold")[#row.qty]
+          #if row.at("expected", default: "") != "" [
+            #linebreak()
+            #text(size: 8pt, fill: muted)[expected #row.expected]
+          ]
           #if row.is_short [
             #linebreak()
             #text(size: 8.5pt, fill: bad, weight: "semibold")[SHORT #row.short_qty]
@@ -80,9 +85,9 @@
       #pad(left: 21pt)[
         #for d in row.drops [
           #grid(columns: (auto, 1fr), column-gutter: 8pt,
-            text(size: 8.5pt, weight: "semibold", font: mono-font)[#d.qty],
+            text(size: 8.5pt, weight: "semibold", font: mono-font)[#if d.at("optional", default: false) [up to ]#d.qty],
             text(size: 8.5pt, fill: muted, font: sans-font)[
-              → #d.erp_id · #d.step_name · #d.station#if d.staged [ #h(4pt) #tone-badge("STAGED", "ok")]
+              → #d.erp_id · #d.step_name · #d.station#if d.at("expected", default: "") != "" [ · expected #d.expected]#if d.at("optional", default: false) [ · optional]#if d.staged [ #h(4pt) #tone-badge("STAGED", "ok")]
             ],
           )
         ]

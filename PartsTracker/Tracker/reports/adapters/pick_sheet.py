@@ -38,6 +38,9 @@ class PickDrop(BaseModel):
     erp_id: str
     step_name: str
     staged: bool
+    # An optional share: "up to N, expected M" (E3, U2).
+    optional: bool = False
+    expected: str = ""
 
 
 class PickSheetRow(BaseModel):
@@ -48,6 +51,9 @@ class PickSheetRow(BaseModel):
     lots: str
     is_short: bool
     short_qty: str
+    # Wholly optional (nothing in it owed): "up to N, expected M", never short (E3).
+    optional: bool = False
+    expected: str = ""
     drops: list[PickDrop] = Field(default_factory=list)
 
 
@@ -112,13 +118,19 @@ class PickSheetAdapter(ReportAdapter):
                 material=r["material"],
                 qty=_num(r["needed"]),
                 storage_location=r["storage_location"],
-                lots=", ".join(l["lot_number"] for l in r["lots"]),
+                # Each lot with its own location and quantity (U1); the row's location
+                # above is the first lot's, which the walk is ordered by.
+                lots=r.get("pick") or "",
                 is_short=r["short"] > 0,
                 short_qty=_num(r["short"]) if r["short"] > 0 else "",
+                optional=bool(r.get("optional")),
+                expected=_num(r["expected"]) if r.get("expected") is not None else "",
                 drops=[
                     PickDrop(qty=_num(d["qty"]), station=d["station"],
                              erp_id=d["erp_id"], step_name=d["step_name"],
-                             staged=d["staged"])
+                             staged=d["staged"], optional=bool(d.get("optional")),
+                             expected=(_num(d["expected"]) if d.get("expected") is not None
+                                       else ""))
                     for d in r["drops"]
                 ],
             )
@@ -148,7 +160,4 @@ class PickSheetAdapter(ReportAdapter):
         return f"pick_sheet_{tenant_today():%Y%m%d}.pdf"
 
 
-def _num(value) -> str:
-    """Whole numbers without a trailing .0 — a sheet reads '11', not '11.0'."""
-    f = float(value)
-    return str(int(f)) if f == int(f) else str(f)
+from Tracker.reports.adapters.base import quantity_text as _num  # noqa: E402 — the one formatter

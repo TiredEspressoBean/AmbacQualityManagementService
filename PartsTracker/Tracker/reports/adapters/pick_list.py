@@ -84,9 +84,10 @@ class PickListItem(BaseModel):
     # matching what physically went into the unit, which is the claim an AS9100
     # audit tests. Blank for MAKE lines: those are built, not picked.
     consumed_at_step: str = ""
-    storage_location: str = ""
-    lots: str = ""
-    qty_short: str = ""       # blank when fully covered
+    storage_location: str = ""  # kept for older fixtures; each lot carries its place
+    lots: str = ""            # each lot with its own location and quantity (U1)
+    qty_short: str = ""       # blank when fully covered, and always for an optional line
+    expected: str = ""        # an optional line's expected use (U2): "up to N, expected M"
 
     # Why this line has no lot to pull, or "" when it is genuinely pickable.
     # Without it a line the crib never holds renders exactly like an out-of-stock
@@ -134,17 +135,7 @@ class PickListContext(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _fmt_qty(d: Decimal) -> str:
-    """
-    Format a Decimal quantity as a human-readable string without
-    scientific notation.  Integer values are rendered without a decimal
-    point (e.g. Decimal('50.0000') → '50'); fractional values keep only
-    significant digits (e.g. Decimal('12.5000') → '12.5').
-    """
-    normalized = d.normalize()
-    if normalized == normalized.to_integral_value():
-        return str(int(normalized))
-    return str(normalized)
+from Tracker.reports.adapters.base import quantity_text as _fmt_qty  # noqa: E402 — the one formatter
 
 
 # ---------------------------------------------------------------------------
@@ -209,8 +200,8 @@ class PickListAdapter(ReportAdapter):
         from Tracker.models.mes_lite import WorkOrder
         from Tracker.models.mes_standard import BOM
         from Tracker.reports.services.barcodes import render_barcode_svg, render_qr_svg, work_order_url
-        from Tracker.services.mes.bom import buy_line_item
-        from Tracker.services.mes.consumption import plan_draw
+        from Tracker.services.mes.bom import buy_line_item, planned_share
+        from Tracker.services.mes.consumption import draws_from_stock, pick_text, plan_lines
         from Tracker.services.scheduling.data import process_graph
         from Tracker.services.scheduling.routing import resolve_route
 
@@ -278,9 +269,27 @@ class PickListAdapter(ReportAdapter):
                     ids, _ = resolve_route(
                         min(nodes, key=lambda n: n.order).step_id, nodes, edges)
                     route_steps = set(ids)
+                    # resolve_route lists the steps to SCHEDULE, terminal ones left out;
+                    # a line consumed at the terminal step the route reaches (packing at
+                    # Ship) is still this job's material, not "off route" (reports hunt
+                    # 2b). Only one the default path reaches — not every terminal (Scrap).
+                    terminal = {n.step_id for n in nodes if n.is_terminal}
+                    route_steps |= {e.to_step_id for e in edges
+                                    if e.edge_type == 'DEFAULT' and e.from_step_id in route_steps
+                                    and e.to_step_id in terminal}
+                    if not any(e.edge_type == 'DEFAULT' for e in edges):
+                        # Linear fallback (no edges): the route runs to the end by order.
+                        route_steps |= terminal
 
             if bom is not None:
                 wo_qty = Decimal(wo.quantity)
+                # A reman job's recoverable lines come from its own teardown: the draw
+                # never issues them (consumption.draws_from_stock, the one rule).
+                is_reman = wo.cores.exists()
+                # Rows to plan, planned together after the loop — each item once across
+                # the job's lines (B9).
+                to_plan = []
+                job_steps = set()   # this job's (work order, step) picks, not held against it
                 for line in bom.lines.all():
                     if line.archived:
                         continue  # a removed line isn't material for the job
@@ -306,23 +315,16 @@ class PickListAdapter(ReportAdapter):
                     # Purchased lines get a pick plan — both kinds, raw material and
                     # bought part. MAKE lines are built, not picked, so they stay blank
                     # rather than showing a false shortage.
-                    location, lot_text, short_text = "", "", ""
                     buy = buy_line_item(line)
-                    if buy is not None and not off_route:
-                        # This job's own pick isn't held against it (S5).
-                        # The job's customer: their free-issue lots are planned for it
-                        # first, as the draw takes them.
-                        plan = plan_draw(buy.key, tenant, qty_req,
-                                         exclude_job=(wo.id, line.consumed_at_step_id),
-                                         customer_id=(wo.related_order.company_id
-                                                      if wo.related_order_id else None))
-                        planned = sum(Decimal(str(p['take'])) for p in plan)
-                        lot_text = ", ".join(p['lot_number'] for p in plan)
-                        location = next(
-                            (p['storage_location'] for p in plan
-                             if p['storage_location']), "")
-                        if planned < qty_req:
-                            short_text = _fmt_qty(qty_req - planned)
+                    from_teardown = buy is not None and not draws_from_stock(line, is_reman=is_reman)
+                    planned_here = buy is not None and not off_route and not from_teardown
+                    # An optional line: "up to N, expected M", never short (user ruling
+                    # 2026-12-09, U2 — the staging screen's "an optional line isn't owed").
+                    expected = ""
+                    if line.is_optional:
+                        share = planned_share(line)
+                        if share is not None:
+                            expected = _fmt_qty(qty_req * share)
 
                     items.append(PickListItem(
                         find_number=line.find_number or "",
@@ -334,9 +336,10 @@ class PickListAdapter(ReportAdapter):
                         is_optional=line.is_optional,
                         consumed_at_step=(line.consumed_at_step.name
                                           if line.consumed_at_step_id else ""),
-                        storage_location=location,
-                        lots=lot_text,
-                        qty_short=short_text,
+                        storage_location="",
+                        lots="",
+                        qty_short="",
+                        expected=expected,
                         not_picked_reason=(
                             # Off-route wins over the rest: it is a statement about THIS
                             # job's scope, and calling an off-route MAKE line "made
@@ -344,12 +347,33 @@ class PickListAdapter(ReportAdapter):
                             # this job, which it does not.
                             "not on this job's route" if off_route
                             else "made in-house — not picked" if line.source == 'MAKE'
+                            # The staging screen's words (B5).
+                            else "from this unit's teardown — don't pull" if from_teardown
                             else "" if buy is not None
                             # A BUY line whose part type isn't marked buyable: the BOM
                             # says purchase it and the part type says it can't be. That
                             # is a BOM to fix, not a picker's problem.
                             else "not marked buyable — check the BOM"),
                     ))
+                    if planned_here:
+                        to_plan.append((items[-1], buy.key, qty_req, line.is_optional))
+                        job_steps.add((wo.id, line.consumed_at_step_id))
+
+                # The lots the draw will take, each item planned once across its lines;
+                # this job's own pick isn't held against it (S5), and its customer's
+                # free-issue lots come first, as the draw takes them.
+                # Owed lines claim first, optional ones after (E2).
+                plans = plan_lines([(key, qty, opt) for _i, key, qty, opt in to_plan], tenant,
+                                   exclude_job=sorted(job_steps, key=str) or None,
+                                   customer_id=(wo.related_order.company_id
+                                                if wo.related_order_id else None))
+                for (item, _key, qty_req, optional), plan in zip(to_plan, plans):
+                    planned = sum((Decimal(str(p['take'])) for p in plan), Decimal('0'))
+                    # Each lot with its own location and quantity (U1): the SHORT branch
+                    # dropped the location (B8); now it rides in the lot text.
+                    item.lots = pick_text(plan)
+                    if planned < qty_req and not optional:   # an optional line isn't owed (U2)
+                        item.qty_short = _fmt_qty(qty_req - planned)
 
         return PickListContext(
             wo_number=wo.ERP_id,

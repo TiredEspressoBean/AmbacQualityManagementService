@@ -144,7 +144,7 @@ def work_order_material_requirements(work_order) -> dict:
             # only a human can see is exactly the kind it exists to catch.
             item_q = {f'{buy.lot_field}_id': buy.id}
             on_hand = float(MaterialLot.objects.filter(archived=False,
-                tenant=tenant, **item_q).on_hand().our_stock(customer_id)
+                tenant=tenant, **item_q).usable(tenant).our_stock(customer_id)
                 .aggregate(s=Sum('quantity_remaining'))['s'] or 0)
             need_by = sched.get((work_order.id, line.consumed_at_step_id)) or wo_need
             incoming_qs = (MaterialLot.objects.filter(archived=False,
@@ -271,7 +271,7 @@ def sourcing_requirements(tenant) -> dict:
     onhand: dict = {}
     # Customer property covers only that customer's demand — never anyone else's.
     owned_onhand: dict = {}   # (item key, owner company id) -> qty
-    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand()
+    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).usable(tenant)
               .values('material_id', 'material_type_id', 'quantity_remaining', 'owner_id')):
         k = _lot_key(r)
         if k is None:

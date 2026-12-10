@@ -196,7 +196,7 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     on_hand: dict = {}
     # Our stock only: customer property covers only its owner's work, which this
     # aggregate view can't attribute — undercounting is the safe side for a capacity gate.
-    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand().our_stock()
+    for r in (MaterialLot.objects.filter(archived=False, tenant=tenant).usable(tenant).our_stock()
               .filter(lot_scope)
               .values('material_id', 'material_type_id', 'quantity_remaining')):
         k = _key(r)

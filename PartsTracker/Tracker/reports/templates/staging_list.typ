@@ -77,25 +77,29 @@
           #v(2pt)
           #for m in job.materials [
             #grid(columns: (1.5fr, 0.35fr, 1.35fr, 1.1fr), column-gutter: 8pt,
-              text(size: 9pt)[#m.material],
-              align(right)[#text(size: 9pt, weight: "semibold")[#m.qty]],
+              [#text(size: 9pt)[#m.material]#if m.at("optional", default: false) [ #text(size: 7.5pt, fill: muted)[(optional)]]],
+              // An optional line reads as the screen does: up to N, expected M (U2).
+              align(right)[
+                #if m.at("optional", default: false) [#text(size: 7.5pt, fill: muted)[up to ]]#text(size: 9pt, weight: "semibold")[#m.qty]
+                #if m.at("expected", default: "") != "" [#linebreak()#text(size: 7.5pt, fill: muted)[expected #m.expected]]
+              ],
               // Shortage wins the cell: better to read it here than at the bin.
-              if m.is_short {
+              if m.at("from_teardown", default: false) {
+                // The unit's own teardown supplies it; the draw never issues it (B4).
+                text(size: 8.5pt, fill: muted, style: "italic")[from this unit's teardown — don't pull]
+              } else if m.is_short {
                 // Short, but partial stock may still exist — say where, or the
-                // picker can't fetch the part they could have had.
+                // picker can't fetch the part they could have had. Each lot carries its
+                // own location (U1).
                 [
                   #text(size: 8.5pt, fill: bad, weight: "semibold")[SHORT #m.short_qty]
                   #if m.lots != "" [
                     #linebreak()
-                    #text(size: 8pt, fill: muted, font: mono-font)[
-                      #m.lots#if m.storage_location != "" [ · #m.storage_location]
-                    ]
+                    #text(size: 8pt, fill: muted, font: mono-font)[#m.lots]
                   ]
                 ]
               } else if m.lots != "" {
-                text(size: 8.5pt, fill: muted, font: mono-font)[
-                  #m.lots#if m.storage_location != "" [ · #m.storage_location]
-                ]
+                text(size: 8.5pt, fill: muted, font: mono-font)[#m.lots]
               } else {
                 text(size: 8.5pt, fill: muted)[—]
               },
@@ -103,9 +107,12 @@
               // draw would take; only here, at the split, can anyone say which lot
               // reached which unit — and that is the claim the traceability record
               // makes. Blank so the handler writes what they really put in the tote.
-              align(horizon)[
-                #box(width: 100%, height: 11pt, stroke: (bottom: 0.5pt + rule))[]
-              ],
+              // Nothing to write for a teardown-supplied line.
+              if m.at("from_teardown", default: false) { [] } else {
+                align(horizon)[
+                  #box(width: 100%, height: 11pt, stroke: (bottom: 0.5pt + rule))[]
+                ]
+              },
             )
           ]
         ] else [

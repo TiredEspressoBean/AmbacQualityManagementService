@@ -1712,9 +1712,24 @@ class MaterialLotQuerySet(SecureQuerySet):
     model). Inherits tenant scoping, soft-delete and the rest from SecureQuerySet."""
 
     def on_hand(self):
-        """Usable stock: accepted or in use. Not ordered, still in receiving, held,
-        rejected or gone."""
+        """Stock physically on the shelf as stock: accepted or in use. Not ordered,
+        still in receiving, held, rejected or gone. What a count counts — an expired lot
+        is still there. What can be USED is `usable()`."""
         return self.filter(status__in=LOT_ON_HAND_STATUSES)
+
+    def usable(self, tenant=None, today=None):
+        """On hand and not shelf-life expired — what can be drawn, planned, kitted or
+        netted against demand. Expired is the shelf-life record's rule: from the
+        expiration date on (LifeTracking: elapsed ≥ limit), read here off its
+        `expiration_date` mirror (kept in step by attach / copy / extend_shelf_life),
+        on the plant's day. Counted as on hand, an expired lot made a kit read covered
+        with nothing pullable and sourcing show nothing to buy (reports hunt 2b, E1).
+        `today` defaults to `tenant`'s plant day (the current tenant's when None)."""
+        if today is None:
+            from Tracker.services.core.clock import tenant_today
+            today = tenant_today(tenant)
+        return self.on_hand().filter(
+            models.Q(expiration_date__isnull=True) | models.Q(expiration_date__gt=today))
 
     def our_stock(self, customer_id=None):
         """Our own stock — and, for a job of `customer_id`'s, that customer's free-issue
@@ -1743,6 +1758,9 @@ class MaterialLotManager(SecureManager):
 
     def on_hand(self):
         return self.get_queryset().on_hand()
+
+    def usable(self, tenant=None, today=None):
+        return self.get_queryset().usable(tenant, today)
 
     def our_stock(self, customer_id=None):
         return self.get_queryset().our_stock(customer_id)
@@ -2222,6 +2240,31 @@ class MaterialStaging(SecureModel):
         return f"{self.work_order} @ {self.step} ({state})"
 
 
+class MaterialStagingLineQuerySet(SecureQuerySet):
+    """Which picks count, in one home. Inherits tenant scoping and the rest."""
+
+    def holding(self):
+        """Picks still holding stock off the shelf: not issued, not deleted, and for a
+        job that is live and still open. A completed or cancelled job's pick — its
+        units scrapped, sent to MRB or short-closed without drawing — held its stock off
+        every other job for good (reports hunt 2b, E4). On hold still holds: the job
+        resumes."""
+        return (self.filter(archived=False, issued_at__isnull=True,
+                            staging__work_order__archived=False)
+                .exclude(staging__work_order__workorder_status__in=('COMPLETED', 'CANCELLED')))
+
+
+class MaterialStagingLineManager(SecureManager):
+    """SecureManager whose querysets carry MaterialStagingLineQuerySet's rules."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return MaterialStagingLineQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+    def holding(self):
+        return self.get_queryset().holding()
+
+
 class MaterialStagingLine(SecureModel):
     """One material on a staging record: how much is needed, how much was pulled, and
     WHICH LOTS actually went in the tote.
@@ -2292,6 +2335,8 @@ class MaterialStagingLine(SecureModel):
     picked_by = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='staging_lines_picked')
+
+    objects = MaterialStagingLineManager()
 
     class Meta:
         verbose_name = 'Material Staging Line'

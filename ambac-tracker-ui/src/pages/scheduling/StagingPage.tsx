@@ -157,11 +157,10 @@ function MaterialRow({ job, m }: { job: StagingJob; m: StagingMaterial }) {
             short {m.short}
           </span>
         ) : m.lots.length > 0 ? (
+          // Each lot with its own location and quantity — the sheets' wording
+          // (user ruling 2026-12-09: the first lot's location read for all of them).
           <span className="text-muted-foreground">
-            {m.lots.map((l) => l.lot_number).join(", ")}
-            {m.lots[0].storage_location && (
-              <span className="ml-1">· {m.lots[0].storage_location}</span>
-            )}
+            {m.pick || m.lots.map((l) => `${l.lot_number}${l.storage_location ? ` · ${l.storage_location}` : ""} (${l.take})`).join(", ")}
           </span>
         ) : (
           <span className="tabular-nums text-muted-foreground">
@@ -342,6 +341,9 @@ export function StagingPage() {
       for (const j of st.jobs) {
         const staged = !!j.staged_at;
         for (const m of j.materials) {
+          // The unit's own teardown supplies it and the draw never issues it — nothing
+          // to pull (staging.consolidated_pick's rule).
+          if (m.from_teardown) continue;
           const row = by.get(m.material) ?? {
             material: m.material, total: 0, remaining: 0, short: 0,
             location: m.lots[0]?.storage_location ?? "", lots: [], drops: [],
@@ -350,8 +352,10 @@ export function StagingPage() {
           if (!staged) {
             row.remaining += m.needed;
             row.short += m.short;
+            // Each lot with its own location (user ruling 2026-12-09).
             for (const l of m.lots) {
-              if (!row.lots.includes(l.lot_number)) row.lots.push(l.lot_number);
+              const label = `${l.lot_number}${l.storage_location ? ` · ${l.storage_location}` : ""}`;
+              if (!row.lots.includes(label)) row.lots.push(label);
             }
           }
           row.drops.push({ qty: m.needed, station: st.name, erp: j.erp_id, staged });
@@ -575,8 +579,9 @@ export function StagingPage() {
                         )}
                       </td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">
+                        {/* Each lot carries its own location now; the row's single
+                            location is only the walk's sort key. */}
                         {done ? "—" : (r.lots.join(", ") || "—")}
-                        {!done && r.location && <div>{r.location}</div>}
                       </td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">
                         {r.drops.map((d, i) => (

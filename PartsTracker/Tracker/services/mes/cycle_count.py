@@ -176,16 +176,21 @@ def _difference(line):
     and nothing if not — it wasn't here, and the record said so."""
     if line.get("counted") is None:
         return None
-    counted = float(line["counted"])
+    # In Decimal: float subtraction gave "−3.200000000000001" on the sheet keyed into
+    # Glovia, and on the screen (reports hunt 2b, B6). Returned as the floats those
+    # exact numbers are.
+    from decimal import Decimal
+    counted_d = Decimal(str(line["counted"]))
     r = _at_count(line)
-    qty = float(r.get("qty") or 0)
+    qty_d = Decimal(str(r.get("qty") or 0))
+    counted, qty, diff = float(counted_d), float(qty_d), float(counted_d - qty_d)
     if r.get("location_id") != _place(line):
-        return ("FOUND_HERE", qty, counted - qty) if counted > 0 else None
-    if counted == qty:
+        return ("FOUND_HERE", qty, diff) if counted_d > 0 else None
+    if counted_d == qty_d:
         return None
-    if counted == 0:
+    if counted_d == 0:
         return "MISSING", qty, -qty
-    return ("SHORT" if counted < qty else "OVER"), qty, counted - qty
+    return ("SHORT" if counted_d < qty_d else "OVER"), qty, diff
 
 
 def _judged(line, cls, policy):

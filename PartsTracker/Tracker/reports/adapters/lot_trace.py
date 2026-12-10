@@ -74,9 +74,7 @@ class LotTraceParamsSerializer(serializers.Serializer):
         return value
 
 
-def _num(v) -> str:
-    text = f"{v:f}" if not isinstance(v, (int, float)) else str(v)
-    return text.rstrip("0").rstrip(".") if "." in text else text
+from Tracker.reports.adapters.base import quantity_text as _num  # noqa: E402 — the one formatter
 
 
 def build_lot_trace_context(lot, tenant, user=None) -> LotTraceContext:

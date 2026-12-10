@@ -102,8 +102,10 @@ class PartIdLabelBatchParamsSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     f"Work order {work_order_id} not found."
                 )
+            # The job's live units: a deleted (archived) unit kept its work order and got
+            # a label (reports hunt 2b, B10 — Parts `.live()`).
             resolved = list(
-                Parts.unscoped.filter(
+                Parts.unscoped.live().filter(
                     work_order_id=work_order_id, tenant=tenant,
                 ).values_list("id", flat=True)
             )

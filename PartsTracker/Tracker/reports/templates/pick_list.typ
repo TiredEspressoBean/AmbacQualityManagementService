@@ -120,7 +120,8 @@
       text(fill: muted)[#item.qty_per_assembly],
       // UoM rides with the number — "50 EA" reads as one fact and frees a column
       // for the lot the picker actually took.
-      [#text(weight: "semibold")[#item.qty_required]#text(size: 8pt, fill: muted)[ #item.unit_of_measure]],
+      // An optional line reads as the screen does: up to N, expected M (U2).
+      [#if item.is_optional [#text(size: 8pt, fill: muted)[up to ]]#text(weight: "semibold")[#item.qty_required]#text(size: 8pt, fill: muted)[ #item.unit_of_measure]#if item.at("expected", default: "") != "" [#linebreak()#text(size: 7.5pt, fill: muted)[expected #item.expected]]],
       // Lot + location: pull THESE lots. Consumption records oldest-expiry first,
       // so picking a different lot desynchronises the traceability record from
       // what physically went into the unit. A shortage is called out here rather
@@ -137,11 +138,8 @@
             #text(size: 7.5pt, fill: muted, font: mono-font)[#item.lots]
           ]
         ] else if item.lots != "" [
+          // Each lot with its own location and quantity (U1).
           #text(size: 8pt, font: mono-font)[#item.lots]
-          #if item.storage_location != "" [
-            #linebreak()
-            #text(size: 7.5pt, fill: muted, font: sans-font)[#item.storage_location]
-          ]
         ] else [
           #text(size: 8pt, fill: muted)[—]
         ]

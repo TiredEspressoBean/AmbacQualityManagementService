@@ -273,6 +273,9 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     # how reopening that unit knows to reopen the order (services/reman/core.reopen_core).
     wo.auto_closed_by = by_part
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
+    # Ended: what's still picked for it and never drawn is released (E4).
+    from Tracker.services.mes.consumption import release_job_picks
+    release_job_picks(wo)
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:

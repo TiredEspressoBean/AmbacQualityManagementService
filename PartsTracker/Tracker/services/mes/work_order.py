@@ -718,6 +718,9 @@ def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
         # completes it over the cancel.
         work_order.workorder_status = WorkOrderStatus.CANCELLED
         work_order.save(update_fields=['workorder_status', 'updated_at'])
+        # Cancelled: what's picked for it is released back to stock (E4).
+        from Tracker.services.mes.consumption import release_job_picks
+        release_job_picks(work_order)
         started = _started_part_ids(work_order)
         in_work = []
         for p in (Parts.objects.live().filter(work_order=work_order)  # tenant-safe: FK-scoped
@@ -983,6 +986,9 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         work_order.save(update_fields=[
             'workorder_status', 'short_closed', 'short_close_reason', 'short_closed_by',
             'short_closed_at', 'short_close_returned_quantity', 'true_completion', 'updated_at'])
+        # Short-closed: what's picked for the units it won't build is released (E4).
+        from Tracker.services.mes.consumption import release_job_picks
+        release_job_picks(work_order)
         cascade_order_status(work_order)
     return work_order
 

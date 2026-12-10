@@ -713,6 +713,9 @@ export type StagingMaterial = {
   /** The lots consumption WILL draw (FEFO). Pull these so the traceability record
    *  matches what physically went into the unit. */
   lots: StagingLot[];
+  /** Those lots as the sheets print them — each with its own location and quantity:
+   *  "LOT-A · Shelf 1 (3), LOT-B · Overflow 4 (2)" (consumption.pick_text). */
+  pick?: string;
 };
 export type StagingJob = {
   work_order_id: string; erp_id: string; part_type: string | null;

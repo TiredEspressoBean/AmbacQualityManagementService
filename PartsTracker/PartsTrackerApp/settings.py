@@ -1008,6 +1008,14 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(hour=0, minute=30),
         "options": {"expires": 3600},
     },
+    # Stock whose shelf life ran out goes on the SHELF_LIFE_EXPIRED hold, shown as held
+    # with its reason until QA extends or disposes it. Hourly: each plant's midnight is
+    # caught within the hour, whatever its zone.
+    "hold-expired-stock": {
+        "task": "Tracker.tasks.hold_expired_stock",
+        "schedule": crontab(minute=5),
+        "options": {"expires": 1800},
+    },
     # Hourly scan for stale WO holds + overdue WOs (emits notification events)
     "scan-work-order-holds-and-overdue": {
         "task": "Tracker.tasks.scan_work_order_holds_and_overdue",

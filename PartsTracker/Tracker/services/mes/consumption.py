@@ -117,7 +117,7 @@ def _usable_lots(item, tenant, customer_id=None):
     # makes suggestions, not in the path that draws stock down.
     base = MaterialLot.objects.filter(archived=False,
         tenant=tenant, **item_filter(item), quantity_remaining__gt=0,
-    ).on_hand()
+    ).usable(tenant)   # not shelf-life expired (E1)
     order = (F('expiration_date').asc(nulls_last=True), 'received_date')
     # The customer's own lots first, then ours (MaterialLot.our_stock is which lots; the
     # order — theirs first — is the draw's).
@@ -141,8 +141,8 @@ def reserved_by_lot(item, tenant, exclude_job=None) -> dict:
 
     held: dict = {}
     # tenant-safe: explicit tenant filter
-    rows = (MaterialStagingLine.objects
-            .filter(archived=False, tenant=tenant, issued_at__isnull=True, **item_filter(item)))
+    # Picks still holding stock — not a closed or deleted job's (E4).
+    rows = MaterialStagingLine.objects.holding().filter(tenant=tenant, **item_filter(item))
     if exclude_job:
         jobs = [exclude_job] if isinstance(exclude_job, tuple) else list(exclude_job)
         for wo_id, step_id in jobs:
@@ -172,8 +172,8 @@ def reserved_quantity(material_id, tenant) -> Decimal:
 
     # tenant-safe: explicit tenant filter
     from django.db.models import F
-    total = (MaterialStagingLine.objects
-             .filter(archived=False, tenant=tenant, material_id=material_id, issued_at__isnull=True)
+    total = (MaterialStagingLine.objects.holding()   # not a closed or deleted job's (E4)
+             .filter(tenant=tenant, material_id=material_id)
              .aggregate(q=Sum(F('qty_picked') - F('qty_issued')))['q'])
     return Decimal(str(total or 0))
 
@@ -186,7 +186,7 @@ def available_quantity(material_id, tenant) -> Decimal:
     # tenant-safe: explicit tenant filter
     on_hand = (MaterialLot.objects
                .filter(archived=False, tenant=tenant, material_id=material_id)
-               .on_hand().our_stock()
+               .usable(tenant).our_stock()
                .aggregate(q=Sum('quantity_remaining'))['q'])
     return max(Decimal('0'), Decimal(str(on_hand or 0)) - reserved_quantity(material_id, tenant))
 
@@ -248,7 +248,7 @@ def choose_lots(item, tenant, needed, *, customer_id=None, job=None, picked=None
         # Only lots still usable: one held, rejected or emptied since is passed over.
         return {str(l.id): l for l in MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=tenant, id__in=ids, archived=False, quantity_remaining__gt=0,
-            **item_filter(item)).on_hand()} if ids else {}
+            **item_filter(item)).usable(tenant)} if ids else {}
 
     named_ids = [str(p) for p in dict.fromkeys(preferred or ()) if p]
     by_id = live(named_ids)
@@ -315,6 +315,65 @@ def plan_draw(item, tenant, needed, exclude_job=None, customer_id=None) -> list:
     return plan
 
 
+def draws_from_stock(line, *, is_reman: bool) -> bool:
+    """Whether a BOM line is issued from stock for a job — the ONE rule for "pull it".
+    A reman job's recoverable line is supplied by its own teardown, and the draw skips
+    it; anything that plans or lists picks (the kit sheet, the shelf sweep, the
+    requisition) asks this, so the pick and the issue never disagree about a line
+    (reports hunt 2b, B5: the requisition and the sweep planned lines no draw takes).
+    Nor does a reman job draw an OPTIONAL line: replace-if-worn runs through findings
+    and the rebuild plan (consume_for_step's optional branch), so its kit lists none."""
+    from Tracker.services.mes.bom import line_allows_recovery
+    return not (is_reman and (line.is_optional or line_allows_recovery(line)))
+
+
+def plan_lines(requests, tenant, exclude_job=None, customer_id=None) -> list:
+    """Plan several lines' draws together: `requests` is `[(item_key, needed[,
+    optional]), …]`, and the result is one plan per request, in request order. Each
+    item is planned ONCE for the sum of its lines, then split across them — planned line
+    by line, two lines of the same item both claimed the same lots (reports hunt 2b,
+    B9). Owed (required) lines claim first, optional ones after: split in BOM order, an
+    optional line listed first took stock a required line needed (E2)."""
+    from collections import defaultdict
+    reqs = [(r[0], Decimal(str(r[1])), bool(r[2]) if len(r) > 2 else False) for r in requests]
+    totals: dict = defaultdict(Decimal)
+    for key, needed, _optional in reqs:
+        totals[key] += needed
+    pools = {key: [dict(p) for p in plan_draw(key, tenant, total, exclude_job=exclude_job,
+                                              customer_id=customer_id)]
+             for key, total in totals.items() if total > 0}
+    out = [None] * len(reqs)
+    # Required first, then optional; each group in request order.
+    for i in sorted(range(len(reqs)), key=lambda i: (reqs[i][2], i)):
+        key, needed, _optional = reqs[i]
+        want, plan = needed, []
+        for row in pools.get(key, []):
+            if want <= 0:
+                break
+            have = Decimal(str(row['take']))
+            if have <= 0:
+                continue
+            take = min(have, want)
+            plan.append({**row, 'take': float(take)})
+            row['take'] = float(have - take)
+            want -= take
+        out[i] = plan
+    return out
+
+
+def pick_text(plan) -> str:
+    """The lots a plan pulls, each with its own location and quantity:
+    "LOT-A · Shelf 1 (3), LOT-B · Overflow 4 (2)" — the one wording, so the kit sheet,
+    the requisition, the pick sheet and the staging screen agree (user ruling
+    2026-12-09, U1: a pick spanning lots printed the first lot's location for all)."""
+    from Tracker.services.core.numbers import quantity_text
+    parts = []
+    for p in plan or []:
+        where = f" · {p['storage_location']}" if p.get('storage_location') else ""
+        parts.append(f"{p['lot_number']}{where} ({quantity_text(p['take'])})")
+    return ", ".join(parts)
+
+
 @transaction.atomic
 def consume_for_step(part, step, operator, bom_cache: dict | None = None
                      ) -> ConsumptionResult:
@@ -339,7 +398,7 @@ def consume_for_step(part, step, operator, bom_cache: dict | None = None
     # the same carve-out the material gate makes, so the two can't disagree.
     is_reman = bool(work_order and work_order.cores.exists())
 
-    from Tracker.services.mes.bom import buy_line_item, line_allows_recovery
+    from Tracker.services.mes.bom import buy_line_item
 
     cache = bom_cache if bom_cache is not None else {}
     tenant = part.tenant
@@ -401,7 +460,7 @@ def consume_for_step(part, step, operator, bom_cache: dict | None = None
         # never be recovered, whatever the override says. This used to read
         # `line.allow_harvested`, which defaulted True on EVERY line including material
         # ones, so a reman job silently never issued its springs or seals.
-        if is_reman and line_allows_recovery(line):
+        if not draws_from_stock(line, is_reman=is_reman):
             continue
         _draw(part, step, item, Decimal(str(line.quantity)), operator, result, customer_id)
     return result
@@ -587,6 +646,26 @@ def _release_line_share(part, step, item, tenant, qty: Decimal) -> None:
         row.issued_at = timezone.now()
         fields.append('issued_at')
     row.save(update_fields=fields)
+
+
+def release_job_picks(work_order) -> int:
+    """A job that has ended — completed, short-closed or cancelled — releases what is
+    still picked for it and not drawn: its units that left without drawing (scrapped,
+    sent to MRB, short-closed) never will. Each open line is closed as released: its
+    reservation ends (`qty_issued` is what's left the reservation, drawn or released).
+    Archiving handles what points at it (reports hunt 2b, E4). Returns the lines
+    released."""
+    from django.utils import timezone
+    from Tracker.models import MaterialStagingLine
+    now = timezone.now()
+    released = 0
+    for row in (MaterialStagingLine.objects  # tenant-safe: keyed to a scoped work order
+                .filter(archived=False, issued_at__isnull=True, staging__work_order=work_order)):
+        row.qty_issued = Decimal(str(row.qty_picked or 0))
+        row.issued_at = now
+        row.save(update_fields=['qty_issued', 'issued_at'])
+        released += 1
+    return released
 
 
 def _after_return(lot) -> str:

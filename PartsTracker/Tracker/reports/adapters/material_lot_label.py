@@ -92,12 +92,7 @@ class MaterialLotLabelParamsSerializer(serializers.Serializer):
         return value
 
 
-def _qty(value) -> str:
-    """6000.0000 → "6000"; 12.5000 → "12.5"."""
-    if value is None:
-        return ""
-    text = f"{value:f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
+from Tracker.reports.adapters.base import quantity_text as _qty  # noqa: E402 — the one formatter
 
 
 def lot_label_url(lot) -> str:

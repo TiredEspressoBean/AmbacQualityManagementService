@@ -155,7 +155,11 @@ class DispatchListAdapter(ReportAdapter):
         # Fetch all Parts that are actively in production (non-terminal, non-complete)
         # and have both a current Step and a linked WorkOrder.
         active_parts = (
+            # Live units of live work orders: a deleted unit or job isn't on the floor
+            # (reports hunt 2b, B3; Parts / WorkOrder `.live()`).
             Parts.objects
+            .live()
+            .filter(work_order__archived=False)
             .filter(
                 tenant=tenant,
                 part_status__in=[

@@ -26,7 +26,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 from rest_framework import serializers
 
-from Tracker.reports.adapters.base import ReportAdapter
+from Tracker.reports.adapters.base import ReportAdapter, quantity_text
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +138,9 @@ class BOMReportAdapter(ReportAdapter):
         # A line is EITHER an in-house component_type (MAKE) or a purchased material
         # (BUY) — pull the part number / name from whichever it carries.
         lines = []
-        for line in bom.lines.all():
+        for line in bom.lines.all():   # prefetched; filtered here so the prefetch holds
+            if line.archived:
+                continue   # a deleted line isn't on the BOM (reports hunt 2b, B2)
             if line.material_id:
                 component_part_number = line.material.part_number or ""
                 component_name = line.material.name
@@ -151,7 +153,7 @@ class BOMReportAdapter(ReportAdapter):
                 find_number=line.find_number or "",
                 component_part_number=component_part_number,
                 component_name=component_name,
-                quantity=str(line.quantity.normalize()),
+                quantity=quantity_text(line.quantity),   # normalize() printed 10 as "1E+1" (B1)
                 unit_of_measure=line.unit_of_measure,
                 is_optional=line.is_optional,
                 notes=line.notes or "",

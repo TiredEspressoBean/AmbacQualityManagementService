@@ -15,6 +15,14 @@ import re
 
 from django.test import SimpleTestCase
 
+# Readers that mean the physical shelf, expired lots and all -> why.
+PHYSICAL_ON_HAND = {
+    "services/mes/cycle_count.py": "a count counts what is there, expired or not",
+    "services/mes/count_cadence.py": "which locations are due a count: what is there",
+    "services/core/master_workbook.py": "the stock export lists every lot on the shelf",
+    "tasks.py": "hold_expired_stock looks for expired lots still on the shelf",
+}
+
 OUR_STOCK = re.compile(r"(?<![_\w])owner__isnull\s*=\s*True|[\"']owner__isnull[\"']\s*:\s*True")
 ON_HAND = re.compile(
     r"status__in\s*=\s*[\(\[]\s*['\"]ACCEPTED['\"]\s*,\s*['\"]IN_USE['\"]\s*,?\s*[\)\]]")
@@ -50,6 +58,19 @@ class StockRuleLintTests(SimpleTestCase):
             "Our-stock written by hand. Use MaterialLot.objects…our_stock(customer_id) "
             "(a lot reached through a link names its owner, e.g. material_lot__owner__isnull):\n  "
             + "\n  ".join(found)))
+
+    def test_stock_to_use_is_read_as_usable(self):
+        """`.on_hand()` is what is physically on the shelf — an expired lot included.
+        Anything that draws, plans, kits or nets demand reads `.usable(tenant)`, which
+        leaves shelf-life-expired lots out (reports hunt 2b, E1: on hand, an expired lot
+        made a kit read covered with nothing pullable). Only readers that mean the
+        physical shelf may call `.on_hand()`, each listed with why."""
+        found = [h for h in self._hits(re.compile(r"\.on_hand\(\)"))
+                 if h.split(":", 1)[0] not in PHYSICAL_ON_HAND]
+        self.assertFalse(found, (
+            "On-hand stock read for use. Use MaterialLot.objects…usable(tenant) — or, if "
+            "the shelf as it physically is is meant, add the file to PHYSICAL_ON_HAND with "
+            "why:\n  " + "\n  ".join(found)))
 
     def test_on_hand_is_read_through_the_model(self):
         found = self._hits(ON_HAND)

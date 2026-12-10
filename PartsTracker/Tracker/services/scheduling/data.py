@@ -1035,7 +1035,7 @@ def get_material_gates(tenant, horizon: HorizonData):
 
     onhand: dict = {}
     # Our stock only — customer property is drawn only for its owner's job.
-    for row in (MaterialLot.objects.filter(archived=False, tenant=tenant).on_hand().our_stock()
+    for row in (MaterialLot.objects.filter(archived=False, tenant=tenant).usable(tenant).our_stock()
                 .values('material_id', 'material_type_id', 'quantity_remaining')):
         k = _lot_key(row)
         if k is not None:

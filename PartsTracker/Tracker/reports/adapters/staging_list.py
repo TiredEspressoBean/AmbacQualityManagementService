@@ -30,10 +30,15 @@ class StagingMaterialRow(BaseModel):
     """One component to pick for one job."""
     material: str
     qty: str
-    lots: str
-    storage_location: str
+    lots: str                   # each lot with its own location and quantity (U1)
+    storage_location: str = ""  # kept for older fixtures; the lots carry their places
     is_short: bool
     short_qty: str
+    # Supplied by this unit's teardown: don't pull (B4, the staging screen's rule).
+    from_teardown: bool = False
+    # An optional line: "up to N, expected M", never short (U2, the screen's rule).
+    optional: bool = False
+    expected: str = ""
 
 
 class StagingJobRow(BaseModel):
@@ -119,16 +124,18 @@ class StagingListAdapter(ReportAdapter):
         for st in data["stations"]:
             jobs: list[StagingJobRow] = []
             for j in st["jobs"]:
+                # The service's row, as the staging screen reads it: the plan's per-lot
+                # pick text, its teardown and optional flags (reports hunt 2b).
                 mats = [
                     StagingMaterialRow(
                         material=m["material"],
                         qty=_num(m["needed"]),
-                        lots=", ".join(l["lot_number"] for l in m.get("lots", [])),
-                        storage_location=next(
-                            (l["storage_location"] for l in m.get("lots", [])
-                             if l["storage_location"]), ""),
+                        lots=m.get("pick") or "",
                         is_short=m["short"] > 0,
                         short_qty=_num(m["short"]) if m["short"] > 0 else "",
+                        from_teardown=bool(m.get("from_teardown")),
+                        optional=bool(m.get("optional")),
+                        expected=_num(m["expected"]) if m.get("expected") is not None else "",
                     )
                     for m in j["materials"]
                 ]
@@ -166,7 +173,4 @@ class StagingListAdapter(ReportAdapter):
         return f"staging_list_{tenant_today():%Y%m%d}.pdf"
 
 
-def _num(value) -> str:
-    """Whole numbers without a trailing .0 — a sheet reads '11', not '11.0'."""
-    f = float(value)
-    return str(int(f)) if f == int(f) else str(f)
+from Tracker.reports.adapters.base import quantity_text as _num  # noqa: E402 — the one formatter
