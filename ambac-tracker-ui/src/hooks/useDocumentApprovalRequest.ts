@@ -61,6 +61,8 @@ export interface ApprovalRequest {
     can_self_approve?: boolean;
     /** Why the requester withdrew it (null unless withdrawn). */
     withdrawal_reason?: string | null;
+    /** Hand-offs: the delegate's user id, whose place they took, and why. */
+    delegations?: Array<{ delegate: number | string; on_behalf_of: string; reason: string }>;
     // `required_approvers` used to be declared here as a flat id list. The
     // API never emits it — ApprovalRequestSerializer sends
     // `required_approvers_info` — so the declaration was a lie that let

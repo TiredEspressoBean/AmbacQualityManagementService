@@ -170,6 +170,18 @@ def approve_process(process: Processes, user=None, *, temporary_until=None) -> P
     return process
 
 
+def _refuse_change_request_draft(process) -> None:
+    """A draft forked for a process change request is approved through that request
+    (its PCO), never on its own — from the editor's Approve or a PROCESS_APPROVAL
+    submission alike (change-control hunt round 3, 9: the submission let it through)."""
+    from Tracker.models import ProcessChangeRequest
+    # tenant-safe: SecureManager .objects auto-scopes to the request tenant
+    if ProcessChangeRequest.objects.filter(draft_process_version=process).exists():
+        raise ValueError(
+            "This draft belongs to a process change request. It is approved through "
+            "that request, not from the editor.")
+
+
 def approve_process_directly(process: Processes, user) -> Processes:
     """The process editor's Approve: lock a routing for production with no signatures.
 
@@ -184,15 +196,10 @@ def approve_process_directly(process: Processes, user) -> Processes:
         ValueError: the draft belongs to a PCR, or the tenant is REGULATED, or any
             reason `approve_process` refuses.
     """
-    from Tracker.models import ProcessChangeRequest
     from Tracker.services.change_control.process_change import (
         ChangeControlMode, resolve_change_control_mode,
     )
-    # tenant-safe: SecureManager .objects auto-scopes to the request tenant
-    if ProcessChangeRequest.objects.filter(draft_process_version=process).exists():
-        raise ValueError(
-            "This draft belongs to a process change request. It is approved through "
-            "that request, not from the editor.")
+    _refuse_change_request_draft(process)
     if resolve_change_control_mode(process.tenant) == ChangeControlMode.REGULATED:
         raise ValueError(
             "Change control is Regulated: submit the routing for approval. Someone "
@@ -211,6 +218,7 @@ def submit_process_for_approval(process: Processes, user) -> ApprovalRequest:
     """
     if process.status != ProcessStatus.DRAFT:
         raise ValueError("Only draft processes can be submitted for approval.")
+    _refuse_change_request_draft(process)
 
     if process.process_steps.count() == 0:
         raise ValueError("Cannot submit process with no steps for approval.")

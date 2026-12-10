@@ -17,6 +17,8 @@ export type ApprovalStageView = {
         status: string;            // a user's decision, PENDING; a group's COVERED / PENDING;
                                    // NOT_ASKED on a closed request for whoever never answered
         for_group: string | null;  // the group a user claimed, if any
+        on_behalf_of?: string | null;       // a delegated seat: whose place they took
+        delegation_reason?: string | null;  // and why it was handed on
     }[];
 };
 
@@ -39,6 +41,11 @@ export function ApprovalStagesList({ stages }: { stages: ApprovalStageView[] }) 
                                     {m.kind === "user" ? <User className="h-4 w-4" /> : <Users className="h-4 w-4" />}
                                     {m.name}
                                     {m.for_group && <span className="text-xs text-muted-foreground">for {m.for_group}</span>}
+                                    {m.on_behalf_of && (
+                                        <span className="text-xs text-muted-foreground" title={m.delegation_reason ?? undefined}>
+                                            — on behalf of {m.on_behalf_of}{m.delegation_reason ? ` (${m.delegation_reason})` : ""}
+                                        </span>
+                                    )}
                                 </span>
                                 {m.kind === "group" ? (
                                     <Badge variant="outline" className="text-[10px]">

@@ -32,17 +32,22 @@ class ApprovalTemplateTestCase(TenantContextMixin, VectorTestCase):
             username='qa_manager',
             email='qa@example.com',
             password='testpass',
-            is_staff=True
+            is_staff=True,
+            tenant=self.tenant,
         )
         self.doc_controller = User.objects.create_user(
             username='doc_controller',
             email='doc@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         self.engineer = User.objects.create_user(
             username='engineer',
             email='eng@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
 
     def test_template_creation(self):
@@ -94,17 +99,23 @@ class ApprovalRequestTestCase(TenantContextMixin, VectorTestCase):
         self.requester = User.objects.create_user(
             username='requester',
             email='requester@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         self.approver1 = User.objects.create_user(
             username='approver1',
             email='approver1@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         self.approver2 = User.objects.create_user(
             username='approver2',
             email='approver2@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
 
         # Create template
@@ -252,7 +263,9 @@ class ApprovalRequestTestCase(TenantContextMixin, VectorTestCase):
         approver3 = User.objects.create_user(
             username='approver3',
             email='approver3@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         threshold_template.default_approvers.add(self.approver1, self.approver2, approver3)
 
@@ -319,12 +332,16 @@ class ApprovalResponseTestCase(TenantContextMixin, VectorTestCase):
         self.requester = User.objects.create_user(
             username='requester',
             email='requester@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         self.approver = User.objects.create_user(
             username='approver',
             email='approver@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
 
         template, _ = ApprovalTemplate.objects.update_or_create(
@@ -386,7 +403,9 @@ class ApprovalResponseTestCase(TenantContextMixin, VectorTestCase):
         unauthorized = User.objects.create_user(
             username='unauthorized',
             email='unauth@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
 
         with self.assertRaises(Exception):
@@ -851,12 +870,16 @@ class SelfApprovalValidationTestCase(TenantContextMixin, VectorTestCase):
         self.requester = User.objects.create_user(
             username='requester',
             email='requester@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
         self.approver = User.objects.create_user(
             username='approver',
             email='approver@example.com',
-            password='testpass'
+            password='testpass',
+            # Staff of the tenant: only working staff are assigned as approvers.
+            tenant=self.tenant,
         )
 
         # Template with self-approval disabled (default)
@@ -907,7 +930,10 @@ class SelfApprovalValidationTestCase(TenantContextMixin, VectorTestCase):
                 decision='APPROVED'
             )
 
-        self.assertIn("Self-approval is not permitted", str(cm.exception))
+        # Not assigned to their own request where they can't decide it
+        # (approval.assignable_approvers), so not an approver on it at all.
+        self.assertTrue(any(s in str(cm.exception) for s in
+                            ("Self-approval is not permitted", "not authorized")), cm.exception)
 
     def test_self_approval_allowed_with_justification(self):
         """Test that self-approval works when template allows it and justification provided"""

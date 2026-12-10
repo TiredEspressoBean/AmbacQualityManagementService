@@ -50518,6 +50518,7 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/PcoCancelPayloadRequest'
+        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -50998,6 +50999,7 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/PcrCancelPayloadRequest'
+        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -53350,13 +53352,22 @@ components:
           nullable: true
           readOnly: true
           description: 'Sequential only: [{number, open, done, members: [{kind: user|group,
-            id, name, status, for_group}]}]. Null for a parallel request.'
+            id, name, status, for_group, on_behalf_of, delegation_reason}]}]. Null
+            for a parallel request.'
         turn_refusal:
           type: string
           nullable: true
           readOnly: true
           description: Why the viewer can't answer yet ('Not your turn — waiting on
             ...'), when they're an approver outside the open stage; null otherwise.
+        delegations:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+          description: 'Hand-offs: [{delegate: user id, on_behalf_of: the delegator''s
+            name, reason}] — shown as ''B — on behalf of A''.'
         requested_at:
           type: string
           format: date-time
@@ -53390,6 +53401,7 @@ components:
       - content_object_display
       - content_object_info
       - created_at
+      - delegations
       - flow_type_display
       - id
       - is_overdue
@@ -55402,6 +55414,10 @@ components:
           type: array
           items: {}
           readOnly: true
+        plan_refusal:
+          type: string
+          nullable: true
+          readOnly: true
         work_order_ids:
           type: array
           items:
@@ -55441,6 +55457,7 @@ components:
       - is_overdue
       - ncr_refs
       - part_erp_id
+      - plan_refusal
       - problem_statement
       - rca_records
       - severity
@@ -78174,7 +78191,9 @@ components:
       properties:
         reason:
           type: string
-          default: ''
+          minLength: 1
+      required:
+      - reason
     PcoImplementPayloadMigrationDispositionEnum:
       enum:
       - MIGRATE_ALL
@@ -78226,7 +78245,9 @@ components:
       properties:
         reason:
           type: string
-          default: ''
+          minLength: 1
+      required:
+      - reason
     PcrDiffRefresh:
       type: object
       description: 'One refresh of a change''s proposed changes: the draft edited
@@ -79017,6 +79038,9 @@ components:
           type: string
           readOnly: true
           nullable: true
+        cancel_reason:
+          type: string
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -79046,6 +79070,7 @@ components:
       - approved_by
       - approved_by_username
       - artifact_number
+      - cancel_reason
       - created_at
       - created_by
       - data_origin

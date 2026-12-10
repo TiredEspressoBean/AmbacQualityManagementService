@@ -85,13 +85,10 @@ export function CapaRcaTab({ capa }: CapaRcaTabProps) {
     const queryClient = useQueryClient()
     const { has: hasPerm } = usePermissionSet()
     const { data: authUser } = useAuthUser()
-    // The RCA is plan work: it waits while a Major/Critical CAPA's plan is pending or
-    // rejected (services/qms/capa.capa_plan_refusal), so say so instead of offering it.
-    const planHeld = capa?.approval_status === "PENDING"
-        ? "The root-cause analysis waits until a QA Manager approves the plan (Approval tab)."
-        : capa?.approval_status === "REJECTED"
-            ? "The plan was rejected: revise it and request approval again before the root-cause analysis."
-            : null
+    // The RCA is plan work: it waits while a CAPA that needs plan approval isn't approved
+    // — pending, rejected, or not yet requested. The server's one rule says why
+    // (services/qms/capa.capa_plan_refusal, as `plan_refusal`).
+    const planHeld: string | null = capa?.plan_refusal ?? null
     // Approving an RCA verifies its root cause (services/qms/rca.approve_rca), under
     // the independence rule: its conductor may approve it only where the CAPA allows
     // self-verification, and then with a justification on record.

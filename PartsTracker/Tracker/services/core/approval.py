@@ -266,6 +266,33 @@ def pending_approvals_for(queryset, user, tenant=None):
 # ApprovalRequest — factory
 # =========================================================================
 
+def assignable_approvers(request: ApprovalRequest, users) -> list:
+    """Who of `users` (Users or ids) may be assigned as a required approver on
+    `request` — the one rule for both template paths (create_approval_from_template,
+    approval_stages.assign_from_template):
+
+    - working staff only (tenant_membership.active_staff) — named default approvers and
+      stage users as well as role members;
+    - never the requester where they may not decide it themselves. Assigned, a QA
+      Manager who submitted a Regulated PCR was a required approver who could never
+      approve, and the request deadlocked (change-control hunt round 3, 4). The template
+      allowing self-approval keeps them; so does a CAPA plan's sole approver — nobody
+      else among these to decide it (self_approval_permitted's rule)."""
+    from Tracker.services.core.tenant_membership import active_staff
+    ids = [getattr(u, 'pk', u) for u in users]
+    staff = list(active_staff(request.tenant_id).filter(pk__in=ids))
+    requester = request.requested_by_id
+    if requester is None or requester not in {u.pk for u in staff}:
+        return staff
+    template = request.get_template()
+    if template is not None and template.allow_self_approval:
+        return staff
+    others = [u for u in staff if u.pk != requester]
+    if request.approval_type in SOLE_APPROVER_SELF_APPROVAL_TYPES and not others:
+        return staff
+    return others
+
+
 def create_approval_from_template(
     content_object,
     template: ApprovalTemplate,
@@ -305,9 +332,18 @@ def create_approval_from_template(
         notify_approvers(approval)
         return approval
 
+    # Who may be assigned: one rule (assignable_approvers) for the named defaults and the
+    # role's members together, so the requester's place is judged against both.
+    named = list(template.default_approvers.all())
+    role = []
+    if template.auto_assign_by_role:
+        from Tracker.services.core.tenant_membership import active_role_members
+        role = list(active_role_members(tenant, template.auto_assign_by_role))
+    allowed = {u.pk for u in assignable_approvers(approval, named + role)}
+
     set_approvers(
         approval,
-        template.default_approvers.all(),
+        [u for u in named if u.pk in allowed],
         is_required=True,
         assignment_source=ApproverAssignmentSource.TEMPLATE_DEFAULT,
     )
@@ -319,9 +355,8 @@ def create_approval_from_template(
             assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP,
         )
 
-    if template.auto_assign_by_role:
-        from Tracker.services.core.tenant_membership import active_role_members
-        for user in active_role_members(tenant, template.auto_assign_by_role):
+    for user in role:
+        if user.pk in allowed:
             add_approver(
                 approval,
                 user,
@@ -708,28 +743,11 @@ def submit_approval_response(
     no approval (approvals hunt 2026-12-09, A5).
     """
     if decision == ApprovalDecision.DELEGATED:
-        # Only an open request can be handed on: checked before the delegation branch
-        # returned, so it landed on decided and cancelled requests (change-control hunt
-        # round 2, K10).
-        if approval_request.status != Approval_Status_Type.PENDING:
-            raise ValidationError(
-                f"{approval_request.approval_number} is "
-                f"{approval_request.get_status_display().lower()}; it can't be delegated.")
-        from Tracker.services.core.tenant_membership import active_staff
-        delegatee_id = getattr(delegate_to, 'pk', delegate_to)
-        delegatee = (active_staff(approval_request.tenant_id).filter(pk=delegatee_id).first()
-                     if delegatee_id else None)
-        if delegatee is None:
-            raise ValidationError("Choose who to delegate this approval to — someone on staff here.")
-        if delegatee.pk == getattr(approver, 'pk', None):
-            raise ValidationError("You can't delegate an approval to yourself.")
-        if approval_request.responses.filter(approver=approver).exclude(
-                decision=ApprovalDecision.WITHDRAWN).exists():
-            raise ValidationError("You have already responded to this request.")
+        # One guarded path (delegate_approval), the endpoint's as well as this one.
         response = (approval_request.responses.filter(approver=approver).first()
                     or ApprovalResponse(tenant=approval_request.tenant,
                                         approval_request=approval_request, approver=approver))
-        return delegate_approval(response, delegatee, (comments or '').strip())
+        return delegate_approval(response, delegate_to, comments)
 
     sequential = approval_request.sequence_type == SequenceTypes.SEQUENTIAL
     claim_group = None
@@ -957,68 +975,103 @@ _REVERT_ON_WITHDRAW = {
 }
 
 
+@transaction.atomic
 def delegate_approval(response: ApprovalResponse, delegatee, reason: str):
-    """Delegate an approval to another user with full audit trail.
+    """Hand an approval on (user ruling 2026-12-10: a plain hand-off, as QMS practice
+    has it). The delegate takes the delegator's exact seat — the same stage, required or
+    optional as it was, and the group it covered when the delegator held it for one — so
+    the request's quorum and sign-off count don't change. The delegator's response is
+    recorded as DELEGATED: a hand-off record, never a vote.
 
-    Creates a new ApproverAssignment for the delegatee linked to the
-    original (via delegated_from) and removes the original assignment.
-    The response is flipped to DELEGATED with the reason as comments.
+    The one guarded path, for submit_approval_response's DELEGATED answer and the
+    ApprovalResponse delegate endpoint alike. The seat is taken BEFORE the hand-off is
+    recorded: saving the DELEGATED response recomputes the request, and an ALL_REQUIRED
+    one with no named approver then APPROVED on nobody's approval.
 
-    Raises:
-        ValidationError: delegation not allowed by the template policy.
-    """
-    if response.approval_request.delegation_policy == ApprovalDelegation.DISABLED:
+    Raises ValidationError (readable) when it can't be delegated, PermissionDenied when
+    the delegator holds no seat on it."""
+    from Tracker.services.core.tenant_membership import active_staff
+    request = response.approval_request
+    delegator = response.approver
+    reason = (reason or '').strip()
+    if request.status != Approval_Status_Type.PENDING:
+        raise ValidationError(f"{request.approval_number} is "
+                              f"{request.get_status_display().lower()}; it can't be delegated.")
+    delegatee_id = getattr(delegatee, 'pk', delegatee)
+    delegatee = (active_staff(request.tenant_id).filter(pk=delegatee_id).first()
+                 if delegatee_id else None)
+    if delegatee is None:
+        raise ValidationError("Choose who to delegate this approval to — someone on staff here.")
+    if delegatee.pk == delegator.pk:
+        raise ValidationError("You can't delegate an approval to yourself.")
+    # A saved answer (pk is a uuid7 default, set before saving: ask the row's state).
+    if not response._state.adding and response.decision != ApprovalDecision.WITHDRAWN:
+        raise ValidationError("You have already responded to this request.")
+    if request.delegation_policy == ApprovalDelegation.DISABLED:
         raise ValidationError("Delegation not allowed for this approval type")
+    if not reason:
+        raise ValidationError("Say why you're handing this approval on.")
+    who = delegatee.get_full_name() or delegatee.get_username()
+    if delegatee.pk == request.requested_by_id and not self_approval_permitted(request, delegatee):
+        raise ValidationError(f"{who} asked for this approval; it can't be handed to them.")
+    if not delegatee.has_tenant_perm('respond_to_approval', request.tenant):
+        raise ValidationError(f"{who} can't approve requests here.")
+    if request.approver_assignments.filter(user=delegatee).exists():
+        raise ValidationError(f"{who} is already an approver on this request.")
+
+    original, order, is_required, group_id = _delegators_seat(request, delegator)
+    ApproverAssignment.objects.create(
+        approval_request=request, user=delegatee, is_required=is_required,
+        sequence_order=order, assignment_source=ApproverAssignmentSource.DELEGATION,
+        assigned_by=delegator, delegated_from=original, for_group_id=group_id)
+    if original is not None:
+        original.delete()
 
     response.decision = ApprovalDecision.DELEGATED
     response.delegated_to = delegatee
     response.comments = reason
     response.save()
-
-    request = response.approval_request
-
-    try:
-        original_assignment = ApproverAssignment.objects.get(
-            approval_request=request,
-            user=response.approver,
-        )
-        ApproverAssignment.objects.create(
-            approval_request=request,
-            user=delegatee,
-            is_required=original_assignment.is_required,
-            sequence_order=original_assignment.sequence_order,
-            assignment_source=ApproverAssignmentSource.DELEGATION,
-            assigned_by=response.approver,
-            delegated_from=original_assignment,
-        )
-        original_assignment.delete()
-    except ApproverAssignment.DoesNotExist:
-        # A group member answering for their group: the delegate takes their place at
-        # the GROUP's stage. Added with no stage, they landed in the final one
-        # (change-control hunt round 2, K6).
-        add_approver(
-            request,
-            delegatee,
-            is_required=True,
-            sequence_order=_delegators_stage(request, response.approver),
-            assignment_source=ApproverAssignmentSource.DELEGATION,
-            assigned_by=response.approver,
-        )
-
+    # The normal ask, to the delegate only.
+    from Tracker.services.core.notification import enqueue_approval_notification
+    enqueue_approval_notification(delegatee, request)
     return response
 
 
-def _delegators_stage(request, delegator):
-    """The stage `delegator` was answering for as a group member: the open stage when
-    one of its groups is theirs, else their earliest group's on the request. None (the
-    final stage) only when they're in none of its groups."""
+def delegations(request) -> dict:
+    """{delegate's user id: {'on_behalf_of': delegator's name, 'reason': why}} — the
+    request's hand-offs, for showing "B — on behalf of A" beside the delegate."""
+    out = {}
+    for r in (request.responses.filter(decision=ApprovalDecision.DELEGATED,
+                                       delegated_to__isnull=False)
+              .select_related('approver')):
+        name = r.approver.get_full_name() or r.approver.get_username()
+        out[r.delegated_to_id] = {'on_behalf_of': name, 'reason': r.comments or ''}
+    return out
+
+
+def _delegators_seat(request, delegator):
+    """(their assignment or None, stage order, required, group covered) — the seat
+    `delegator` holds on `request`. Named or claimed: their assignment, and the group it
+    covers (recorded, or the stage's group they're a member of). Answering for a group
+    with no assignment (an unclaimed group stage, a parallel group request): that group,
+    at its stage, required. PermissionDenied when they hold none."""
     from Tracker.models import UserRole
     from Tracker.services.core.approval_stages import FINAL, open_stage
     theirs = set(UserRole.objects.filter(user=delegator)  # tenant-safe: the delegator's own roles
                  .values_list('group_id', flat=True))
-    st = open_stage(request)
+    mine = request.approver_assignments.filter(user=delegator).first()
+    if mine is not None:
+        group_id = mine.for_group_id
+        if group_id is None and mine.assignment_source == ApproverAssignmentSource.CLAIMED:
+            ga = (request.group_assignments.filter(group_id__in=theirs,
+                                                   sequence_order=mine.sequence_order).first())
+            group_id = ga.group_id if ga is not None else None
+        return mine, mine.sequence_order, mine.is_required, group_id
+    st = open_stage(request) if request.sequence_type == SequenceTypes.SEQUENTIAL else None
     if st is not None and theirs & set(st.group_ids):
-        return None if st.order == FINAL else st.order
-    ga = (request.group_assignments.filter(group_id__in=theirs)
-          .order_by('sequence_order').first())
-    return ga.sequence_order if ga is not None else None
+        gid = next(g for g in st.group_ids if g in theirs)
+        return None, (None if st.order == FINAL else st.order), True, gid
+    ga = request.group_assignments.filter(group_id__in=theirs).order_by('sequence_order').first()
+    if ga is None:
+        raise PermissionDenied("You aren't an approver on this request.")
+    return None, ga.sequence_order, True, ga.group_id

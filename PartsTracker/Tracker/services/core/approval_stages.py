@@ -37,6 +37,7 @@ class Stage:
     user_ids: list = field(default_factory=list)       # required user assignments at this order
     claimed_ids: list = field(default_factory=list)    # of those, the ones claimed from a group
     group_ids: list = field(default_factory=list)
+    covered_ids: list = field(default_factory=list)    # groups a delegated seat covers
 
 
 def _order(value) -> int:
@@ -52,6 +53,8 @@ def stages(request) -> list[Stage]:
         st.user_ids.append(a.user_id)
         if a.assignment_source == ApproverAssignmentSource.CLAIMED:
             st.claimed_ids.append(a.user_id)
+        if a.for_group_id:
+            st.covered_ids.append(a.for_group_id)
     for g in request.group_assignments.all():
         st = by_order.setdefault(_order(g.sequence_order), Stage(_order(g.sequence_order)))
         st.group_ids.append(g.group_id)
@@ -77,9 +80,11 @@ def _unclaimed_groups(stage: Stage, members: dict) -> list:
     """Groups in the stage that no member covers yet. A member assigned to the same
     stage — named, or claimed from the group — covers it: they must approve for the
     stage to be done anyway, and a second member would only be asked to sign the same
-    stage twice over."""
+    stage twice over. So does a seat delegated for the group (its `for_group`): the
+    delegate holds the member's place, not a second one (user ruling 2026-12-10)."""
     present = set(stage.user_ids)
-    return [g for g in stage.group_ids if not (members.get(g, set()) & present)]
+    return [g for g in stage.group_ids
+            if g not in stage.covered_ids and not (members.get(g, set()) & present)]
 
 
 def open_stage(request) -> Stage | None:
@@ -192,8 +197,20 @@ def assign_from_template(request, template, tenant) -> None:
         if group_ids:
             raw.append({'groups': group_ids})
 
+    # Who may be assigned: one rule with the parallel path (approval.assignable_approvers)
+    # — working staff, and not the requester where they can't decide it themselves —
+    # judged over the named stage users and the role's members together.
+    from Tracker.services.core.approval import assignable_approvers
+    from Tracker.services.core.tenant_membership import active_role_members
+    role_members = (list(active_role_members(tenant, template.auto_assign_by_role))
+                    if template.auto_assign_by_role else [])
+    named = [uid for stage in raw for uid in (stage.get('users') or [])]
+    allowed = {u.pk for u in assignable_approvers(request, named + role_members)}
+
     for i, stage in enumerate(raw):
         for uid in stage.get('users') or []:
+            if int(getattr(uid, 'pk', uid)) not in allowed:   # ids may come as strings
+                continue
             ApproverAssignment.objects.get_or_create(
                 approval_request=request, user_id=uid,
                 defaults=dict(is_required=True, sequence_order=i,
@@ -204,7 +221,6 @@ def assign_from_template(request, template, tenant) -> None:
                 assignment_source=ApproverAssignmentSource.TEMPLATE_GROUP)
 
     if template.auto_assign_by_role:
-        from Tracker.services.core.tenant_membership import active_role_members
         group = TenantGroup.objects.filter(tenant=tenant, name=template.auto_assign_by_role).first()  # tenant-safe
         # The role joins the stage its group is already in — staged templates as well as
         # legacy ones (A2): a later stage of the same people barred them from their
@@ -218,7 +234,9 @@ def assign_from_template(request, template, tenant) -> None:
         else:
             final = len(raw) - 1 if (legacy and raw and raw[-1].get('groups')) else len(raw)
         if template.approval_flow_type == ApprovalFlows.ALL_REQUIRED or group is None:
-            for user in active_role_members(tenant, template.auto_assign_by_role):
+            for user in role_members:
+                if user.pk not in allowed:
+                    continue
                 ApproverAssignment.objects.get_or_create(
                     approval_request=request, user=user,
                     defaults=dict(is_required=True, sequence_order=final,
@@ -250,6 +268,8 @@ def describe(request) -> list[dict]:
     closed = request.status != 'PENDING'
     unanswered = 'NOT_ASKED' if closed else 'PENDING'
     open_order = None if closed else (st_open.order if st_open else None)
+    from Tracker.services.core.approval import delegations
+    handed = delegations(request)
     out = []
     for n, st in enumerate(all_stages, start=1):
         rows = []
@@ -257,16 +277,21 @@ def describe(request) -> list[dict]:
             u = users.get(uid)
             claimed_for = [groups[g].name for g in st.group_ids
                            if uid in members.get(g, set()) and uid in st.claimed_ids and g in groups]
+            hand = handed.get(uid) or {}
             rows.append({'kind': 'user', 'id': str(uid),
                          'name': (u.get_full_name() or u.get_username()) if u else str(uid),
                          'status': decisions.get(uid, unanswered),
-                         'for_group': claimed_for[0] if claimed_for else None})
+                         'for_group': claimed_for[0] if claimed_for else None,
+                         # "B — on behalf of A", with why (a delegated seat).
+                         'on_behalf_of': hand.get('on_behalf_of'),
+                         'delegation_reason': hand.get('reason')})
         present = set(st.user_ids)
         for gid in st.group_ids:
-            covered_by = members.get(gid, set()) & present
+            covered_by = (members.get(gid, set()) & present) or gid in st.covered_ids
             rows.append({'kind': 'group', 'id': str(gid),
                          'name': groups[gid].name if gid in groups else str(gid),
-                         'status': 'COVERED' if covered_by else unanswered, 'for_group': None})
+                         'status': 'COVERED' if covered_by else unanswered, 'for_group': None,
+                         'on_behalf_of': None, 'delegation_reason': None})
         if closed:
             done = all(r['status'] not in ('PENDING', 'NOT_ASKED') for r in rows)
         else:

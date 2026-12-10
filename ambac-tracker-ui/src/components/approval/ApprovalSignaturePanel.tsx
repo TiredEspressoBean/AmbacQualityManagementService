@@ -122,6 +122,8 @@ export function ApprovalSignaturePanel({
                     <div className="space-y-1">
                         {current.required_approvers_info?.map((approver) => {
                             const response = current.responses?.find((r) => r.approver === approver.id);
+                            const handed = current.delegations
+                                ?.find((d) => String(d.delegate) === String(approver.id));
                             return (
                                 <div
                                     key={approver.id}
@@ -130,6 +132,11 @@ export function ApprovalSignaturePanel({
                                     <span className="flex items-center gap-2">
                                         <User className="h-4 w-4" />
                                         {approver.full_name || approver.username}
+                                        {handed && (
+                                            <span className="text-xs text-muted-foreground" title={handed.reason}>
+                                                — on behalf of {handed.on_behalf_of}{handed.reason ? ` (${handed.reason})` : ""}
+                                            </span>
+                                        )}
                                     </span>
                                     {response ? (
                                         <StatusBadge status={response.decision} label={response.decision_display} />

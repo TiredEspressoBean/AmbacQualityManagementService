@@ -289,6 +289,7 @@ class ProcessChangeOrderSerializer(SecureModelMixin):
             'implemented_at',
             'implemented_by',
             'implemented_by_username',
+            'cancel_reason',
             'created_at',
             'created_by',
             'updated_at',
@@ -302,6 +303,7 @@ class ProcessChangeOrderSerializer(SecureModelMixin):
             'artifact_number',
             'status',
             'request',
+            'cancel_reason',
             'migrated_workorder_ids',
             'approved_at',
             'approved_by',
@@ -396,7 +398,8 @@ class PcrRejectPayloadSerializer(serializers.Serializer):
 
 
 class PcrCancelPayloadSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=False, allow_blank=True, default='')
+    # Required: cancelling ends the whole change, and the reason goes on both halves.
+    reason = serializers.CharField()
 
 
 class PcoAuthorPayloadSerializer(serializers.Serializer):
@@ -421,7 +424,8 @@ class PcoImplementPayloadSerializer(serializers.Serializer):
 
 
 class PcoCancelPayloadSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=False, allow_blank=True, default='')
+    # Required: cancelling ends the whole change, and the reason goes on both halves.
+    reason = serializers.CharField()
 
 
 class PcnClosePayloadSerializer(serializers.Serializer):

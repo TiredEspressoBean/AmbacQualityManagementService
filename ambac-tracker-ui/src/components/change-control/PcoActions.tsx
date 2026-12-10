@@ -192,16 +192,16 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
             <ReasonPromptDialog
                 open={cancelOpen}
                 onOpenChange={setCancelOpen}
-                title="Cancel PCO"
-                description="The PCO will be marked CANCELLED. Leave an optional note for the audit log."
-                placeholder="Optional reason"
-                confirmLabel="Cancel PCO"
-                required={false}
+                title="Cancel the change"
+                description="This cancels the whole change: this order and its change request, with any approvals still open. The draft is archived. Say why — it's recorded on both."
+                placeholder="Why the change is being cancelled"
+                confirmLabel="Cancel the change"
+                required
                 pending={cancel.isPending}
                 onSubmit={async (reason) => {
                     try {
                         await cancel.mutateAsync({ id: pcoId, reason });
-                        toast.success("PCO cancelled");
+                        toast.success("Change cancelled");
                         setCancelOpen(false);
                     } catch (e) {
                         toast.error("Cancel failed", { description: e instanceof Error ? e.message : undefined });

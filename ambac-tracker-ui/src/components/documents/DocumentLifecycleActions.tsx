@@ -27,6 +27,8 @@ export function DocumentLifecycleActions({ document }: {
         superseded_by_version?: number | null;
         /** Its type; a type that needs no approval is released straight from Draft. */
         document_type_info?: unknown;
+        /** False on an older revision: only the current one is released. */
+        is_current_version?: boolean | null;
     };
 }) {
     const qc = useQueryClient();
@@ -57,7 +59,9 @@ export function DocumentLifecycleActions({ document }: {
     // directly; the server holds the same rule (services/core/documents.py).
     const noApproval = (document.document_type_info as { requires_approval?: unknown } | null | undefined)
         ?.requires_approval === false;
-    const releasable = status === "APPROVED" || (status === "DRAFT" && noApproval);
+    // Only the current revision is released (services/core/documents.release_document).
+    const current = document.is_current_version !== false;
+    const releasable = current && (status === "APPROVED" || (status === "DRAFT" && noApproval));
     return (
         <>
             {releasable && (

@@ -1451,37 +1451,57 @@ class SecureModel(models.Model):
         return new_version
 
     def get_version_history(self):
-        """Return every version of this row in chronological order.
+        """The line of versions that were actually in force, oldest first — never a
+        branch (user ruling and approval 2026-12-10, change-control hunt round 3, 6).
 
-        Cycle-safe via a `seen` set — a corrupted `previous_version` loop
-        won't hang. Still O(N) queries; refactor to a recursive CTE if
-        chains grow long enough to matter.
-        """
-        seen = set()
+        The root is found through `previous_version`. The line's version in force is the
+        one among the root's descendants that is current — and, on a model with a status,
+        in force by its own rule (a class `VERSION_IN_FORCE` Q: an approved process, not
+        an open draft) — never a temporary change. The line is that version walked back
+        through its parents: each version has one, so abandoned, rejected and brought-up
+        drafts never appear, and an open draft isn't history until it's approved. It
+        followed the first successor of each node, so a branched process line could
+        follow an abandoned draft and lose the version in force.
 
-        root = self
-        while root.previous_version and root.previous_version.pk not in seen:
-            seen.add(root.pk)
-            root = root.previous_version
+        Called on a version not on that line (an abandoned or in-progress draft, a
+        temporary change): root → self through its own parents.
 
-        seen = {root.pk}
-        versions = [root]
-        current = root
-        has_temporary = any(f.name == 'is_temporary' for f in type(self)._meta.get_fields())
-        while True:
-            successors = type(self).all_tenants.filter(previous_version=current)
-            if has_temporary:
-                # A temporary change (deviation) branches off a version; it is not the
-                # line's next version, so the history follows the mainline past it.
-                successors = successors.filter(is_temporary=False)
-            next_version = successors.first()
-            if not next_version or next_version.pk in seen:
-                break
-            seen.add(next_version.pk)
-            versions.append(next_version)
-            current = next_version
+        Cycle-safe via `seen` sets — a corrupted `previous_version` loop won't hang."""
+        model = type(self)
 
-        return versions
+        def parents(v):
+            line, seen = [v], {v.pk}
+            while v.previous_version_id and v.previous_version_id not in seen:
+                v = v.previous_version
+                seen.add(v.pk)
+                line.append(v)
+            return list(reversed(line))
+
+        root = parents(self)[0]
+        # Every descendant of the root, breadth first.
+        tree, frontier = {root.pk}, [root.pk]
+        while frontier:
+            children = set(model.all_tenants.filter(previous_version_id__in=frontier)
+                           .exclude(pk__in=tree).values_list('pk', flat=True))
+            tree |= children
+            frontier = list(children)
+        in_force = model.all_tenants.filter(pk__in=tree)
+        if any(f.name == 'is_temporary' for f in model._meta.get_fields()):
+            in_force = in_force.filter(is_temporary=False)
+        rule = getattr(model, 'VERSION_IN_FORCE', None)
+        if rule is not None:
+            in_force = in_force.filter(rule)
+            # Prefer the current one; a line never flipped falls back to the latest.
+            in_force = in_force.filter(is_current_version=True) or in_force
+        else:
+            in_force = in_force.filter(is_current_version=True)
+        head = max(in_force, key=lambda v: v.version or 0, default=None)
+        if head is None:
+            return parents(self)
+        line = parents(head)
+        if self.pk in {v.pk for v in line}:
+            return line
+        return parents(self)
 
     def get_version(self, version_number):
         """Get a specific version number"""
@@ -2647,6 +2667,12 @@ class ApproverAssignment(models.Model):
         related_name='delegations',
         help_text="Original assignment if this was delegated"
     )
+    # The group this seat covers when it was handed on by someone holding it for a
+    # group: the delegate isn't a member, but their seat covers the group's stage
+    # (approval_stages._unclaimed_groups; user ruling 2026-12-10).
+    for_group = models.ForeignKey(
+        'TenantGroup', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        help_text="The group this seat covers, when delegated by a member answering for it")
 
     # Notification tracking
     notified_at = models.DateTimeField(

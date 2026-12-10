@@ -135,14 +135,22 @@ def capa_plan_refusal(capa) -> str | None:
     while its approval is PENDING or was REJECTED, corrective and preventive work and
     the root-cause analysis wait. Containment never waits — stopping the immediate
     harm can't hang on a sign-off — so callers check this for everything else. A CAPA
-    that needs no approval (no template, or a minor severity) is never held."""
-    if capa is None or capa.approval_status not in ('PENDING', 'REJECTED'):
+    that needs no approval (no template, or a minor severity) is never held.
+
+    One rule (change-control hunt round 3, 1): a CAPA that needs approval and isn't
+    APPROVED is held, whatever its status — withdrawing a pending request puts it back
+    to "required, not requested" (approval._revert_capa), and the gate, which held only
+    PENDING / REJECTED, opened."""
+    if capa is None or not capa.approval_required or capa.approval_status == 'APPROVED':
         return None
     if capa.approval_status == 'REJECTED':
         return (f"{capa.capa_number}'s plan was rejected; revise it and request approval "
                 f"again. Only containment can be worked until it's approved.")
-    return (f"{capa.capa_number}'s plan is awaiting approval (a QA Manager). Only "
-            f"containment can be worked until then.")
+    if capa.approval_status == 'PENDING':
+        return (f"{capa.capa_number}'s plan is awaiting approval (a QA Manager). Only "
+                f"containment can be worked until then.")
+    return (f"{capa.capa_number} needs plan approval; request it. Only containment can be "
+            f"worked until it's approved.")
 
 
 def self_verification_switch_refusal(user, capa, new_value) -> str | None:

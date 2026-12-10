@@ -41,6 +41,10 @@ def release_document(document, user, effective_date=None):
     """
     from django.db import transaction
 
+    # Only the current revision is released: releasing an older one (v2 after v3 was
+    # drafted) put a superseded revision in force (change-control hunt round 3, 7).
+    if not getattr(document, 'is_current_version', True):
+        raise ValueError(f"v{document.version} has been revised; release the current revision.")
     if not (document.status == 'APPROVED'
             or (document.status == 'DRAFT' and releases_without_approval(document))):
         if document.status == 'DRAFT':

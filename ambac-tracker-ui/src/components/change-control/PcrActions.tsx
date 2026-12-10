@@ -113,11 +113,11 @@ export function PcrActions({ pcrId, status }: Props) {
             <ReasonPromptDialog
                 open={cancelOpen}
                 onOpenChange={setCancelOpen}
-                title="Cancel PCR"
-                description="The PCR will be marked CANCELLED. Optional: leave a note for the audit log."
-                placeholder="Optional reason"
-                confirmLabel="Cancel PCR"
-                required={false}
+                title="Cancel the change"
+                description="This cancels the whole change: this request and its order, if one was made, with any approvals still open. The draft is archived. Say why — it's recorded."
+                placeholder="Why the change is being cancelled"
+                confirmLabel="Cancel the change"
+                required
                 pending={cancel.isPending}
                 onSubmit={async (reason) => {
                     try {

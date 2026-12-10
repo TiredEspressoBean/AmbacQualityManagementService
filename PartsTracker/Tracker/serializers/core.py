@@ -1109,7 +1109,16 @@ class ApprovalRequestSerializer(SecureModelMixin):
     # viewer can't answer yet when it's their turn that hasn't come.
     stages = serializers.SerializerMethodField(
         help_text="Sequential only: [{number, open, done, members: [{kind: user|group, id, "
-                  "name, status, for_group}]}]. Null for a parallel request.")
+                  "name, status, for_group, on_behalf_of, delegation_reason}]}]. Null for a "
+                  "parallel request.")
+    delegations = serializers.SerializerMethodField(
+        help_text="Hand-offs: [{delegate: user id, on_behalf_of: the delegator's name, "
+                  "reason}] — shown as 'B — on behalf of A'.")
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_delegations(self, obj):
+        from Tracker.services.core.approval import delegations
+        return [{'delegate': uid, **d} for uid, d in delegations(obj).items()]
     turn_refusal = serializers.SerializerMethodField(
         help_text="Why the viewer can't answer yet ('Not your turn — waiting on ...'), when "
                   "they're an approver outside the open stage; null otherwise.")
@@ -1144,6 +1153,7 @@ class ApprovalRequestSerializer(SecureModelMixin):
             'approver_groups', 'approver_groups_info',
             'responses', 'pending_approvers',
             'is_overdue', 'can_self_approve', 'withdrawal_reason', 'stages', 'turn_refusal',
+            'delegations',
             'requested_at', 'completed_at', 'created_at', 'updated_at', 'archived'
         )
         read_only_fields = (

@@ -75,7 +75,10 @@ class RoutingApprovalModeTests(TenantTestCase):
         self._regulated()
         ar = self.process.submit_for_approval(self.user_a)
         self.assertEqual(self.process.status, ProcessStatus.PENDING_APPROVAL)
-        with self.assertRaises(ValidationError):
+        # The author isn't one of its approvers at all (approval.assignable_approvers:
+        # never assigned where they can't decide it), so not even asked.
+        from django.core.exceptions import PermissionDenied
+        with self.assertRaises((ValidationError, PermissionDenied)):
             ApprovalResponse.submit_response(approval_request=ar, approver=self.user_a,
                                              decision="APPROVED")
         # The response recomputes the request and cascades the approval to the process.

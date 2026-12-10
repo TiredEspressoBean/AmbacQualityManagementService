@@ -2565,6 +2565,16 @@ class ApprovalRequestViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMix
                 {'detail': 'Decision is required'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        # A decision an approver can give: a raw WITHDRAWN (that's withdraw_response) or a
+        # junk value reached the service, and recomputing then approved the request
+        # (change-control hunt round 3).
+        from Tracker.models import ApprovalDecision
+        if decision not in (ApprovalDecision.APPROVED, ApprovalDecision.REJECTED,
+                            ApprovalDecision.DELEGATED):
+            return Response(
+                {'detail': 'Decision must be Approved, Rejected or Delegated.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         try:
             from Tracker.services.core.approval import submit_approval_response
@@ -2751,15 +2761,11 @@ class ApprovalResponseViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMi
             )
 
         try:
-            delegatee = User.objects.get(id=delegatee_id)
-            response.delegate_to(delegatee, reason)
+            # The one guarded path: the service looks the delegate up among this
+            # tenant's working staff and checks they may take it (readable errors).
+            response.delegate_to(delegatee_id, reason)
             return Response(ApprovalResponseSerializer(response).data)
 
-        except User.DoesNotExist:
-            return Response(
-                {'detail': 'Delegatee user not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
         except Exception as e:
             return Response(
                 {'detail': '; '.join(e.messages) if getattr(e, 'messages', None) else str(e)},

@@ -271,13 +271,17 @@ export type ApprovalRequest = {
    */
   withdrawal_reason: string | null;
   /**
-   * Sequential only: [{number, open, done, members: [{kind: user|group, id, name, status, for_group}]}]. Null for a parallel request.
+   * Sequential only: [{number, open, done, members: [{kind: user|group, id, name, status, for_group, on_behalf_of, delegation_reason}]}]. Null for a parallel request.
    */
   stages: Array<{}> | null;
   /**
    * Why the viewer can't answer yet ('Not your turn — waiting on ...'), when they're an approver outside the open stage; null otherwise.
    */
   turn_refusal: string | null;
+  /**
+   * Hand-offs: [{delegate: user id, on_behalf_of: the delegator's name, reason}] — shown as 'B — on behalf of A'.
+   */
+  delegations: Array<{}>;
   requested_at: string;
   completed_at: string | null;
   created_at: string;
@@ -1162,6 +1166,7 @@ export type CAPA = {
   completion_percentage: number;
   is_overdue: boolean;
   blocking_items: Array<unknown>;
+  plan_refusal: string | null;
   work_order_ids: Array<string>;
   created_at: string;
   updated_at: string;
@@ -8710,6 +8715,7 @@ export type ProcessChangeOrder = {
   implemented_at: string | null;
   implemented_by: number | null;
   implemented_by_username: string | null;
+  cancel_reason: string;
   created_at: string;
   created_by: number | null;
   updated_at: string;
@@ -20231,6 +20237,7 @@ const ApprovalRequest = z.object({
   withdrawal_reason: z.string().nullable(),
   stages: z.array(z.object({}).partial().passthrough()).nullable(),
   turn_refusal: z.string().nullable(),
+  delegations: z.array(z.object({}).partial().passthrough()),
   requested_at: z.string().datetime({ offset: true }),
   completed_at: z.string().datetime({ offset: true }).nullable(),
   created_at: z.string().datetime({ offset: true }),
@@ -20982,6 +20989,7 @@ const CAPA = z.object({
   completion_percentage: z.number(),
   is_overdue: z.boolean(),
   blocking_items: z.array(z.unknown()),
+  plan_refusal: z.string().nullable(),
   work_order_ids: z.array(z.string().uuid()),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
@@ -31087,6 +31095,7 @@ const ProcessChangeOrder = z.object({
   implemented_at: z.string().datetime({ offset: true }).nullable(),
   implemented_by: z.number().int().nullable(),
   implemented_by_username: z.string().nullable(),
+  cancel_reason: z.string(),
   created_at: z.string().datetime({ offset: true }),
   created_by: z.number().int().nullable(),
   updated_at: z.string().datetime({ offset: true }),
@@ -31150,9 +31159,7 @@ const PcoAuthorPayloadRequest = z
     effective_date: z.string().nullable(),
   })
   .partial();
-const PcoCancelPayloadRequest = z
-  .object({ reason: z.string().default("") })
-  .partial();
+const PcoCancelPayloadRequest = z.object({ reason: z.string().min(1) });
 const PcoImplementPayloadMigrationDispositionEnum = z.enum([
   "MIGRATE_ALL",
   "MIGRATE_SELECTED",
@@ -31274,9 +31281,7 @@ const PcrApproveResponse = z.object({
   pcr: ProcessChangeRequest,
   pco: ProcessChangeOrder,
 });
-const PcrCancelPayloadRequest = z
-  .object({ reason: z.string().default("") })
-  .partial();
+const PcrCancelPayloadRequest = z.object({ reason: z.string().min(1) });
 const PcrExtendInputRequest = z.object({
   temporary_until: z.string(),
   justification: z.string().optional(),
@@ -52844,7 +52849,7 @@ Lifecycle endpoints:
       {
         name: "body",
         type: "Body",
-        schema: z.object({ reason: z.string().default("") }).partial(),
+        schema: z.object({ reason: z.string().min(1) }),
       },
       {
         name: "id",
@@ -53166,7 +53171,7 @@ Lifecycle endpoints:
       {
         name: "body",
         type: "Body",
-        schema: z.object({ reason: z.string().default("") }).partial(),
+        schema: z.object({ reason: z.string().min(1) }),
       },
       {
         name: "id",

@@ -55,8 +55,10 @@ class CapaPlanGateTests(TenantTestCase):
         self.assertIn("was rejected", capa_plan_refusal(self.capa))
 
     def test_an_approved_or_unrequired_plan_is_worked(self):
-        for state in ('APPROVED', 'NOT_REQUIRED'):
-            CAPA.objects.filter(pk=self.capa.pk).update(approval_status=state)  # tenant-safe: fixture
+        # Approved; and unrequired — no approval needed at all (approval_required False).
+        for required, state in ((True, 'APPROVED'), (False, 'NOT_REQUIRED')):
+            CAPA.objects.filter(pk=self.capa.pk).update(  # tenant-safe: fixture
+                approval_required=required, approval_status=state)
             self.capa.refresh_from_db()
             self.assertIsNone(capa_plan_refusal(self.capa))
         self.corrective.refresh_from_db()

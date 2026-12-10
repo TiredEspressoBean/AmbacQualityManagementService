@@ -117,6 +117,10 @@ export function ApprovalResponseModal({
             setError("Please select a user to delegate to");
             return;
         }
+        if (decision === 'DELEGATED' && !comments.trim()) {
+            setError("Say why you're handing this approval on");
+            return;
+        }
 
         const payload: ApprovalResponsePayload = {
             decision,
@@ -214,8 +218,8 @@ export function ApprovalResponseModal({
                     {/* Comments */}
                     <div className="space-y-2">
                         <Label htmlFor="comments">
-                            {selfApproval ? "Justification" : "Comments"}
-                            {(decision === 'REJECTED' || selfApproval) && <span className="text-destructive">*</span>}
+                            {selfApproval ? "Justification" : decision === 'DELEGATED' ? "Reason" : "Comments"}
+                            {(decision === 'REJECTED' || decision === 'DELEGATED' || selfApproval) && <span className="text-destructive">*</span>}
                         </Label>
                         <Textarea
                             id="comments"
@@ -224,7 +228,9 @@ export function ApprovalResponseModal({
                             placeholder={
                                 decision === 'REJECTED'
                                     ? "Please explain why you are rejecting..."
-                                    : "Optional comments..."
+                                    : decision === 'DELEGATED'
+                                        ? "Why you're handing it on..."
+                                        : "Optional comments..."
                             }
                             rows={3}
                         />
@@ -263,7 +269,8 @@ export function ApprovalResponseModal({
                                 </SelectContent>
                             </Select>
                             <p className="text-sm text-muted-foreground">
-                                The selected user will receive this approval request and become the new approver.
+                                They take your place on this approval — your stage, your seat — and
+                                are shown as approving on your behalf.
                             </p>
                         </div>
                     )}

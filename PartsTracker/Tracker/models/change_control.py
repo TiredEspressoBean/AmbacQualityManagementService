@@ -251,6 +251,10 @@ class BaseChangeOrder(BaseChangeArtifact):
         blank=True,
         related_name='+',
     )
+    # Why the order was cancelled — the change's cancel, or a cascade (its request
+    # rejected, the order rejected during signatures). Thrown away before
+    # (change-control hunt round 3, 3).
+    cancel_reason = models.TextField(blank=True, default='')
 
     class Meta:
         abstract = True

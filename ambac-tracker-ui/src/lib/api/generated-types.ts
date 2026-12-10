@@ -22526,12 +22526,16 @@ export interface components {
             readonly can_self_approve: boolean;
             /** @description Why the requester withdrew it, when it was withdrawn. */
             readonly withdrawal_reason: string | null;
-            /** @description Sequential only: [{number, open, done, members: [{kind: user|group, id, name, status, for_group}]}]. Null for a parallel request. */
+            /** @description Sequential only: [{number, open, done, members: [{kind: user|group, id, name, status, for_group, on_behalf_of, delegation_reason}]}]. Null for a parallel request. */
             readonly stages: {
                 [key: string]: unknown;
             }[] | null;
             /** @description Why the viewer can't answer yet ('Not your turn — waiting on ...'), when they're an approver outside the open stage; null otherwise. */
             readonly turn_refusal: string | null;
+            /** @description Hand-offs: [{delegate: user id, on_behalf_of: the delegator's name, reason}] — shown as 'B — on behalf of A'. */
+            readonly delegations: {
+                [key: string]: unknown;
+            }[];
             /** Format: date-time */
             readonly requested_at: string;
             /** Format: date-time */
@@ -23490,6 +23494,7 @@ export interface components {
             readonly completion_percentage: number;
             readonly is_overdue: boolean;
             readonly blocking_items: unknown[];
+            readonly plan_refusal: string | null;
             readonly work_order_ids: string[];
             /** Format: date-time */
             readonly created_at: string;
@@ -35121,7 +35126,6 @@ export interface components {
             effective_date?: string | null;
         };
         PcoCancelPayloadRequest: {
-            /** @default  */
             reason: string;
         };
         /**
@@ -35147,7 +35151,6 @@ export interface components {
             pco: components["schemas"]["ProcessChangeOrder"];
         };
         PcrCancelPayloadRequest: {
-            /** @default  */
             reason: string;
         };
         /** @description One refresh of a change's proposed changes: the draft edited under review. */
@@ -35537,6 +35540,7 @@ export interface components {
             readonly implemented_at: string | null;
             readonly implemented_by: number | null;
             readonly implemented_by_username: string | null;
+            readonly cancel_reason: string;
             /** Format: date-time */
             readonly created_at: string;
             readonly created_by: number | null;
@@ -80384,7 +80388,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PcoCancelPayloadRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PcoCancelPayloadRequest"];
@@ -80744,7 +80748,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PcrCancelPayloadRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PcrCancelPayloadRequest"];

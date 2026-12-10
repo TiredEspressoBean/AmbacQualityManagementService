@@ -128,6 +128,8 @@ class DelegationTests(_A):
                            delegation_policy="OPTIONAL")
         t.default_approvers.add(self.eng)
         req = self._request(t)
+        # A delegate who can answer approvals (delegate_approval's eligibility).
+        self.grant_tenant_permissions(self.mgr, self.tenant_a, ['respond_to_approval'])
         submit_approval_response(req, self.eng, "DELEGATED", comments="on leave", delegate_to=self.mgr.pk)
         req.refresh_from_db()
         self.assertEqual(req.status, "PENDING")

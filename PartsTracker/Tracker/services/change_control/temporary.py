@@ -184,8 +184,15 @@ def chain_versions(process) -> list:
 def _identity_edges(process) -> set:
     """Edges by step identity: stable across versions, unlike step row ids, which change
     whenever a step is versioned."""
-    return {(e.from_step.identity_id, e.to_step.identity_id, e.edge_type, bool(e.pre_approved))
-            for e in process.step_edges.select_related('from_step', 'to_step')}
+    return set(_edges_by_key(process))
+
+
+def _edges_by_key(process) -> dict:
+    """{diff._edge_key: edge} — an edge by its ends' identities and every field it
+    carries (condition, continuity, time limit), the key the diff matches on."""
+    from Tracker.services.change_control.diff import _edge_key
+    return {_edge_key(e): e for e in process.step_edges.select_related(
+        'from_step', 'to_step', 'condition_measurement')}
 
 
 def _changed_identities(a, b) -> set:
@@ -319,18 +326,33 @@ def _fork_with_change(version, draft, pcr, *, user):
         ps = draft_ps[str(entry['identity_id'])]
         ProcessStep.objects.create(process=fork, step=ps.step,
                                    order=_make_room(fork, ps, draft_ps),
-                                   is_entry_point=ps.is_entry_point)
+                                   is_entry_point=ps.is_entry_point,
+                                   is_exit_point=ps.is_exit_point, auto_advance=ps.auto_advance)
 
-    # Connections, by identity: drop what the change removed, add what it added.
+    # Where a modified step sits on the routing (entry / exit, auto-advance): the draft's.
+    for ident in {str(e['identity_id']) for e in steps.get('modified', [])}:
+        ps = draft_ps[ident]
+        ProcessStep.objects.filter(process=fork, step__identity_id=ident).update(
+            is_entry_point=ps.is_entry_point, is_exit_point=ps.is_exit_point,
+            auto_advance=ps.auto_advance)
+
+    # Connections, by identity and every field (diff._edge_key): drop what the change
+    # removed, add what it added — its condition, continuity and time limit with it.
     rows = {ps.step.identity_id: ps.step for ps in fork.process_steps.select_related('step')}
-    before, after = _identity_edges(base), _identity_edges(draft)
-    for f, t, kind, pre in before - after:
-        StepEdge.objects.filter(process=fork, from_step__identity_id=f, to_step__identity_id=t,
-                                edge_type=kind, pre_approved=pre).delete()
-    for f, t, kind, pre in after - before:
+    before, after = _edges_by_key(base), _edges_by_key(draft)
+    fork_edges = _edges_by_key(fork)
+    for key in before.keys() - after.keys():
+        if key in fork_edges:
+            fork_edges[key].delete()
+    for key in after.keys() - before.keys():
+        e = after[key]
+        f, t = e.from_step.identity_id, e.to_step.identity_id
         if f in rows and t in rows:
-            StepEdge.objects.create(process=fork, from_step=rows[f], to_step=rows[t],
-                                    edge_type=kind, pre_approved=pre)
+            StepEdge.objects.create(
+                process=fork, from_step=rows[f], to_step=rows[t], edge_type=e.edge_type,
+                pre_approved=e.pre_approved, tech_continuity=e.tech_continuity,
+                max_minutes=e.max_minutes, condition_measurement=e.condition_measurement,
+                condition_operator=e.condition_operator, condition_value=e.condition_value)
     return fork
 
 

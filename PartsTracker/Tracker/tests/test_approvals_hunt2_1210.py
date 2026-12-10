@@ -82,6 +82,8 @@ class DelegateTakesTheGroupsStageTests(_Approvals):                          # K
         from Tracker.models import ApprovalDecision
         from Tracker.services.core.approval import submit_approval_response
         member, delegatee, final = self._user("insp-1"), self._user("insp-2"), self._user("mgr")
+        # A delegate who can answer approvals (delegate_approval's eligibility).
+        self.grant_tenant_permissions(delegatee, self.tenant_a, ['respond_to_approval'])
         g = self._group("QA Inspector", member)
         req = self._request(self._capa(), groups=[(g, 1)], users=[(final, 2)])
         submit_approval_response(req, member, ApprovalDecision.DELEGATED, comments="On leave",

@@ -387,15 +387,21 @@ class PcrLifecycleTestCase(TenantTestCase):
             reject_pcr(self.pcr, user=self.user_a, reason='')
 
     def test_cancel_pre_approval_only(self):
-        cancel_pcr(self.pcr, user=self.user_a)
+        with self.assertRaisesMessage(ValueError, "Say why"):
+            cancel_pcr(self.pcr, user=self.user_a)
+        cancel_pcr(self.pcr, user=self.user_a, reason="No longer needed")
         self.pcr.refresh_from_db()
         self.assertEqual(self.pcr.status, ProcessChangeRequest.Status.CANCELLED)
 
-    def test_cancel_after_approval_rejected(self):
+    def test_cancel_after_approval_ends_the_whole_change(self):
+        # Before implementation a change can be cancelled, approved or not — the
+        # request and its order together (user ruling 2026-12-10).
         submit_pcr(self.pcr, user=self.user_a)
-        approve_pcr(self.pcr, user=self.user_a)
-        with self.assertRaises(ValueError):
-            cancel_pcr(self.pcr, user=self.user_a)
+        pco = approve_pcr(self.pcr, user=self.user_a)
+        cancel_pcr(self.pcr, user=self.user_a, reason="Customer withdrew")
+        self.pcr.refresh_from_db()
+        pco.refresh_from_db()
+        self.assertEqual((self.pcr.status, pco.status), ('CANCELLED', 'CANCELLED'))
 
 
 # ---------------------------------------------------------------------------
@@ -864,9 +870,10 @@ class PcoLifecycleTestCase(TenantTestCase):
 
     def test_cancel_pco_pre_implementation_only(self):
         pco = approve_pcr(self.pcr, user=self.user_a)
-        cancel_pco(pco, user=self.user_a)
+        cancel_pco(pco, user=self.user_a, reason="Superseded by another change")
         pco.refresh_from_db()
         self.assertEqual(pco.status, ProcessChangeOrder.Status.CANCELLED)
+        self.assertEqual(pco.cancel_reason, "Superseded by another change")
 
 
 # ---------------------------------------------------------------------------

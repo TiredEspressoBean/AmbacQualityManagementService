@@ -318,10 +318,58 @@ def reject_pcr(
 
 def _cancel_draft_order(pcr, user, reason: str) -> None:
     """A change that ends (rejected, cancelled) ends its order too: one sent back to
-    DRAFT by a bring-up was left approvable on an archived draft (K1)."""
+    DRAFT by a bring-up was left approvable on an archived draft (K1). The reason is
+    stored on the order (cancel_change)."""
     order = getattr(pcr, 'order', None)
-    if order is not None and order.status == ProcessChangeOrder.Status.DRAFT:
-        cancel_pco(order, user=user, reason=reason)
+    if order is not None and order.status in _ORDER_CANCELLABLE:
+        cancel_change(order, user=user, reason=reason)
+
+
+_REQUEST_ENDED = (ProcessChangeRequest.Status.REJECTED, ProcessChangeRequest.Status.CANCELLED)
+_ORDER_CANCELLABLE = (ProcessChangeOrder.Status.DRAFT, ProcessChangeOrder.Status.APPROVED)
+
+
+def cancel_change(obj, *, user, reason: str):
+    """Cancel a change — from its request or its order, it's one change (user ruling
+    2026-12-10: cancelling is a normal outcome). At any state before implementation:
+    the request and its order (if any) both end CANCELLED with the reason, their open
+    approval requests close, and the live draft is archived. A request already
+    rejected keeps its rejection; its order is cancelled with the reason given.
+
+    It used to end only the half it was called on: cancelling an approved request's
+    order left the request SUBMITTED, approvable into a second order, and the order's
+    reason was thrown away (change-control hunt round 3, 3).
+
+    Raises ValueError: no reason, already implemented, or already ended."""
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValueError("Say why the change is being cancelled.")
+    if isinstance(obj, ProcessChangeRequest):
+        pcr, pco = obj, getattr(obj, 'order', None)
+    else:
+        pcr, pco = getattr(obj, 'request', None), obj
+    if pco is not None and pco.status in (ProcessChangeOrder.Status.IN_IMPLEMENTATION,
+                                          ProcessChangeOrder.Status.IMPLEMENTED):
+        raise ValueError(f"{pco.artifact_number} is {pco.get_status_display().lower()}; a "
+                         f"change already being put in can't be cancelled.")
+    request_open = pcr is not None and pcr.status not in _REQUEST_ENDED
+    order_open = pco is not None and pco.status in _ORDER_CANCELLABLE
+    if not (request_open or order_open):
+        raise ValueError(f"{(pcr or pco).artifact_number} has already ended.")
+    with transaction.atomic():
+        if request_open:
+            pcr.status = ProcessChangeRequest.Status.CANCELLED
+            pcr.rejected_reason = f"Cancelled: {reason}"
+            pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
+            _archive_attached_draft(pcr.draft_process_version)
+            close_open_approval_requests(pcr)
+        if order_open:
+            pco.status = ProcessChangeOrder.Status.CANCELLED
+            pco.cancel_reason = reason
+            pco.save(update_fields=['status', 'cancel_reason', 'updated_at'])
+            _archive_attached_draft(pco.draft_process_version)
+            close_open_approval_requests(pco)
+    return obj
 
 
 def cancel_pcr(
@@ -330,32 +378,8 @@ def cancel_pcr(
     user,
     reason: str = '',
 ) -> ProcessChangeRequest:
-    """Cancel a PCR before approval. Terminal.
-
-    Raises:
-        ValueError: PCR has already been approved (use a new PCR to
-            reverse the change instead) or already in a terminal state.
-    """
-    valid_pre_states = (
-        ProcessChangeRequest.Status.DRAFT,
-        ProcessChangeRequest.Status.SUBMITTED,
-        ProcessChangeRequest.Status.UNDER_REVIEW,
-    )
-    if pcr.status not in valid_pre_states:
-        raise ValueError(
-            f"Cannot cancel PCR with status {pcr.status}. "
-            f"Must be pre-approval (DRAFT / SUBMITTED / UNDER_REVIEW)."
-        )
-
-    pcr.status = ProcessChangeRequest.Status.CANCELLED
-    if reason and reason.strip():
-        pcr.rejected_reason = f"Cancelled: {reason.strip()}"
-    pcr.save(update_fields=['status', 'rejected_reason', 'updated_at'])
-    _archive_attached_draft(pcr.draft_process_version)
-    close_open_approval_requests(pcr)
-    _cancel_draft_order(pcr, user, f"{pcr.artifact_number} cancelled")
-
-    return pcr
+    """Cancel a change from its request (cancel_change: the request and its order)."""
+    return cancel_change(pcr, user=user, reason=reason)
 
 
 def _archive_attached_draft(draft) -> None:
@@ -738,6 +762,19 @@ def _implement_extension(pco: ProcessChangeOrder, *, user, mode) -> ProcessChang
     if not versions:
         raise ValueError(
             f"{pcr.extends_request.artifact_number} isn't a temporary change in force.")
+    # An extension moves the end date later, never sooner: two extensions approved side
+    # by side, the later implemented first, then the earlier pulled it back
+    # (change-control hunt round 3, 8).
+    # Read from the rows, not the versions as they were loaded (a cached relation).
+    from Tracker.models import Processes
+    in_force = max((d for d in Processes.objects  # tenant-safe: .objects auto-scopes
+                    .filter(pk__in=[v.pk for v in versions])
+                    .values_list('temporary_until', flat=True) if d), default=None)
+    if in_force and pcr.temporary_until <= in_force:
+        raise ValueError(
+            f"{pcr.artifact_number} would end {pcr.extends_request.artifact_number} on "
+            f"{pcr.temporary_until:%Y-%m-%d}, not after {in_force:%Y-%m-%d}, the date it ends "
+            f"now.")
     with transaction.atomic():
         # One deviation, one end date: every version it's in force on moves together.
         for version in versions:
@@ -768,6 +805,18 @@ def propose_temporary_extension(temporary_pcr: ProcessChangeRequest, *, user,
         raise ValueError(
             f"An extension must end after {version.temporary_until:%Y-%m-%d}, the date "
             f"{temporary_pcr.artifact_number} ends now.")
+    # One extension at a time (change-control hunt round 3, 8): a second, open beside the
+    # first, could be implemented in either order.
+    open_one = next((e for e in ProcessChangeRequest.objects  # tenant-safe: .objects auto-scopes
+                     .filter(extends_request=temporary_pcr)
+                     .exclude(status__in=_REQUEST_ENDED).select_related('order')
+                     if not (getattr(e, 'order', None) is not None
+                             and e.order.status in (ProcessChangeOrder.Status.IMPLEMENTED,
+                                                    ProcessChangeOrder.Status.CANCELLED))), None)
+    if open_one is not None:
+        raise ValueError(
+            f"{open_one.artifact_number} already extends {temporary_pcr.artifact_number}; "
+            f"finish or cancel it first.")
     number = next_artifact_number(tenant_id=temporary_pcr.tenant_id, artifact_type='PCR')
     return ProcessChangeRequest.objects.create(
         tenant=temporary_pcr.tenant,
@@ -794,30 +843,9 @@ def cancel_pco(
     user,
     reason: str = '',
 ) -> ProcessChangeOrder:
-    """Cancel a DRAFT or APPROVED PCO before implementation. Terminal.
-
-    The linked DRAFT process version (if any) is archived so it stops
-    appearing in live process-picker lists, but is preserved for audit
-    so any child rows that already FK to it still resolve.
-
-    Raises:
-        ValueError: PCO already implemented or already in a terminal state.
-    """
-    valid_pre_states = (
-        ProcessChangeOrder.Status.DRAFT,
-        ProcessChangeOrder.Status.APPROVED,
-    )
-    if pco.status not in valid_pre_states:
-        raise ValueError(
-            f"Cannot cancel PCO with status {pco.status}. "
-            f"Must be DRAFT or APPROVED."
-        )
-
-    pco.status = ProcessChangeOrder.Status.CANCELLED
-    pco.save(update_fields=['status', 'updated_at'])
-    _archive_attached_draft(pco.draft_process_version)
-    close_open_approval_requests(pco)
-    return pco
+    """Cancel a change from its order (cancel_change: the order and its request). The
+    linked DRAFT process version is archived, kept for audit."""
+    return cancel_change(pco, user=user, reason=reason)
 
 
 # ---------------------------------------------------------------------------

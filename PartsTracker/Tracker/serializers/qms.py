@@ -2105,6 +2105,9 @@ class CAPASerializer(SecureModelMixin):
     completion_percentage = serializers.SerializerMethodField()
     is_overdue = serializers.SerializerMethodField()
     blocking_items = serializers.SerializerMethodField()
+    # Why its plan can't be worked yet (capa.capa_plan_refusal), or null: the page gates
+    # plan work on the service's one rule rather than re-reading approval_status.
+    plan_refusal = serializers.SerializerMethodField()
     work_order_ids = serializers.SerializerMethodField()
     affected_part_ids = serializers.SerializerMethodField()
     ncr_refs = serializers.SerializerMethodField()
@@ -2131,7 +2134,7 @@ class CAPASerializer(SecureModelMixin):
             'part_erp_id', 'step_name', 'work_order_erp_id',
             'quality_reports', 'dispositions', 'ncrs', 'ncr_refs', 'affected_part_ids',
             'tasks', 'rca_records', 'verifications',
-            'completion_percentage', 'is_overdue', 'blocking_items',
+            'completion_percentage', 'is_overdue', 'blocking_items', 'plan_refusal',
             'work_order_ids',
             'created_at', 'updated_at', 'archived'
         )
@@ -2227,6 +2230,11 @@ class CAPASerializer(SecureModelMixin):
     def get_blocking_items(self, obj):
         """Get list of blocking items preventing closure"""
         return obj.get_blocking_items()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_plan_refusal(self, obj):
+        from Tracker.services.qms.capa import capa_plan_refusal
+        return capa_plan_refusal(obj)
 
     @extend_schema_field(serializers.CharField())
     def get_status(self, obj):
