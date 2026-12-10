@@ -2254,12 +2254,26 @@ class MaterialStagingLineQuerySet(SecureQuerySet):
                 .exclude(staging__work_order__workorder_status__in=('COMPLETED', 'CANCELLED')))
 
 
+def _staging_line_queryset(qs):
+    return MaterialStagingLineQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
 class MaterialStagingLineManager(SecureManager):
     """SecureManager whose querysets carry MaterialStagingLineQuerySet's rules."""
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        return MaterialStagingLineQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+        return _staging_line_queryset(super().get_queryset())
+
+    def holding(self):
+        return self.get_queryset().holding()
+
+
+class UnscopedMaterialStagingLineManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants` with the same rules — and Django's default and base
+    manager, as for every SecureModel (Meta below)."""
+
+    def get_queryset(self):
+        return _staging_line_queryset(super().get_queryset())
 
     def holding(self):
         return self.get_queryset().holding()
@@ -2336,9 +2350,16 @@ class MaterialStagingLine(SecureModel):
         User, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='staging_lines_picked')
 
+    # The same managers as every SecureModel, carrying `.holding()` (as MaterialLot's).
     objects = MaterialStagingLineManager()
+    unscoped = UnscopedMaterialStagingLineManager()
+    all_tenants = UnscopedMaterialStagingLineManager()
 
     class Meta:
+        # SecureModel's convention, restated because this Meta replaces its own: Django
+        # internals use the unscoped manager — load-bearing for tenant isolation.
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name = 'Material Staging Line'
         verbose_name_plural = 'Material Staging Lines'
         # Materials first, then parts; each alphabetical. A single `material__name`
