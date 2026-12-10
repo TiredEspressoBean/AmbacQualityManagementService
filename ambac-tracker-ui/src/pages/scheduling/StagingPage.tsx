@@ -332,10 +332,15 @@ export function StagingPage() {
   // whether it's already at the bench. Staged rows STAY on the list, ticked —
   // a pick sheet you can't see your own progress on is worse than paper.
   const pickRows = useMemo(() => {
+    // Optional reads as the Pick Sheet's does (staging.consolidated_pick, user ruling
+    // 2026-12-10): a row is optional when nothing in it is owed; its expected use is
+    // what's owed plus each optional share's expectation.
     const by = new Map<string, {
       material: string; total: number; remaining: number; short: number;
       location: string; lots: string[];
-      drops: { qty: number; station: string; erp: string; staged: boolean }[];
+      owed: number; expectedOptional: number | null;
+      drops: { qty: number; station: string; erp: string; staged: boolean;
+               optional: boolean; expected: number | null }[];
     }>();
     for (const st of data?.stations ?? []) {
       for (const j of st.jobs) {
@@ -347,8 +352,11 @@ export function StagingPage() {
           const row = by.get(m.material) ?? {
             material: m.material, total: 0, remaining: 0, short: 0,
             location: m.lots[0]?.storage_location ?? "", lots: [], drops: [],
+            owed: 0, expectedOptional: null,
           };
           row.total += m.needed;
+          if (!m.optional) row.owed += m.needed;
+          else if (m.expected != null) row.expectedOptional = (row.expectedOptional ?? 0) + m.expected;
           if (!staged) {
             row.remaining += m.needed;
             row.short += m.short;
@@ -358,7 +366,8 @@ export function StagingPage() {
               if (!row.lots.includes(label)) row.lots.push(label);
             }
           }
-          row.drops.push({ qty: m.needed, station: st.name, erp: j.erp_id, staged });
+          row.drops.push({ qty: m.needed, station: st.name, erp: j.erp_id, staged,
+                           optional: !!m.optional, expected: m.expected ?? null });
           by.set(m.material, row);
         }
       }
@@ -547,6 +556,9 @@ export function StagingPage() {
               <tbody>
                 {pickRows.map((r) => {
                   const done = r.remaining === 0;
+                  const optional = r.owed === 0;
+                  const expected = r.expectedOptional != null
+                    ? Math.round((r.owed + r.expectedOptional) * 100) / 100 : null;
                   return (
                     <tr key={r.material}
                         className={`border-t align-top ${done ? "bg-muted/30" : ""}`}>
@@ -554,6 +566,9 @@ export function StagingPage() {
                         <span className={done ? "text-muted-foreground line-through" : ""}>
                           {r.material}
                         </span>
+                        {optional && (
+                          <span className="ml-2 text-xs text-muted-foreground">optional</span>
+                        )}
                         {r.short > 0 && (
                           <span className="ml-2 text-xs text-warning">
                             short {r.short}
@@ -565,16 +580,28 @@ export function StagingPage() {
                           <span className="text-xs font-normal text-muted-foreground">
                             all staged
                           </span>
-                        ) : r.remaining === r.total ? (
-                          r.total
                         ) : (
-                          // Remaining vs total, so the handler sees both what's
-                          // left to fetch and what the job actually needs.
                           <>
-                            {r.remaining}
-                            <span className="text-xs font-normal text-muted-foreground">
-                              {" "}of {r.total}
-                            </span>
+                            {/* An optional row: the most it can take, and what's
+                                expected — the Pick Sheet's wording. */}
+                            {optional && (
+                              <span className="text-xs font-normal text-muted-foreground">up to </span>
+                            )}
+                            {r.remaining === r.total ? r.total : (
+                              // Remaining vs total, so the handler sees both what's
+                              // left to fetch and what the job actually needs.
+                              <>
+                                {r.remaining}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                  {" "}of {r.total}
+                                </span>
+                              </>
+                            )}
+                            {expected != null && (
+                              <span className="block text-[11px] font-normal text-muted-foreground">
+                                expected {expected}
+                              </span>
+                            )}
                           </>
                         )}
                       </td>
@@ -588,10 +615,13 @@ export function StagingPage() {
                           <div key={i} className={d.staged ? "text-muted-foreground/60" : ""}>
                             <span className="inline-block w-3">{d.staged ? "✓" : ""}</span>
                             <span className={`tabular-nums ${d.staged ? "line-through" : ""}`}>
-                              {d.qty}
+                              {d.optional ? "up to " : ""}{d.qty}
                             </span>{" "}
                             → {d.station}{" "}
                             <span className="font-mono">{d.erp}</span>
+                            {/* Each kit's share as the Pick Sheet prints it. */}
+                            {d.expected != null && <span> · expected {d.expected}</span>}
+                            {d.optional && <span> · optional</span>}
                           </div>
                         ))}
                       </td>
