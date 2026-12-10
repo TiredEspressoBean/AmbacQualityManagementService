@@ -640,7 +640,8 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
             from Tracker.services.qms.quality_report import visit_reports
             held(GateCode.MEASUREMENT_OUT_OF_SPEC,
                  nonconformance_hold(part, failures=list(
-                     visit_reports(part, step, step_execution).filter(status='FAIL')))
+                     visit_reports(part, step, step_execution).filter(status='FAIL')),
+                     since=step_execution.started_at or step_execution.entered_at)
                  if part is not None
                  else "A reading here is out of specification.")
 

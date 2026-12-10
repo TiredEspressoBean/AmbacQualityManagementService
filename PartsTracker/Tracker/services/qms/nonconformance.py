@@ -47,13 +47,16 @@ def dispositioned(failures) -> bool:
     return covered == ids
 
 
-def nonconformance_hold(part, failures=None, *, then: str = "it moves on once that's decided.") -> str | None:
+def nonconformance_hold(part, failures=None, *, since=None,
+                        then: str = "it moves on once that's decided.") -> str | None:
     """Why `part` is held by a nonconformance, or None when nothing holds it.
 
     `failures`: this visit's failed reports (a failed sample, an out-of-spec reading's
-    record) — they hold the part until each is on a disposition, and it's decided. An
-    empty list is a failure nothing has recorded yet: held until one is raised."""
-    from Tracker.models import PartsStatus
+    record) — they hold the part until each is on a disposition (by the link), and it's
+    decided. None of them, with `since` (the visit's start): a failure with no report —
+    a routine reading out of spec makes none — is covered by a disposition raised for
+    the part since; there is no report to link it by. Neither: held until one is."""
+    from Tracker.models import PartsStatus, QuarantineDisposition
     if part is None:
         return None
     open_one = undecided_disposition(part)
@@ -64,8 +67,15 @@ def nonconformance_hold(part, failures=None, *, then: str = "it moves on once th
     # is a quarantine no disposition has been raised for yet.
     if part.part_status == PartsStatus.QUARANTINED:
         return f"{part.ERP_id} is quarantined — it needs a disposition before it moves on."
-    if failures is not None and not dispositioned(failures):
-        return f"{part.ERP_id} failed here — it needs a disposition before it moves on."
+    if failures is not None:
+        failures = list(failures)
+        if failures:
+            covered = dispositioned(failures)
+        else:
+            covered = since is not None and QuarantineDisposition.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+                part=part, archived=False, created_at__gte=since).exists()
+        if not covered:
+            return f"{part.ERP_id} failed here — it needs a disposition before it moves on."
     return None
 
 
