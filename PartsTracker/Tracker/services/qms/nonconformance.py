@@ -8,10 +8,10 @@ quarantine, the out-of-spec reading, the failed sample. The release gates (quara
 hold, readings in spec, sampling) each ask this, rather than re-deriving it from the
 readings or the report.
 
-A failure nothing has dispositioned yet (a reading or sample that failed `since` a
-moment with no disposition raised after it) holds the part too — the safety net, not a
-bypass: a FAIL report raises its disposition (disposition.open_disposition_for_failed_
-report), and until one exists the part waits for it.
+A failure nothing has dispositioned yet (a failed report of the visit on no disposition)
+holds the part too — the safety net, not a bypass: a FAIL report raises its disposition
+(disposition.open_disposition_for_failed_report), and until one exists the part waits
+for it. Matched by the link, never by when either was made (`dispositioned`).
 """
 from __future__ import annotations
 
@@ -30,13 +30,30 @@ def undecided_disposition(part):
             .order_by('-created_at').first())
 
 
-def nonconformance_hold(part, since=None, *, then: str = "it moves on once that's decided.") -> str | None:
+def dispositioned(failures) -> bool:
+    """Whether every failed report in `failures` is on a live disposition — by the link
+    (disposition.quality_reports), never by when either was made. A later failure on the
+    same visit JOINS the disposition already open (open_disposition_for_failed_report),
+    which is older than it: matched by time, a decided part read "needs a disposition"
+    and was routed down the Fail edge despite a use-as-is (quality hunt 1 round 2, M1).
+    False when there are none: a failure with no record yet is owed one."""
+    from Tracker.models import QualityReports
+    ids = {r.pk for r in failures}
+    if not ids:
+        return False
+    covered = set(QualityReports.objects  # tenant-safe: ids of the caller's scoped reports
+                  .filter(pk__in=ids, dispositions__archived=False)
+                  .values_list('pk', flat=True))
+    return covered == ids
+
+
+def nonconformance_hold(part, failures=None, *, then: str = "it moves on once that's decided.") -> str | None:
     """Why `part` is held by a nonconformance, or None when nothing holds it.
 
-    `since`: a failure at that moment (an out-of-spec reading at the visit, a failed
-    sample) holds the part until a disposition is raised for it and decided — one
-    raised before `since` doesn't cover it."""
-    from Tracker.models import PartsStatus, QuarantineDisposition
+    `failures`: this visit's failed reports (a failed sample, an out-of-spec reading's
+    record) — they hold the part until each is on a disposition, and it's decided. An
+    empty list is a failure nothing has recorded yet: held until one is raised."""
+    from Tracker.models import PartsStatus
     if part is None:
         return None
     open_one = undecided_disposition(part)
@@ -47,8 +64,7 @@ def nonconformance_hold(part, since=None, *, then: str = "it moves on once that'
     # is a quarantine no disposition has been raised for yet.
     if part.part_status == PartsStatus.QUARANTINED:
         return f"{part.ERP_id} is quarantined — it needs a disposition before it moves on."
-    if since is not None and not QuarantineDisposition.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-            part=part, archived=False, created_at__gte=since).exists():
+    if failures is not None and not dispositioned(failures):
         return f"{part.ERP_id} failed here — it needs a disposition before it moves on."
     return None
 
@@ -62,17 +78,18 @@ PASS_DECISIONS = ('USE_AS_IS', 'NOT_NONCONFORMANCE')
 FAIL_DECISIONS = ('REWORK', 'REPAIR')
 
 
-def decided_outcome(part, step, since=None) -> str | None:
-    """'PASS' or 'FAIL' from the part's latest decided disposition at `step` (raised at
-    or after `since`, when given) — use as is / not a nonconformance pass, rework /
-    repair fail — or None when nothing decided covers it."""
+def decided_outcome(part, step, failures=None) -> str | None:
+    """'PASS' or 'FAIL' from the part's latest decided disposition at `step` (one linked
+    to a report in `failures`, when given — by the link, never by time: M1) — use as is
+    / not a nonconformance pass, rework / repair fail — or None when nothing decided
+    covers it."""
     from Tracker.models import QuarantineDisposition
     decided = (QuarantineDisposition.objects  # tenant-safe: FK-correlated to a scoped part
                .filter(part=part, archived=False,
                        disposition_type__in=PASS_DECISIONS + FAIL_DECISIONS)
                .order_by('-created_at'))
-    if since is not None:
-        decided = decided.filter(created_at__gte=since)
+    if failures is not None:
+        decided = decided.filter(quality_reports__in=[r.pk for r in failures]).distinct()
     if step is not None:
         decided = decided.filter(models_q_step(step))
     d = decided.first()

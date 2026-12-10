@@ -622,7 +622,9 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
         if not report:
             out.append(Blocker(GateCode.SAMPLING_REQUIRED, "Sampling inspection required but not completed"))
         elif report.status == 'FAIL':
-            held(GateCode.SAMPLING_FAILED, nonconformance_hold(part, since=report.created_at))
+            # This visit's failures, each on its disposition — by the link (M1).
+            held(GateCode.SAMPLING_FAILED, nonconformance_hold(
+                part, failures=list(visit_reports(part, step, step_execution).filter(status='FAIL'))))
 
     # An out-of-spec reading at this visit, when the step blocks on one: held until the
     # disposition it raised is decided. A core's teardown visit has no part and no
@@ -633,9 +635,13 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
         # void reopened its substep, which holds it until re-captured (S2).
         if StepExecutionMeasurement.objects.counting().filter(  # tenant-safe: FK-correlated to a scoped visit
                 step_execution=step_execution, is_within_spec=False).exists():
+            # Held until the visit's failure is on a disposition, decided — by the link
+            # (M1); none recorded yet holds it until one is raised.
+            from Tracker.services.qms.quality_report import visit_reports
             held(GateCode.MEASUREMENT_OUT_OF_SPEC,
-                 nonconformance_hold(part, since=step_execution.started_at
-                                    or step_execution.entered_at) if part is not None
+                 nonconformance_hold(part, failures=list(
+                     visit_reports(part, step, step_execution).filter(status='FAIL')))
+                 if part is not None
                  else "A reading here is out of specification.")
 
     # The work instruction's required substeps (Parts only).

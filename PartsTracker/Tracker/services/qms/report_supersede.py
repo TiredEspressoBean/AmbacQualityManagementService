@@ -93,9 +93,20 @@ def awaiting_recapture(part) -> bool:
     """Held, but a result at its step was voided and not yet taken again. Such a part
     may be started for that re-capture only, so the new result is on record before QA
     closes its disposition (user decision 2026-10-22: re-inspect first, then close)."""
-    from Tracker.models import PartsStatus, QualityReports
+    from django.db.models import Q
+    from Tracker.models import PartsStatus, QualityReports, StepExecution
     if part is None or part.part_status != PartsStatus.QUARANTINED or not part.step_id:
         return False
-    return QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-        part=part, step_id=part.step_id, superseded_at__isnull=False,
-        replaced_by__isnull=True).exists()
+    voided = QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, step_id=part.step_id, superseded_at__isnull=False, replaced_by__isnull=True)
+    # On THIS visit (visit_reports' rule): a result voided on an earlier visit and never
+    # re-captured (decided rework instead) let a later quarantined visit be started
+    # (quality hunt 1 round 2).
+    visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+             .filter(part=part, step_id=part.step_id, archived=False)
+             .order_by('-visit_number', '-entered_at').first())
+    if visit is not None:
+        began = visit.entered_at or visit.started_at
+        unlinked = Q(step_execution__isnull=True) & (Q(created_at__gte=began) if began else Q())
+        voided = voided.filter(Q(step_execution=visit) | unlinked)
+    return voided.exists()

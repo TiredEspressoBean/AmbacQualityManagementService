@@ -120,23 +120,28 @@ def _report_window_qs(ruleset, work_order, material_lot):
 
 
 def _report_defective_count(report) -> int:
-    """Defective *units* attributable to a single report — mirrors
-    ``receiving_inspection.evaluate_lot_acceptance``. Per-unit (DWI) capture
-    counts sampled units where any measurement is out of spec; bulk/attribute
-    capture uses the recorded ``defectives_found``; otherwise a FAIL report
-    contributes 1."""
-    from collections import defaultdict
+    """Defective *units* attributable to a single report, counted as its verdict counts
+    them (quality hunt 1 round 2, M2: with readings present only out-of-spec ones
+    counted, so a FAIL from a finding, the inspector's own FAIL or a bulk tally added 0
+    and DEFECTIVE_COUNT gates never fired).
 
-    results = list(report.measurements.all())
-    if results:
-        by_unit = defaultdict(list)
-        for r in results:
-            by_unit[r.sample_number].append(r)
-        return sum(1 for unit_results in by_unit.values()
-                   if any(r.is_within_spec is False for r in unit_results))
+    A receiving lot: its lot_tally — readings, the review's bulk tally and a recorded
+    finding, the one count its verdict and Z1.4 switching read. In-process: the out-of-
+    spec units and any bulk tally, and a FAIL report is at least one."""
+    if report.material_lot_id:
+        from Tracker.services.qms.receiving_inspection import lot_tally
+        return lot_tally(report)[0]
+    from collections import defaultdict
+    by_unit = defaultdict(list)
+    for r in report.measurements.all():
+        by_unit[r.sample_number].append(r)
+    count = sum(1 for unit_results in by_unit.values()
+                if any(r.is_within_spec is False for r in unit_results))
     if report.defectives_found is not None:
-        return report.defectives_found
-    return 1 if report.status == "FAIL" else 0
+        count = max(count, report.defectives_found)
+    if report.status == "FAIL":
+        count = max(count, 1)
+    return count
 
 
 def _compute_metric(ruleset, *, work_order, material_lot):
@@ -224,14 +229,17 @@ def _hold(ruleset, *, work_order, material_lot):
         # gate must re-plan around it.
         mark_active_schedule_stale(material_lot.tenant_id)
         return
-    # In-process: quarantine the not-yet-advanced parts in the window.
+    # In-process: quarantine the not-yet-advanced parts in the window — every unit still
+    # at the step, a passed one waiting for its lot-mates (READY_FOR_NEXT_STEP, AWAITING_QA)
+    # too: only PENDING / IN_PROGRESS were held, so those advanced despite the hold
+    # (quality hunt 1 round 2). Not units gone for good (the FAIL rule's list).
     from Tracker.models import Parts, PartsStatus
+    from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
     # One save per part, not a queryset .update(): a quarantine is a quality record,
     # and only a save writes each part's audit entry. The window is one WO at one step.
-    for part in Parts.objects.filter(
-        work_order=work_order, step=ruleset.step,
-        part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
-    ):
+    for part in (Parts.objects
+                 .filter(work_order=work_order, step=ruleset.step, archived=False)
+                 .exclude(part_status__in=(*NOT_QUARANTINED_ON_FAIL, PartsStatus.QUARANTINED))):
         from Tracker.services.mes.part_status import quarantine
         quarantine(part)
     mark_active_schedule_stale(work_order.tenant_id)

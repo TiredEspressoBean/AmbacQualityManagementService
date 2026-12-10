@@ -256,11 +256,23 @@ def quarantine(part, *, save: bool = True) -> list[str]:
 
 def released_status(part) -> str:
     """What a quarantined `part` goes back to when a decision lets it carry on: the status
-    it had, finished ones included. Unknown (held before it was kept): IN_PROGRESS."""
+    it had, finished ones included. Unknown (held before it was kept): IN_PROGRESS.
+
+    Held on its way into rework (REWORK_NEEDED / REWORK_IN_PROGRESS — escalated to MRB
+    past the Rework step's cap, say): a decision that lets it carry on (use as is, not a
+    nonconformance) ends that rework, so it carries on IN_PROGRESS. It went on down the
+    pass edge still "rework needed" (quality hunt 1 round 2, M3). An undone rework
+    decision is caught before this (disposition.pending_rework_decision)."""
     prior = part.status_before_quarantine
+    if prior in _IN_TRANSIT_REWORK:
+        return S.IN_PROGRESS
     if prior and prior in S.values and prior != S.QUARANTINED:
         return prior
     return S.IN_PROGRESS
+
+
+# A unit on its way into, or through, a rework loop.
+_IN_TRANSIT_REWORK = (S.REWORK_NEEDED, S.REWORK_IN_PROGRESS)
 
 
 def _refuse_core(part) -> None:

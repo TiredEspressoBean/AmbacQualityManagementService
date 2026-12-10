@@ -3897,9 +3897,13 @@ class Parts(SecureModel):
                     # A failure QA has since decided routes by the decision, not the
                     # report: use as is / not a nonconformance go on the pass path
                     # (services/qms/nonconformance.py; user ruling 2026-11-17).
+                    # The decision on THIS visit's failures, by the link — a second FAIL
+                    # joins the first's (older) disposition, so matching by time sent a
+                    # use-as-is down the Fail edge (quality hunt 1 round 2, M1).
                     if decision_result == 'FAIL' and latest_qr:
                         from Tracker.services.qms.nonconformance import decided_outcome
-                        decision_result = (decided_outcome(self, current, since=latest_qr.created_at)
+                        failures = list(visit_reports(self, current, visit).filter(status='FAIL'))
+                        decision_result = (decided_outcome(self, current, failures=failures)
                                            or decision_result)
 
                 if decision_result == 'PASS':
