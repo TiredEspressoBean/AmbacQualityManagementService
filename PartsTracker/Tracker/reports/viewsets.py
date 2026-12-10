@@ -113,6 +113,14 @@ class GeneratedReportSerializer(serializers.ModelSerializer):
 # ---------------------------------------------------------------------------
 
 
+def _request_tenant_id(request):
+    """The tenant this request is in (TenantMiddleware's `request.tenant`) as a string,
+    falling back to the user's home tenant outside the middleware."""
+    tenant = getattr(request, "tenant", None) or getattr(request.user, "_current_tenant", None)
+    tid = getattr(tenant, "id", None) or getattr(request.user, "tenant_id", None)
+    return str(tid) if tid else None
+
+
 def _error_response(message: str, status_code: int, **extra) -> Response:
     """
     Return a JSON error response. Verbosity is gated on settings.DEBUG:
@@ -186,7 +194,10 @@ class ReportViewSet(viewsets.GenericViewSet):
         # orphan task. ATOMIC_REQUESTS wraps every request in a transaction.
         user_id = request.user.id
         user_email = request.user.email
-        tenant_id = str(request.user.tenant_id) if request.user.tenant_id else None
+        # The REQUEST's tenant (TenantMiddleware), not the user's home one: a user
+        # switched into another tenant got a 500 on an ID report, or the home tenant's
+        # data on a tenant-wide one (reports hunt 2a, K6).
+        tenant_id = _request_tenant_id(request)
         transaction.on_commit(lambda: generate_and_email_report.delay(
             user_id=user_id,
             user_email=user_email,
@@ -252,11 +263,13 @@ class ReportViewSet(viewsets.GenericViewSet):
         # tenant_id here in the request thread and re-enter tenant_context()
         # inside the worker so SecureManager queries inside build_context()
         # have the tenant set.
-        tenant_id = getattr(request.user, "tenant_id", None)
+        # The request's tenant, not the user's home one (K6).
+        tenant = getattr(request, "tenant", None)
+        tenant_id = _request_tenant_id(request)
 
         def _compile():
             with tenant_context(tenant_id):
-                return generator.generate(report_type, params, request.user)
+                return generator.generate(report_type, params, request.user, tenant=tenant)
 
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

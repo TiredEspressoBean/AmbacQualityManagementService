@@ -51,6 +51,11 @@ class DeviationRequestContext(BaseModel):
     part_type_name: Optional[str] = None
     work_order_erp_id: Optional[str] = None
     step_name: Optional[str] = None
+    # A deviation on a material lot (reports hunt 2a, K4: it printed no lot at all).
+    lot_number: Optional[str] = None
+    lot_item: Optional[str] = None      # the material / part type the lot holds
+    lot_quantity: Optional[str] = None  # what the decision covers, in the lot's unit
+    lot_supplier: Optional[str] = None
 
     # ---- Nonconformance ----
     description: str = ""
@@ -150,6 +155,7 @@ class DeviationRequestAdapter(ReportAdapter):
             .select_related(
                 "part__work_order",
                 "part__part_type",
+                "material_lot__supplier",
                 "step",
                 "assigned_to",
                 "tenant",
@@ -160,6 +166,9 @@ class DeviationRequestAdapter(ReportAdapter):
         part = qd.part
         work_order = part.work_order if part else None
         part_type = part.part_type if part else None
+        lot = qd.material_lot
+        from Tracker.reports.adapters.base import quantity_text
+        lot_qty = qd.quantity if qd.quantity is not None else (lot.quantity if lot else None)
 
         return DeviationRequestContext(
             disposition_number=qd.disposition_number,
@@ -172,6 +181,11 @@ class DeviationRequestAdapter(ReportAdapter):
             part_type_name=part_type.name if part_type else None,
             work_order_erp_id=work_order.ERP_id if work_order else None,
             step_name=qd.step.name if qd.step else None,
+            lot_number=lot.lot_number if lot else None,
+            lot_item=(lot.item_name or None) if lot else None,
+            lot_quantity=(f"{quantity_text(lot_qty)} {lot.unit_of_measure}".strip()
+                          if lot and lot_qty is not None else None),
+            lot_supplier=lot.supplier.name if lot and lot.supplier_id else None,
 
             description=qd.ncr.description if qd.ncr_id else "",
 

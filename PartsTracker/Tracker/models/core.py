@@ -3314,7 +3314,10 @@ class Documents(SecureModel):
 
     file = models.FileField(upload_to=part_doc_upload_path)
 
-    upload_date = models.DateField(auto_now_add=True)
+    # The plant's day it was uploaded, set on insert (save) — `auto_now_add` stamped the
+    # server's (UTC) date, tomorrow for an evening upload in New York (reports hunt 2a,
+    # O2).
+    upload_date = models.DateField(editable=False)
 
     uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, auto_created=True)
 
@@ -3409,6 +3412,13 @@ class Documents(SecureModel):
 
     def __str__(self):
         return self.file_name
+
+    def save(self, *args, **kwargs):
+        # Auto-fill, as auto_now_add did — on insert, always — but on the plant's day.
+        if self._state.adding:
+            from Tracker.services.core.clock import tenant_today
+            self.upload_date = tenant_today(self.tenant if self.tenant_id else None)
+        super().save(*args, **kwargs)
 
     def user_can_access(self, user):
         """Whether the user may access this document at its classification.

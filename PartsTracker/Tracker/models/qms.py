@@ -1577,7 +1577,10 @@ class CAPA(SecureModel):
 
     # Assignment and dates
     initiated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='capas_initiated')
-    initiated_date = models.DateField(auto_now_add=True)
+    # The plant's day it was raised, set on insert (save) — `auto_now_add` stamped the
+    # server's (UTC) date: a SCAR raised in a New York evening read tomorrow (reports
+    # hunt 2a, O2).
+    initiated_date = models.DateField(editable=False)
     assigned_to = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='capas_assigned')
     due_date = models.DateField(null=True, blank=True, help_text="User-set due date")
     completed_date = models.DateField(null=True, blank=True)
@@ -1657,6 +1660,14 @@ class CAPA(SecureModel):
     def __str__(self):
         return f"{self.capa_number} - {self.get_severity_display()} - {self.get_status_display()}"
 
+    @property
+    def scar_number(self) -> str:
+        """The supplier-facing number for a supplier CAPA: SCAR-… (the record stays the
+        CAPA; supplier CAPA numbers are "CAPA-SU-YYYY-NNN"). One display rule for every
+        document that names the SCAR — the RTV sheet printed the raw CAPA number while
+        the SCAR said SCAR-… (reports hunt 2a, K5)."""
+        return (self.capa_number or "").replace("CAPA-SU-", "SCAR-").replace("CAPA-", "SCAR-")
+
     def save(self, *args, **kwargs):
         """Auto-generate CAPA number on creation; capture prior assignee for
         reassignment-detection in `notify_assignment` signal handler.
@@ -1666,11 +1677,12 @@ class CAPA(SecureModel):
         notifications fire only on create because no other write populates
         an "assigned_to changed" predicate.
         """
-        if not self.capa_number:
+        if self._state.adding:
+            # Auto-fill, as auto_now_add did — on insert, always — on the plant's day.
             from Tracker.services.core.clock import tenant_today
-            # Use initiated_date if it exists, otherwise today on the plant's clock
-            initiated_date = self.initiated_date if hasattr(self, 'initiated_date') and self.initiated_date else tenant_today(self.tenant)
-            self.capa_number = self.generate_capa_number(self.capa_type, initiated_date, self.tenant)
+            self.initiated_date = tenant_today(self.tenant)
+        if not self.capa_number:
+            self.capa_number = self.generate_capa_number(self.capa_type, self.initiated_date, self.tenant)
 
         # Snapshot the previously-persisted assignee on update so the post_save
         # signal can detect reassignment without an ad-hoc `_changed_fields`

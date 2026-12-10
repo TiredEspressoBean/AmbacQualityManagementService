@@ -57,8 +57,14 @@ class ScarParamsSerializer(serializers.Serializer):
         tenant = getattr(user, "_current_tenant", None) or getattr(user, "tenant", None)
         if tenant is None:
             raise serializers.ValidationError("No tenant context on user.")
-        if not CAPA.unscoped.filter(id=value, tenant=tenant).exists():
+        capa = CAPA.unscoped.filter(id=value, tenant=tenant).only("capa_type", "capa_number").first()
+        if capa is None:
             raise serializers.ValidationError(f"CAPA {value} not found.")
+        if capa.capa_type != "SUPPLIER":
+            # A SCAR is a CAPA of type SUPPLIER: any other printed a supplier request
+            # for an internal action (reports hunt 2a).
+            raise serializers.ValidationError(
+                f"{capa.capa_number} isn't a supplier CAPA; a SCAR is raised against a supplier.")
         return value
 
 
@@ -88,9 +94,8 @@ class ScarReportAdapter(ReportAdapter):
             .select_related("supplier", "initiated_by", "tenant")
             .get(id=validated_params["id"])
         )
-        # Present the supplier-facing number as SCAR-… (the canonical record stays
-        # the CAPA; supplier CAPA numbers are "CAPA-SU-YYYY-NNN").
-        scar_number = capa.capa_number.replace("CAPA-SU-", "SCAR-").replace("CAPA-", "SCAR-")
+        # The supplier-facing number — the one display rule (CAPA.scar_number).
+        scar_number = capa.scar_number
         from Tracker.services.mes.late_deliveries import company_contact
         contact = (company_contact({capa.supplier_id}, ("QUALITY", "GENERAL")).get(capa.supplier_id)
                    if capa.supplier_id else None)

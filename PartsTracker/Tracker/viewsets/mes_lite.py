@@ -2484,6 +2484,10 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             part__work_order=work_order,
             step_id__in=step_ids,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
+            # Live reports: a voided capture's (superseded) or an archived one isn't
+            # a result any more (reports hunt 2a, O1 sibling).
+            archived=False,
+            superseded_at__isnull=True,
         ).values('step_id').annotate(
             total=Count('id'),
             passed=Count('id', filter=Q(status='PASS')),
@@ -2495,7 +2499,9 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         # Get measurement counts by step
         measurement_counts = MeasurementResult.objects.filter(
             report__part__work_order=work_order,
-            report__step_id__in=step_ids
+            report__step_id__in=step_ids,
+            report__archived=False,
+            report__superseded_at__isnull=True,
         ).values('report__step_id').annotate(count=Count('id'))
         measurement_map = {m['report__step_id']: m['count'] for m in measurement_counts}
 
@@ -2503,8 +2509,12 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         defect_counts = QualityReports.objects.filter(
             part__work_order=work_order,
             step_id__in=step_ids,
-            status='FAIL'
-        ).values('step_id').annotate(count=Count('errors'))
+            status='FAIL',
+            archived=False,
+            superseded_at__isnull=True,
+        ).values('step_id').annotate(
+            # Findings only: a rework's corrections aren't defects again (F3).
+            count=Count('defects', filter=Q(defects__is_correction=False)))
         defect_map = {d['step_id']: d['count'] for d in defect_counts}
 
         # Get attachment counts

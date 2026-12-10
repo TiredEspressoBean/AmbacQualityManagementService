@@ -343,11 +343,14 @@ export function CapaDetailPage() {
                         label="CAPA Report"
                         params={capaId && !isDemo ? { id: capaId } : null}
                     />
-                    <ReportButton
-                        reportType="scar"
-                        label="SCAR"
-                        params={capaId && !isDemo ? { id: capaId } : null}
-                    />
+                    {/* A SCAR is a supplier CAPA's; the report refuses any other. */}
+                    {capa?.capa_type === "SUPPLIER" && (
+                        <ReportButton
+                            reportType="scar"
+                            label="SCAR"
+                            params={capaId && !isDemo ? { id: capaId } : null}
+                        />
+                    )}
                 </div>
             </div>
 

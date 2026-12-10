@@ -131,8 +131,10 @@ class CalibrationDueAdapter(ReportAdapter):
         # CalibrationRecord, so we only surface tracked instruments.
         equipment_qs = (
             Equipments.objects
-            # One row per gauge: its current version (its history spans the chain).
-            .filter(tenant=tenant, is_current_version=True, archived=False)
+            # One row per gauge: its current version, not deleted (its history spans the
+            # chain) — the queryset's own rule, as the checking-aids list reads it.
+            .filter(tenant=tenant)
+            .active_current()
             .select_related("equipment_type", "location")
             .order_by("name")
         )

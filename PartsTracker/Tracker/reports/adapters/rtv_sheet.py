@@ -75,9 +75,11 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
         .order_by("-created_at").first())
     # A split-off lot of bad pieces shares its parent's inspection, and so its SCAR.
     lot_ids = [lot.id] + ([lot.parent_lot_id] if lot.parent_lot_id else [])
-    scars = list(CAPA.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, capa_type="SUPPLIER", quality_reports__material_lot_id__in=lot_ids)
-        .values_list("capa_number", flat=True).distinct())
+    # Printed as the SCAR names itself (CAPA.scar_number, K5); a cancelled or deleted one
+    # isn't "sent separately".
+    scars = sorted({c.scar_number for c in CAPA.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, capa_type="SUPPLIER", archived=False,
+        quality_reports__material_lot_id__in=lot_ids).exclude(status="CANCELLED")})
     name = None
     if user is not None:
         name = (user.get_full_name() or "").strip() or getattr(user, "email", None)
@@ -98,7 +100,7 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
         disposition_number=disposition.disposition_number if disposition else None,
         rma_number=(rma_number or "").strip() or lot.rma_number or None,
         reason=(disposition.ncr.description if disposition and disposition.ncr_id else "") or "",
-        scar_numbers=sorted(scars),
+        scar_numbers=scars,
         issued_by=name,
         issued_date=tenant_today(tenant),
     )

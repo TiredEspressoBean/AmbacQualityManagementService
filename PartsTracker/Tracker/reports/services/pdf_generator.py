@@ -159,7 +159,10 @@ class PdfGenerator:
         validated_params = self._validate_params(adapter, params, user)
 
         if tenant is None and user is not None:
-            tenant = getattr(user, "tenant", None)
+            # The tenant the user is working in (set per request, as the param
+            # serializers read it), else their home one — never the home one over the
+            # current: the IDs were validated in the current tenant (K6).
+            tenant = getattr(user, "_current_tenant", None) or getattr(user, "tenant", None)
 
         # Built on the plant's clock: an adapter's localtime(), localdate() or make_aware()
         # without a zone reads the plant's day, from a request or a worker alike.

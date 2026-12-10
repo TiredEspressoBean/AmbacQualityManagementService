@@ -132,34 +132,26 @@ class CheckingAidsAdapter(ReportAdapter):
             part_number = None
 
         # tenant-safe: explicit tenant filter (defense-in-depth)
+        # One row per gauge — its current version, not deleted (active_current) — and
+        # only gauges that are calibrated, by the equipment's own rule, which honours a
+        # per-gauge override. Every version of an edited gauge and deleted ones were
+        # listed, and Total Gages counted them (reports hunt 2a, K1/K3).
         equipment_qs = (
             Equipments.objects
             .filter(tenant=tenant)
+            .active_current()
+            .requiring_calibration()
             .select_related("equipment_type")
             .order_by("name")
         )
 
-        # Narrow to equipment types that require calibration (i.e. gages
-        # used for measurement). Guard against deployments where the flag
-        # doesn't exist on the schema.
-        try:
-            equipment_qs = equipment_qs.filter(
-                equipment_type__requires_calibration=True
-            )
-        except Exception:
-            pass
-
         items: list[CheckingAidsItem] = []
 
         for equip in equipment_qs:
-            # Get the latest calibration record for this equipment
-            # (defense-in-depth: filter by tenant again)
-            latest_record: Optional[CalibrationRecord] = (
-                CalibrationRecord.objects
-                .filter(tenant=tenant, equipment=equip)
-                .order_by("-calibration_date", "-id")
-                .first()
-            )
+            # The gauge's latest calibration across its versions, deleted records not
+            # counted — the model's own rule; a hand-written one read this version only
+            # (K2).
+            latest_record: Optional[CalibrationRecord] = equip.get_latest_calibration()
 
             cal_cert_number: Optional[str] = None
             cal_date: Optional[datetime.date] = None

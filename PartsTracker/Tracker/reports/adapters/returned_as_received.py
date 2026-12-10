@@ -70,7 +70,9 @@ def _declined_findings(core) -> list[str]:
     asked = set(codes_needing_approval(core))
     why = {c: w for c, w in raised_codes(core).items() if c in asked}
     names = dict(RepairCode.objects  # tenant-safe: .objects auto-scopes
-                 .filter(code__in=list(why), archived=False).values_list('code', 'name'))
+                 # The code's current name, not a superseded version's (reports hunt 2a, K8).
+                 .filter(code__in=list(why), archived=False, is_current_version=True)
+                 .values_list('code', 'name'))
     out = []
     for code, reasons in why.items():
         label = names.get(code) or code

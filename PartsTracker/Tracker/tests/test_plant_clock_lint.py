@@ -87,6 +87,25 @@ class PlantClockLintTests(SimpleTestCase):
             + "\n  ".join(found)))
 
 
+class DateAutoNowLintTests(SimpleTestCase):
+    def test_no_date_field_stamped_on_the_server_clock(self):
+        """`DateField(auto_now_add=True)` / `auto_now=True` stamps `date.today()` — the
+        server's (UTC) day: a CAPA raised in a New York evening was initiated tomorrow
+        (reports hunt 2a, O2). Set the date from `tenant_today(tenant)` in save() (an
+        auto-fill) instead. A DateTimeField's auto_now is an instant and is fine."""
+        found = []
+        for rel, text in _source_files():
+            for m in DATE_AUTO_NOW.finditer(text):
+                n = text.count('\n', 0, m.start()) + 1
+                found.append(f"{rel}:{n}: {text.splitlines()[n - 1].strip()}")
+        self.assertFalse(found, (
+            "A DateField stamped on the server's day. Set it from clock.tenant_today(tenant) "
+            "in save():\n  " + "\n  ".join(found)))
+
+
+# `DateField(` exactly — not DateTimeField — with auto_now or auto_now_add anywhere in
+# its arguments.
+DATE_AUTO_NOW = re.compile(r"(?<![\w.])(?:models\.)?DateField\([^)]*\bauto_now(?:_add)?\s*=\s*True")
 INSTANT_DATE = re.compile(r"(?:_time|_at)(?:'\])?\.date\(\)")
 ALLOWED_INSTANT: dict = {}
 

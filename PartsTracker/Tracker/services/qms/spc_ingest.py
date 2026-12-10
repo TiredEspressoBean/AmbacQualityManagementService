@@ -66,6 +66,12 @@ def collect_spc_rows(*, tenant, measurement_id, start: datetime, end: datetime) 
             report__created_at__gte=start,
             report__created_at__lte=end,
             archived=False,
+            # On a live report only: a voided capture's report is superseded and a
+            # manager's Archive retires one — their readings were taken back, and
+            # left in, a false reading stayed in the stats, Cp/Cpk and OOS count
+            # (reports hunt 2a, O1). The rule visit_reports reads.
+            report__archived=False,
+            report__superseded_at__isnull=True,
         )
         .select_related("report", "report__part", "created_by")
     )

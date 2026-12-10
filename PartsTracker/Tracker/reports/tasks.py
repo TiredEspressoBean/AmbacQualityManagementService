@@ -68,6 +68,7 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
     from django.core.mail import EmailMessage
     from django.core.files.base import ContentFile
     from django.utils import timezone
+    from Tracker.services.core.clock import plant_datetime
     from django.db import transaction
     from Tracker.models import User, Documents, GeneratedReport
     from Tracker.reports.services.pdf_generator import PdfGenerator
@@ -81,9 +82,16 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
         logger.error(f"User {user_id} not found")
         return {'status': 'error', 'message': 'User not found'}
 
-    # Resolve tenant context
+    # Resolve tenant context: the tenant the request was made in (the viewset passes it),
+    # else the user's home one. The re-fetched user carries no `_current_tenant`, and
+    # the param serializers read it — so set it, or a user switched into another tenant
+    # had their IDs checked against the home one (reports hunt 2a, K6).
     if not tenant_id:
         tenant_id = getattr(user, 'tenant_id', None)
+    from Tracker.models import Tenant
+    tenant = Tenant.objects.filter(pk=tenant_id).first() if tenant_id else None
+    if tenant is not None:
+        user._current_tenant = tenant
 
     # Run with tenant context for RLS enforcement
     with tenant_context(tenant_id):
@@ -99,9 +107,14 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
             # Generate PDF — pass user so tenant-scoped adapters can
             # validate IDs and scope ORM queries correctly.
             generator = PdfGenerator()
-            pdf_bytes = generator.generate(report_type, params, user=user)
+            pdf_bytes = generator.generate(report_type, params, user=user, tenant=tenant)
             filename = generator.get_filename(report_type, params)
             title = generator.get_title(report_type)
+            # Stored at the report's own classification (a SCAR is CONFIDENTIAL): every
+            # emailed PDF was saved INTERNAL (reports hunt 2a, K7).
+            from Tracker.reports.services.registry import get_adapter
+            classification = getattr(get_adapter(report_type), 'classification_default',
+                                     None) or 'INTERNAL'
 
             logger.info(f"Generated PDF: {filename} ({len(pdf_bytes)} bytes)")
 
@@ -110,7 +123,7 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
                 # tenant-safe: enclosing `with tenant_context(tenant_id)` sets RLS context
                 document = Documents.objects.create(
                     file_name=filename,
-                    classification='INTERNAL',  # Use ClassificationLevel enum value
+                    classification=classification,
                     uploaded_by=user,
                     status='RELEASED',  # Generated reports are auto-released
                 )
@@ -128,7 +141,8 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
                 subject=f"Your {title} is Ready",
                 body=f"Please find your requested {title.lower()} attached.\n\n"
                      f"Report Type: {report_type}\n"
-                     f"Generated: {timezone.now().strftime('%Y-%m-%d %H:%M')}\n\n"
+                     # The plant's clock, not UTC's (reports hunt 2a).
+                     f"Generated: {plant_datetime(timezone.now(), tenant).strftime('%Y-%m-%d %H:%M')}\n\n"
                      f"This report has been saved to your documents for future reference.",
                 to=[user_email]
             )

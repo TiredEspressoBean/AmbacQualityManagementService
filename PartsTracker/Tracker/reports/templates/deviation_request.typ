@@ -72,20 +72,38 @@
 = Part Identification
 
 #set par(justify: false)
-#grid(
-  columns: (1fr, 1fr),
-  column-gutter: 16pt,
-  row-gutter: 6pt,
+#if data.at("lot_number", default: none) != none [
+  // A deviation on a material lot: the lot, what it holds, how much, from whom.
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
 
-  field("Part / Serial Number", data.part_erp_id),
-  field("Part Type", data.part_type_name),
+    field("Lot", data.lot_number),
+    field("Material / Part", data.lot_item),
 
-  field("Work Order", data.work_order_erp_id),
-  field("Detected at Step", data.step_name),
+    field("Quantity", data.lot_quantity),
+    field("Supplier", data.lot_supplier),
 
-  field("MRB Reviewer", data.assigned_to),
-  field("", none),
-)
+    field("Detected at Step", data.step_name),
+    field("MRB Reviewer", data.assigned_to),
+  )
+] else [
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
+
+    field("Part / Serial Number", data.part_erp_id),
+    field("Part Type", data.part_type_name),
+
+    field("Work Order", data.work_order_erp_id),
+    field("Detected at Step", data.step_name),
+
+    field("MRB Reviewer", data.assigned_to),
+    field("", none),
+  )
+]
 
 #divider()
 
