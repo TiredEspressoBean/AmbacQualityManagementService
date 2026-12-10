@@ -47,8 +47,28 @@
 
 = Where it went
 
-#if data.uses.len() == 0 [
-  #info-box[Nothing has been drawn from this lot (or from lots split off it).]
+// Lots that left as lots — shipped to a customer, not drawn into a part.
+#let shipped = data.at("shipped", default: ())
+#if shipped.len() > 0 [
+  #report-table(
+    (auto, auto, 1.3fr, 1fr, auto),
+    ("Lot", "Shipped", "Customer", "Shipment", "Date"),
+    shipped.map(s => (
+      text(font: mono-font, size: 8.5pt)[#s.lot_number],
+      s.quantity,
+      s.customer,
+      text(font: mono-font, size: 8.5pt)[#s.shipment],
+      opt(s.shipped_date),
+    )),
+    aligns: (left, right, left, left, left),
+  )
+  #v(6pt)
+]
+
+#if data.uses.len() == 0 and shipped.len() == 0 [
+  #info-box[Nothing has been drawn from this lot (or from lots split off it), and none of it has shipped.]
+] else if data.uses.len() == 0 [
+  #text(size: 9pt, fill: muted)[Nothing has been drawn from this lot into a part.]
 ] else [
   #report-table(
     // Every text column takes a share: with one `1fr` among five `auto`s, the autos

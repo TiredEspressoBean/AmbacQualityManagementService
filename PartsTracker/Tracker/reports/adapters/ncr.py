@@ -93,6 +93,10 @@ class NcrContext(BaseModel):
     created_at: datetime
     closed_at: Optional[datetime] = None
     raised_by: Optional[str] = None
+    # Closed with nothing decided — re-recorded within its accept number, or every
+    # failure superseded before a decision (ncr.sync_state). Not "every decision carried
+    # out" (reports hunt r1 round 2, R9).
+    closed_without_decision: bool = False
     # Closed by being combined into another NCR: that one carries its decisions (N1).
     combined_into: Optional[str] = None
 
@@ -239,6 +243,8 @@ class NcrAdapter(ReportAdapter):
             closed_at=ncr.closed_at,
             raised_by=_user_name(ncr.raised_by),
             combined_into=(ncr.combined_into.ncr_number if ncr.combined_into_id else None),
+            closed_without_decision=(ncr.state == 'CLOSED'
+                                     and not any(d.disposition_type for d in decisions)),
 
             work_order_erp_id=ncr.work_order.ERP_id if ncr.work_order_id else None,
             step_name=ncr.step.name if ncr.step_id else None,
@@ -256,7 +262,9 @@ class NcrAdapter(ReportAdapter):
                     defects=[
                         DefectLine(error_name=d.error_type.error_name, count=d.count,
                                    location=d.location, severity=d.severity, notes=d.notes)
-                        for d in qr.defects.all()
+                        # Defects FOUND — a rework's corrections aren't findings
+                        # (QualityReportDefect findings(); reports hunt r1 round 2, R5).
+                        for d in qr.defects.findings().select_related("error_type")
                     ],
                 )
                 for qr in reports

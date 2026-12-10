@@ -132,6 +132,32 @@ def certifiable_items(shipment) -> int:
     return units + sum(1 for lot in shipment_lots(shipment) if not lot.owner_id)
 
 
+def _return_work(part) -> str:
+    """What was done to a returned unit before it went back: "reworked" when a rework
+    was decided on it, else "repaired"."""
+    from Tracker.models import QuarantineDisposition
+    reworked = QuarantineDisposition.objects.filter(  # tenant-safe: keyed to a scoped part
+        part=part, archived=False, disposition_type="REWORK").exists()
+    return "reworked" if reworked else "repaired"
+
+
+def _property_condition(lot) -> str:
+    """How the customer's material goes back, from what's known — no condition is
+    recorded on a lot. Its status, always Shipped by now, was printed (reports hunt r1
+    round 2, R6). What their kit had drawn from it, across the lot they sent and every
+    piece split off it (lot_trace's family), against what goes back."""
+    from Tracker.reports.adapters.base import quantity_text
+    from Tracker.services.mes.lot_trace import trace_lot
+    root = lot
+    while root.parent_lot_id:
+        root = root.parent_lot
+    used = sum((u["quantity"] for u in trace_lot(root)["forward"]), 0)
+    if not used:
+        return "Unused — returned as received"
+    unit = f" {lot.unit_of_measure}" if lot.unit_of_measure else ""
+    return f"{quantity_text(used)}{unit} used on their work; the rest returned"
+
+
 def build_shipment_document_context(shipment, tenant, user=None, *,
                                     certifiable_only=False) -> ShipmentDocumentContext:
     """Caller is responsible for tenant filtering on the shipment query.
@@ -163,6 +189,11 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
             declined.extend((label, code) for code in (core.declined_repair_codes or []))
         elif core is not None:
             label, kind = p.ERP_id, "remanufactured"
+        elif p.returned_from_id:
+            # A customer's return, worked and going back: the work done THIS time, not
+            # "manufactured" (CoC ruling 2026-12-09, "name the work actually done";
+            # reports hunt r1 round 2). Returned unworked it was left out above.
+            label, kind = p.ERP_id, _return_work(p)
         else:
             label, kind = p.ERP_id, "manufactured"
         if kind not in kinds:
@@ -184,7 +215,7 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
         if lot.owner_id:
             # Theirs, going back: not certified by us (CoC3).
             customer_property.append(CustomerPropertyItem(
-                item=name, lot=lot.lot_number, quantity=qty, condition=lot.get_status_display()))
+                item=name, lot=lot.lot_number, quantity=qty, condition=_property_condition(lot)))
             continue
         # Ours, as it came: certified as supplied, not as manufactured (CoC2).
         supplied.append(SuppliedItem(

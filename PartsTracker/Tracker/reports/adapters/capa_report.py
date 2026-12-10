@@ -94,6 +94,7 @@ class VerificationContext(BaseModel):
 class ApprovalContext(BaseModel):
     """Approval workflow section."""
     approval_required: bool = False
+    approval_status_label: str = ""   # CAPA.approval_status_label
     approval_status: str = "NOT_REQUIRED"   # NOT_REQUIRED / PENDING / APPROVED / REJECTED
     approved_by: Optional[str] = None
     approved_at: Optional[datetime] = None
@@ -303,7 +304,10 @@ class CapaReportAdapter(ReportAdapter):
                 verification_criteria=verification.verification_criteria or "",
                 verification_date=verification.verification_date,
                 verified_by=_user_name(verification.verified_by),
-                effectiveness_result=verification.effectiveness_result,
+                # Undecided, the model's sentinel (INCONCLUSIVE) isn't a result: say so
+                # (reports hunt r1 round 2).
+                effectiveness_result=(verification.effectiveness_result
+                                      if verification.effectiveness_decided_at else "UNDECIDED"),
                 verification_notes=verification.verification_notes or "",
             )
 
@@ -316,6 +320,7 @@ class CapaReportAdapter(ReportAdapter):
             rejection_note=((rejection.comments or "").strip() if rejection else ""),
             approval_required=capa.approval_required,
             approval_status=capa.approval_status,
+            approval_status_label=capa.approval_status_label,   # the screen's words (R7)
             approved_by=_user_name(capa.approved_by),
             approved_at=capa.approved_at,
             self_approved=self_approval is not None,

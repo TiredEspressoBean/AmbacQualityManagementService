@@ -19,6 +19,20 @@ from Tracker.services.scheduling import data as sched_data
 from Tracker.tests.base import TenantContextMixin
 
 
+def _pin_clock(test, at=None):
+    """Pin timezone.now for `test` (CLAUDE.md: a test whose answer can change with the
+    time of day pins the clock). The schedule horizon starts at now, so shift and crew
+    minutes depended on when the suite ran: OvertimeEngineTests'
+    test_overtime_scoped_to_shift_crew tied (15840 = 15840) at some hours (sweep
+    2026-12-10). Default: a Monday, mid-morning UTC."""
+    from datetime import datetime, timezone as dt_timezone
+    from unittest import mock
+    pinned = at or datetime(2026, 12, 7, 10, 0, tzinfo=dt_timezone.utc)
+    patcher = mock.patch("django.utils.timezone.now", return_value=pinned)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
 class LaborCalendarEngineTests(TenantContextMixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -32,6 +46,7 @@ class LaborCalendarEngineTests(TenantContextMixin, TestCase):
         self.op = User.objects.create_user(
             username="op1", email="op1@c.test", password="x",
             tenant=self.tenant, user_type="INTERNAL", default_shift=self.shift)
+        _pin_clock(self)
         self.horizon = sched_data.get_schedule_horizon(self.tenant)
 
     @staticmethod
@@ -94,6 +109,7 @@ class YearlyClosureTests(TenantContextMixin, TestCase):
         super().setUp()
         self.tenant = Tenant.objects.create(name="Clo", slug="closures", tier="PRO")
         self.set_tenant_context(self.tenant)
+        _pin_clock(self)
         self.horizon = sched_data.get_schedule_horizon(self.tenant)
 
     def test_yearly_closure_recurs_into_horizon(self):
@@ -171,6 +187,7 @@ class OvertimeEngineTests(TenantContextMixin, TestCase):
         self.op = User.objects.create_user(
             username="otop", email="otop@c.test", password="x",
             tenant=self.tenant, user_type="INTERNAL", default_shift=self.shift)
+        _pin_clock(self)
         self.horizon = sched_data.get_schedule_horizon(self.tenant)
 
     @staticmethod

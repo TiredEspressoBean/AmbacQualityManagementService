@@ -2745,6 +2745,36 @@ class BOMLine(SecureModel):
         super().save(*args, **kwargs)
 
 
+class AssemblyUsageQuerySet(SecureQuerySet):
+    """Which fittings count, in one home."""
+
+    def installed(self):
+        """Still fitted: not removed. A removed component isn't in the unit — traced
+        into it, it carried the unit's customer and shipment (reports hunt r1 round 2,
+        R2)."""
+        return self.filter(removed_at__isnull=True)
+
+
+def _assembly_usage_queryset(qs):
+    return AssemblyUsageQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class AssemblyUsageManager(SecureManager):
+    def get_queryset(self):
+        return _assembly_usage_queryset(super().get_queryset())
+
+    def installed(self):
+        return self.get_queryset().installed()
+
+
+class UnscopedAssemblyUsageManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _assembly_usage_queryset(super().get_queryset())
+
+    def installed(self):
+        return self.get_queryset().installed()
+
+
 class AssemblyUsage(SecureModel):
     """
     Tracks actual parts assembled into a parent assembly - instance-level tracking.
@@ -2821,7 +2851,16 @@ class AssemblyUsage(SecureModel):
     )
     removal_reason = models.CharField(max_length=100, blank=True)
 
+    # The same managers as every SecureModel, carrying `.installed()`.
+    objects = AssemblyUsageManager()
+    unscoped = UnscopedAssemblyUsageManager()
+    all_tenants = UnscopedAssemblyUsageManager()
+
     class Meta:
+        # SecureModel's convention, restated because this Meta replaces its own: Django
+        # internals use the unscoped manager (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name = 'Assembly Usage'
         verbose_name_plural = 'Assembly Usages'
         ordering = ['-installed_at']

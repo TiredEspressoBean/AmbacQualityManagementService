@@ -50,8 +50,7 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
         assert_work_order_allowed(part, core.part.work_order)
 
     # One component is in one unit at a time; removing it (AssemblyUsage.remove) frees it.
-    fitted = (AssemblyUsage.objects  # tenant-safe: .objects auto-scopes
-              .filter(removed_at__isnull=True)
+    fitted = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
               .filter(**({'component_harvested': harvested} if harvested is not None
                          else {'component': part}))
               .select_related('assembly').first())

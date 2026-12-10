@@ -36,6 +36,16 @@ class TraceUseRow(BaseModel):
     shipped: Optional[str] = None
 
 
+class TraceShippedRow(BaseModel):
+    """A lot of it that left as a lot — shipped to a customer, not drawn into a part
+    (lot_trace.trace_lot's "shipped"; reports hunt r1 round 2, R1)."""
+    lot_number: str
+    quantity: str
+    customer: str
+    shipment: str
+    shipped_date: Optional[date] = None
+
+
 class LotTraceContext(BaseModel):
     our_org: str
     lot_number: str
@@ -51,6 +61,7 @@ class LotTraceContext(BaseModel):
     parent_lot_number: Optional[str] = None
     split_lots: list[str] = []
     uses: list[TraceUseRow] = []
+    shipped: list[TraceShippedRow] = []
     customers: list[str] = []
     issued_by: Optional[str] = None
     issued_date: date
@@ -96,6 +107,13 @@ def build_lot_trace_context(lot, tenant, user=None) -> LotTraceContext:
             shipped=(f"{top['shipment']} · {localtime(top['shipped_at']):%Y-%m-%d}"
                      if top and top.get("shipment") else None),
         ))
+    # Lots that left as lots, as the lot page shows them (R1): the trace read only the
+    # draws, and printed "Nothing has been drawn" for a lot shipped whole.
+    shipped = [TraceShippedRow(
+        lot_number=s["lot_number"], quantity=f"{_num(s['quantity'])} {unit}".strip(),
+        customer=s["customer"], shipment=s["shipment"],
+        shipped_date=localtime(s["shipped_at"]).date() if s.get("shipped_at") else None)
+        for s in t.get("shipped", [])]
     name = None
     if user is not None:
         name = (user.get_full_name() or "").strip() or getattr(user, "email", None)
@@ -106,7 +124,8 @@ def build_lot_trace_context(lot, tenant, user=None) -> LotTraceContext:
         heat_number=b["heat_number"], source_type=b["source_type"], erp_po=b["erp_po"],
         received_date=b["received_date"], parent_lot_number=b["parent_lot_number"],
         split_lots=[s["lot_number"] for s in b["split_lots"]],
-        uses=uses, customers=t["customers"], issued_by=name, issued_date=tenant_today(tenant))
+        uses=uses, shipped=shipped, customers=t["customers"], issued_by=name,
+        issued_date=tenant_today(tenant))
 
 
 class LotTraceAdapter(ReportAdapter):

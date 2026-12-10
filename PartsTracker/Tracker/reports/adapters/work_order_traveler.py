@@ -367,12 +367,12 @@ def _resolve_drawing(part_type) -> tuple[Optional[str], Optional[str]]:
     if part_type is None:
         return None, None
     try:
+        # The revision in force (Documents.in_force: released, not deleted) — a current-
+        # version filter printed a draft or in-review revision as the drawing (R3).
         drawing = (
             part_type.documents
-            .filter(
-                is_current_version=True,
-                document_type__code__in=["DWG", "DRAWING"],
-            )
+            .in_force()
+            .filter(document_type__code__in=["DWG", "DRAWING"])
             .select_related("document_type")
             .order_by("-version")
             .first()
@@ -456,10 +456,12 @@ class WorkOrderTravelerAdapter(ReportAdapter):
             )
             for ps in process_steps:
                 step = ps.step
+                # Current and live, as steps.py reads a step's characteristics: a deleted
+                # one printed as a spec to meet (reports hunt r1 round 2, R8).
                 specs = [
                     _fmt_measurement(m)
                     for m in step.measurement_definitions.all()
-                    if getattr(m, "is_current_version", True)
+                    if getattr(m, "is_current_version", True) and not getattr(m, "archived", False)
                 ]
                 description = (step.description or "").strip() or None
                 execution = exec_by_step.get(step.id)
@@ -685,17 +687,21 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         for step_id, ex in exec_by_step.items():
             if step_id in qr_by_step or not ex.outside_process_shipment_id:
                 continue
-            for qr in (
+            # The return inspection's verdict by the rule routing reads (quality_report.
+            # visit_verdict): its live reports, the WORST winning, the latest carrying it.
+            # This called a `_rank` the visit_verdict refactor removed — a NameError with
+            # two live reports on one shipment (reports hunt r1 round 2, R4).
+            from Tracker.services.qms.quality_report import VERDICT_ORDER
+            live = list(
                 QualityReports.objects  # tenant-safe: explicit tenant filter
                 .filter(tenant=tenant, osp_shipment_id=ex.outside_process_shipment_id,
-                        step_id=step_id, archived=False)
+                        step_id=step_id, archived=False, superseded_at__isnull=True)
                 .select_related("detected_by", "verified_by")
                 .prefetch_related("personnel_links__user")
-                .order_by("created_at")
-            ):
-                current = qr_by_step.get(step_id)
-                if current is None or _rank(qr) >= _rank(current):
-                    qr_by_step[step_id] = qr
+                .order_by("-created_at"))
+            worst = next((r for v in VERDICT_ORDER for r in live if r.status == v), None)
+            if worst is not None:
+                qr_by_step[step_id] = worst
 
         # A reading out of spec on the step's latest visit rejects it, whatever a report says.
         out_of_spec = set(

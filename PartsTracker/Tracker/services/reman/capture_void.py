@@ -46,8 +46,8 @@ def retract_capture(completion, user, reason: str) -> None:
                     raise ValidationError(
                         f"{c} was accepted into stock as {c.component_part}; the teardown "
                         "can't be voided under it. Correct the component's record instead.")
-                fitted = (AssemblyUsage.objects  # tenant-safe: .objects auto-scopes
-                          .filter(component_harvested=c, removed_at__isnull=True)
+                fitted = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
+                          .filter(component_harvested=c)
                           .select_related("assembly").first())
                 if fitted is not None:
                     raise ValidationError(
@@ -64,8 +64,8 @@ def retract_capture(completion, user, reason: str) -> None:
                         "capture that raised it can't be voided under the decision.")
                 findings.append(c)
         elif sr.kind == "component_install":
-            installs.extend(AssemblyUsage.objects.filter(  # tenant-safe: .objects auto-scopes
-                pk__in=data.get("assembly_usage_ids") or [], removed_at__isnull=True))
+            installs.extend(AssemblyUsage.objects.installed().filter(  # tenant-safe: .objects auto-scopes
+                pk__in=data.get("assembly_usage_ids") or []))
 
     why = f"Capture voided: {reason}".strip()
     from Tracker.services.mes.assembly_usage import remove_assembly_usage

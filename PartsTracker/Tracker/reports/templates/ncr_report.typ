@@ -269,6 +269,18 @@
     field("Combined At", fmt-dt(data.closed_at)),
     field("", none),
   )
+] else if data.state == "CLOSED" and data.at("closed_without_decision", default: false) [
+  // Re-recorded within its accept number, or every failure superseded first.
+  Closed: no decision was needed.
+
+  #v(6pt)
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
+    field("Closed At", fmt-dt(data.closed_at)),
+    field("", none),
+  )
 ] else if data.state == "CLOSED" [
   This NCR is closed: every decision under it has been carried out.
 

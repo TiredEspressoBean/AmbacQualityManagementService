@@ -1661,6 +1661,16 @@ class CAPA(SecureModel):
         return f"{self.capa_number} - {self.get_severity_display()} - {self.get_status_display()}"
 
     @property
+    def approval_status_label(self) -> str:
+        """The plan-approval state in words, for every reader (the screen's
+        approval_status_display and the CAPA report). Required but not asked for — a
+        withdrawn request (approval.withdraw reverts to NOT_REQUIRED), or never asked —
+        read "Not required" on a Major CAPA (reports hunt r1 round 2, R7)."""
+        if self.approval_required and self.approval_status == 'NOT_REQUIRED':
+            return "Approval required — not yet requested"
+        return self.get_approval_status_display()
+
+    @property
     def scar_number(self) -> str:
         """The supplier-facing number for a supplier CAPA: SCAR-… (the record stays the
         CAPA; supplier CAPA numbers are "CAPA-SU-YYYY-NNN"). One display rule for every

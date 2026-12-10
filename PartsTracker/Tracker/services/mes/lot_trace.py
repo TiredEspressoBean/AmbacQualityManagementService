@@ -45,7 +45,8 @@ def _climb(part) -> list:
     from Tracker.models import AssemblyUsage
     chain, seen, current = [], {part.id}, part
     for _ in range(MAX_ASSEMBLY_DEPTH):
-        use = (AssemblyUsage.objects  # tenant-safe: .objects auto-scopes; FK to a scoped part
+        # A fitting still in place: a removed component isn't in the unit (R2).
+        use = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes; FK to a scoped part
                .filter(component=current, assembly__isnull=False)
                .select_related("assembly__part_type", "assembly__work_order__related_order__company",
                                "assembly__order__company", "assembly__customer_shipment")

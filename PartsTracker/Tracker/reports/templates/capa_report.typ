@@ -56,6 +56,7 @@
   if r == "CONFIRMED"       { tone-badge("CONFIRMED EFFECTIVE", "ok") }
   else if r == "NOT_EFFECTIVE" { tone-badge("NOT EFFECTIVE", "bad") }
   else if r == "INCONCLUSIVE" { tone-badge("INCONCLUSIVE", "warn") }
+  else if r == "UNDECIDED"  { text(fill: muted, style: "italic")[Not yet decided] }
   else                      { tone-badge(r, "muted") }
 }
 
@@ -414,7 +415,11 @@
     column-gutter: 16pt,
     row-gutter: 6pt,
 
-    field("Approval Status", approval-badge(data.approval.approval_status)),
+    // Required but not asked for (never, or withdrawn): said in words, not "NOT REQUIRED"
+    // (CAPA.approval_status_label, R7).
+    field("Approval Status", if data.approval.approval_status == "NOT_REQUIRED" {
+      text(fill: warn, weight: "semibold")[#data.approval.at("approval_status_label", default: "Approval required — not yet requested")]
+    } else { approval-badge(data.approval.approval_status) }),
     field("Approved By",     data.approval.approved_by),
 
     field("Approved Date",   fmt-date(data.approval.approved_at)),

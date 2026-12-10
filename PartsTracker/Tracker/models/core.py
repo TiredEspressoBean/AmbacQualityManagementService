@@ -3240,6 +3240,38 @@ class DocumentType(SecureModel):
         return f"{self.name} ({self.code})"
 
 
+class DocumentsQuerySet(SecureQuerySet):
+    """Which revisions count, in one home."""
+
+    def in_force(self):
+        """The revision in force: RELEASED and not deleted. Releasing a revision
+        obsoletes the one before (services/core/documents.release_document), so a
+        chain has one. A current-version filter alone printed a draft or in-review
+        revision, or a deleted one, as the drawing in force (reports hunt r1 round 2,
+        R3)."""
+        return self.filter(status='RELEASED', archived=False)
+
+
+def _documents_queryset(qs):
+    return DocumentsQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class DocumentsManager(SecureManager):
+    def get_queryset(self):
+        return _documents_queryset(super().get_queryset())
+
+    def in_force(self):
+        return self.get_queryset().in_force()
+
+
+class UnscopedDocumentsManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _documents_queryset(super().get_queryset())
+
+    def in_force(self):
+        return self.get_queryset().in_force()
+
+
 class Documents(SecureModel):
     """
     Represents a file uploaded and optionally associated with any entity.
@@ -3391,7 +3423,16 @@ class Documents(SecureModel):
         help_text="Date until which this document must be retained (calculated from effective_date + retention_days)"
     )
 
+    # The same managers as every SecureModel, carrying `.in_force()`.
+    objects = DocumentsManager()
+    unscoped = UnscopedDocumentsManager()
+    all_tenants = UnscopedDocumentsManager()
+
     class Meta:
+        # SecureModel's convention, restated because this Meta replaces its own: Django
+        # internals use the unscoped manager (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name_plural = 'Documents'
         verbose_name = 'Document'
         permissions = [

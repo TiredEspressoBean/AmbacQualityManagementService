@@ -1069,8 +1069,9 @@ class NCRSerializer(SecureModelMixin):
     @extend_schema_field(NCRReportRefSerializer(many=True))
     def get_reports(self, obj):
         def found(r):
+            # Defects found — not a rework's corrections (findings(); R5).
             return [f"{d.error_type.error_name}{f' ×{d.count}' if d.count > 1 else ''} ({d.get_severity_display()})"
-                    for d in r.defects.all()]
+                    for d in r.defects.findings().select_related('error_type')]
         return [{'id': r.id, 'report_number': r.report_number or '', 'status': r.status,
                  'part_erp_id': r.part.ERP_id if r.part_id else None, 'created_at': r.created_at,
                  'superseded': r.superseded_at is not None, 'defects': found(r)}
@@ -2092,7 +2093,8 @@ class CAPASerializer(SecureModelMixin):
     severity_display = serializers.CharField(source='get_severity_display', read_only=True)
     status = serializers.SerializerMethodField()
     status_display = serializers.SerializerMethodField()
-    approval_status_display = serializers.CharField(source='get_approval_status_display', read_only=True)
+    # The state in words, one rule with the CAPA report (CAPA.approval_status_label, R7).
+    approval_status_display = serializers.CharField(source='approval_status_label', read_only=True)
     initiated_by_info = serializers.SerializerMethodField()
     assigned_to_info = serializers.SerializerMethodField()
     verified_by_info = serializers.SerializerMethodField()
