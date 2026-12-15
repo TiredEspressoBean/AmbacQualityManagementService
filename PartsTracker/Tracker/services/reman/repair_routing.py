@@ -390,7 +390,8 @@ def approve_repair(core, code: str, *, user, note: str = ''):
     if code not in codes_needing_approval(core):
         raise ValidationError(f"{code} doesn't need approval on {core.core_number}.")
     who = (user.get_full_name() or user.get_username()) if user else 'system'
-    line = f"{timezone.now():%Y-%m-%d} {who}: approved repair {code}."
+    from Tracker.services.core.clock import tenant_today
+    line = f"{tenant_today(core.tenant):%Y-%m-%d} {who}: approved repair {code}."
     if (note or '').strip():
         line += f" {note.strip()}"
     core.approved_repair_codes = sorted(set(core.approved_repair_codes or []) | {code})

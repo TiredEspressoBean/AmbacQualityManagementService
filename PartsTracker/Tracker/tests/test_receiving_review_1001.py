@@ -153,7 +153,10 @@ class DispositionTests(_Fixture):
         from Tracker.models import QuarantineDisposition
         return make_disposition(
             tenant=self.tenant, material_lot=lot, disposition_type=kind, quantity=lot.quantity,
-            current_state="IN_PROGRESS", severity="MINOR")
+            current_state="IN_PROGRESS", severity="MINOR",
+            # Decided by someone: without it, a lot's disposition is a reject request
+            # waiting on the lot (QuarantineDisposition.is_decided).
+            decision_authorized_by=self.user if kind else None)
 
     def test_a_lot_cant_be_reworked(self):
         from Tracker.services.qms.disposition import decide_disposition

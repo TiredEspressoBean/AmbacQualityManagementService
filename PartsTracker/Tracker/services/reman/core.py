@@ -304,24 +304,10 @@ def stage_before(core: Core) -> str | None:
 
 
 def order_its_ending_closed(core):
-    """The core's work order when it is closed and THIS core's ending closed it (its last
-    unit, scrapped or declined by mistake) — the same mistake, so putting the core back
-    to work reopens it. None when the order is open (or there is none).
-
-    Raises:
-        ValueError: the order was closed for another reason — a core put back to work on
-            it would be work nothing can pick up.
-    """
-    wo = core.part.work_order if core.part_id else None
-    if wo is None or wo.workorder_status not in ('COMPLETED', 'CANCELLED'):
-        return None
-    # A short-closed order was closed on purpose, by a person, whatever stamped it.
-    if wo.auto_closed_by_id != core.part_id or wo.short_closed:
-        raise ValueError(
-            f"{core.core_number}'s work order {wo.ERP_id} is "
-            f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "
-            "a closed order.")
-    return wo
+    """The core's work order when its ending closed it — the shared rule
+    (parts.order_its_ending_closed), read for the core's part. May raise ValueError."""
+    from Tracker.services.mes.parts import order_its_ending_closed as for_part
+    return for_part(core.part, label=core.core_number) if core.part_id else None
 
 
 def order_to_reopen(core, stage: str):
@@ -340,19 +326,10 @@ def order_to_reopen(core, stage: str):
 def reopen_order_with(core, wo, user, reason: str) -> None:
     """Reopen `wo`, closed by `core`'s ending (order_its_ending_closed), recording who and
     why. Reopen core and a corrected customer decline both use it (shop-floor close-out
-    2026-12-09: the correction left the core in rebuild on a closed order)."""
-    from django.contrib.contenttypes.models import ContentType
-    from Tracker.models import RecordEdit, WorkOrder
-    RecordEdit.objects.create(
-        tenant=core.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
-        object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
-        new_value='IN_PROGRESS', edited_by=user,
-        reason=f"Reopened with {core.core_number}, whose ending had closed it: {reason}")
-    wo.workorder_status = 'IN_PROGRESS'
-    wo.true_completion = None
-    wo.auto_closed_by = None
-    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
-    core.part.work_order = wo  # the part's cached order is the reopened one
+    2026-12-09: the correction left the core in rebuild on a closed order). The shared
+    rule: parts.reopen_order_closed_by."""
+    from Tracker.services.mes.parts import reopen_order_closed_by
+    reopen_order_closed_by(core.part, wo, user, reason, label=core.core_number)
 
 
 def reopen_core(core: Core, user, reason: str) -> Core:

@@ -1266,9 +1266,16 @@ class QuarantineDisposition(SecureModel):
 
         return (len(pending_reports) > 0, pending_reports)
 
+    @property
+    def is_decided(self) -> bool:
+        """Has a decision someone made — not a whole-lot reject request, which carries the
+        outcome asked for and waits to be confirmed (or declined) on the lot."""
+        return bool(self.disposition_type) and not (
+            self.material_lot_id and not self.decision_authorized_by_id)
+
     def can_be_completed(self):
         """Check if disposition is ready to be marked as completed"""
-        if not self.disposition_type:  # Must have a disposition decision
+        if not self.is_decided:  # Must have a decision someone made
             return False
         if self.current_state not in ['OPEN', 'IN_PROGRESS']:  # Must be active
             return False
@@ -1297,6 +1304,11 @@ class QuarantineDisposition(SecureModel):
 
         if not self.disposition_type:
             blockers.append("No disposition decision selected")
+        elif not self.is_decided:
+            # A whole-lot reject request (quality round 3, 2): the outcome it asks for
+            # isn't a decision until someone confirms it on the lot.
+            blockers.append("This is a reject request for the lot: decide it from the lot "
+                            "(Confirm or Decline)")
         if self.current_state not in ['OPEN', 'IN_PROGRESS']:
             blockers.append(f"Disposition is {self.get_current_state_display()}, not active")
         if self.resolution_completed:

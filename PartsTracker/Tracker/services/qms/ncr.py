@@ -743,6 +743,7 @@ def combine_ncrs(target, others, *, user) -> NCR:
     with the link both ways, never deleted.
 
     - The target keeps its header; its severity becomes the group's highest (never lower).
+      A header a person set on any of them makes the combined one theirs (header_by_hand).
     - Containment: the target's stands; another's text is added to it, so nothing
       recorded is lost (the target takes it whole when it has none of its own).
     - CAPAs: the target is linked to every CAPA the others were; it says CAPA raised if
@@ -777,6 +778,11 @@ def combine_ncrs(target, others, *, user) -> NCR:
         CustomerReturn.unscoped.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
         if _RANK.get(other.severity, 0) > _RANK.get(target.severity, 0):
             target.severity = other.severity
+        if other.header_by_hand:
+            # A person set that severity: combined in, it is a person's still, so the
+            # records' refresh (follow_severity) never takes it back down (quality
+            # round 3, 4).
+            target.header_by_hand = True
         text = (other.containment_action or '').strip()
         if text:
             if not (target.containment_action or '').strip():
@@ -869,8 +875,9 @@ def close_decided(ncr, user) -> list:
 
 def is_decided(d) -> bool:
     """Has a decision someone made — not a whole-lot reject request, which carries the
-    outcome asked for and waits to be confirmed on the lot."""
-    return bool(d.disposition_type) and not (d.material_lot_id and not d.decision_authorized_by_id)
+    outcome asked for and waits to be confirmed on the lot. The rule is the model's
+    (QuarantineDisposition.is_decided); its completion check reads it too."""
+    return d.is_decided
 
 
 def _assign_open(ncr, user_id) -> int:

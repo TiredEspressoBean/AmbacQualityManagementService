@@ -135,6 +135,29 @@ def record_operator_rework(part, user, reason: str):
 RELEASE_TYPES = ('USE_AS_IS', 'NOT_NONCONFORMANCE')
 
 
+def undecided_elsewhere(part, *, exclude=None) -> bool:
+    """Another open disposition on `part` still has no decision: it keeps the part held.
+    The one rule for a decision that would put the part back to work — applying it to
+    the part's status, and routing it out of MRB (quality round 3, 8)."""
+    qs = (QuarantineDisposition.objects  # tenant-safe: part FK
+          .filter(part_id=part.pk, archived=False, current_state__in=['OPEN', 'IN_PROGRESS'])
+          .filter(Q(disposition_type__isnull=True) | Q(disposition_type='')))
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    return qs.exists()
+
+
+def decided_escalation(part, *, exclude=None):
+    """The latest escalation (a part sent to MRB) on `part` decided to leave MRB —
+    rework, repair or use as is — or None."""
+    qs = (QuarantineDisposition.objects  # tenant-safe: part FK
+          .filter(part_id=part.pk, archived=False, escalated_from_step__isnull=False,
+                  disposition_type__in=('REWORK', 'REPAIR', 'USE_AS_IS')))
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    return qs.order_by('-created_at').first()
+
+
 def pending_rework_decision(part, *, exclude=None):
     """A rework or repair decided on `part` and not yet done, other than `exclude` — or
     None. Not yet done: its disposition is open and the part hasn't moved since it was
@@ -264,12 +287,7 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         # back in production while its twin was OPEN). The last decision releases it.
         # Terminal decisions (scrap, return) don't wait.
         if disposition.disposition_type in ('USE_AS_IS', 'REWORK', 'REPAIR', 'NOT_NONCONFORMANCE'):
-            undecided_elsewhere = (QuarantineDisposition.objects  # tenant-safe: part FK
-                                   .filter(part_id=part.pk, archived=False,
-                                           current_state__in=['OPEN', 'IN_PROGRESS'])
-                                   .filter(Q(disposition_type__isnull=True) | Q(disposition_type=''))
-                                   .exclude(pk=disposition.pk).exists())
-            if undecided_elsewhere:
+            if undecided_elsewhere(part, exclude=disposition):
                 return
         # The combined outcome, decided once every decision is in. Rework blocks release
         # (user ruling 2026-12-09, P4): a rework decided on one disposition while its
@@ -429,7 +447,7 @@ def decide_disposition(
     if disposition_type == 'SCRAP' and disposition.part_id:
         _record_core_destruction(disposition, destruction, authorized_by)
 
-    unscrap = None
+    unscrap = reopen_order = None
     from Tracker.models import PartsStatus
     # type: (status it left the part in, label, verb, past, a core in that state)
     _terminal = {'SCRAP': (PartsStatus.SCRAPPED, 'Scrap', 'un-scraps', 'un-scrapped', 'scrapped'),
@@ -450,6 +468,11 @@ def decide_disposition(
                 raise ValueError(
                     "This unit is a core: changing the disposition won't bring it back. "
                     "Use Reopen core… on its core page (QA Manager).")
+            # The order its ending closed comes back with it (quality round 3, 1): left
+            # closed, the revived unit had nothing to pick it up. Closed for another
+            # reason, it is refused here, before anything is written.
+            from Tracker.services.mes.parts import order_its_ending_closed
+            reopen_order = order_its_ending_closed(part)
             unscrap = part
             who = (authorized_by.get_full_name() or authorized_by.get_username()) if authorized_by else 'someone'
             notes = (f"Decision changed from {label} to {valid[disposition_type]} by {who}; "
@@ -478,7 +501,10 @@ def decide_disposition(
                 "not a nonconformance.")
         # Re-inspect first, then close (user decision 2026-10-22): the good result is on
         # record before the finding is written off.
-        if any(r.replaced_by is None or r.replaced_by.status != 'PASS' for r in reports):
+        # The report that stands now, down the whole chain: a re-capture voided in turn
+        # (or replaced by a FAIL) isn't a PASS on record.
+        from Tracker.services.qms.report_supersede import standing_report
+        if any(getattr(standing_report(r), 'status', None) != 'PASS' for r in reports):
             raise ValueError(
                 "Re-inspect first: the voided result hasn't been captured again with a PASS. "
                 "Close this once the re-inspection is on record.")
@@ -506,6 +532,10 @@ def decide_disposition(
         # visit was ended by the scrap, so it gets an open one at its step again.
         from Tracker.models import StepExecution
         from Tracker.services.mes.part_status import quarantine
+        if reopen_order is not None:
+            from Tracker.services.mes.parts import reopen_order_closed_by
+            reopen_order_closed_by(unscrap, reopen_order, authorized_by,
+                                   f"{disposition.disposition_number} re-decided")
         quarantine(unscrap)   # the status it had before the first quarantine stands
         if unscrap.step_id and StepExecution.get_current_execution(unscrap) is None:
             from Tracker.services.mes.parts import open_visit
@@ -621,7 +651,7 @@ def reopen_disposition(disposition: QuarantineDisposition, user, reason: str) ->
             object_id=locked.id, field_name='current_state', old_value='CLOSED', new_value='IN_PROGRESS',
             reason=reason, edited_by=user)
         who = (user.get_full_name() or user.get_username()) if user else 'system'
-        line = f"{timezone.now():%Y-%m-%d} {who}: reopened — {reason}"
+        line = f"{tenant_today(locked.tenant):%Y-%m-%d} {who}: reopened — {reason}"
         locked.resolution_notes = f"{locked.resolution_notes}\n{line}".strip() if locked.resolution_notes else line
         locked.current_state = 'IN_PROGRESS'
         locked.resolution_completed = False
@@ -730,6 +760,12 @@ def route_after_decision(disposition: QuarantineDisposition, user) -> None:
     stays REWORK_NEEDED for manual routing via the control page."""
     if user is None:
         return
+    if not disposition.escalated_from_step_id and disposition.part_id is not None:
+        # A part at MRB waits there for every decision on it (mrb.route_after_decision):
+        # the last one in carries the MRB decision out (quality round 3, 8).
+        waiting = decided_escalation(disposition.part, exclude=disposition)
+        if waiting is not None and not undecided_elsewhere(disposition.part):
+            disposition = waiting
     if disposition.escalated_from_step_id:
         from Tracker.services.qms.mrb import route_after_decision as route_out_of_mrb
         try:

@@ -29,9 +29,10 @@ from django.utils import timezone
 VALID_GRADES = ('A', 'B', 'C', 'SCRAP')
 
 
-def _stamp(user) -> str:
+def _stamp(user, tenant) -> str:
+    from Tracker.services.core.clock import tenant_today
     who = (user.get_full_name() or user.get_username()) if user else 'system'
-    return f"{timezone.now():%Y-%m-%d} {who}"
+    return f"{tenant_today(tenant):%Y-%m-%d} {who}"
 
 
 def _clear(component):
@@ -88,7 +89,7 @@ def apply_finding(component, *, user, note: str | None = None):
     if not component.proposed_grade:
         raise ValidationError(f"{component} has no finding waiting.")
     old, new = component.condition_grade, component.proposed_grade
-    note = (f"{note or 'Finding applied'} ({_stamp(user)}): grade {old} → {new}. "
+    note = (f"{note or 'Finding applied'} ({_stamp(user, component.tenant)}): grade {old} → {new}. "
             f"{component.proposed_finding}")
     with transaction.atomic():
         # A SCRAP grade scraps through the one scrap (harvested_component.scrap_component):
@@ -110,7 +111,7 @@ def dismiss_finding(component, *, user, reason: str):
         raise ValidationError(f"{component} has no finding waiting.")
     if not (reason or '').strip():
         raise ValidationError("Give a reason for dismissing the finding.")
-    note = (f"Finding dismissed ({_stamp(user)}): proposed grade "
+    note = (f"Finding dismissed ({_stamp(user, component.tenant)}): proposed grade "
             f"{component.proposed_grade} — {component.proposed_finding}. Reason: {reason.strip()}")
     component.condition_notes = f"{component.condition_notes}\n{note}".strip()
     _clear(component)

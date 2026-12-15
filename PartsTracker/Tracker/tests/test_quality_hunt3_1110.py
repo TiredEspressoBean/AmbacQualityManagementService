@@ -175,7 +175,7 @@ class GateIgnoresSupersededTests(_PartFixture):
 
     def test_window_leaves_out_superseded(self):
         from types import SimpleNamespace
-        from Tracker.services.qms.quality_gate import _report_window_qs
+        from Tracker.services.qms.quality_gate import _window_results
         part = self._part("G-18")
         voided = QualityReports.objects.create(tenant=self.tenant_a, part=part, step=self.step,
                                                status="FAIL")
@@ -184,7 +184,7 @@ class GateIgnoresSupersededTests(_PartFixture):
         kept = QualityReports.objects.create(tenant=self.tenant_a, part=part, step=self.step,
                                              status="PASS")
         rs = SimpleNamespace(step=self.step, gate_window="ALL", gate_window_n=None)
-        self.assertEqual(list(_report_window_qs(rs, self.wo, None)), [kept])
+        self.assertEqual(_window_results(rs, self.wo, None), [("PASS", [kept])])
 
 
 class C0AqlTests(TenantTestCase):

@@ -161,7 +161,8 @@ def remove_assembly_usage(
             from Tracker.services.reman.core_part import sync_part_status
             who = (user.get_full_name() or user.get_username()) if user else 'system'
             why = (reason or '').strip().rstrip('.')
-            line = (f"{timezone.now():%Y-%m-%d} {who}: back to rebuild — {usage.component or usage.component_harvested} "
+            from Tracker.services.core.clock import tenant_today
+            line = (f"{tenant_today(core.tenant):%Y-%m-%d} {who}: back to rebuild — {usage.component or usage.component_harvested} "
                     f"removed{f': {why}' if why else ''}.")
             if reopen is not None:
                 from Tracker.services.reman.core import reopen_order_with

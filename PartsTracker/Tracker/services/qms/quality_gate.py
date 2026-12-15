@@ -100,23 +100,41 @@ def evaluate_step_gate(*, ruleset, work_order=None, material_lot=None,
 # Metric computation
 # ---------------------------------------------------------------------------
 
-def _report_window_qs(ruleset, work_order, material_lot):
-    """Base QualityReports queryset for the gate's window, newest first."""
-    from Tracker.models.qms import QualityReports
+def _window_results(ruleset, work_order, material_lot):
+    """The gate's window as decided results, newest first: [(verdict, reports)], each
+    PASS or FAIL.
 
-    # A superseded report (its capture voided and taken again) isn't a result: the
-    # re-capture is. Both counted (round-3 #18).
-    qs = QualityReports.objects.filter(archived=False, status__in=["PASS", "FAIL"],
-                                       superseded_at__isnull=True)
+    In-process, one result per unit visit (user ruling 2026-12-09, quality round 3, 6):
+    a visit's verdict is the WORST of its live reports (quality_report.VERDICT_ORDER, as
+    visit_verdict reads it), so a check with a visual and a measured report is one unit,
+    not two, and a visit still PENDING (or REPAIR) isn't a result yet. A receiving lot's
+    reports are each a result, as before.
+
+    A superseded report (its capture voided and taken again) isn't a result: the
+    re-capture is. Both counted (round-3 #18)."""
+    from Tracker.models.qms import QualityReports
+    from Tracker.services.qms.quality_report import VERDICT_ORDER
+
+    qs = QualityReports.objects.filter(archived=False, superseded_at__isnull=True)
     if material_lot is not None:
-        qs = qs.filter(material_lot=material_lot)
+        results = [(r.status, [r]) for r in
+                   qs.filter(material_lot=material_lot, status__in=["PASS", "FAIL"])
+                   .order_by("-created_at")]
     else:
-        qs = qs.filter(part__work_order=work_order, step=ruleset.step)
-    qs = qs.order_by("-created_at")
+        visits = {}
+        for r in (qs.filter(part__work_order=work_order, step=ruleset.step,
+                            status__in=VERDICT_ORDER)
+                  .order_by("-created_at")):
+            # A report tied to no visit belongs to its unit's visit at the step.
+            visits.setdefault(r.step_execution_id or ("part", r.part_id), []).append(r)
+        results = []
+        for reports in visits.values():   # newest visit first: dicts keep insertion order
+            verdict = next(v for v in VERDICT_ORDER if any(r.status == v for r in reports))
+            if verdict in ("PASS", "FAIL"):
+                results.append((verdict, reports))
     if ruleset.gate_window == GateWindow.ROLLING_N and ruleset.gate_window_n:
-        ids = list(qs.values_list("id", flat=True)[: ruleset.gate_window_n])
-        qs = QualityReports.objects.filter(id__in=ids).order_by("-created_at")  # tenant-safe: ids come from the already-scoped qs above
-    return qs
+        results = results[: ruleset.gate_window_n]
+    return results
 
 
 def _report_defective_count(report) -> int:
@@ -147,8 +165,8 @@ def _report_defective_count(report) -> int:
 def _compute_metric(ruleset, *, work_order, material_lot):
     """Return the gate metric value as a Decimal, or None when it can't fire
     (e.g. FAIL_RATE_PCT below the minimum sample)."""
-    reports = list(_report_window_qs(ruleset, work_order, material_lot))
-    statuses = [r.status for r in reports]
+    results = _window_results(ruleset, work_order, material_lot)
+    statuses = [verdict for verdict, _ in results]
 
     if ruleset.gate_metric == GateMetric.CONSECUTIVE_FAILS:
         streak = 0
@@ -164,7 +182,10 @@ def _compute_metric(ruleset, *, work_order, material_lot):
         # lives on QualityReports, not MaterialLot — the DWI unit-by-unit path
         # records per-unit MeasurementResults on the report, so counting from the
         # reports is the only source (an empty window means nothing inspected yet).
-        return Decimal(sum(_report_defective_count(r) for r in reports))
+        # A visit's reports are one unit's evidence: its count is the most any of them
+        # finds, not their sum (a FAIL visual plus a FAIL reading is one defective).
+        return Decimal(sum(max(_report_defective_count(r) for r in reports)
+                           for _, reports in results))
 
     if ruleset.gate_metric == GateMetric.FAIL_RATE_PCT:
         total = len(statuses)

@@ -15,7 +15,10 @@ import re
 from django.test import SimpleTestCase
 
 PATTERN = re.compile(r'timezone\.now\(\)\.date\(\)|(?<![\w.])date\.today\(\)|datetime\.date\.today\(\)'
-                     r'|timezone\.localdate\(\)')
+                     r'|timezone\.localdate\(\)'
+                     # Now printed with a date format: UTC's wall clock, so an evening note
+                     # in New York was dated tomorrow (quality round 3, 5).
+                     r'|timezone\.now\(\)\.strftime\(|\{timezone\.now\(\):')
 
 # "path/relative/to/Tracker.py:<text of the line, stripped>" -> why it's allowed.
 ALLOWED: dict = {
@@ -23,6 +26,9 @@ ALLOWED: dict = {
     # reads it as a date and no rule compares it.
     "models/core.py:today = date.today().isoformat()": "upload folder name",
     "models/qms.py:today = date.today().isoformat()": "upload folder name",
+    # An hourly de-duplication key: any one clock does, nobody reads it as a date.
+    "services/mes/andon.py:hour = timezone.now().strftime('%Y%m%d%H')": "dedup key",
+    "services/mes/andon.py:hour = hour or timezone.now().strftime('%Y%m%d%H')": "dedup key",
 }
 
 

@@ -279,6 +279,46 @@ def recheck_work_order_completion(wo) -> None:
     _cascade_work_order_completion_for_subject(wo, by_part=None)
 
 
+def order_its_ending_closed(part, *, label: str | None = None):
+    """`part`'s work order when it is closed and THIS unit's ending closed it (its last
+    unit, scrapped, returned or declined by mistake): the same mistake, so putting the
+    unit back to work reopens it. None when the order is open (or there is none). The
+    one rule every "put a record back to work" path reads: a reopened core, a re-decided
+    scrap or return-to-supplier (quality round 3, 1).
+
+    Raises:
+        ValueError: the order was closed for another reason (or short-closed on purpose)
+            — a unit put back to work on it would be work nothing can pick up.
+    """
+    wo = part.work_order if part is not None and part.work_order_id else None
+    if wo is None or wo.workorder_status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+        return None
+    # A short-closed order was closed on purpose, by a person, whatever stamped it.
+    if wo.auto_closed_by_id != part.id or wo.short_closed:
+        raise ValueError(
+            f"{label or part.ERP_id}'s work order {wo.ERP_id} is "
+            f"{wo.get_workorder_status_display().lower()}; it can't be put back to work "
+            "on a closed order.")
+    return wo
+
+
+def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = None) -> None:
+    """Reopen `wo`, closed by `part`'s ending (order_its_ending_closed), recording who and
+    why as an edit of its status."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit, WorkOrder
+    RecordEdit.objects.create(
+        tenant=wo.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
+        object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
+        new_value=WorkOrderStatus.IN_PROGRESS, edited_by=user,
+        reason=f"Reopened with {label or part.ERP_id}, whose ending had closed it: {reason}")
+    wo.workorder_status = WorkOrderStatus.IN_PROGRESS
+    wo.true_completion = None
+    wo.auto_closed_by = None
+    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
+    part.work_order = wo  # the part's cached order is the reopened one
+
+
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:
     """One audit-log entry per part a lot move changed with bulk_update — which skips
     save(), so the audit log (save-driven) recorded nothing for the lot-mates that rode

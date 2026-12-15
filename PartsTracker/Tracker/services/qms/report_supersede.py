@@ -89,6 +89,23 @@ def link_replacement(new_report) -> None:
      .update(replaced_by=new_report))
 
 
+def standing_report(report):
+    """The report that stands for `report`: itself if it isn't superseded, else the end of
+    its replacement chain (a re-capture can itself be voided and taken again). None when
+    the chain ends on a superseded report nothing replaced yet. The one walk every reader
+    of `replaced_by` uses: one hop read a voided-and-replaced PASS as standing (quality
+    round 3, 3)."""
+    seen = set()
+    while report is not None and report.superseded_at is not None:
+        if report.pk in seen:
+            return None   # a loop isn't a chain; nothing stands
+        seen.add(report.pk)
+        report = report.replaced_by
+    if report is not None and report.archived:
+        return None
+    return report
+
+
 def awaiting_recapture(part) -> bool:
     """Held, but a result at its step was voided and not yet taken again. Such a part
     may be started for that re-capture only, so the new result is on record before QA

@@ -37,6 +37,10 @@ def update_sampling_trigger_state(part, status: str):
         return
 
     if status == 'PASS':
+        # Good PARTS, not reports (quality round 3, 6 sibling): a unit with a visual and a
+        # measured report passed once, and counted twice it reverted the fallback early.
+        if active_state.parts_inspected.filter(pk=part.pk).exists():
+            return
         active_state.success_count += 1
     else:
         # A failure during recovery resets progress — revert requires a

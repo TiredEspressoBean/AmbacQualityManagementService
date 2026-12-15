@@ -23,6 +23,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from Tracker.services.core.clock import tenant_today
+
 
 def _first_rebuild_step(core):
     """Where the rebuild picks up: the next step on the main line after where teardown
@@ -387,7 +389,7 @@ def record_authorisation(core, approved: bool, user=None, note: str = '', *,
         approved, codes, declined = False, [], []
     who = (user.get_full_name() or user.get_username()) if user else 'system'
     verdict = 'approved' if approved else 'declined'
-    parts = [f"{timezone.now():%Y-%m-%d} {who}: customer {verdict}"]
+    parts = [f"{tenant_today(core.tenant):%Y-%m-%d} {who}: customer {verdict}"]
     if codes:
         parts.append(f"repairs {', '.join(codes)}")
     if declined:
@@ -564,7 +566,7 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     if required_declined:
         said += (f" (declined {', '.join(required_declined)}, required for the rebuild, so "
                  "the unit goes back unrepaired)")
-    line = (f"{timezone.now():%Y-%m-%d} {who}: correction — customer {said} (recorded as "
+    line = (f"{tenant_today(core.tenant):%Y-%m-%d} {who}: correction — customer {said} (recorded as "
             f"{'approved' if was_approved else 'declined'}). {reason}")
     core.condition_notes = f"{core.condition_notes}\n{line}".strip()
     with transaction.atomic():

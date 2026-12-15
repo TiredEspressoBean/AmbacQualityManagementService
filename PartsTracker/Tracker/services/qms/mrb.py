@@ -134,6 +134,13 @@ def route_after_decision(disposition, user) -> None:
     process = part.work_order.process if part.work_order_id else None
     if process is None or not is_hold_step(process, part.step):
         return  # not at MRB (already routed, or never got there): nothing to move
+    # Another decision on the part still undecided holds it: it stays quarantined at MRB,
+    # and moves when the last one is decided (the same rule apply_disposition_to_part
+    # reads; quality round 3, 8). Moved now, it went back to work held.
+    from Tracker.models import part_status_meaning as status_meaning
+    from Tracker.services.qms.disposition import undecided_elsewhere
+    if undecided_elsewhere(part, exclude=disposition) or part.part_status in status_meaning.ENDED:
+        return   # ended: a later decision (scrap) outranks leaving MRB
     capped = disposition.escalated_from_step
 
     if kind in ('REWORK', 'REPAIR'):

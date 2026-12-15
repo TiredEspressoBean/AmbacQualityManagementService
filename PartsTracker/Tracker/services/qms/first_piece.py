@@ -138,15 +138,33 @@ def join_on_start(execution) -> None:
 
 def pieces_missing(fpi) -> int:
     """How many more pieces the first piece needs before it can be bought off: it is
-    bought off as a whole, all N (fewer only when the work order hasn't N parts)."""
-    from Tracker.models import Parts
+    bought off as a whole, all N — fewer only when the work order hasn't N parts that
+    are pieces or can still become one (quality round 3, 7). A unit scrapped, cancelled
+    or otherwise ended can't, nor one already started at the step (a start joins while
+    there's a place, so it didn't) or past it: counted, they left the buy-off waiting
+    on pieces that would never come."""
+    from Tracker.models import Parts, ProcessStep, StepExecution
+    from Tracker.models import part_status_meaning as status_meaning
     if fpi.step is None:
         return 0
     wanted = quantity(fpi.step)
+    members = first_piece_part_ids(fpi)
     if fpi.work_order_id:
-        wanted = min(wanted, Parts.objects.filter(  # tenant-safe: .objects auto-scopes
-            work_order_id=fpi.work_order_id, archived=False).count() or wanted)
-    return max(0, wanted - len(first_piece_part_ids(fpi)))
+        live = Parts.objects.live().filter(work_order_id=fpi.work_order_id)  # tenant-safe: .objects auto-scopes
+        if live.exists():
+            could = (live.exclude(pk__in=members)
+                     .exclude(part_status__in=status_meaning.ENDED)
+                     .exclude(pk__in=StepExecution.objects.filter(  # tenant-safe: FK-correlated to scoped parts
+                         step=fpi.step, archived=False, started_at__isnull=False,
+                         part__work_order_id=fpi.work_order_id).values('part_id')))
+            process_id = fpi.work_order.process_id
+            at = ProcessStep.objects.filter(process_id=process_id, step=fpi.step).values_list(  # tenant-safe: keyed to a scoped order's process
+                'order', flat=True).first() if process_id else None
+            if at is not None:
+                later = ProcessStep.objects.filter(process_id=process_id, order__gt=at).values('step_id')  # tenant-safe: as above
+                could = could.exclude(step_id__in=later)
+            wanted = min(wanted, len(members) + could.count())
+    return max(0, wanted - len(members))
 
 
 def first_piece_part_ids(fpi) -> list:

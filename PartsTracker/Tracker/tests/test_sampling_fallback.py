@@ -160,6 +160,19 @@ class QualityGateTestCase(TenantTestCase):
         self.assertTrue(trigger.active)
         self.assertEqual(trigger.success_count, 1)
 
+    def test_one_unit_with_two_passing_reports_is_one_good_part(self):
+        """Quality round 3, 6 sibling (2026-12-15): good parts, not reports. A unit with a
+        visual and a measured report counted twice and reverted the fallback early."""
+        trigger = SamplingTriggerState.objects.create(
+            ruleset=self.fallback, work_order=self.work_order, step=self.step,
+        )
+        part = self._make_part()
+        update_sampling_trigger_state(part, 'PASS')
+        update_sampling_trigger_state(part, 'PASS')
+        trigger.refresh_from_db()
+        self.assertTrue(trigger.active)
+        self.assertEqual(trigger.success_count, 1)
+
     # -- other metrics / actions ------------------------------------------
 
     def test_fail_rate_pct_holds_parts(self):
