@@ -57,11 +57,16 @@ def _in_flight_parts(wo):
 
 
 def _stranded_info(part, wo) -> dict[str, Any]:
+    from Tracker.services.reman.core import part_needs_destruction
+    from Tracker.services.reman.core_steps import core_of
     return {
         "part_id": str(part.id),
         "wo_id": str(wo.id),
         "step_id": str(part.step_id),
         "step_name": part.step.name,
+        # A core scrapped here says why, and on a destroy order how it was destroyed.
+        "is_core": core_of(part) is not None,
+        "core_destroy_required": part_needs_destruction(part),
     }
 
 
@@ -174,7 +179,10 @@ def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,
         # cascaded; a core scraps through its stage.
         scrap_part(part, user=user,
                    reason=f"Scrapped by {why}: the step it was at ({part.step.name}) was "
-                          f"removed from the new version.")
+                          f"removed from the new version.",
+                   # A core says why (and, on a destroy order, how it was destroyed).
+                   core_scrap={'category': res.get('category'),
+                               'destruction': res.get('destruction')})
         part.refresh_from_db()
         part.step = None
         part.save(update_fields=["step", "updated_at"])

@@ -159,7 +159,18 @@ _DECIDE_PROPERTIES = {
     "customer_approval_date": {"type": "string", "format": "date", "description": "Optional approval date (defaults to today)"},
     "cosign_email": {"type": "string", "description": "Email of an authorized approver co-signing (when the caller lacks approve_disposition)"},
     "cosign_password": {"type": "string", "description": "That person's password. Verified inline; they are never logged in, and the decision is attributed to them."},
+    # Scrapping a core whose order requires units not returned to be destroyed records how
+    # (user ruling 2026-12-15) — the fields the core's own Scrap takes.
+    "destruction_method": {"type": "string", "enum": ["CRUSHED", "CUT", "DRILLED", "OTHER"]},
+    "destroyed_on": {"type": "string", "format": "date"},
+    "destruction_witness": {"type": "string"},
 }
+
+
+def _destruction(request):
+    """The destruction record a SCRAP decision carries for a core on a destroy order."""
+    from Tracker.serializers.reman import core_scrap_input
+    return core_scrap_input(request.data)['destruction']
 
 
 class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPersonMixin,
@@ -295,7 +306,8 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
                        disposition_ids=None if everything else (dispositions or []),
                        notes=request.data.get('notes', ''),
                        customer_approval={'reference': request.data.get('customer_approval_reference'),
-                                          'date': _approval_date(request)})
+                                          'date': _approval_date(request)},
+                       destruction=_destruction(request))
         except ValueError as e:
             return Response({'detail': str(e), 'code': 'decide_invalid'}, status=status.HTTP_400_BAD_REQUEST)
         ncr.refresh_from_db()
@@ -568,6 +580,7 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
                 authorized_by=signer,
                 notes=request.data.get('notes', ''),
                 customer_approval=customer_approval,
+                destruction=_destruction(request),
             )
         except ValueError as e:
             return Response({'detail': str(e), 'code': 'decide_invalid'},

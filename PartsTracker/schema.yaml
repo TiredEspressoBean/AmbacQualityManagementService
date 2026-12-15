@@ -20223,6 +20223,18 @@ paths:
                   type: string
                   description: That person's password. Verified inline; they are never
                     logged in, and the decision is attributed to them.
+                destruction_method:
+                  type: string
+                  enum:
+                  - CRUSHED
+                  - CUT
+                  - DRILLED
+                  - OTHER
+                destroyed_on:
+                  type: string
+                  format: date
+                destruction_witness:
+                  type: string
                 all:
                   type: boolean
                   description: Decide everything still waiting. Required instead of
@@ -25433,7 +25445,8 @@ paths:
     post:
       operationId: api_Parts_scrap_create
       description: Scrap parts, with the reason recorded on each. An open disposition
-        decides instead.
+        decides instead. A core among them needs scrap_reason_category, and on an
+        order that requires destruction the destruction record.
       parameters:
       - in: query
         name: status__in
@@ -28002,6 +28015,18 @@ paths:
                   type: string
                   description: That person's password. Verified inline; they are never
                     logged in, and the decision is attributed to them.
+                destruction_method:
+                  type: string
+                  enum:
+                  - CRUSHED
+                  - CUT
+                  - DRILLED
+                  - OTHER
+                destroyed_on:
+                  type: string
+                  format: date
+                destruction_witness:
+                  type: string
               required:
               - disposition_type
       security:
@@ -56646,6 +56671,20 @@ components:
           type: boolean
       required:
       - langgraph_thread_id
+    ChoosableScrapReasonEnum:
+      enum:
+      - DAMAGED_AT_TEARDOWN
+      - CONDITION_NOT_INSPECTED
+      - HANDLING_OR_STORAGE
+      - CUSTOMER_INSTRUCTION
+      - OTHER
+      type: string
+      description: |-
+        * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+        * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+        * `HANDLING_OR_STORAGE` - Handling or storage damage
+        * `CUSTOMER_INSTRUCTION` - Customer instruction
+        * `OTHER` - Other
     ClaimStepInputRequest:
       type: object
       properties:
@@ -57978,20 +58017,6 @@ components:
           type: string
         notes:
           type: string
-    CoreScrapCategoryEnum:
-      enum:
-      - DAMAGED_AT_TEARDOWN
-      - CONDITION_NOT_INSPECTED
-      - HANDLING_OR_STORAGE
-      - CUSTOMER_INSTRUCTION
-      - OTHER
-      type: string
-      description: |-
-        * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
-        * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
-        * `HANDLING_OR_STORAGE` - Handling or storage damage
-        * `CUSTOMER_INSTRUCTION` - Customer instruction
-        * `OTHER` - Other
     CoreScrapRequest:
       type: object
       description: |-
@@ -58002,7 +58027,7 @@ components:
         category:
           default: ''
           oneOf:
-          - $ref: '#/components/schemas/CoreScrapCategoryEnum'
+          - $ref: '#/components/schemas/ChoosableScrapReasonEnum'
           - $ref: '#/components/schemas/BlankEnum'
         note:
           type: string
@@ -68046,6 +68071,8 @@ components:
           type: boolean
         is_returned_unit:
           type: boolean
+        core_destroy_required:
+          type: boolean
         shipment_number:
           type: string
           nullable: true
@@ -68056,6 +68083,7 @@ components:
           type: boolean
       required:
       - awaiting_decision
+      - core_destroy_required
       - current_state
       - customer_name
       - disposition_id
@@ -73292,6 +73320,9 @@ components:
           format: uuid
           nullable: true
           readOnly: true
+        core_destroy_required:
+          type: boolean
+          readOnly: true
         split_from_lot:
           type: boolean
           readOnly: true
@@ -73341,6 +73372,7 @@ components:
       required:
       - ERP_id
       - awaiting_recapture
+      - core_destroy_required
       - core_role
       - created_at
       - current_operator_name
@@ -73511,6 +73543,20 @@ components:
         reason:
           type: string
           minLength: 1
+        scrap_reason_category:
+          oneOf:
+          - $ref: '#/components/schemas/ChoosableScrapReasonEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destruction_method:
+          oneOf:
+          - $ref: '#/components/schemas/DestructionMethodEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destroyed_on:
+          type: string
+          format: date
+          nullable: true
+        destruction_witness:
+          type: string
       required:
       - ids
       - reason
@@ -81103,6 +81149,9 @@ components:
           type: string
           format: uuid
           nullable: true
+        core_destroy_required:
+          type: boolean
+          readOnly: true
         material_lot:
           type: string
           format: uuid
@@ -81212,6 +81261,7 @@ components:
       - containment_completed_at
       - containment_completed_by
       - containment_completed_by_name
+      - core_destroy_required
       - created_at
       - decision_authorized_at
       - decision_authorized_by
@@ -85840,6 +85890,20 @@ components:
           type: string
           format: uuid
           nullable: true
+        scrap_reason_category:
+          oneOf:
+          - $ref: '#/components/schemas/ChoosableScrapReasonEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destruction_method:
+          oneOf:
+          - $ref: '#/components/schemas/DestructionMethodEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destroyed_on:
+          type: string
+          format: date
+          nullable: true
+        destruction_witness:
+          type: string
       required:
       - action
       - part
@@ -88658,7 +88722,13 @@ components:
           format: uuid
         step_name:
           type: string
+        is_core:
+          type: boolean
+        core_destroy_required:
+          type: boolean
       required:
+      - core_destroy_required
+      - is_core
       - part_id
       - step_id
       - step_name

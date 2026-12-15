@@ -408,6 +408,10 @@ SPECTACULAR_SETTINGS = {
 
 
     "ENUM_NAME_OVERRIDES": {
+        # The scrap reasons a person may choose for a core (the system sets the rest).
+        "ChoosableScrapReasonEnum": "Tracker.serializers.reman.CHOOSABLE_SCRAP_REASONS",
+        # Every core scrap reason, as the core reads back.
+        "ScrapReasonCategoryEnum": "Tracker.models.reman.Core.SCRAP_REASON_CHOICES",
         # Where the scheduler takes a step's setup / cycle from (Step Timings).
         "TimingSourceEnum": "Tracker.serializers.scheduling_setup.TIMING_SOURCES",
         # Open / closed: an NCR's state and a customer return's status, one choice set.

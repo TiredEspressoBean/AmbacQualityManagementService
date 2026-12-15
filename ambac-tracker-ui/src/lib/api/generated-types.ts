@@ -10170,7 +10170,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Scrap parts, with the reason recorded on each. An open disposition decides instead. */
+        /** @description Scrap parts, with the reason recorded on each. An open disposition decides instead. A core among them needs scrap_reason_category, and on an order that requires destruction the destruction record. */
         post: operations["api_Parts_scrap_create"];
         delete?: never;
         options?: never;
@@ -24019,6 +24019,15 @@ export interface components {
             title?: string;
             is_archived?: boolean;
         };
+        /**
+         * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+         *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+         *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+         *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        ChoosableScrapReasonEnum: "DAMAGED_AT_TEARDOWN" | "CONDITION_NOT_INSPECTED" | "HANDLING_OR_STORAGE" | "CUSTOMER_INSTRUCTION" | "OTHER";
         ClaimStepInputRequest: {
             /** @description Authorizing supervisor's login email (second-person override). */
             override_email?: string;
@@ -24626,22 +24635,13 @@ export interface components {
             notes?: string;
         };
         /**
-         * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
-         *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
-         *     * `HANDLING_OR_STORAGE` - Handling or storage damage
-         *     * `CUSTOMER_INSTRUCTION` - Customer instruction
-         *     * `OTHER` - Other
-         * @enum {string}
-         */
-        CoreScrapCategoryEnum: "DAMAGED_AT_TEARDOWN" | "CONDITION_NOT_INSPECTED" | "HANDLING_OR_STORAGE" | "CUSTOMER_INSTRUCTION" | "OTHER";
-        /**
          * @description Scrapping a core: why (a category, and a note), and — for a unit its order
          *     requires destroyed — the destruction record. The category is ignored there, and
          *     on a unit its customer released for destruction it is set to CONTRACT_DESTRUCTION.
          */
         CoreScrapRequest: {
             /** @default  */
-            category: components["schemas"]["CoreScrapCategoryEnum"] | components["schemas"]["BlankEnum"];
+            category: components["schemas"]["ChoosableScrapReasonEnum"] | components["schemas"]["BlankEnum"];
             /** @default  */
             note: string;
             /** @default  */
@@ -29300,6 +29300,7 @@ export interface components {
             awaiting_decision: boolean;
             held: boolean;
             is_returned_unit: boolean;
+            core_destroy_required: boolean;
             shipment_number: string | null;
             customer_name: string | null;
             requested: boolean;
@@ -32216,6 +32217,7 @@ export interface components {
             readonly reserved_for_core_number: string | null;
             /** Format: uuid */
             readonly core_role: string | null;
+            readonly core_destroy_required: boolean;
             /** @description True iff this part has been pulled off its WorkOrder cohort and now advances independently. Set via the split_part_from_lot service; cleared by rejoin_part_to_lot when the part re-converges with its siblings. */
             readonly split_from_lot: boolean;
             readonly lot_split_reason: string | null;
@@ -32288,6 +32290,11 @@ export interface components {
         PartsScrapInputRequest: {
             ids: string[];
             reason: string;
+            scrap_reason_category?: components["schemas"]["ChoosableScrapReasonEnum"] | components["schemas"]["BlankEnum"];
+            destruction_method?: components["schemas"]["DestructionMethodEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            destroyed_on?: string | null;
+            destruction_witness?: string;
         };
         /**
          * @description * `quarantine` - Quarantine
@@ -36494,6 +36501,7 @@ export interface components {
             readonly scrap_verified_at: string | null;
             /** Format: uuid */
             part?: string | null;
+            readonly core_destroy_required: boolean;
             /**
              * Format: uuid
              * @description The rejected material lot this disposition decides.
@@ -38726,6 +38734,11 @@ export interface components {
             action: components["schemas"]["ShortCloseDispositionActionEnum"];
             /** Format: uuid */
             target_work_order?: string | null;
+            scrap_reason_category?: components["schemas"]["ChoosableScrapReasonEnum"] | components["schemas"]["BlankEnum"];
+            destruction_method?: components["schemas"]["DestructionMethodEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            destroyed_on?: string | null;
+            destruction_witness?: string;
         };
         ShortCloseRaiseTargetRequest: {
             /** Format: uuid */
@@ -40190,6 +40203,8 @@ export interface components {
             /** Format: uuid */
             step_id: string;
             step_name: string;
+            is_core: boolean;
+            core_destroy_required: boolean;
         };
         /**
          * @description * `fpi_record` - fpi_record
@@ -58598,6 +58613,11 @@ export interface operations {
                     cosign_email?: string;
                     /** @description That person's password. Verified inline; they are never logged in, and the decision is attributed to them. */
                     cosign_password?: string;
+                    /** @enum {string} */
+                    destruction_method?: "CRUSHED" | "CUT" | "DRILLED" | "OTHER";
+                    /** Format: date */
+                    destroyed_on?: string;
+                    destruction_witness?: string;
                     /** @description Decide everything still waiting. Required instead of parts / dispositions; a request with neither is refused. */
                     all?: boolean;
                     /** @description The parts this decision is for. */
@@ -63897,6 +63917,11 @@ export interface operations {
                     cosign_email?: string;
                     /** @description That person's password. Verified inline; they are never logged in, and the decision is attributed to them. */
                     cosign_password?: string;
+                    /** @enum {string} */
+                    destruction_method?: "CRUSHED" | "CUT" | "DRILLED" | "OTHER";
+                    /** Format: date */
+                    destroyed_on?: string;
+                    destruction_witness?: string;
                 };
             };
         };

@@ -32,6 +32,9 @@ import { ScrapConfirmDialog } from "@/components/quality/ScrapConfirmDialog";
 import { ConcessionFields } from "@/components/quality/ConcessionFields";
 import { DefectRowsEditor, toDefectRowsPayload, type DefectRow } from "@/components/quality/DefectRowsEditor";
 import { RequiredMark } from "@/components/ui/required-mark";
+import {
+    CoreScrapFields, coreScrapBody, coreScrapReady, emptyCoreScrap, type CoreScrapValue,
+} from "@/components/reman/CoreScrapFields";
 import type { Schema } from "@/lib/api/types";
 import {
     CAPA_DECISION_LABEL, CONCESSION_DECISIONS, SEVERITIES, decisionLabel, decisionsFor, type DispositionType,
@@ -309,6 +312,11 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
         ? askedMembers.filter((m) => !m.is_returned_unit)
         : [];
     const leftOut = [...shippedOut, ...notReturnsOut];
+    // Scrapping a core whose order requires destruction records how (user ruling
+    // 2026-12-15); one record for the cores decided together.
+    const [coreScrap, setCoreScrap] = useState<CoreScrapValue>(emptyCoreScrap);
+    const askDestruction = type === "SCRAP"
+        && askedMembers.some((m) => !leftOut.includes(m) && m.core_destroy_required);
     // What's left is sent by PART (a part's every waiting decision is decided — a list of
     // its latest decisions alone dropped an older twin) and by decision for a lot.
     const kept = leftOut.length ? askedMembers.filter((m) => !leftOut.includes(m)) : null;
@@ -327,6 +335,7 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
             ...(notes.trim() ? { notes: notes.trim() } : {}),
             ...(concession && reference.trim() ? { customer_approval_reference: reference.trim() } : {}),
             ...(concession && referenceDate ? { customer_approval_date: referenceDate } : {}),
+            ...(askDestruction ? coreScrapBody(coreScrap, { category: false, destruction: true }) : {}),
             // The chosen rows, or everything by name — the server refuses a request with
             // neither. With members left out, the rest are named.
             ...(sent
@@ -350,7 +359,8 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
         },
     });
 
-    const needsReference = concession && !reference.trim();
+    const needsReference = concession && !reference.trim()
+        || (askDestruction && !coreScrapReady(coreScrap, { category: false, destruction: true }));
     // Scrap is confirmed first, as everywhere a scrap is decided; then signed.
     const [scrapAsk, setScrapAsk] = useState(false);
     const record = () => {
@@ -398,6 +408,10 @@ function DecideDialog({ ncr, open, onOpenChange, dispositions, count, waiting, o
                             <ConcessionFields decision={type} idPrefix="ncr-concession"
                                               reference={reference} onReference={setReference}
                                               date={referenceDate} onDate={setReferenceDate} />
+                        )}
+                        {askDestruction && (
+                            <CoreScrapFields value={coreScrap} onChange={setCoreScrap}
+                                             category={false} destruction idPrefix="ncr-destroy" />
                         )}
                         {type === "NOT_NONCONFORMANCE" && (
                             <p className="text-xs text-muted-foreground">

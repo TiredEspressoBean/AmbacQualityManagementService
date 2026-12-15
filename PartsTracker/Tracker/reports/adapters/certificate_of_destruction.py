@@ -69,7 +69,7 @@ class CoreDestroyedParamsSerializer(serializers.Serializer):
         core = Core.unscoped.filter(id=value, tenant=tenant, archived=False).first()
         if core is None:
             raise serializers.ValidationError(f"Core {value} not found.")
-        if core.scrap_reason_category != 'CONTRACT_DESTRUCTION':
+        if core.status != 'SCRAPPED' or not core.destruction_method:
             raise serializers.ValidationError(
                 f"{core.core_number} wasn't destroyed per contract — there is nothing to "
                 "certify.")

@@ -157,3 +157,54 @@ class ContractDestructionTests(_Fixture):
         ctx = build_certificate_of_destruction_context(core, self.tenant_a, self.user_a)
         self.assertEqual((ctx.method, ctx.release_reference, len(ctx.components)),
                          ('Cut', 'Email 12/15', 1))
+
+
+# --- Batch 34c (user rulings 12/15): destruction on every scrap; no silent OTHER --------------
+
+class DestructionOnEveryScrapTests(_Fixture):
+
+    def _destroy_order(self):
+        from Tracker.models import Orders, Parts
+        order = Orders.objects.create(tenant=self.tenant_a, name='Destroy order',
+                                      destroy_unreturned_units=True)
+        Parts.objects.filter(pk=self.core.part_id).update(order=order)
+        self.core.refresh_from_db()
+
+    def test_a_working_stage_scrap_needs_the_record_and_keeps_its_reason(self):
+        from Tracker.services.reman.core import scrap_core
+        self._destroy_order()
+        with self.assertRaises(ValueError):
+            scrap_core(self.core, reason="Cracked", category='DAMAGED_AT_TEARDOWN', user=self.user_a)
+        scrap_core(self.core, reason="Cracked", category='DAMAGED_AT_TEARDOWN', user=self.user_a,
+                   destruction={'method': 'DRILLED'})
+        self.core.refresh_from_db()
+        self.assertEqual((self.core.scrap_reason_category, self.core.destruction_method),
+                         ('DAMAGED_AT_TEARDOWN', 'DRILLED'))
+
+    def test_a_disposition_scrap_needs_the_record_too(self):
+        from Tracker.services.qms.disposition import decide_disposition
+        self._destroy_order()
+        part = self.core.part
+        part.refresh_from_db()
+        disposition = make_disposition(tenant=self.tenant_a, part=part, description='Cracked body')
+        with self.assertRaises(ValueError):
+            decide_disposition(disposition, disposition_type='SCRAP', authorized_by=self.user_a)
+        self.core.refresh_from_db()
+        self.assertEqual((self.core.status, self.core.destruction_method), ('IN_REBUILD', ''))
+        disposition.refresh_from_db()
+        decide_disposition(disposition, disposition_type='SCRAP', authorized_by=self.user_a,
+                           destruction={'method': 'CRUSHED'})
+        self.core.refresh_from_db()
+        self.assertEqual((self.core.status, self.core.scrap_reason_category, self.core.destruction_method),
+                         ('SCRAPPED', 'NONCONFORMANCE', 'CRUSHED'))
+
+    def test_a_generic_scrap_of_a_core_needs_a_category(self):
+        from Tracker.services.mes.part_status import scrap_part
+        part = self.core.part
+        part.refresh_from_db()
+        with self.assertRaises(ValueError):
+            scrap_part(part, reason="Dropped off the cart", user=self.user_a)
+        scrap_part(part, reason="Dropped off the cart", user=self.user_a,
+                   core_scrap={'category': 'HANDLING_OR_STORAGE'})
+        self.core.refresh_from_db()
+        self.assertEqual(self.core.scrap_reason_category, 'HANDLING_OR_STORAGE')

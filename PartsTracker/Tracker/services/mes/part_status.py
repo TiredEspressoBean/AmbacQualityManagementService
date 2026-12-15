@@ -204,9 +204,10 @@ _NOT_SCRAPPABLE = frozenset({S.SHIPPED, S.SCRAPPED, S.CANCELLED, S.RMA_CLOSED, S
                              S.INSTALLED})
 
 
-def scrap_part(part, *, reason: str, user) -> None:
+def scrap_part(part, *, reason: str, user, core_scrap: dict | None = None) -> None:
     """Scrap one part, its reason recorded. Refused while a disposition is open (its
-    decision scraps it) and for a part that's already gone."""
+    decision scraps it) and for a part that's already gone. A core takes `core_scrap`
+    ({'category', 'destruction'}) as its own Scrap does (scrap_if_core)."""
     from Tracker.services.mes.parts import status_set_refusal
     from Tracker.services.reman.core_part import scrap_if_core
     reason = _reason(reason)
@@ -217,16 +218,17 @@ def scrap_part(part, *, reason: str, user) -> None:
     if refusal:
         raise StatusChangeRefused(refusal)
     old = part.part_status
-    if scrap_if_core(part, reason=reason):     # a core scraps through its stage
+    if scrap_if_core(part, reason=reason, user=user, core_scrap=core_scrap):  # a core scraps through its stage
         part.refresh_from_db(fields=['part_status'])
         _record(part, old, part.part_status, reason, user)
         return
     _write(part, S.SCRAPPED, reason, user)
 
 
-def scrap_parts(tenant_id, part_ids, *, reason: str, user):
+def scrap_parts(tenant_id, part_ids, *, reason: str, user, core_scrap: dict | None = None):
     _reason(reason)
-    return _each(tenant_id, part_ids, lambda p: scrap_part(p, reason=reason, user=user))
+    return _each(tenant_id, part_ids,
+                 lambda p: scrap_part(p, reason=reason, user=user, core_scrap=core_scrap))
 
 
 _NOT_HOLDABLE = frozenset({S.ON_HOLD, S.QUARANTINED, S.AT_OUTSIDE_PROCESS, S.CORE_BANKED,

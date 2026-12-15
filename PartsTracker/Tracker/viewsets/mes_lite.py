@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from Tracker.services.qms.qa_status import INSPECTED_OK
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 from Tracker.serializers.locations import MovePartsRequestSerializer, MovePartsResultSerializer
+from Tracker.serializers.reman import core_scrap_fields, core_scrap_input
 
 from Tracker.filters import PartFilter, OrderFilter
 from Tracker.models import (
@@ -1236,13 +1237,16 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"results": [r.to_dict() for r in results]})
 
-    @extend_schema(request=inline_serializer(name="PartsScrapInput", fields=_status_action_fields()),
+    @extend_schema(request=inline_serializer(name="PartsScrapInput", fields={
+                       **_status_action_fields(), **core_scrap_fields()}),
                    responses={200: _BULK_RESULT},
-                   description="Scrap parts, with the reason recorded on each. An open disposition decides instead.")
+                   description="Scrap parts, with the reason recorded on each. An open disposition "
+                               "decides instead. A core among them needs scrap_reason_category, and "
+                               "on an order that requires destruction the destruction record.")
     @action(detail=False, methods=["post"], url_path="scrap")
     def scrap(self, request):
         from Tracker.services.mes.part_status import scrap_parts
-        return self._status_action(request, scrap_parts)
+        return self._status_action(request, scrap_parts, core_scrap=core_scrap_input(request.data))
 
     @extend_schema(request=inline_serializer(name="PartsHoldInput", fields=_status_action_fields()),
                    responses={200: _BULK_RESULT},
@@ -2802,6 +2806,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                 "part": serializers.UUIDField(),
                 "action": serializers.ChoiceField(choices=['SCRAP', 'MOVE']),
                 "target_work_order": serializers.UUIDField(required=False, allow_null=True),
+                # A core scrapped here says why, as its own Scrap does.
+                **core_scrap_fields(),
             }),
             "return_shortfall": serializers.BooleanField(required=False, allow_null=True),
             "raise_targets": inline_serializer(name="ShortCloseRaiseTarget", many=True, required=False, fields={
@@ -2818,7 +2824,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         from Tracker.services.mes.work_order import short_close_work_order
         wo = self.get_object()
         rows = request.data.get("dispositions") or []
-        dispositions = {str(r.get("part")): r for r in rows if isinstance(r, dict)}
+        dispositions = {str(r.get("part")): {**r, **core_scrap_input(r)}
+                        for r in rows if isinstance(r, dict)}
         try:
             short_close_work_order(
                 wo, reason=request.data.get("reason", ""), user=request.user,

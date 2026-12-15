@@ -205,7 +205,7 @@ export function CoreDetailPage() {
                             </Link>
                         </Button>
                     )}
-                    {core.scrap_reason_category === "CONTRACT_DESTRUCTION" && (
+                    {core.status === "SCRAPPED" && core.destruction_method && (
                         <ReportButton reportType="certificate_of_destruction" params={{ core_id: id! }}
                             label="Certificate of destruction" size="default" />
                     )}

@@ -904,6 +904,7 @@ class NCRMemberSerializer(serializers.Serializer):
     held = serializers.BooleanField()
     # A customer's returned unit (customer returns): Return to customer applies to it only.
     is_returned_unit = serializers.BooleanField()
+    core_destroy_required = serializers.BooleanField()
     # Where it went, if it shipped — for an escape found after delivery.
     shipment_number = serializers.CharField(allow_null=True)
     customer_name = serializers.CharField(allow_null=True)
@@ -1162,6 +1163,8 @@ class QuarantineDispositionSerializer(SecureModelMixin):
     annotation_status = serializers.SerializerMethodField()
     can_be_completed = serializers.SerializerMethodField()
     completion_blockers = serializers.SerializerMethodField()
+    # A core whose order requires destruction: a Scrap decision takes the record (12/15).
+    core_destroy_required = serializers.SerializerMethodField()
     # Phase 1 enhancement fields
     severity_display = serializers.SerializerMethodField()
     containment_completed_by_name = serializers.SerializerMethodField()
@@ -1216,7 +1219,7 @@ class QuarantineDispositionSerializer(SecureModelMixin):
             'scrap_verified', 'scrap_verification_method', 'scrap_verified_by',
             'scrap_verified_by_name', 'scrap_verified_at',
             # Relationships
-            'part', 'material_lot', 'material_lot_number', 'quantity', 'raised_by_name',
+            'part', 'core_destroy_required', 'material_lot', 'material_lot_number', 'quantity', 'raised_by_name',
             'batch_execution', 'step', 'step_info', 'rework_attempt_at_step',
             'rework_limit_exceeded', 'quality_reports',
             # MRB: the step whose visit cap sent the part here (set by the engine)
@@ -1502,6 +1505,11 @@ class QuarantineDispositionSerializer(SecureModelMixin):
     def get_completion_blockers(self, obj):
         """Get list of reasons preventing completion"""
         return obj.get_completion_blockers()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_core_destroy_required(self, obj):
+        from Tracker.services.reman.core import part_needs_destruction
+        return bool(obj.part_id) and part_needs_destruction(obj.part)
 
 
 # ===== SUPPLIER QUALIFICATION (ASL) =====

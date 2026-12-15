@@ -623,6 +623,9 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
     # A core is a part; this is the role row when it plays one. Nullable on purpose —
     # almost every part is not a core.
     core_role = serializers.SerializerMethodField()
+    # A core whose order requires units not returned to be destroyed: scrapping it takes
+    # the destruction record (user ruling 2026-12-15). False for any other part.
+    core_destroy_required = serializers.SerializerMethodField()
 
     # Who is working the part now (open execution's operator); null when nobody.
     current_operator_name = serializers.SerializerMethodField()
@@ -700,7 +703,7 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
                   # The reman core this part IS, when it plays that role — null for an
                   # ordinary part. What the DWI runtime reads to reach the unit's rebuild
                   # plan (Documents/CORE_AS_PART_DESIGN.md).
-                  'core_role',
+                  'core_role', 'core_destroy_required',
                   # Lot-split genealogy (PART grain — distinct from WorkOrder.split_reason/at).
                   'split_from_lot', 'lot_split_reason', 'lot_split_at', 'rejoined_at',
                   # Where the unit sits. Changed only by a recorded move (Parts/move).
@@ -806,6 +809,15 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
             return obj.core_role.id
         except Core.DoesNotExist:
             return None
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_core_destroy_required(self, obj):
+        from Tracker.models import Core
+        from Tracker.services.reman.core import must_destroy
+        try:
+            return must_destroy(obj.core_role)
+        except Core.DoesNotExist:
+            return False
 
     @extend_schema_field(serializers.UUIDField(allow_null=True))
     def get_process(self, obj):

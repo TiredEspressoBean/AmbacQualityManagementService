@@ -952,7 +952,11 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
             d = dispositions[str(p.id)]
             if d['action'].upper() == SHORT_CLOSE_SCRAP:
                 old = p.part_status
-                if scrap_if_core(p, reason=f"short-close: {reason}"):
+                # A core says why as its own Scrap does: the row's category and, on a
+                # destroy order, its destruction record (user ruling 2026-12-15).
+                if scrap_if_core(p, reason=f"short-close: {reason}", user=user,
+                                 core_scrap={'category': d.get('category'),
+                                             'destruction': d.get('destruction')}):
                     RecordEdit.objects.create(
                         tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name='part_status',
                         old_value=old, new_value=PartsStatus.SCRAPPED,

@@ -103,6 +103,9 @@ import { useRetrieveProcesses } from "@/hooks/useRetrieveProcesses";
 import { useBulkIncrementParts } from "@/hooks/parts";
 import { useBulkRollbackParts } from "@/hooks/parts";
 import { usePartStatusAction } from "@/hooks/parts";
+import {
+    CoreScrapFields, coreScrapBody, coreScrapReady, emptyCoreScrap, type CoreScrapValue,
+} from "@/components/reman/CoreScrapFields";
 import { useSplitPartFromLot, useRejoinPartToLot } from "@/hooks/parts";
 import type { PartSplitReason } from "@/hooks/parts";
 import { PendingDecisionsPanel } from "@/components/dwi/PendingDecisionsPanel";
@@ -941,7 +944,7 @@ type Action =
     | { kind: "rewind"; reason: string }
     // A status changes by hand only through its own action, with a reason (user rulings
     // 2026-11-30): scrap, hold, release, a lead's correction.
-    | { kind: "scrap"; reason: string }
+    | { kind: "scrap"; reason: string; core?: Record<string, unknown> }
     | { kind: "hold"; reason: string }
     | { kind: "release"; reason: string }
     | { kind: "correct"; status: CorrectableStatus; reason: string }
@@ -1086,6 +1089,13 @@ export function WorkOrderControlPage() {
     const [reworkDialogIds, setReworkDialogIds] = useState<string[]>([]);
     const [reworkTargetStep, setReworkTargetStep] = useState<string | null>(null);
     const [scrapReason, setScrapReason] = useState("");
+    const [coreScrap, setCoreScrap] = useState<CoreScrapValue>(emptyCoreScrap);
+    // Cores among the parts picked to scrap, and whether any must be destroyed.
+    const scrapCores = useMemo(() => {
+        const picked = new Set(scrapIds);
+        const rows = (realPartsData?.results ?? []).filter((p) => picked.has(String(p.id)) && p.core_role);
+        return { any: rows.length > 0, destroy: rows.some((p) => p.core_destroy_required) };
+    }, [realPartsData, scrapIds]);
 
     const [holdDialogOpen, setHoldDialogOpen] = useState(false);
     const [holdReason, setHoldReason] = useState<HoldReason>("MATERIAL");
@@ -1361,7 +1371,7 @@ export function WorkOrderControlPage() {
                 },
             });
         } else if (action.kind === "scrap") {
-            statusActionMutation.mutate({ action: "scrap", ids, reason: action.reason }, {
+            statusActionMutation.mutate({ action: "scrap", ids, reason: action.reason, core: action.core }, {
                 onSuccess: (data) => reportBulkFailures(data, "could not be scrapped"),
             });
         } else if (action.kind === "hold") {
@@ -2499,17 +2509,28 @@ export function WorkOrderControlPage() {
                             onChange={(e) => setScrapReason(e.target.value)}
                             placeholder="e.g. dimensional OOS at step 3" />
                     </div>
+                    {/* A core among them says why, as its own Scrap does — and on a destroy
+                        order, how it was destroyed (user ruling 2026-12-15). */}
+                    {scrapCores.any && (
+                        <CoreScrapFields value={coreScrap} onChange={setCoreScrap}
+                                         destruction={scrapCores.destroy} idPrefix="wo-scrap" />
+                    )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setScrapDialogOpen(false)}>
                             Cancel
                         </Button>
                         <Button
                             variant="destructive"
-                            disabled={!scrapReason.trim()}
+                            disabled={!scrapReason.trim() || (scrapCores.any && !coreScrapReady(
+                                coreScrap, { destruction: scrapCores.destroy, note: scrapReason }))}
                             onClick={() => {
-                                applyToIds(scrapIds, { kind: "scrap", reason: scrapReason });
+                                applyToIds(scrapIds, {
+                                    kind: "scrap", reason: scrapReason,
+                                    core: scrapCores.any ? coreScrapBody(coreScrap, { destruction: scrapCores.destroy }) : undefined,
+                                });
                                 setScrapDialogOpen(false);
                                 setScrapReason("");
+                                setCoreScrap(emptyCoreScrap());
                             }}
                         >
                             Scrap

@@ -761,7 +761,11 @@ class GenericPartServicesFollowTheStageTests(_RemanDwiBase):
     def test_scrap_scraps_the_core(self):
         from Tracker.services.mes.part_status import scrap_parts
         core = self._core()
+        # A core says why (user ruling 2026-12-15: no silent OTHER).
         [r] = scrap_parts(self.tenant.id, [core.part_id], reason="cracked body", user=self.user)
+        self.assertFalse(r.ok)
+        [r] = scrap_parts(self.tenant.id, [core.part_id], reason="cracked body", user=self.user,
+                          core_scrap={'category': 'DAMAGED_AT_TEARDOWN'})
         self.assertTrue(r.ok, r.error)
         core = self._reload(core)
         self.assertEqual(core.status, 'SCRAPPED')
@@ -807,7 +811,8 @@ class GenericPartServicesFollowTheStageTests(_RemanDwiBase):
         from Tracker.models import PartSplitReason
         from Tracker.services.mes.splits import split_part_from_lot
         core = self._core()
-        split_part_from_lot(part=core.part, reason=PartSplitReason.SCRAP, user=self.user)
+        split_part_from_lot(part=core.part, reason=PartSplitReason.SCRAP, user=self.user,
+                            core_scrap={'category': 'DAMAGED_AT_TEARDOWN'})
         self.assertEqual(self._reload(core).status, 'SCRAPPED')
 
     def test_shrinking_a_teardown_order_banks_the_core_rather_than_cancelling_it(self):

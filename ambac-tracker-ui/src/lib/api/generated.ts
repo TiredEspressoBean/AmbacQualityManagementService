@@ -201,6 +201,8 @@ export type StrandedPart = {
   wo_id: string;
   step_id: string;
   step_name: string;
+  is_core: boolean;
+  core_destroy_required: boolean;
 };
 export type AffectedWorkordersResponse = {
   results: Array<AffectedWorkorderRow>;
@@ -2401,7 +2403,7 @@ export type CoreScrapRequest = Partial<{
   /**
    * @default ""
    */
-  category: CoreScrapCategoryEnum | BlankEnum;
+  category: ChoosableScrapReasonEnum | BlankEnum;
   /**
    * @default ""
    */
@@ -2416,7 +2418,7 @@ export type CoreScrapRequest = Partial<{
    */
   destruction_witness: string;
 }>;
-export type CoreScrapCategoryEnum =
+export type ChoosableScrapReasonEnum =
   /**
    * * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
    * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
@@ -6107,6 +6109,7 @@ export type NCRMember = {
   awaiting_decision: boolean;
   held: boolean;
   is_returned_unit: boolean;
+  core_destroy_required: boolean;
   shipment_number: string | null;
   customer_name: string | null;
   requested: boolean;
@@ -8467,6 +8470,7 @@ export type Parts = {
   reserved_for_core: string | null;
   reserved_for_core_number: string | null;
   core_role: string | null;
+  core_destroy_required: boolean;
   /**
    * True iff this part has been pulled off its WorkOrder cohort and now advances independently. Set via the split_part_from_lot service; cleared by rejoin_part_to_lot when the part re-converges with its siblings.
    */
@@ -9855,6 +9859,7 @@ export type QuarantineDisposition = {
   scrap_verified_by_name: string;
   scrap_verified_at: string | null;
   part?: (string | null) | undefined;
+  core_destroy_required: boolean;
   material_lot?:
     | /**
      * The rejected material lot this disposition decides.
@@ -13817,6 +13822,17 @@ export type PartsCorrectStatusInputRequest = {
    */
   reason: string;
   status: PartsStatusEnum;
+};
+export type PartsScrapInputRequest = {
+  ids: Array<string>;
+  /**
+   * @minLength 1
+   */
+  reason: string;
+  scrap_reason_category?: (ChoosableScrapReasonEnum | BlankEnum) | undefined;
+  destruction_method?: (DestructionMethodEnum | BlankEnum) | undefined;
+  destroyed_on?: (string | null) | undefined;
+  destruction_witness?: string | undefined;
 };
 export type PartsSplitFromLotInputRequest = {
   reason: PartsSplitFromLotInputReasonEnum;
@@ -18430,6 +18446,10 @@ export type ShortCloseDispositionRequest = {
   part: string;
   action: ShortCloseDispositionActionEnum;
   target_work_order?: (string | null) | undefined;
+  scrap_reason_category?: (ChoosableScrapReasonEnum | BlankEnum) | undefined;
+  destruction_method?: (DestructionMethodEnum | BlankEnum) | undefined;
+  destroyed_on?: (string | null) | undefined;
+  destruction_witness?: string | undefined;
 };
 export type ShortCloseDispositionActionEnum =
   /**
@@ -21813,7 +21833,7 @@ const CoreReturnInputRequest = z
   })
   .partial();
 const CoreReturnError = z.object({ detail: z.string() });
-const CoreScrapCategoryEnum = z.enum([
+const ChoosableScrapReasonEnum = z.enum([
   "DAMAGED_AT_TEARDOWN",
   "CONDITION_NOT_INSPECTED",
   "HANDLING_OR_STORAGE",
@@ -21822,7 +21842,7 @@ const CoreScrapCategoryEnum = z.enum([
 ]);
 const CoreScrapRequest = z
   .object({
-    category: z.union([CoreScrapCategoryEnum, BlankEnum]).default(""),
+    category: z.union([ChoosableScrapReasonEnum, BlankEnum]).default(""),
     note: z.string().default(""),
     destruction_method: z.union([DestructionMethodEnum, BlankEnum]).default(""),
     destroyed_on: z.string().nullable(),
@@ -24603,6 +24623,7 @@ const NCRMember = z.object({
   awaiting_decision: z.boolean(),
   held: z.boolean(),
   is_returned_unit: z.boolean(),
+  core_destroy_required: z.boolean(),
   shipment_number: z.string().nullable(),
   customer_name: z.string().nullable(),
   requested: z.boolean(),
@@ -24737,6 +24758,9 @@ const api_NCRs_decide_create_Body = z.object({
   customer_approval_date: z.string().optional(),
   cosign_email: z.string().optional(),
   cosign_password: z.string().optional(),
+  destruction_method: z.enum(["CRUSHED", "CUT", "DRILLED", "OTHER"]).optional(),
+  destroyed_on: z.string().optional(),
+  destruction_witness: z.string().optional(),
   all: z.boolean().optional(),
   parts: z.array(z.string().uuid()).optional(),
   dispositions: z.array(z.string().uuid()).optional(),
@@ -25469,6 +25493,7 @@ const Parts = z.object({
   reserved_for_core: z.string().uuid().nullable(),
   reserved_for_core_number: z.string().nullable(),
   core_role: z.string().uuid().nullable(),
+  core_destroy_required: z.boolean(),
   split_from_lot: z.boolean(),
   lot_split_reason: z.string().nullable(),
   lot_split_at: z.string().datetime({ offset: true }).nullable(),
@@ -25814,6 +25839,12 @@ const PartsReleaseInputRequest = z.object({
 const PartsScrapInputRequest = z.object({
   ids: z.array(z.string().uuid()),
   reason: z.string().min(1),
+  scrap_reason_category: z
+    .union([ChoosableScrapReasonEnum, BlankEnum])
+    .optional(),
+  destruction_method: z.union([DestructionMethodEnum, BlankEnum]).optional(),
+  destroyed_on: z.string().nullish(),
+  destruction_witness: z.string().optional(),
 });
 const PartSelect = z.object({
   id: z.string().uuid(),
@@ -26238,6 +26269,7 @@ const QuarantineDisposition = z.object({
   scrap_verified_by_name: z.string(),
   scrap_verified_at: z.string().datetime({ offset: true }).nullable(),
   part: z.string().uuid().nullish(),
+  core_destroy_required: z.boolean(),
   material_lot: z.string().uuid().nullish(),
   material_lot_number: z.string().nullable(),
   quantity: z
@@ -26356,6 +26388,9 @@ const api_QuarantineDispositions_decide_create_Body = z.object({
   customer_approval_date: z.string().optional(),
   cosign_email: z.string().optional(),
   cosign_password: z.string().optional(),
+  destruction_method: z.enum(["CRUSHED", "CUT", "DRILLED", "OTHER"]).optional(),
+  destroyed_on: z.string().optional(),
+  destruction_witness: z.string().optional(),
 });
 const ReopenDispositionRequestRequest = z.object({ reason: z.string().min(1) });
 const PaginatedRcaRecordList = z.object({
@@ -30321,6 +30356,12 @@ const ShortCloseDispositionRequest = z.object({
   part: z.string().uuid(),
   action: ShortCloseDispositionActionEnum,
   target_work_order: z.string().uuid().nullish(),
+  scrap_reason_category: z
+    .union([ChoosableScrapReasonEnum, BlankEnum])
+    .optional(),
+  destruction_method: z.union([DestructionMethodEnum, BlankEnum]).optional(),
+  destroyed_on: z.string().nullish(),
+  destruction_witness: z.string().optional(),
 });
 const ShortCloseRaiseTargetRequest = z.object({
   work_order: z.string().uuid(),
@@ -31308,6 +31349,8 @@ const StrandedPart = z.object({
   wo_id: z.string().uuid(),
   step_id: z.string().uuid(),
   step_name: z.string(),
+  is_core: z.boolean(),
+  core_destroy_required: z.boolean(),
 });
 const AffectedWorkorderRow = z.object({
   wo_id: z.string().uuid(),
@@ -32254,7 +32297,7 @@ export const schemas = {
   CoreRequestAuthorisationError,
   CoreReturnInputRequest,
   CoreReturnError,
-  CoreScrapCategoryEnum,
+  ChoosableScrapReasonEnum,
   CoreScrapRequest,
   UndoCreditInputRequest,
   CoreAssignIdentityRequest,
@@ -51510,7 +51553,7 @@ Import/Export endpoints (auto-configured from model):
     method: "post",
     path: "/api/Parts/scrap/",
     alias: "api_Parts_scrap_create",
-    description: `Scrap parts, with the reason recorded on each. An open disposition decides instead.`,
+    description: `Scrap parts, with the reason recorded on each. An open disposition decides instead. A core among them needs scrap_reason_category, and on an order that requires destruction the destruction record.`,
     requestFormat: "json",
     parameters: [
       {

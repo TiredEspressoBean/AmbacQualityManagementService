@@ -94,11 +94,16 @@ def scrap_core(core: Core, reason: str = '', *, category: str = '', ncr=None,
     disposition once it is rebuilt (`by_disposition`, category NONCONFORMANCE, `ncr`
     linked); not at all once gone.
 
-    `reason` is the note. `category` is required for a direct scrap; OTHER and
-    CONDITION_NOT_INSPECTED need a note saying what. A unit its customer released on an
-    order that requires destruction is destroyed: the category is CONTRACT_DESTRUCTION
-    and `destruction` ({method, on, witness}) is required, and what was taken out of it
-    is destroyed with it.
+    `reason` is the note. `category` is required, on every path (a disposition's is
+    NONCONFORMANCE); OTHER and CONDITION_NOT_INSPECTED need a note saying what.
+
+    Destruction is triggered by disposal, not by its reason (user ruling 2026-12-15, FAA
+    AC 21-38 / OEM "not returned shall be destroyed" clauses): on an order that requires
+    it, EVERY scrap of the unit needs the destruction record — `destruction` ({method,
+    on, witness}), or one already recorded on the core (a disposition decision records
+    it first: record_destruction) — and keeps its real reason beside it. What was taken
+    out of the unit is destroyed with it. CONTRACT_DESTRUCTION is the category only
+    where no other applies: the customer released it and nothing is wrong with it.
 
     Raises:
         ValueError: already scrapped, gone, rebuilt (scrap by nonconformance), or the
@@ -120,21 +125,24 @@ def scrap_core(core: Core, reason: str = '', *, category: str = '', ncr=None,
         raise ValueError(
             f"{core.core_number} is {core.get_status_display().lower()}; a finished unit is "
             "scrapped through a nonconformance — raise one and disposition it Scrap.")
-    destroy = core.customer_released_at is not None and must_destroy(core)
+    destroy = must_destroy(core)
+    released_for_destruction = destroy and core.customer_released_at is not None
     if by_disposition:
         category = 'NONCONFORMANCE'
-    elif destroy:
+    elif not category and released_for_destruction:
         category = 'CONTRACT_DESTRUCTION'
+    elif category == 'CONTRACT_DESTRUCTION' and released_for_destruction:
+        pass
     elif category in AUTOMATIC_SCRAP_CATEGORIES:
         raise ValueError(f"{dict(Core.SCRAP_REASON_CHOICES)[category]} is set by the system, "
                          "not chosen.")
     elif category not in dict(Core.SCRAP_REASON_CHOICES):
-        raise ValueError("Choose why the core is being scrapped.")
+        raise ValueError(f"Choose why {core.core_number} is being scrapped.")
     if category in NOTE_REQUIRED_CATEGORIES and not note:
         raise ValueError(f"Say what — {dict(Core.SCRAP_REASON_CHOICES)[category].lower()} "
                          "needs a note.")
     if destroy:
-        _set_destruction(core, destruction, user)
+        record_destruction(core, destruction, user, save=False)
 
     with transaction.atomic():
         if destroy:
@@ -157,6 +165,14 @@ AUTOMATIC_SCRAP_CATEGORIES = ('NONCONFORMANCE', 'CONTRACT_DESTRUCTION')
 NOTE_REQUIRED_CATEGORIES = ('OTHER', 'CONDITION_NOT_INSPECTED')
 
 
+def part_needs_destruction(part) -> bool:
+    """Scrapping `part` takes a destruction record: it plays a core whose order requires
+    units not returned to be destroyed. What the scrap and decision forms read."""
+    from Tracker.services.reman.core_steps import core_of
+    core = core_of(part) if part is not None else None
+    return core is not None and must_destroy(core)
+
+
 def must_destroy(core: Core) -> bool:
     """The core's order says units not returned to the customer are destroyed
     (Orders.destroy_unreturned_units) — every unit on it inherits that."""
@@ -164,18 +180,25 @@ def must_destroy(core: Core) -> bool:
     return bool(order is not None and order.destroy_unreturned_units)
 
 
-def _set_destruction(core: Core, destruction: dict | None, user) -> None:
-    """The destruction record onto `core` (saved by the caller): method, date, who, and
-    an optional witness."""
+def record_destruction(core: Core, destruction: dict | None, user, *, save: bool = True) -> None:
+    """The destruction record for a unit its order requires destroyed — the one rule every
+    scrap path reads (scrap_core; a disposition decision records it before its cascade
+    scraps the unit): method, date, who, and an optional witness. Without `destruction`,
+    one already on the core stands; with neither, refused."""
     d = destruction or {}
     method = d.get('method') or ''
+    if not method and core.destruction_method:
+        return
     if method not in dict(Core.DESTRUCTION_METHOD_CHOICES):
-        raise ValueError(f"{core.core_number}'s order requires it to be destroyed; record "
-                         "how (crushed, cut, drilled or other).")
+        raise ValueError(f"{core.core_number}'s order requires units not returned to be "
+                         "destroyed; record how (crushed, cut, drilled or other).")
     core.destruction_method = method
     core.destroyed_on = d.get('on') or tenant_today(core.tenant)
     core.destroyed_by = user if getattr(user, 'is_authenticated', False) else None
     core.destruction_witness = (d.get('witness') or '').strip()
+    if save:
+        core.save(update_fields=['destruction_method', 'destroyed_on', 'destroyed_by',
+                                 'destruction_witness', 'updated_at'])
 
 
 def _destroy_taken_out(core: Core, user) -> None:
@@ -325,7 +348,7 @@ def reopen_core(core: Core, user, reason: str) -> Core:
     if core.status == 'RETURNED' and shipment is not None and not shipment.is_voided:
         raise ValueError(
             f"{core.core_number} left on {shipment.shipment_number}. Void the shipment first.")
-    if core.scrap_reason_category == 'CONTRACT_DESTRUCTION':
+    if core.status == 'SCRAPPED' and core.destruction_method:
         raise ValueError(f"{core.core_number} was destroyed per contract; it can't be reopened.")
     earlier = stage_before(core)
     if earlier is None or earlier in REOPENABLE_STAGES:

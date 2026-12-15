@@ -20,6 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+    CoreScrapFields, coreScrapBody, coreScrapReady, emptyCoreScrap, type CoreScrapValue,
+} from "@/components/reman/CoreScrapFields";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -77,6 +80,12 @@ export function ShortCloseDialog({ workOrderId, open, onOpenChange, onDone }: {
     const [choice, setChoice] = useState<Record<string, string>>({});
     const setAll = (v: string) => setChoice(Object.fromEntries(unfinished.map((p) => [p.id, v])));
     const allChosen = unfinished.every((p) => choice[p.id]);
+    // Cores being scrapped here say why, as their own Scrap does — and on a destroy order,
+    // how they were destroyed (user ruling 2026-12-15). One answer for them all.
+    const [coreScrap, setCoreScrap] = useState<CoreScrapValue>(emptyCoreScrap);
+    const coresScrapped = unfinished.filter((p) => choice[p.id] === SCRAP && p.core_role);
+    const coreDestroy = coresScrapped.some((p) => p.core_destroy_required);
+    const coreBody = coreScrapBody(coreScrap, { destruction: coreDestroy });
 
     /** target work order id -> raise its quantity by the units moved in (unanswered until set) */
     const [raise, setRaise] = useState<Record<string, boolean>>({});
@@ -102,7 +111,7 @@ export function ShortCloseDialog({ workOrderId, open, onOpenChange, onDone }: {
             return_shortfall: askGiveBack ? giveBack : null,
             raise_targets: movedInto.map((m) => ({ work_order: m.target.id, raise_quantity: raise[m.target.id] })),
             dispositions: unfinished.map((p) => choice[p.id] === SCRAP
-                ? { part: p.id, action: "SCRAP" as const }
+                ? { part: p.id, action: "SCRAP" as const, ...(p.core_role ? coreBody : {}) }
                 : { part: p.id, action: "MOVE" as const, target_work_order: choice[p.id] }),
         }, { params: { id: workOrderId }, headers: { "X-CSRFToken": getCookie("csrftoken") ?? "" } }),
         onSuccess: () => {
@@ -197,6 +206,10 @@ export function ShortCloseDialog({ workOrderId, open, onOpenChange, onDone }: {
                                 onChange={setGiveBack}
                             />
                         )}
+                        {coresScrapped.length > 0 && (
+                            <CoreScrapFields value={coreScrap} onChange={setCoreScrap}
+                                             destruction={coreDestroy} idPrefix="short-close-core" />
+                        )}
                         <div className="space-y-1">
                             <Label htmlFor="short-close-reason">Why is it closing short?</Label>
                             <Textarea id="short-close-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -207,7 +220,8 @@ export function ShortCloseDialog({ workOrderId, open, onOpenChange, onDone }: {
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                     <Button
-                        disabled={built === 0 || !reason.trim() || !allChosen || !answered || submit.isPending}
+                        disabled={built === 0 || !reason.trim() || !allChosen || !answered || submit.isPending
+                            || (coresScrapped.length > 0 && !coreScrapReady(coreScrap, { destruction: coreDestroy, note: reason }))}
                         onClick={() => submit.mutate()}
                     >
                         Short-close

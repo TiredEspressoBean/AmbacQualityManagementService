@@ -49,6 +49,9 @@ import { schemas } from "@/lib/api/generated"
 import type { Schema } from "@/lib/api/types"
 import { isFieldRequired } from "@/lib/zod-config"
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import {
+    CoreScrapFields, coreScrapBody, coreScrapReady, emptyCoreScrap, type CoreScrapValue,
+} from "@/components/reman/CoreScrapFields";
 
 // Use generated schema - error messages handled by global error map
 const formSchema = schemas.QuarantineDispositionRequest.pick({
@@ -240,6 +243,11 @@ export default function EditDispositionFormPage() {
 
     const { control, handleSubmit, formState: { isSubmitting }, watch } = form
     const watchDispositionType = watch("disposition_type")
+    // Scrapping a core whose order requires destruction records how (user ruling
+    // 2026-12-15); a disposition's scrap is a nonconformance, so no reason picker.
+    const [coreScrap, setCoreScrap] = useState<CoreScrapValue>(emptyCoreScrap)
+    const askDestruction = watchDispositionType === "SCRAP"
+        && watchDispositionType !== disposition?.disposition_type && !!disposition?.core_destroy_required
     const showCustomerApproval = watchDispositionType === "USE_AS_IS" || watchDispositionType === "REPAIR"
     // What a decision rests on doesn't change after it (the server refuses it): the
     // concession, unless a new decision is being made with its own.
@@ -317,6 +325,7 @@ export default function EditDispositionFormPage() {
             disposition_type: dispositionType,
             customer_approval_reference: values.customer_approval_reference || undefined,
             customer_approval_date: values.customer_approval_date || undefined,
+            ...(askDestruction ? coreScrapBody(coreScrap, { category: false, destruction: true }) : {}),
             ...(note ? { notes: note } : {}),
             ...(cosign ? { cosign_email: cosign.email, cosign_password: cosign.password } : {}),
         }, { params: { id: dispositionId! }, headers: csrf() })
@@ -331,6 +340,10 @@ export default function EditDispositionFormPage() {
         const changing = !!values.disposition_type
             && values.disposition_type !== disposition?.disposition_type
         if (changing && values.disposition_type === "SCRAP") {
+            if (askDestruction && !coreScrapReady(coreScrap, { category: false, destruction: true })) {
+                toast.error("Record how the unit was destroyed — its order requires it.")
+                return
+            }
             setDecisionGate({ values, kind: "scrap" })
             return
         }
@@ -639,6 +652,11 @@ export default function EditDispositionFormPage() {
                                                     </div>
                                                 )}
                                             </div>
+                                        )}
+
+                                        {askDestruction && (
+                                            <CoreScrapFields value={coreScrap} onChange={setCoreScrap}
+                                                             category={false} destruction idPrefix="disposition-destroy" />
                                         )}
 
                                         {/* Resolution Notes */}

@@ -100,6 +100,7 @@ def split_part_from_lot(
     user: "User",
     rework_target_step: "Steps | None" = None,
     notes: str = "",
+    core_scrap: dict | None = None,
 ) -> SplitResult:
     """Mark `part` as split from its WO cohort. Authorization is enforced at the
     viewset (TenantModelPermissions → change_parts); this service takes `user` for
@@ -154,7 +155,7 @@ def split_part_from_lot(
             if reason == PartSplitReason.SCRAP and part.part_status != PartsStatus.SCRAPPED:
                 part.lot_split_reason = PartSplitReason.SCRAP
                 part.save(update_fields=['lot_split_reason'])
-                _scrap_split_part(part)
+                _scrap_split_part(part, core_scrap, user)
             # REWORK of a part already off its lot: it isn't split again, but it still
             # goes to the rework step — reported "already split" and never moved, it was
             # stranded while its NCR said rework (inventory hunt 2026-12-08 #3).
@@ -205,7 +206,7 @@ def split_part_from_lot(
         if reason == PartSplitReason.SCRAP:
             # A scrapped part is terminal: SCRAPPED, excluded from scheduling, never
             # rejoins — through the same guards and consequences as any scrap.
-            _scrap_split_part(part)
+            _scrap_split_part(part, core_scrap, user)
 
         logger.info(
             "Part %s split from cohort (reason=%s, moved_to=%s, by=%s)",
@@ -236,7 +237,7 @@ def split_part_from_lot(
     )
 
 
-def _scrap_split_part(part) -> None:
+def _scrap_split_part(part, core_scrap: dict | None = None, user=None) -> None:
     """Scrap a part split from its lot as any scrap does (parts.bulk_set_status,
     disposition): refused while its disposition is open (that decision is QA's) or once
     it has ended (completed, shipped); the visit it was on ends, so it leaves the step's
@@ -252,7 +253,8 @@ def _scrap_split_part(part) -> None:
     if _blocks_terminal_exit(part.part_status, PartsStatus.SCRAPPED, False):
         raise ValidationError(f"{part.ERP_id} is {part.get_part_status_display().lower()}; it can't be scrapped.")
     # A core is scrapped by its stage, which its part follows and which ends its visit.
-    if scrap_if_core(part, reason="scrapped from its lot"):
+    # A core says why ({'category', 'destruction'}), as every core scrap does (12/15).
+    if scrap_if_core(part, reason="scrapped from its lot", user=user, core_scrap=core_scrap):
         return
     # The one way a unit leaves the work (services/mes/part_status.end_unit): its visit
     # ends, its lot is offered the move it was waiting on, its order completes if it was

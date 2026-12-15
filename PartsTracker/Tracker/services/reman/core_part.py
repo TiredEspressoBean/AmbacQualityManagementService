@@ -166,7 +166,8 @@ def move_core(core, *, work_order=..., step=..., user=None, reason: str = '') ->
 # core, carry on"; for a core the change is made to the STAGE, and the part follows.
 # ---------------------------------------------------------------------------------------
 
-def scrap_if_core(part, *, reason: str = '', disposition=None, user=None) -> bool:
+def scrap_if_core(part, *, reason: str = '', disposition=None, user=None,
+                  core_scrap: dict | None = None) -> bool:
     """Scrap `part` as a core if it plays one — a stage change — and return True.
 
     Returns False for an ordinary part; the caller then writes SCRAPPED itself. Call it
@@ -174,9 +175,10 @@ def scrap_if_core(part, *, reason: str = '', disposition=None, user=None) -> boo
     scrapped unit.
 
     A SCRAP `disposition` scraps it as a nonconformance (its NCR linked) — the one way a
-    rebuilt unit is scrapped. Any other generic path (a part scrapped by hand, from its
-    lot, at short-close) is a direct scrap with its reason as the note (category OTHER),
-    refused for a rebuilt unit (scrap_core).
+    rebuilt unit is scrapped. Any other generic path (a part scrapped by hand, at
+    short-close, a stranded part on a new process version) is a direct scrap: its
+    `core_scrap` says why — {'category', 'destruction'} — as the core's own Scrap does
+    (user ruling 2026-12-15: no silent OTHER), with the path's reason as the note.
     """
     from Tracker.services.reman.core import scrap_core
     from Tracker.services.reman.core_steps import core_of
@@ -185,10 +187,13 @@ def scrap_if_core(part, *, reason: str = '', disposition=None, user=None) -> boo
     if core is None:
         return False
     if core.status != 'SCRAPPED':
+        cs = core_scrap or {}
         if disposition is not None:
-            scrap_core(core, reason=reason, by_disposition=True, ncr=disposition.ncr, user=user)
+            scrap_core(core, reason=reason, by_disposition=True, ncr=disposition.ncr, user=user,
+                       destruction=cs.get('destruction'))
         else:
-            scrap_core(core, reason=reason, category='OTHER', user=user)
+            scrap_core(core, reason=reason, category=cs.get('category') or '', user=user,
+                       destruction=cs.get('destruction'))
     return True
 
 

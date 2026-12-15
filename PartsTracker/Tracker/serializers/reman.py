@@ -334,19 +334,55 @@ class CoreListSerializer(SecureModelMixin):
         return sum(1 for s in plan.slots if s.needs_decision and not s.is_overridden)
 
 
+# The scrap reasons a person chooses; NONCONFORMANCE and CONTRACT_DESTRUCTION are the
+# system's (services/reman/core.scrap_core).
+CHOOSABLE_SCRAP_REASONS = [c for c in Core.SCRAP_REASON_CHOICES
+                           if c[0] not in ('NONCONFORMANCE', 'CONTRACT_DESTRUCTION')]
+
+
 class CoreScrapSerializer(serializers.Serializer):
     """Scrapping a core: why (a category, and a note), and — for a unit its order
     requires destroyed — the destruction record. The category is ignored there, and
     on a unit its customer released for destruction it is set to CONTRACT_DESTRUCTION."""
     category = serializers.ChoiceField(
-        choices=[c for c in Core.SCRAP_REASON_CHOICES
-                 if c[0] not in ('NONCONFORMANCE', 'CONTRACT_DESTRUCTION')],
-        required=False, allow_blank=True, default='')
+        choices=CHOOSABLE_SCRAP_REASONS, required=False, allow_blank=True, default='')
     note = serializers.CharField(required=False, allow_blank=True, default="")
     destruction_method = serializers.ChoiceField(
         choices=Core.DESTRUCTION_METHOD_CHOICES, required=False, allow_blank=True, default='')
     destroyed_on = serializers.DateField(required=False, allow_null=True, default=None)
     destruction_witness = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+def core_scrap_fields() -> dict:
+    """The optional fields a generic scrap (parts Scrap…, short-close, a disposition)
+    takes for a core among what it scraps: why, and how it was destroyed on an order that
+    requires it (user ruling 2026-12-15) — named as the core's own Scrap names them."""
+    return {
+        'scrap_reason_category': serializers.ChoiceField(
+            choices=CHOOSABLE_SCRAP_REASONS, required=False, allow_blank=True),
+        'destruction_method': serializers.ChoiceField(
+            choices=Core.DESTRUCTION_METHOD_CHOICES, required=False, allow_blank=True),
+        'destroyed_on': serializers.DateField(required=False, allow_null=True),
+        'destruction_witness': serializers.CharField(required=False, allow_blank=True),
+    }
+
+
+class _CoreScrapInput(serializers.Serializer):
+    def get_fields(self):
+        return core_scrap_fields()
+
+
+def core_scrap_input(data) -> dict:
+    """`core_scrap` for the scrap services ({'category', 'destruction'}) from a request
+    body (or one row of it), parsed by core_scrap_fields. Raises a 400 on a bad value."""
+    s = _CoreScrapInput(data={k: data.get(k) for k in core_scrap_fields()
+                              if data.get(k) not in (None, '')})
+    s.is_valid(raise_exception=True)
+    v = s.validated_data
+    method = v.get('destruction_method') or ''
+    return {'category': v.get('scrap_reason_category') or '',
+            'destruction': ({'method': method, 'on': v.get('destroyed_on'),
+                             'witness': v.get('destruction_witness') or ''} if method else None)}
 
 
 class CoreCustomerReleaseSerializer(serializers.Serializer):

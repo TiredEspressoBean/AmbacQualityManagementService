@@ -378,6 +378,7 @@ def _shipped(part) -> dict:
 
 
 def members(ncr) -> list[dict]:
+    from Tracker.services.reman.core import part_needs_destruction
     """What the NCR covers, one row per part (or lot): its latest decision, and whether
     that one still waits for a decision. A failed load's parts that had already moved
     past the step are listed too (held: False), so nothing in the load is hidden — with
@@ -400,6 +401,8 @@ def members(ncr) -> list[dict]:
             'requested': bool(d.disposition_type) and not is_decided(d),
             # A customer's returned unit: what a Return to customer decision can apply to.
             'is_returned_unit': bool(d.part_id and d.part.returned_from_id),
+            # A core whose order requires destruction: its Scrap takes the record.
+            'core_destroy_required': bool(d.part_id) and part_needs_destruction(d.part),
             **_shipped(d.part if d.part_id else None),
         }
         if key in seen:
@@ -421,6 +424,7 @@ def members(ncr) -> list[dict]:
                              'disposition_type': None, 'current_state': None,
                              'awaiting_decision': False, 'held': False, 'requested': False,
                              'is_returned_unit': p.returned_from_id is not None,
+                             'core_destroy_required': part_needs_destruction(p),
                              **_shipped(p)})
     return rows
 
@@ -440,7 +444,8 @@ def undecided(ncr):
 
 @transaction.atomic
 def decide_ncr(ncr, *, disposition_type: str, authorized_by, part_ids=None, disposition_ids=None,
-               notes: str = '', customer_approval: dict | None = None) -> list:
+               notes: str = '', customer_approval: dict | None = None,
+               destruction: dict | None = None) -> list:
     """Decide the NCR for everything still waiting — parts and rejected lot quantities —
     or for the parts in `part_ids` / the decisions in `disposition_ids` (a lot has no
     part, so it's chosen by its decision). A part with two decisions waiting (failed at
@@ -482,7 +487,8 @@ def decide_ncr(ncr, *, disposition_type: str, authorized_by, part_ids=None, disp
     for d in chosen:
         try:
             decide_disposition(d, disposition_type=disposition_type, authorized_by=authorized_by,
-                               notes=notes, customer_approval=customer_approval)
+                               notes=notes, customer_approval=customer_approval,
+                               destruction=destruction)
         except ValueError as e:
             if len(chosen) == 1:
                 raise

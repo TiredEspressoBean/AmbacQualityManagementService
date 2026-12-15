@@ -328,6 +328,21 @@ _OFF_SITE_REFUSED_TYPES = {'SCRAP', 'RETURN_TO_SUPPLIER'}
 # All or nothing: a decision whose consequences fail (a NOT_NONCONFORMANCE close that
 # can't close) must not stay half-applied — decided, part released, record still open.
 @transaction.atomic
+def _record_core_destruction(disposition, destruction, user) -> None:
+    """Before a SCRAP decision's cascade scraps a core on a destroy order: its
+    destruction record, so the scrap the cascade makes meets the one rule
+    (reman.core.record_destruction). Not a core, or no destruction required: nothing."""
+    from Tracker.models import Parts
+    from Tracker.services.reman.core import must_destroy, record_destruction
+    from Tracker.services.reman.core_steps import core_of
+    core = core_of(Parts.objects.get(pk=disposition.part_id))  # tenant-safe: by the disposition's FK
+    if core is not None and core.status != 'SCRAPPED' and must_destroy(core):
+        record_destruction(core, destruction, user)
+
+
+# Atomic: a refusal after the destruction record was written (or the cascade's own)
+# leaves nothing behind, and decide_ncr's per-part refusals each roll back alone.
+@transaction.atomic
 def decide_disposition(
     disposition: QuarantineDisposition,
     *,
@@ -335,8 +350,13 @@ def decide_disposition(
     authorized_by,
     notes: str = '',
     customer_approval: dict | None = None,
+    destruction: dict | None = None,
 ) -> QuarantineDisposition:
     """Authorize and record a disposition decision (its ``disposition_type``).
+
+    ``destruction`` ({method, on, witness}): scrapping a core whose order requires units
+    not returned to be destroyed records how it was destroyed — every scrap of such a
+    unit does, the disposition's too (user ruling 2026-12-15; reman.core.record_destruction).
 
     Choosing rework / repair / scrap / use-as-is / return-to-supplier is the
     authorized act under AS9100 & ISO 9001 8.7 and 21 CFR 820.90: the record must
@@ -398,6 +418,9 @@ def decide_disposition(
     # Return to Supplier is undone the same way: it leaves the part CANCELLED, which
     # outranks every other decision's status, so re-deciding it used to leave the part
     # cancelled (hunt 2026-11-05).
+    if disposition_type == 'SCRAP' and disposition.part_id:
+        _record_core_destruction(disposition, destruction, authorized_by)
+
     unscrap = None
     from Tracker.models import PartsStatus
     # type: (status it left the part in, label, verb, past, a core in that state)

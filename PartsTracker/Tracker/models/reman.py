@@ -406,7 +406,8 @@ class Core(SecureModel):
         if self.status == 'HARVESTED':
             return 'harvested'
         if self.status == 'SCRAPPED':
-            return ('destroyed per contract' if self.scrap_reason_category == 'CONTRACT_DESTRUCTION'
+            # Destroyed when the destruction was recorded, whatever the reason (12/15).
+            return ('destroyed per contract' if self.destruction_method
                     else 'scrapped')
         return 'awaiting harvest or scrap'
 

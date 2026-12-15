@@ -25,6 +25,7 @@ import {
     type MigrationDisposition,
 } from "@/hooks/useChangeControlActions";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
+import { DESTRUCTION_METHODS, SCRAP_NOTE_REQUIRED, SCRAP_REASON_CHOICES } from "@/lib/reman/core-stages";
 import { useAffectedWorkorders, type AffectedWorkorderRow, type StrandedPart, type AvailableStep } from "@/hooks/useAffectedWorkorders";
 import { useTenantContext } from "@/components/tenant-provider";
 import { useApprovalRequestsFor } from "@/hooks/useApprovalRequestsFor";
@@ -267,7 +268,12 @@ function AuthorPlanDialog({
     );
 }
 
-type Resolution = { action: string; target_step_id?: string };
+// A core scrapped here says why, and on a destroy order how it was destroyed (user ruling
+// 2026-12-15) — the fields every core scrap takes.
+type Resolution = {
+    action: string; target_step_id?: string;
+    scrap_reason_category?: string; destruction_method?: string; destroyed_on?: string;
+};
 
 function ImplementDialog({
     open, onOpenChange, pcoId, pending, onSubmit, temporary, extension,
@@ -338,6 +344,10 @@ function ImplementDialog({
     const strandedResolved = strandedParts.every((p) => {
         const res = resolutions[p.part_id];
         if (!res?.action) return false;
+        if (res.action === "SCRAP" && p.is_core) {
+            if (!res.scrap_reason_category || SCRAP_NOTE_REQUIRED.has(res.scrap_reason_category)) return false;
+            if (p.core_destroy_required && !res.destruction_method) return false;
+        }
         return res.action !== "RELOCATE" || !!res.target_step_id;
     });
     const canSubmit = (!needsPicker || selectedIds.size > 0) && strandedResolved;
@@ -462,6 +472,31 @@ function StrandedResolutions({
                                                 <SelectItem value="SCRAP">Scrap</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                        {res?.action === "SCRAP" && p.is_core && (
+                                            <Select
+                                                value={res?.scrap_reason_category ?? ""}
+                                                onValueChange={(v) => onSet(p.part_id, { scrap_reason_category: v })}
+                                            >
+                                                <SelectTrigger className="w-[190px]" aria-label="Core scrap reason"><SelectValue placeholder="Why (core)…" /></SelectTrigger>
+                                                <SelectContent>
+                                                    {/* The ones that need a note aren't offered: this
+                                                        path's note is the system's. */}
+                                                    {SCRAP_REASON_CHOICES.filter((c) => !SCRAP_NOTE_REQUIRED.has(c.value))
+                                                        .map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                        {res?.action === "SCRAP" && p.core_destroy_required && (
+                                            <Select
+                                                value={res?.destruction_method ?? ""}
+                                                onValueChange={(v) => onSet(p.part_id, { destruction_method: v })}
+                                            >
+                                                <SelectTrigger className="w-[170px]" aria-label="Destruction method"><SelectValue placeholder="Destroyed how…" /></SelectTrigger>
+                                                <SelectContent>
+                                                    {DESTRUCTION_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
                                         {res?.action === "RELOCATE" && (
                                             <Select
                                                 value={res?.target_step_id ?? ""}

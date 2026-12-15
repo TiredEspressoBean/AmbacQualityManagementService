@@ -100,6 +100,17 @@ def _latest_approval_request_for(content_object):
 # ProcessChangeRequest viewset
 # ---------------------------------------------------------------------------
 
+
+def _stranded(raw):
+    """Stranded-part resolutions with a scrapped core's reason and destruction record
+    parsed — {'category', 'destruction'}, as every core scrap takes them (user ruling
+    2026-12-15)."""
+    from Tracker.serializers.reman import core_scrap_input
+    if not raw:
+        return None
+    return {pid: ({**r, **core_scrap_input(r)} if isinstance(r, dict) else r)
+            for pid, r in raw.items()}
+
 class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     """CRUD + lifecycle actions for ProcessChangeRequest.
 
@@ -444,7 +455,7 @@ class ProcessChangeRequestViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return Response({'detail': "That work order isn't on this temporary change."},
                             status=400)
         try:
-            return_to_baseline(wo, resolutions=request.data.get('stranded_resolutions') or None,
+            return_to_baseline(wo, resolutions=_stranded(request.data.get('stranded_resolutions')),
                                user=request.user)
         except StrandedPartsNeedResolution as exc:
             return Response({'detail': str(exc), 'stranded': exc.stranded}, status=400)
@@ -644,6 +655,8 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                                     'wo_id': serializers.UUIDField(),
                                     'step_id': serializers.UUIDField(),
                                     'step_name': serializers.CharField(),
+                                    'is_core': serializers.BooleanField(),
+                                    'core_destroy_required': serializers.BooleanField(),
                                 },
                             ),
                         ),
@@ -717,7 +730,7 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                 migration_disposition=payload.validated_data['migration_disposition'],
                 migration_reason=payload.validated_data.get('migration_reason', ''),
                 selected_workorder_ids=payload.validated_data.get('selected_workorder_ids') or None,
-                stranded_resolutions=payload.validated_data.get('stranded_resolutions') or None,
+                stranded_resolutions=_stranded(payload.validated_data.get('stranded_resolutions')),
                 mode=mode,
             )
         except StrandedPartsNeedResolution as exc:

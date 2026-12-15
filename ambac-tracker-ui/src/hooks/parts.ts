@@ -194,7 +194,9 @@ const invalidateAllParts = (queryClient: QueryClient) =>
 // A part's status changes by hand only through its own action, each with a reason
 // (user rulings 2026-11-30): scrap, hold, release, or a lead's correction.
 type PartStatusActionVariables =
-    | { action: "scrap" | "hold" | "release"; ids: string[]; reason: string }
+    | { action: "hold" | "release"; ids: string[]; reason: string }
+    // A core among them: why, and on a destroy order how it was destroyed (CoreScrapFields).
+    | { action: "scrap"; ids: string[]; reason: string; core?: Record<string, unknown> }
     | { action: "correct_status"; ids: string[]; reason: string;
         status: Parameters<typeof api.api_Parts_correct_status_create>[0]["status"] };
 
@@ -294,7 +296,7 @@ export const partStatusActionMutationOptions = (queryClient: QueryClient) =>
             const opts = { headers: csrfHeaders() };
             const body = { ids: v.ids, reason: v.reason };
             switch (v.action) {
-                case "scrap": return api.api_Parts_scrap_create(body, opts);
+                case "scrap": return api.api_Parts_scrap_create({ ...body, ...(v.core ?? {}) }, opts);
                 case "hold": return api.api_Parts_hold_create(body, opts);
                 case "release": return api.api_Parts_release_create(body, opts);
                 case "correct_status": return api.api_Parts_correct_status_create({ ...body, status: v.status }, opts);
