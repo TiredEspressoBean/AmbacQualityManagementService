@@ -416,6 +416,48 @@ def _copy_routing(source: Processes, target: Processes) -> None:
             condition_value=edge.condition_value,
         )
 
+    # The training the process requires is part of what it is (version_links has
+    # TrainingRequirement.process MANAGED — managed here). Nothing copied it, so every
+    # new version and fork dropped it, and the start gate stopped asking for it
+    # (change-control round 4, 4).
+    copy_process_training(source, target)
+
+
+def archive_draft(draft: Processes) -> None:
+    """Archive a dead DRAFT process — its change rejected, cancelled, or replaced by a
+    bring-up — and take the step versions forked only for it off the line: a draft fork
+    doesn't supersede its source, so left current it out-versioned the step in force and
+    the step's history followed the dead draft (change-control round 4, 8). The one rule
+    every place a draft dies calls. No-op for no draft, a draft that isn't DRAFT any more,
+    or one already archived."""
+    if draft is None or draft.status != ProcessStatus.DRAFT or draft.archived:
+        return
+    draft.archived = True
+    draft.is_current_version = False
+    draft.save(update_fields=['archived', 'is_current_version', 'updated_at'])
+    # Forks (a previous version) used by no other live process.
+    step_ids = set(ProcessStep.objects.filter(process=draft, step__previous_version__isnull=False)  # tenant-safe: .objects auto-scopes
+                   .values_list('step_id', flat=True))
+    shared = set(ProcessStep.objects.filter(step_id__in=step_ids, process__archived=False)  # tenant-safe: .objects auto-scopes
+                 .exclude(process=draft).values_list('step_id', flat=True))
+    for step in Steps.objects.filter(pk__in=step_ids - shared, is_current_version=True):  # tenant-safe: .objects auto-scopes
+        step.is_current_version = False
+        step.save(update_fields=['is_current_version', 'updated_at'])
+
+
+def copy_process_training(source: Processes, target: Processes, *, replace: bool = False) -> None:
+    """Copy `source`'s live process-level training requirements onto `target`;
+    `replace` first archives the ones `target` has (a temporary fork taking a draft's)."""
+    from Tracker.models import TrainingRequirement
+    if replace:
+        for row in TrainingRequirement.objects.filter(process=target, archived=False):  # tenant-safe: .objects auto-scopes
+            row.archived = True
+            row.save(update_fields=['archived', 'updated_at'])
+    for row in TrainingRequirement.objects.filter(process=source, archived=False):  # tenant-safe: .objects auto-scopes
+        TrainingRequirement.objects.create(
+            tenant=target.tenant, training_type=row.training_type, min_level=row.min_level,
+            process=target, notes=row.notes)
+
 
 def fork_version_for_deviation(
     process: Processes,

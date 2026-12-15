@@ -298,10 +298,17 @@ def _fork_with_change(version, draft, pcr, *, user):
         version, user=user,
         change_description=(f"{pcr.artifact_number}: temporary change carried onto "
                             f"v{version.version} for its in-flight work orders"))
-    for field in intent.get('process') or {}:
+    from Tracker.services.change_control.diff import _PROCESS_DIFF_FIELDS
+    settings = [f for f in (intent.get('process') or {}) if f in _PROCESS_DIFF_FIELDS]
+    for field in settings:
         setattr(fork, field, getattr(draft, field))
-    if intent.get('process'):
+    if settings:
         fork.save()
+    # The change edits the process's training (a 'training:<type>' entry): the fork
+    # takes the draft's, in place of the copy it was forked with.
+    if any(k.startswith('training:') for k in (intent.get('process') or {})):
+        from Tracker.services.mes.processes import copy_process_training
+        copy_process_training(draft, fork, replace=True)
 
     draft_ps = {str(ps.step.identity_id): ps for ps in draft.process_steps.select_related('step')}
     steps = intent.get('steps', {})

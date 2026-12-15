@@ -49,11 +49,6 @@ class CapaPlanGateTests(TenantTestCase):
         self.assertEqual(resp.status_code, 400, resp.content)
         self.assertIn("approval", resp.content.decode())
 
-    def test_a_rejected_plan_says_so(self):
-        CAPA.objects.filter(pk=self.capa.pk).update(approval_status='REJECTED')  # tenant-safe: fixture
-        self.capa.refresh_from_db()
-        self.assertIn("was rejected", capa_plan_refusal(self.capa))
-
     def test_an_approved_or_unrequired_plan_is_worked(self):
         # Approved; and unrequired — no approval needed at all (approval_required False).
         for required, state in ((True, 'APPROVED'), (False, 'NOT_REQUIRED')):
@@ -103,6 +98,21 @@ class CapaPlanApproverTests(TenantTestCase):
         submit_approval_response(req, jennifer, 'APPROVED')
         capa.refresh_from_db()
         self.assertEqual(capa.approval_status, 'APPROVED')
+
+    def test_a_rejected_plan_holds_the_gate(self):
+        """Through the real cascade: the rejection cleared approval_required, which
+        opened the gate on the rejected plan (change-control hunt round 4, 1)."""
+        from Tracker.models import User, UserRole
+        from Tracker.services.core.approval import submit_approval_response
+        jennifer = User.objects.create_user(username='jen3', password='pw', tenant=self.tenant_a)
+        UserRole.objects.create(user=jennifer, group=self.pm_group)
+        capa = CAPA.objects.create(capa_type='CORRECTIVE', severity='MAJOR', problem_statement="Repeat burr",
+                                   initiated_by=self.maria, assigned_to=self.maria)
+        submit_approval_response(self._request(capa), jennifer, 'REJECTED',
+                                 comments="Root cause not shown")
+        capa.refresh_from_db()
+        self.assertEqual(capa.approval_status, 'REJECTED')
+        self.assertIn("was rejected", capa_plan_refusal(capa) or "")
 
     def test_the_only_approver_self_approves_with_a_justification(self):
         from django.core.exceptions import ValidationError

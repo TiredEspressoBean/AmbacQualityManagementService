@@ -450,8 +450,8 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
 
     Handles content-object types:
     - Documents: sets status/approved_by/approved_at or reverts to DRAFT.
-    - CAPA: sets approval_status/approved_by/approved_at or resets to
-      REJECTED and clears approval_required so re-submission is possible.
+    - CAPA: sets approval_status/approved_by/approved_at, or REJECTED — still
+      required, so the plan gate holds until a new request is approved.
     - Processes: delegates to the model's approve()/reject_approval()
       methods (those models manage their own state machine).
     - ProcessChangeRequest: fires `approve_pcr` (which runs rebase +
@@ -500,9 +500,12 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
             obj.approved_at = request.completed_at
             obj.save(update_fields=['approval_status', 'approved_by', 'approved_at'])
         elif status == Approval_Status_Type.REJECTED:
+            # approval_required stays: a rejected plan still needs one, and the plan gate
+            # (capa_plan_refusal) holds the work until it is approved. Clearing it
+            # opened the gate on a rejection (change-control hunt round 4, 1).
+            # Re-submission reads only the status (request_capa_approval).
             obj.approval_status = 'REJECTED'
-            obj.approval_required = False
-            obj.save(update_fields=['approval_status', 'approval_required'])
+            obj.save(update_fields=['approval_status', 'updated_at'])
 
     elif obj_type == 'LifeTracking' and request.approval_type == 'LIFE_LIMIT_EXTENSION':
         # Approved: the item's hard limit is raised. Rejected: the asked-for limit drops.
@@ -569,12 +572,14 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
                 request.status = Approval_Status_Type.PENDING
                 request.completed_at = None
                 request.save(update_fields=['status', 'completed_at', 'updated_at'])
-            except ValueError:
-                # PCR isn't in a valid state for approval — the
-                # ApprovalRequest decision still records cleanly, but
-                # the downstream transition can't proceed. Log so the
-                # state mismatch is visible in observability, not just
-                # silently dropped.
+            except ValueError as exc:
+                # Still under review: a real refusal (an empty change — round 4, 6). The
+                # answer that completed the request is refused with the reason, rather
+                # than the request reading APPROVED over a change that wasn't.
+                if obj.status in (obj.Status.SUBMITTED, obj.Status.UNDER_REVIEW):
+                    raise ValidationError(str(exc)) from exc
+                # Otherwise a replay over a change that already moved on (the
+                # single-click path approving before its request closes). Logged.
                 logger.exception(
                     "PCR cascade transition failed for AR %s / PCR %s",
                     request.pk, obj.pk,
@@ -590,7 +595,12 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
         if status == Approval_Status_Type.APPROVED:
             try:
                 mark_pco_approved(obj, user=approver)
-            except ValueError:
+            except ValueError as exc:
+                # The order still DRAFT is a real refusal (separation of duties, its
+                # request not approved): say so, rather than leave the request APPROVED
+                # over a draft order (change-control round 4, 7).
+                if obj.status == obj.Status.DRAFT:
+                    raise ValidationError(str(exc)) from exc
                 logger.exception(
                     "PCO cascade transition failed for AR %s / PCO %s",
                     request.pk, obj.pk,
@@ -1016,7 +1026,12 @@ def delegate_approval(response: ApprovalResponse, delegatee, reason: str):
         raise ValidationError(f"{who} asked for this approval; it can't be handed to them.")
     if not delegatee.has_tenant_perm('respond_to_approval', request.tenant):
         raise ValidationError(f"{who} can't approve requests here.")
-    if request.approver_assignments.filter(user=delegatee).exists():
+    # Already on it: assigned, or answered (anything but a withdrawn answer). A hand-off
+    # back to its delegator, or onto someone who already answered, filled the seat with
+    # an earlier answer (change-control hunt round 4, 2c).
+    if (request.approver_assignments.filter(user=delegatee).exists()
+            or request.responses.filter(approver=delegatee)
+               .exclude(decision=ApprovalDecision.WITHDRAWN).exists()):
         raise ValidationError(f"{who} is already an approver on this request.")
 
     original, order, is_required, group_id = _delegators_seat(request, delegator)
@@ -1051,10 +1066,14 @@ def delegations(request) -> dict:
 
 def _delegators_seat(request, delegator):
     """(their assignment or None, stage order, required, group covered) — the seat
-    `delegator` holds on `request`. Named or claimed: their assignment, and the group it
-    covers (recorded, or the stage's group they're a member of). Answering for a group
-    with no assignment (an unclaimed group stage, a parallel group request): that group,
-    at its stage, required. PermissionDenied when they hold none."""
+    `delegator` holds on `request`. Named, role-assigned or claimed: their assignment,
+    and the group it covers — recorded, or the stage's group they're a member of, which
+    their presence covered and which the delegate now covers instead (round 4, 2a: a
+    sole QA Manager's hand-off left the group unclaimed with nobody to claim it).
+    Answering for a group with no assignment: that group, at its stage — required in a
+    sequential stage, optional in a parallel request, where a group member's answer
+    never counted toward ALL_REQUIRED (round 4, 2d: the quorum stays as it was).
+    PermissionDenied when they hold none."""
     from Tracker.models import UserRole
     from Tracker.services.core.approval_stages import FINAL, open_stage
     theirs = set(UserRole.objects.filter(user=delegator)  # tenant-safe: the delegator's own roles
@@ -1062,16 +1081,20 @@ def _delegators_seat(request, delegator):
     mine = request.approver_assignments.filter(user=delegator).first()
     if mine is not None:
         group_id = mine.for_group_id
-        if group_id is None and mine.assignment_source == ApproverAssignmentSource.CLAIMED:
+        if group_id is None:
             ga = (request.group_assignments.filter(group_id__in=theirs,
                                                    sequence_order=mine.sequence_order).first())
             group_id = ga.group_id if ga is not None else None
         return mine, mine.sequence_order, mine.is_required, group_id
-    st = open_stage(request) if request.sequence_type == SequenceTypes.SEQUENTIAL else None
+    sequential = request.sequence_type == SequenceTypes.SEQUENTIAL
+    st = open_stage(request) if sequential else None
     if st is not None and theirs & set(st.group_ids):
         gid = next(g for g in st.group_ids if g in theirs)
         return None, (None if st.order == FINAL else st.order), True, gid
     ga = request.group_assignments.filter(group_id__in=theirs).order_by('sequence_order').first()
     if ga is None:
         raise PermissionDenied("You aren't an approver on this request.")
-    return None, ga.sequence_order, True, ga.group_id
+    # Parallel: optional beside named required approvers, whose answers decide it; required
+    # when nobody else is, or ALL_REQUIRED over no one approved it on the hand-off alone.
+    required = sequential or not request.approver_assignments.filter(is_required=True).exists()
+    return None, ga.sequence_order, required, ga.group_id

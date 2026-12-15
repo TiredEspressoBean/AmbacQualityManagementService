@@ -694,9 +694,40 @@ class RebuildScopePresetSerializer(SecureModelMixin):
             })
         return attrs
 
+    # Retiring a level is not a revision of it.
+    _NON_VERSIONING_FIELDS = frozenset({'archived'})
+
     def update(self, instance, validated_data):
+        """A content edit makes a new version; `archived` saves in place. The codes are
+        a set on the row, out of the scalar update: a change to them is a content change
+        that versions the level, and they're written to the row that comes back.
+
+        This passed the request positionally where `apply_versioned_update` takes
+        `non_versioning_fields` and `default_update` by keyword, so every rebuild-level
+        edit was a TypeError (500) (change-control round 4, 9)."""
         from Tracker.services.core.versioning import apply_versioned_update
-        return apply_versioned_update(instance, validated_data, self.context.get('request'))
+        request = self.context.get('request')
+        version_kwargs = {'user': getattr(request, 'user', None)}
+        codes = validated_data.pop('codes', serializers.empty)
+        codes_changed = codes is not serializers.empty and (
+            {c.pk for c in codes} != set(instance.codes.values_list('pk', flat=True)))
+        if codes_changed and not set(validated_data) - self._NON_VERSIONING_FIELDS:
+            updated = instance.create_new_version(**version_kwargs)
+            if validated_data:
+                updated = super().update(updated, validated_data)
+        else:
+            updated = apply_versioned_update(
+                instance, validated_data,
+                non_versioning_fields=self._NON_VERSIONING_FIELDS,
+                default_update=super().update,
+                version_kwargs=version_kwargs)
+        if codes_changed:
+            updated.codes.set(codes)
+        elif updated.pk != instance.pk:
+            # A new version doesn't carry M2M rows (create_new_version copies fields):
+            # the level keeps its codes.
+            updated.codes.set(instance.codes.all())
+        return updated
 
 
 class RebuildSlotOverrideSerializer(SecureModelMixin):

@@ -501,6 +501,17 @@ class ProcessChangeOrder(BaseChangeOrder):
         on_delete=models.PROTECT,
         related_name='order',
     )
+    # Who wrote the implementation plan (author_pco) — the order's author, whom
+    # separation of duties keeps off its approval. `created_by` is whoever's approval
+    # created the order, on the signature path the request's first approver
+    # (change-control round 4, 7).
+    authored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
 
     draft_process_version = models.ForeignKey(
         'Tracker.Processes',

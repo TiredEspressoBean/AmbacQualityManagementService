@@ -105,9 +105,37 @@ _STEP_DIFF_M2M = ("required_measurements", "required_tooling")
 # Where a step sits on the routing (ProcessStep).
 _PROCESS_STEP_DIFF_FIELDS = ("order", "is_entry_point", "is_exit_point", "auto_advance")
 
+# A measurement a step records (MeasurementDefinition, by its step FK): matched by label
+# across versions, as its rows are forked with the step (change-control round 4, 3a).
+_MEASUREMENT_DIFF_FIELDS = ("type", "unit", "nominal", "upper_tol", "lower_tol", "required",
+                            "spc_enabled", "characteristic_number", "default_equipment_id",
+                            "backup_equipment_id")
+# How the step's measurements are asked for (StepMeasurementRequirement).
+_MEASUREMENT_REQ_DIFF_FIELDS = ("is_mandatory", "sequence", "tolerance_upper_override",
+                                "tolerance_lower_override", "substep_id")
+# A step's decomposed times (StepTiming).
+_TIMING_DIFF_FIELDS = ("setup_minutes", "cycle_time_minutes", "load_unload_per_piece",
+                       "attention_type", "external_setup_minutes", "first_piece_buyoff_minutes")
+# Training a step or process requires (TrainingRequirement) (round 4, 3c).
+_TRAINING_DIFF_FIELDS = ("training_type_id", "min_level")
+# What a substep needs on hand (SubstepResource).
+_RESOURCE_DIFF_FIELDS = ("equipment_type_id", "quantity", "required", "notes")
+
+_BOOKKEEPING = {"id", "tenant_id", "external_id", "archived", "deleted_at", "created_at",
+                "updated_at", "version", "previous_version_id", "is_current_version"}
+
 # Fields that aren't part of the routing: the row's bookkeeping, version chain and
 # owner, the matching key, and who's notified.
 _NOT_ROUTING = {
+    "Substep": _BOOKKEEPING | {"identity_id", "step_id", "source_library_substep_id",
+                               "source_library_version"},
+    "MeasurementDefinition": _BOOKKEEPING | {"step_id", "label"},   # label is the match key
+    "StepMeasurementRequirement": {"id", "step_id", "measurement_id"},
+    "StepTiming": _BOOKKEEPING | {"step_id"},
+    # The target is the step or process being compared; the other targets aren't routing.
+    "TrainingRequirement": _BOOKKEEPING | {"step_id", "process_id", "equipment_type_id",
+                                           "job_role_id", "all_staff", "notes"},
+    "SubstepResource": _BOOKKEEPING | {"substep_id"},
     "Processes": {"id", "tenant_id", "external_id", "archived", "deleted_at", "created_at",
                   "updated_at", "version", "previous_version_id", "is_current_version",
                   "part_type_id", "status", "change_description", "approved_at",
@@ -117,6 +145,54 @@ _NOT_ROUTING = {
               "identity_id", "part_type_id", "material_id", "notification_users"},
     "ProcessStep": {"id", "process_id", "step_id"},
     "StepEdge": {"id", "process_id", "from_step_id", "to_step_id"},
+}
+
+# Every record that points at a routing model is diffed (by its accessor) or listed
+# here with why it isn't part of the routing. test_change_control_r4_1215 fails on a
+# relation in neither, so the next attached record can't slip past review
+# (change-control round 4, 3d).
+_DIFFED_RELATIONS = {
+    "Processes": {"process_steps", "step_edges", "training_requirements"},
+    "Steps": {"measurement_definitions", "stepmeasurementrequirement_set", "requirements",
+              "equipment_affinities", "substeps", "training_requirements", "timing",
+              "process_memberships", "outgoing_edges", "incoming_edges"},
+    "Substep": {"resources", "measurement_requirements"},
+}
+_HISTORY = "what happened at the step: history, not routing"
+_NOT_ROUTING_RELATIONS = {
+    "Processes": {
+        "default_for_disassembly": "the part type's pointer to its process",
+        "change_requests": "the change record itself",
+        "next_versions": "the version chain",
+        "samplingruleset_set": "its own versioned sampling plan, approved on its own",
+        "work_orders": "orders running the process, not its content",
+    },
+    "Steps": {
+        "assembly_installations": _HISTORY, "batch_executions": _HISTORY, "capa_set": _HISTORY,
+        "fpi_records": _HISTORY, "material_stagings": _HISTORY, "material_usages": _HISTORY,
+        "ncrs": _HISTORY, "outside_process_shipments": _HISTORY, "qa_approvals": _HISTORY,
+        "qualityreports_set": _HISTORY, "dispositions": _HISTORY,
+        "severity_states": _HISTORY, "samplingtriggerstate_set": _HISTORY,
+        "scheduled_tasks": _HISTORY, "incoming_executions": _HISTORY, "executions": _HISTORY,
+        "stepgatefiring_set": _HISTORY, "steptransitionlog_set": _HISTORY,
+        "time_entries": _HISTORY,
+        "active_parts": "the parts at the step now",
+        "bom_lines_consumed_here": "the BOM's, changed with the BOM",
+        "sampling_ruleset": "its own versioned sampling plan, approved on its own",
+        "next_versions": "the version chain",
+        "three_d_models": "a versioned product-definition document of its own",
+        "changeovers_from": "the work centre's setup matrix, scheduling configuration",
+        "changeovers_to": "the work centre's setup matrix, scheduling configuration",
+    },
+    "Substep": {
+        "quality_reports": _HISTORY, "sampling_decisions": _HISTORY,
+        "step_execution_measurements": _HISTORY, "completions": _HISTORY,
+        "gate_completions": _HISTORY, "responses": _HISTORY,
+        "next_versions": "the version chain",
+        "translations": "a translation of the substep's text; the text itself is diffed",
+    },
+    "ProcessStep": {},
+    "StepEdge": {},
 }
 
 # An edge's identity: the logical step at each end (Step.identity_id), its type, and
@@ -141,7 +217,8 @@ def compute_process_diff(from_process: "Processes", to_process: "Processes") -> 
         "to_process_id": str(to_process.id),
         "from_version": getattr(from_process, "version", None),
         "to_version": getattr(to_process, "version", None),
-        "process": _diff_scalars(from_process, to_process, _PROCESS_DIFF_FIELDS),
+        "process": {**_diff_scalars(from_process, to_process, _PROCESS_DIFF_FIELDS),
+                    **_diff_training(from_process, to_process)},
         "steps": _diff_steps(from_process, to_process),
         "edges": _diff_edges(from_process, to_process),
         "substeps": _diff_substeps(from_process, to_process),
@@ -211,7 +288,11 @@ def _diff_routing(a, b) -> Dict[str, Dict[str, Any]]:
         return ", ".join(sorted(f.name for f in step.required_tooling.filter(archived=False))) or "none"
 
     def measurements(step):
-        return ", ".join(sorted(m.label for m in step.required_measurements.all())) or "none"
+        # How each is asked for, not just which: mandatory, order, overrides, substep.
+        rows = (step.stepmeasurementrequirement_set.select_related('measurement', 'substep')
+                .order_by('measurement__label', 'sequence'))
+        return "; ".join(_row_text(r.measurement.label, r, _MEASUREMENT_REQ_DIFF_FIELDS)
+                         for r in rows) or "none"
 
     out = {}
     for key, read in (("machines", machines), ("tooling", tooling),
@@ -220,6 +301,56 @@ def _diff_routing(a, b) -> Dict[str, Dict[str, Any]]:
         if va != vb:
             out[key] = {"from": va, "to": vb}
     return out
+
+
+def _row_text(name: str, row, fields: tuple[str, ...]) -> str:
+    """A related row in words for the diff: its name and each field's value. A
+    substep is named by its identity, so a forked substep row reads the same."""
+    def value(f):
+        if f == "substep_id":
+            sub = getattr(row, "substep", None)
+            return str(sub.identity_id) if sub is not None else None
+        return _jsonable(getattr(row, f, None))
+    return f"{name} (" + ", ".join(f"{f.removesuffix('_id')}={value(f)}" for f in fields) + ")"
+
+
+def _diff_rows(prefix: str, rows_a, rows_b, key, fields) -> Dict[str, Dict[str, Any]]:
+    """{'<prefix>:<key>': {from, to}} for each attached row added, removed or changed —
+    rows matched by `key(row)`, compared field by field. Absent reads "none"."""
+    ra = {key(r): _row_text(key(r), r, fields) for r in rows_a}
+    rb = {key(r): _row_text(key(r), r, fields) for r in rows_b}
+    return {f"{prefix}:{k}": {"from": ra.get(k, "none"), "to": rb.get(k, "none")}
+            for k in sorted(set(ra) | set(rb)) if ra.get(k) != rb.get(k)}
+
+
+def _training_rows(owner):
+    return owner.training_requirements.filter(archived=False).select_related('training_type')
+
+
+def _diff_training(a, b) -> Dict[str, Dict[str, Any]]:
+    """The training a step or process requires, by training type (round 4, 3c)."""
+    return _diff_rows("training", _training_rows(a), _training_rows(b),
+                      lambda r: r.training_type.name, ("min_level",))
+
+
+def _diff_attached(a, b) -> Dict[str, Dict[str, Any]]:
+    """What hangs off two versions of a step besides its fields: its measurement
+    definitions (round 4, 3a), its training, and its times."""
+    def defs(step):
+        return step.measurement_definitions.filter(archived=False)
+
+    def timing(step):
+        # No row raises RelatedObjectDoesNotExist, an AttributeError: getattr's default.
+        t = getattr(step, 'timing', None)
+        return [t] if t is not None and not t.archived else []
+
+    ta, tb = timing(a), timing(b)
+    return {
+        **_diff_rows("measurement", defs(a), defs(b), lambda m: m.label,
+                     _MEASUREMENT_DIFF_FIELDS),
+        **_diff_training(a, b),
+        **_diff_rows("timing", ta, tb, lambda t: "times", _TIMING_DIFF_FIELDS),
+    }
 
 
 def _diff_scalars(a, b, fields: tuple[str, ...]) -> Dict[str, Dict[str, Any]]:
@@ -264,7 +395,7 @@ def _diff_steps(from_process: "Processes", to_process: "Processes") -> Dict[str,
             added.append(_step_summary(b))
             continue
         changes = {**_diff_scalars(a, b, _STEP_DIFF_FIELDS), **_diff_gates(a, b),
-                   **_diff_routing(a, b),
+                   **_diff_routing(a, b), **_diff_attached(a, b),
                    **_diff_scalars(from_ps[identity], to_ps[identity], _PROCESS_STEP_DIFF_FIELDS)}
         if changes:
             modified.append({**_step_summary(b), "changes": changes})
@@ -273,7 +404,8 @@ def _diff_steps(from_process: "Processes", to_process: "Processes") -> Dict[str,
         if identity not in to_by_identity:
             removed.append(_step_summary(a))
 
-    return {"added": added, "removed": removed, "modified": modified}
+    return {"added": _by_identity(added), "removed": _by_identity(removed),
+            "modified": _by_identity(modified)}
 
 
 _SUBSTEP_DIFF_FIELDS = (
@@ -286,6 +418,10 @@ _SUBSTEP_DIFF_FIELDS = (
     "allow_not_applicable",
     "scope",
     "expected_duration",
+    # How it's sampled, and whether it seals a load or runs once per lot (round 4, 3b).
+    "sampling_rule_id",
+    "seals_load",
+    "once_per_lot",
 )
 
 
@@ -335,7 +471,17 @@ def _diff_substeps(from_process: "Processes", to_process: "Processes") -> Dict[s
             if a is None:
                 added.append(_substep_summary(b))
                 continue
-            changes = _diff_scalars(a, b, _SUBSTEP_DIFF_FIELDS)
+            changes = {
+                **_diff_scalars(a, b, _SUBSTEP_DIFF_FIELDS),
+                # What it needs on hand, and the measurements it asks for.
+                **_diff_rows("resource", a.resources.filter(archived=False).select_related('equipment_type'),
+                             b.resources.filter(archived=False).select_related('equipment_type'),
+                             lambda r: r.equipment_type.name, _RESOURCE_DIFF_FIELDS),
+                **_diff_rows("measurement", a.measurement_requirements.select_related('measurement'),
+                             b.measurement_requirements.select_related('measurement'),
+                             lambda r: r.measurement.label,
+                             tuple(f for f in _MEASUREMENT_REQ_DIFF_FIELDS if f != "substep_id")),
+            }
             if a.body_blocks != b.body_blocks:
                 changes["body_blocks"] = {"changed": True}
             if changes:
@@ -347,9 +493,9 @@ def _diff_substeps(from_process: "Processes", to_process: "Processes") -> Dict[s
 
         if added or removed or modified:
             result[str(step_identity)] = {
-                "added": added,
-                "removed": removed,
-                "modified": modified,
+                "added": _by_identity(added),
+                "removed": _by_identity(removed),
+                "modified": _by_identity(modified),
             }
 
     return result
@@ -370,9 +516,17 @@ def _diff_edges(from_process: "Processes", to_process: "Processes") -> Dict[str,
     from_edges = {_edge_key(e): e for e in from_process.step_edges.select_related(*related)}
     to_edges = {_edge_key(e): e for e in to_process.step_edges.select_related(*related)}
 
-    added = [_edge_summary(to_edges[k]) for k in to_edges.keys() - from_edges.keys()]
-    removed = [_edge_summary(from_edges[k]) for k in from_edges.keys() - to_edges.keys()]
+    # Sorted: a set difference comes out in hash order, which a restart changes, and a
+    # recomputed diff in a new order read as a changed draft and withdrew the approvals
+    # (change-control round 4, 5).
+    added = [_edge_summary(to_edges[k]) for k in sorted(to_edges.keys() - from_edges.keys(), key=repr)]
+    removed = [_edge_summary(from_edges[k]) for k in sorted(from_edges.keys() - to_edges.keys(), key=repr)]
     return {"added": added, "removed": removed}
+
+
+def _by_identity(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A diff list in a fixed order (round 4, 5): by identity, then id."""
+    return sorted(rows, key=lambda r: (r.get("identity_id", ""), r.get("id", "")))
 
 
 def _step_summary(step) -> Dict[str, Any]:

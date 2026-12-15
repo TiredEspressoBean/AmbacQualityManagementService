@@ -171,13 +171,9 @@ def submit_pcr(
                 pcr.target_process,
                 pcr.draft_process_version,
             )
-            # A change with nothing in it would go through review and implementation
-            # and change nothing. An extension is the exception: it moves a temporary
-            # change's end date and carries no process edit.
-            if pcr.extends_request_id is None and not diff_has_changes(pcr.proposed_change_diff):
-                raise ValueError(
-                    "The draft is the same as the approved routing — there is nothing to "
-                    "review. Make the change in the draft first.")
+            empty = empty_change_refusal(pcr, diff=pcr.proposed_change_diff, doing='review')
+            if empty:
+                raise ValueError(empty)
             update_fields.append('proposed_change_diff')
 
         pcr.submitted_at = timezone.now()
@@ -193,6 +189,30 @@ def submit_pcr(
         )
 
     return approval_request
+
+
+class NothingToApprove(ValueError):
+    """The change's draft is the same as the routing it changes."""
+
+
+def empty_change_refusal(pcr: ProcessChangeRequest, *, diff=None, doing: str = 'approve') -> str | None:
+    """Why `pcr` can't be reviewed or approved because it changes nothing, or None — the
+    one rule submit and approve read (change-control round 4, 6: a draft emptied after
+    submission was approved and implemented, changing nothing). A change with nothing in
+    it would go through review and implementation and change nothing. An extension is
+    the exception: it moves a temporary change's end date and carries no process edit; a
+    legacy text-only change has no draft to compare."""
+    if pcr.extends_request_id is not None or pcr.draft_process_version_id is None:
+        return None
+    if diff is None:
+        diff = compute_process_diff(pcr.target_process, pcr.draft_process_version)
+    if diff_has_changes(diff):
+        return None
+    if doing == 'review':
+        return ("The draft is the same as the approved routing — there is nothing to "
+                "review. Make the change in the draft first.")
+    return (f"{pcr.artifact_number}'s draft is the same as the approved routing — there's "
+            "nothing to approve yet. The author re-makes the change first.")
 
 
 def approve_pcr(
@@ -229,6 +249,9 @@ def approve_pcr(
     stale = pcr_out_of_date(pcr)
     if stale:
         raise PcrOutOfDate(stale)
+    empty = empty_change_refusal(pcr)
+    if empty:
+        raise NothingToApprove(empty)
 
     with transaction.atomic():
         pcr.status = ProcessChangeRequest.Status.APPROVED
@@ -387,19 +410,13 @@ def _archive_attached_draft(draft) -> None:
 
     Keeps the row in place for audit (FKs from any pre-existing
     children still resolve) but flips `archived` + `is_current_version`
-    so live-process pickers stop surfacing it. No-op when there is no
+    so live-process pickers stop surfacing it, and takes its step forks off
+    the line (processes.archive_draft — the one rule). No-op when there is no
     draft or the draft is no longer DRAFT (e.g. PCR cancelled after
     the draft was already promoted by some other path).
     """
-    if draft is None:
-        return
-    if draft.status != ProcessStatus.DRAFT:
-        return
-    if draft.archived:
-        return
-    draft.archived = True
-    draft.is_current_version = False
-    draft.save(update_fields=['archived', 'is_current_version', 'updated_at'])
+    from Tracker.services.mes.processes import archive_draft
+    archive_draft(draft)
 
 
 # ---------------------------------------------------------------------------
@@ -518,7 +535,8 @@ def author_pco(
     update_fields = ['updated_at']
     if implementation_plan is not None:
         pco.implementation_plan = implementation_plan
-        update_fields.append('implementation_plan')
+        pco.authored_by = user
+        update_fields += ['implementation_plan', 'authored_by']
     if effective_date is not None:
         pco.effective_date = effective_date
         update_fields.append('effective_date')
@@ -598,6 +616,14 @@ def approve_pco(
     )
 
 
+def pco_author_id(pco: ProcessChangeOrder):
+    """The order's author: whoever wrote its implementation plan (author_pco), else the
+    change's requester — never `created_by`, which on the signature path is the
+    request's first approver (change-control round 4, 7)."""
+    pcr = pco.request
+    return pco.authored_by_id or pcr.submitted_by_id or pcr.created_by_id
+
+
 def mark_pco_approved(
     pco: ProcessChangeOrder,
     *,
@@ -607,7 +633,7 @@ def mark_pco_approved(
 
     Called when the PCO's ApprovalRequest is fully approved
     (REGULATED mode). Separation-of-duties: the approver `user` must
-    not be the same as `pco.created_by` or the PCO author.
+    not be the order's author (`pco_author`).
 
     Raises:
         ValueError: PCO not in DRAFT, or separation-of-duties violated.
@@ -618,7 +644,7 @@ def mark_pco_approved(
         )
     assert_request_approved(pco)
 
-    if user is not None and pco.created_by_id == getattr(user, 'id', None):
+    if user is not None and pco_author_id(pco) == getattr(user, 'id', None):
         raise ValueError(
             "Separation of duties: the PCO author cannot also be the approver."
         )

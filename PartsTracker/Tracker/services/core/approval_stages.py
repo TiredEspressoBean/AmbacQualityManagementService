@@ -38,6 +38,7 @@ class Stage:
     claimed_ids: list = field(default_factory=list)    # of those, the ones claimed from a group
     group_ids: list = field(default_factory=list)
     covered_ids: list = field(default_factory=list)    # groups a delegated seat covers
+    bound_ids: list = field(default_factory=list)      # users holding a seat for one group
 
 
 def _order(value) -> int:
@@ -55,6 +56,7 @@ def stages(request) -> list[Stage]:
             st.claimed_ids.append(a.user_id)
         if a.for_group_id:
             st.covered_ids.append(a.for_group_id)
+            st.bound_ids.append(a.user_id)
     for g in request.group_assignments.all():
         st = by_order.setdefault(_order(g.sequence_order), Stage(_order(g.sequence_order)))
         st.group_ids.append(g.group_id)
@@ -81,8 +83,10 @@ def _unclaimed_groups(stage: Stage, members: dict) -> list:
     stage — named, or claimed from the group — covers it: they must approve for the
     stage to be done anyway, and a second member would only be asked to sign the same
     stage twice over. So does a seat delegated for the group (its `for_group`): the
-    delegate holds the member's place, not a second one (user ruling 2026-12-10)."""
-    present = set(stage.user_ids)
+    delegate holds the member's place, not a second one (user ruling 2026-12-10) — and
+    only that place: their own membership doesn't also cover another group in the stage,
+    one person filling two seats (round 4, 2b)."""
+    present = set(stage.user_ids) - set(stage.bound_ids)
     return [g for g in stage.group_ids
             if g not in stage.covered_ids and not (members.get(g, set()) & present)]
 

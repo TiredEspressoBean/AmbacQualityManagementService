@@ -740,6 +740,37 @@ def refresh_draft_on_step_part_change(sender, instance, **kwargs):
     _refresh_drafts_for_step(instance.step_id)
 
 
+@receiver([post_save, post_delete], sender='Tracker.MeasurementDefinition')
+@receiver([post_save, post_delete], sender='Tracker.StepMeasurementRequirement')
+@receiver([post_save, post_delete], sender='Tracker.StepTiming')
+@receiver([post_save, post_delete], sender='Tracker.Substep')
+def refresh_draft_on_step_record_change(sender, instance, **kwargs):
+    """What hangs off a step that the diff reads: its measurements and how they're asked
+    for, its times, its substeps (change-control round 4, 3)."""
+    if instance.step_id:
+        _refresh_drafts_for_step(instance.step_id)
+
+
+@receiver([post_save, post_delete], sender='Tracker.SubstepResource')
+def refresh_draft_on_substep_resource_change(sender, instance, **kwargs):
+    """What a substep needs on hand."""
+    from Tracker.models.dwi import Substep
+    # By id, not instance.substep: in a cascade delete the substep may already be gone.
+    step_id = (Substep.objects.filter(pk=instance.substep_id)  # tenant-safe: .objects auto-scopes
+               .values_list('step_id', flat=True).first())
+    if step_id:
+        _refresh_drafts_for_step(step_id)
+
+
+@receiver([post_save, post_delete], sender='Tracker.TrainingRequirement')
+def refresh_draft_on_training_change(sender, instance, **kwargs):
+    """The training a draft's step or the draft process requires."""
+    if instance.step_id:
+        _refresh_drafts_for_step(instance.step_id)
+    if instance.process_id:
+        _refresh_draft(instance.process_id)
+
+
 def refresh_draft_on_tooling_change(sender, instance, action, **kwargs):
     """The tooling a step needs (10b)."""
     if action in ('post_add', 'post_remove', 'post_clear') and hasattr(instance, 'required_tooling'):

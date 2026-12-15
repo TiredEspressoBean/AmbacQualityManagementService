@@ -161,10 +161,9 @@ def bring_pcr_up_to_date(pcr: ProcessChangeRequest, *, user) -> ProcessChangeReq
             current, user=user, allow_multiple_drafts=True, supersede_source=False,
             change_description=(f"{pcr.artifact_number} brought up to date: "
                                 f"v{target.version} → v{current.version}"))
-        if old_draft is not None and old_draft.status == ProcessStatus.DRAFT and not old_draft.archived:
-            old_draft.archived = True
-            old_draft.is_current_version = False
-            old_draft.save(update_fields=['archived', 'is_current_version', 'updated_at'])
+        # The replaced draft dies, and its step forks leave the line (round 4, 8).
+        from Tracker.services.mes.processes import archive_draft
+        archive_draft(old_draft)
 
         pcr.previous_change_diff = previous
         pcr.target_process = current
