@@ -154,6 +154,11 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
             return child, disposition, "PARTIAL"
 
         if not can_reject_whole_lot(user, lot.tenant):
+            # One request at a time: a second opened a second disposition beside the
+            # first, each waiting on the same decision (round 3, 7).
+            if is_whole_lot_request_open(lot):
+                raise ValueError(f"A whole-lot reject of {lot.lot_number} is already "
+                                 "waiting for a decision.")
             # A request, not a decision: hold the whole lot for someone who may decide.
             # Added beside any hold the lot already has (an unqualified supplier, say):
             # it used to overwrite it, and releasing the request lost the other.
@@ -177,26 +182,49 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
         return lot, disposition, "WHOLE_LOT"
 
 
+def _open_report(lot):
+    return (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
+            .order_by("-created_at").first())
+
+
+def is_whole_lot_request_open(lot) -> bool:
+    """A whole-lot reject is waiting on someone who may decide it."""
+    return lot.status == "QUARANTINE" and HOLD_WHOLE_LOT_REJECT_REQUESTED in lot_holds.holds(lot)
+
+
+def _reject_requested_lot(lot, user) -> None:
+    """Reject a lot held on a whole-lot request — the one way, for confirming the request
+    and for deciding its disposition to reject (quality hunt 2 round 3, 5): the holds
+    clear, and the inspection closes as the direct path closes it (report FAIL,
+    receiving execution completed, the lot counted for switching). Moving the lot alone
+    left the report PENDING and the execution IN_PROGRESS (hunt 2026-11-10, N13)."""
+    from Tracker.services.qms import receiving_inspection as ri
+    report = _open_report(lot)
+    lot_holds.clear_holds(lot)  # rejected: the decision supersedes every hold
+    if report is not None:
+        ri.reject(report, user)
+    else:
+        inventory.mark_lot_rejected(lot)
+
+
+def _accept_requested_lot(lot, user) -> None:
+    """Use a lot held on a whole-lot request as is: its holds clear (the decision covers
+    them), it is accepted on the concession, and its inspection closes."""
+    from Tracker.services.qms import receiving_inspection as ri
+    lot_holds.clear_holds(lot)
+    inventory.accept_on_concession(lot)
+    ri._finalize_execution(lot, user)
+
+
 def confirm_whole_lot_reject(lot, user):
     """Someone with `reject_whole_lot` confirms an inspector's whole-lot request."""
     from Tracker.models import QuarantineDisposition
     if not can_reject_whole_lot(user, lot.tenant):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
-    if lot.status != "QUARANTINE" or HOLD_WHOLE_LOT_REJECT_REQUESTED not in lot_holds.holds(lot):
+    if not is_whole_lot_request_open(lot):
         raise ValueError(f"Lot {lot.lot_number} has no whole-lot reject waiting.")
-    from Tracker.services.qms import receiving_inspection as ri
-    report = (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
-              .order_by("-created_at").first())
     with transaction.atomic():
-        lot_holds.clear_holds(lot)  # rejected: the decision supersedes every hold
-        if report is not None:
-            # The whole reject, as the direct path takes it: closes the inspection
-            # (report FAIL, receiving execution completed, the lot counted for
-            # switching). Moving the lot alone left the report PENDING and the
-            # execution IN_PROGRESS (hunt 2026-11-10, N13).
-            ri.reject(report, user)
-        else:
-            inventory.mark_lot_rejected(lot)
+        _reject_requested_lot(lot, user)
         disposition = (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
                        .filter(material_lot=lot).exclude(current_state="CLOSED")
                        .order_by("-created_at").first())
@@ -274,6 +302,16 @@ def apply_disposition_to_lot(disposition) -> None:
     if lot is None or not disposition.disposition_type:
         return
     lot.refresh_from_db()
+    if is_whole_lot_request_open(lot):
+        # Deciding a whole-lot request's disposition IS deciding the request: what
+        # confirming it does, not a lot left held with its inspection open (round 3, 5).
+        decider = disposition.decision_authorized_by
+        if disposition.disposition_type == "USE_AS_IS":
+            _accept_requested_lot(lot, decider)
+            return
+        if disposition.disposition_type in REJECT_DISPOSITIONS:
+            _reject_requested_lot(lot, decider)
+            lot.refresh_from_db()
     if disposition.disposition_type == "USE_AS_IS" and lot.status in ("REJECTED", "QUARANTINE"):
         lot_holds.clear_holds(lot)  # accepted on concession: the decision covers its holds
         inventory.accept_on_concession(lot)

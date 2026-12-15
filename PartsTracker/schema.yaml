@@ -22753,13 +22753,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PartApprovalGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PartApprovalGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PartApprovalGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -38906,13 +38906,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SupplierQualificationGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/SupplierQualificationGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/SupplierQualificationGrantRequestRequest'
+              $ref: '#/components/schemas/ApprovedSourceGrantRequest'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -54050,6 +54050,24 @@ components:
         * `FAI` - First Article (FAI / AS9102)
         * `RECEIVING_ACCEPT_INCOMPLETE` - Accept lot on an unfinished sample
         * `LIFE_LIMIT_EXTENSION` - Life limit extension
+    ApprovedSourceGrantRequest:
+      type: object
+      description: |-
+        Granting a supplier qualification or part approval: parsed here, so the service
+        gets dates and a boolean. The raw strings reached it — '2099-01-01' < date was a 500,
+        and bool('false') granted CONDITIONAL (quality hunt 2 round 3, 3).
+      properties:
+        conditional:
+          type: boolean
+          default: false
+        effective_date:
+          type: string
+          format: date
+          nullable: true
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
     AssemblyRemoveRequest:
       type: object
       description: |-
@@ -72339,20 +72357,6 @@ components:
       properties:
         reason:
           type: string
-    PartApprovalGrantRequestRequest:
-      type: object
-      properties:
-        conditional:
-          type: boolean
-          default: false
-        effective_date:
-          type: string
-          format: date
-          nullable: true
-        expiry_date:
-          type: string
-          format: date
-          nullable: true
     PartApprovalRequest:
       type: object
       description: |-
@@ -89845,20 +89849,6 @@ components:
       properties:
         reason:
           type: string
-    SupplierQualificationGrantRequestRequest:
-      type: object
-      properties:
-        conditional:
-          type: boolean
-          default: false
-        effective_date:
-          type: string
-          format: date
-          nullable: true
-        expiry_date:
-          type: string
-          format: date
-          nullable: true
     SupplierQualificationRequest:
       type: object
       description: |-

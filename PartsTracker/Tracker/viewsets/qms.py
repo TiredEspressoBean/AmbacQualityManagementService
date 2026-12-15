@@ -295,7 +295,7 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
                        disposition_ids=None if everything else (dispositions or []),
                        notes=request.data.get('notes', ''),
                        customer_approval={'reference': request.data.get('customer_approval_reference'),
-                                          'date': request.data.get('customer_approval_date') or None})
+                                          'date': _approval_date(request)})
         except ValueError as e:
             return Response({'detail': str(e), 'code': 'decide_invalid'}, status=status.HTTP_400_BAD_REQUEST)
         ncr.refresh_from_db()
@@ -559,7 +559,7 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
 
         customer_approval = {
             'reference': request.data.get('customer_approval_reference'),
-            'date': request.data.get('customer_approval_date') or None,
+            'date': _approval_date(request),
         }
         try:
             decide_disposition(
@@ -574,6 +574,24 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
                             status=status.HTTP_400_BAD_REQUEST)
 
         return Response(self.get_serializer(disposition).data)
+
+
+def _approval_date(request):
+    """The customer-approval date of a decision, parsed — a raw string went into the
+    DateField, and one that wasn't a date was a 500 on save (sibling of round 3, 3)."""
+    raw = request.data.get('customer_approval_date')
+    if raw in (None, ''):
+        return None
+    return serializers.DateField().run_validation(raw)
+
+
+class ApprovedSourceGrantSerializer(serializers.Serializer):
+    """Granting a supplier qualification or part approval: parsed here, so the service
+    gets dates and a boolean. The raw strings reached it — '2099-01-01' < date was a 500,
+    and bool('false') granted CONDITIONAL (quality hunt 2 round 3, 3)."""
+    conditional = serializers.BooleanField(required=False, default=False)
+    effective_date = serializers.DateField(required=False, allow_null=True, default=None)
+    expiry_date = serializers.DateField(required=False, allow_null=True, default=None)
 
 
 class SupplierQualificationViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
@@ -605,14 +623,7 @@ class SupplierQualificationViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
     # record's own identifying fields — so the generated client rejected
     # {conditional, effective_date, expiry_date} before any request was sent.
     @extend_schema(
-        request=inline_serializer(
-            name='SupplierQualificationGrantRequest',
-            fields={
-                'conditional': serializers.BooleanField(required=False, default=False),
-                'effective_date': serializers.DateField(required=False, allow_null=True),
-                'expiry_date': serializers.DateField(required=False, allow_null=True),
-            },
-        ),
+        request=ApprovedSourceGrantSerializer,
         responses={200: SupplierQualificationSerializer, 400: OpenApiTypes.OBJECT},
     )
     @action(detail=True, methods=['post'], url_path='grant')
@@ -620,13 +631,10 @@ class SupplierQualificationViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         """Grant (approve) a qualification. Body: {conditional?, effective_date?, expiry_date?}."""
         from Tracker.services.qms import supplier_qualification as svc
         qualification = self.get_object()
+        body = ApprovedSourceGrantSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         try:
-            svc.grant(
-                qualification, user=request.user,
-                conditional=bool(request.data.get('conditional', False)),
-                effective_date=request.data.get('effective_date') or None,
-                expiry_date=request.data.get('expiry_date') or None,
-            )
+            svc.grant(qualification, user=request.user, **body.validated_data)
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(qualification).data)
@@ -721,14 +729,7 @@ class PartApprovalViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin,
     # record's own identifying fields — so the generated client rejected
     # {conditional, effective_date, expiry_date} before any request was sent.
     @extend_schema(
-        request=inline_serializer(
-            name='PartApprovalGrantRequest',
-            fields={
-                'conditional': serializers.BooleanField(required=False, default=False),
-                'effective_date': serializers.DateField(required=False, allow_null=True),
-                'expiry_date': serializers.DateField(required=False, allow_null=True),
-            },
-        ),
+        request=ApprovedSourceGrantSerializer,
         responses={200: PartApprovalSerializer, 400: OpenApiTypes.OBJECT},
     )
     @action(detail=True, methods=['post'], url_path='grant')
@@ -736,13 +737,10 @@ class PartApprovalViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin,
         """Grant (approve) a part approval. Body: {conditional?, effective_date?, expiry_date?}."""
         from Tracker.services.qms import part_approval as svc
         approval = self.get_object()
+        body = ApprovedSourceGrantSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
         try:
-            svc.grant(
-                approval, user=request.user,
-                conditional=bool(request.data.get('conditional', False)),
-                effective_date=request.data.get('effective_date') or None,
-                expiry_date=request.data.get('expiry_date') or None,
-            )
+            svc.grant(approval, user=request.user, **body.validated_data)
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(approval).data)

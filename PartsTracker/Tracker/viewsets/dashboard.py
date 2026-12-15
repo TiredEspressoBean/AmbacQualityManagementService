@@ -1075,7 +1075,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             HOLD_WHOLE_LOT_REJECT_REQUESTED, can_reject_whole_lot)
         if can_reject_whole_lot(request.user):
             requested = (self.qs_for_user(MaterialLot)
-                         .filter(archived=False, hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED])
+                         # Still held on it: a decided lot whose hold list kept the code
+                         # isn't waiting on anyone (is_whole_lot_request_open's rule).
+                         .filter(archived=False, status='QUARANTINE',
+                                 hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED])
                          .select_related('supplier').order_by('updated_at'))
             for lot in requested:
                 qty = f"{lot.quantity_remaining.normalize():f} {lot.unit_of_measure}".strip()

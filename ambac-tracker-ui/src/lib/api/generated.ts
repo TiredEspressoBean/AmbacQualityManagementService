@@ -25236,7 +25236,7 @@ const PatchedPartApprovalRequest = z
 const PartApprovalDisqualifyRequestRequest = z
   .object({ reason: z.string() })
   .partial();
-const PartApprovalGrantRequestRequest = z
+const ApprovedSourceGrantRequest = z
   .object({
     conditional: z.boolean().default(false),
     effective_date: z.string().nullable(),
@@ -28907,13 +28907,6 @@ const PatchedSupplierQualificationRequest = z
   .partial();
 const SupplierQualificationDisqualifyRequestRequest = z
   .object({ reason: z.string() })
-  .partial();
-const SupplierQualificationGrantRequestRequest = z
-  .object({
-    conditional: z.boolean().default(false),
-    effective_date: z.string().nullable(),
-    expiry_date: z.string().nullable(),
-  })
   .partial();
 const SupplierQualificationSuspendRequestRequest = z
   .object({ reason: z.string() })
@@ -32638,7 +32631,7 @@ export const schemas = {
   PartApprovalRequest,
   PatchedPartApprovalRequest,
   PartApprovalDisqualifyRequestRequest,
-  PartApprovalGrantRequestRequest,
+  ApprovedSourceGrantRequest,
   PartApprovalSuspendRequestRequest,
   PartApprovalStatus,
   PartTypeLifeLimit,
@@ -33006,7 +32999,6 @@ export const schemas = {
   SupplierQualificationRequest,
   PatchedSupplierQualificationRequest,
   SupplierQualificationDisqualifyRequestRequest,
-  SupplierQualificationGrantRequestRequest,
   SupplierQualificationSuspendRequestRequest,
   QualificationStatus,
   TenantGroup,
@@ -50518,7 +50510,7 @@ delegate to the part-approval service. &#x60;grant&#x60; is gated by the
       {
         name: "body",
         type: "Body",
-        schema: PartApprovalGrantRequestRequest,
+        schema: ApprovedSourceGrantRequest,
       },
       {
         name: "id",
@@ -63020,7 +63012,7 @@ transaction every time.`,
       {
         name: "body",
         type: "Body",
-        schema: SupplierQualificationGrantRequestRequest,
+        schema: ApprovedSourceGrantRequest,
       },
       {
         name: "id",

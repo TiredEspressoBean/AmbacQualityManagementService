@@ -163,4 +163,6 @@ def _hold_lots_at_dock(approval) -> None:
     ruling 2026-12-09; a part approval's suspension, disqualification or expiry left
     them acceptable — Q6)."""
     from Tracker.services.qms.receiving_inspection import hold_supplier_lots_at_dock
-    hold_supplier_lots_at_dock(approval.supplier)
+    # The lapse covers this part type: a hold a person released on another part's lot
+    # stands (user ruling 2026-12-15).
+    hold_supplier_lots_at_dock(approval.supplier, part_type=approval.part_type)

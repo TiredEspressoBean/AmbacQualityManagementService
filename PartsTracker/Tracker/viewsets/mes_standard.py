@@ -1450,7 +1450,10 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
-        report = receiving_inspection.evaluate_lot_acceptance(report)
+        # Re-evaluated only while the lot is under inspection: on a decided lot it re-ran
+        # the verdict under the decision (round 3, 6 sibling). Decided, it reads as stands.
+        if lot.status == 'AWAITING_INSPECTION':
+            report = receiving_inspection.evaluate_lot_acceptance(report)
         results = list(report.measurements.all())
         # The verdict's own count (lot_tally): a hand recount missed the review's bulk
         # tally and a recorded defect, so the DWI stage disagreed with the verdict.

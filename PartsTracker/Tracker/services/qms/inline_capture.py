@@ -293,6 +293,12 @@ def _promote_to_inspection_record(
         from Tracker.services.qms.quality_report import claim_inspection
         claim_inspection(report, recorded_by)
 
+    # A receiving lot takes readings only while it is under inspection — the one rule
+    # the receiving capture reads too (quality hunt 2 round 3, 6).
+    if report.material_lot_id:
+        from Tracker.services.qms.receiving_inspection import assert_recordable
+        assert_recordable(report)
+
     # Capture the report's status BEFORE adding the new measurement so we
     # can detect a PASS/PENDING → FAIL transition.
     prior_status = report.status

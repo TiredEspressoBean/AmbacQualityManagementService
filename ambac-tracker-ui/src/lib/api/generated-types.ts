@@ -22798,6 +22798,19 @@ export interface components {
          */
         ApprovalTypeEnum: "DOCUMENT_RELEASE" | "CAPA_APPROVAL" | "CAPA_CRITICAL" | "CAPA_MAJOR" | "ECO" | "TRAINING_CERT" | "PROCESS_APPROVAL" | "PCR_APPROVAL" | "PCO_APPROVAL" | "PCN_RELEASE" | "PPAP" | "FAI" | "RECEIVING_ACCEPT_INCOMPLETE" | "LIFE_LIMIT_EXTENSION";
         /**
+         * @description Granting a supplier qualification or part approval: parsed here, so the service
+         *     gets dates and a boolean. The raw strings reached it — '2099-01-01' < date was a 500,
+         *     and bool('false') granted CONDITIONAL (quality hunt 2 round 3, 3).
+         */
+        ApprovedSourceGrantRequest: {
+            /** @default false */
+            conditional: boolean;
+            /** Format: date */
+            effective_date?: string | null;
+            /** Format: date */
+            expiry_date?: string | null;
+        };
+        /**
          * @description Taking a component back out of the unit — fitted by mistake, or the wrong one.
          *     The reason is kept on the usage (Corrections #23).
          */
@@ -31762,14 +31775,6 @@ export interface components {
         };
         PartApprovalDisqualifyRequestRequest: {
             reason?: string;
-        };
-        PartApprovalGrantRequestRequest: {
-            /** @default false */
-            conditional: boolean;
-            /** Format: date */
-            effective_date?: string | null;
-            /** Format: date */
-            expiry_date?: string | null;
         };
         /**
          * @description Base serializer for SecureModel instances.
@@ -40834,14 +40839,6 @@ export interface components {
         };
         SupplierQualificationDisqualifyRequestRequest: {
             reason?: string;
-        };
-        SupplierQualificationGrantRequestRequest: {
-            /** @default false */
-            conditional: boolean;
-            /** Format: date */
-            effective_date?: string | null;
-            /** Format: date */
-            expiry_date?: string | null;
         };
         /**
          * @description Base serializer for SecureModel instances.
@@ -60516,9 +60513,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PartApprovalGrantRequestRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PartApprovalGrantRequestRequest"];
-                "multipart/form-data": components["schemas"]["PartApprovalGrantRequestRequest"];
+                "application/json": components["schemas"]["ApprovedSourceGrantRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApprovedSourceGrantRequest"];
+                "multipart/form-data": components["schemas"]["ApprovedSourceGrantRequest"];
             };
         };
         responses: {
@@ -71703,9 +71700,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["SupplierQualificationGrantRequestRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["SupplierQualificationGrantRequestRequest"];
-                "multipart/form-data": components["schemas"]["SupplierQualificationGrantRequestRequest"];
+                "application/json": components["schemas"]["ApprovedSourceGrantRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApprovedSourceGrantRequest"];
+                "multipart/form-data": components["schemas"]["ApprovedSourceGrantRequest"];
             };
         };
         responses: {

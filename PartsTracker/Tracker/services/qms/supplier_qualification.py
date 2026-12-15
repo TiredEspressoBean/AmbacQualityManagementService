@@ -180,7 +180,13 @@ def _hold_lots_at_dock(qualification) -> None:
     """Lots from this supplier still at the dock take the unqualified-supplier hold, as
     they would have on receipt (walk 2026-10-20: a suspension left them acceptable)."""
     from Tracker.services.qms.receiving_inspection import hold_supplier_lots_at_dock
-    hold_supplier_lots_at_dock(qualification.supplier)
+    # What the lapse covers, so a hold a person released on another item's lot stands
+    # (user ruling 2026-12-15).
+    scope = qualification.scope_type
+    hold_supplier_lots_at_dock(
+        qualification.supplier,
+        part_type=qualification.part_type if scope == SupplierQualification.SCOPE_PART_TYPE else None,
+        commodity=qualification.scope_label if scope == SupplierQualification.SCOPE_COMMODITY else None)
 
 
 def expire(qualification):

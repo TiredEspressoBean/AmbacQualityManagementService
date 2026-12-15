@@ -118,13 +118,18 @@ def plan_snapshot(step, supplier, sp) -> dict:
     report kept, so a renamed plan or a changed AQL rewrote what the record said. A
     receiving inspection and an outside-process return inspection both keep it."""
     rs = resolve_sampling_ruleset(step, supplier)
-    return {
+    snapshot = {
         "plan": step.name,
         "standard": STANDARD_NAMES.get(sp.strategy, sp.strategy),
         "aql": float(rs.aql) if rs and rs.aql is not None else 1.0,   # as _plan_for reads it
         "inspection_level": sp.inspection_level,
         "severity": sp.severity,
     }
+    if sp.strategy == "Z19" and sp.sample_size < 2:
+        # How _evaluate_variables_lot judges it (round 3, 8).
+        snapshot["note"] = ("A lot of one: Z1.9 needs at least two readings, so the piece "
+                            "is inspected 100% against the spec limits.")
+    return snapshot
 
 
 def sample_plan_for_lot(lot):
@@ -264,30 +269,55 @@ def _source_gates():
             (HOLD_PART_UNAPPROVED, _part_unapproved_for, _held_for_unapproved_part))
 
 
-def hold_supplier_lots_at_dock(supplier) -> list:
+def hold_supplier_lots_at_dock(supplier, *, part_type=None, commodity=None) -> list:
     """The supplier came off the approved list (a qualification or a part approval
     suspended, disqualified or expired): its lots still at the dock (received, awaiting
     inspection, or held at receiving) get the hold receipt would have given them, so QA
     releases each on its merits. Customer-owned lots aren't bought from it — exempt
     (Q5). Stock already accepted or in use is a separate decision and is untouched.
-    Returns the lots held."""
+
+    A hold a person released on a lot stands unless the lapse concerns that lot's own
+    item — `part_type` (a part-type qualification or part approval) or `commodity` (a
+    commodity qualification) (user ruling 2026-12-15): an audit finding on shafts
+    re-held gears QA had accepted on deviation. Returns the lots held."""
     from Tracker.models import MaterialLot
     held = []
     # At the dock: received, awaiting inspection, or already held at receiving for
     # something else (holds are additive, so it keeps this one when the other clears —
     # a lot held on a whole-lot request went back to inspection unheld). Held stock isn't
     # at the dock, whatever held it: accepted / in-use stock is untouched (round-3 #12).
-    for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
-                .our_stock().at_dock().filter(archived=False, supplier=supplier)
-                .select_related("material_type", "material")):
+    # A piece following its delivery isn't a lot of its own: its parent's hold carries it.
+    ids = list(MaterialLot.objects  # tenant-safe: .objects auto-scopes
+               .our_stock().at_dock().deliveries().filter(archived=False, supplier=supplier)
+               .values_list("pk", flat=True))
+    for pk in ids:
+        # Fresh each time: holding one lot moves the pieces that follow it.
+        lot = (MaterialLot.objects.select_related("material_type", "material")  # tenant-safe: .objects auto-scopes
+               .filter(pk=pk).first())
+        if lot is None:
+            continue
         holds = lot_holds.holds(lot)
+        released = set(_released_by_a_person(lot))
+        concerns = _lapse_concerns(lot, part_type, commodity)
         took = False
         for code, _failing, hold_it in _source_gates():
-            if code not in holds:
-                took |= hold_it(lot)
+            if code in holds or (code in released and not concerns):
+                continue
+            took |= hold_it(lot)
         if took:
             held.append(lot)
     return held
+
+
+def _lapse_concerns(lot, part_type, commodity) -> bool:
+    """Whether a lapse of `part_type` / `commodity` concerns `lot`'s own item — a
+    commodity matched as the qualification matches it, ignoring case. With neither named
+    (a special-process qualification, which receipt doesn't gate on) it concerns no
+    lot's item."""
+    if part_type is not None and lot.material_type_id == getattr(part_type, "pk", part_type):
+        return True
+    return bool(commodity and lot.material_id
+                and (lot.material.commodity or "").lower() == commodity.lower())
 
 
 def release_supplier_lots_at_dock(supplier, user=None) -> list:
@@ -299,10 +329,17 @@ def release_supplier_lots_at_dock(supplier, user=None) -> list:
     released."""
     from Tracker.models import MaterialLot
     released = []
-    for lot in (MaterialLot.objects  # tenant-safe: .objects auto-scopes
-                .filter(status="QUARANTINE", archived=False, supplier=supplier)
-                .exclude(hold_reason="")
-                .select_related("material_type", "material")):
+    # Deliveries only: a following piece is released with its parent, and released on
+    # its own it opened an orphan inspection of its own (round 3, 1).
+    ids = list(MaterialLot.objects  # tenant-safe: .objects auto-scopes
+               .filter(status="QUARANTINE", archived=False, supplier=supplier).deliveries()
+               .exclude(hold_reason="").values_list("pk", flat=True))
+    for pk in ids:
+        # Fresh each time: releasing one lot moves the pieces that follow it.
+        lot = (MaterialLot.objects.select_related("material_type", "material")  # tenant-safe: .objects auto-scopes
+               .filter(pk=pk, status="QUARANTINE").first())
+        if lot is None:
+            continue
         holds = lot_holds.holds(lot)
         clear = [code for code, failing, _hold in _source_gates()
                  if code in holds and not failing(lot)]
@@ -494,6 +531,20 @@ def _held_from_stock(lot) -> str | None:
     return lot.held_from if lot.held_from in MaterialLot.ON_HAND_STATUSES else None
 
 
+def remainder_decided_by_partial_reject(lot):
+    """The open receiving report of `lot` when a partial reject decided it — its bad
+    pieces split off into a rejected lot under a disposition on this report — or None.
+    Read off the records, so the remainder's acceptance needs no flag of its own."""
+    from Tracker.models import QuarantineDisposition
+    report = (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
+              .order_by("-created_at").first())
+    if report is None:
+        return None
+    decided = QuarantineDisposition.objects.filter(  # tenant-safe: .objects auto-scopes
+        quality_reports=report, material_lot__parent_lot_id=lot.pk).exists()
+    return report if decided else None
+
+
 def release_from_holds(lot, user, *, to_inspection: bool = False):
     """The lot's last hold has cleared: put it back where it was held from (quality hunt
     2 round 2, Q1). Every path that clears a last hold calls this — a person's release,
@@ -512,6 +563,12 @@ def release_from_holds(lot, user, *, to_inspection: bool = False):
         inventory.restore_after_hold(lot, origin)
     elif to_inspection or receiving_execution(lot) is not None:
         inventory.return_to_inspection(lot)
+        # The remainder of a partial reject, held when it was decided (expired, or the
+        # lot already held): the reject decided it, so it is accepted now — back at a
+        # FAIL inspection it was stranded, accept refusing the failure (round 3, 4).
+        report = remainder_decided_by_partial_reject(lot)
+        if report is not None:
+            accept(report, user, remainder=True)
     else:
         inventory.release_hold(lot)
         route_received_lot(lot, user, waive=_released_by_a_person(lot))
@@ -665,6 +722,20 @@ def record_inspection(report, measurements, user):
     return record_sample_units(report, [unit], user)
 
 
+def assert_recordable(report) -> None:
+    """Readings go on a lot still under inspection. Once it has left — accepted,
+    rejected, held, returned — a reading re-ran the verdict over a decision already
+    taken and flipped the report under it (quality hunt 2 round 3, 6). A FAIL can still
+    be corrected while the lot is under inspection."""
+    if report.material_lot_id is None:
+        raise ValueError("Report is not a receiving inspection (no material_lot).")
+    lot = report.material_lot
+    lot.refresh_from_db(fields=["status"])
+    if lot.status != "AWAITING_INSPECTION":
+        raise ValueError(f"Lot {lot.lot_number} is {lot.get_status_display().lower()}; its "
+                         "inspection is decided, so it takes no more readings.")
+
+
 def record_sample_units(report, units, user):
     """Record measurements for sampled units and evaluate the AQL decision.
 
@@ -680,8 +751,7 @@ def record_sample_units(report, units, user):
     from Tracker.models import MeasurementDefinition
     from Tracker.services.qms.inline_capture import record_sample_reading
 
-    if report.material_lot_id is None:
-        raise ValueError("Report is not a receiving inspection (no material_lot).")
+    assert_recordable(report)
 
     with transaction.atomic():
         _detected_by(report, user)
@@ -698,8 +768,7 @@ def record_sample_units(report, units, user):
 def record_bulk(report, defectives_found, user):
     """Bulk/attribute capture: record the number of defectives found across the
     sample (units not measured individually), then evaluate the AQL decision."""
-    if report.material_lot_id is None:
-        raise ValueError("Report is not a receiving inspection (no material_lot).")
+    assert_recordable(report)
     if defectives_found < 0:
         raise ValueError("defectives_found must be non-negative.")
     with transaction.atomic():
@@ -853,7 +922,18 @@ def _evaluate_variables_lot(report):
     usl = (float(char.nominal) + float(char.upper_tol)) if (char.nominal is not None and char.upper_tol is not None) else None
     lsl = (float(char.nominal) - float(char.lower_tol)) if (char.nominal is not None and char.lower_tol is not None) else None
 
-    if len(values) < max(n, 2) or (usl is None and lsl is None):
+    if usl is None and lsl is None:
+        status = "PENDING"
+    elif n < 2:
+        # A lot of one: s needs two values, so x̄/s vs k can't be computed and the lot sat
+        # PENDING for good. The one piece is the lot — inspected 100% against the spec
+        # limits (round 3, 8; the plan snapshot says so).
+        if len(values) < max(n, 1):
+            status = "PENDING"
+        else:
+            within = all((usl is None or v <= usl) and (lsl is None or v >= lsl) for v in values)
+            status = "PASS" if within else "FAIL"
+    elif len(values) < n:
         status = "PENDING"
     else:
         res = evaluate_variables(values=values, usl=usl, lsl=lsl, k=report.acceptability_constant_k)

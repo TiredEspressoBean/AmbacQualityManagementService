@@ -1787,6 +1787,13 @@ class MaterialLotQuerySet(SecureQuerySet):
     def at_dock(self):
         return self.filter(self.AT_DOCK)
 
+    def deliveries(self):
+        """Lots that take their own decisions: not a piece still following its parent
+        (split off before the decision — the parent's hold, release or verdict carries
+        it). A loop over lots that holds, releases or routes each one reads this, or it
+        acts on the piece twice (quality hunt 2 round 3, 1)."""
+        return self.exclude(follows_parent=True)
+
 
 def _lot_queryset(qs):
     """`qs` (already scoped by its manager) as a MaterialLotQuerySet."""
