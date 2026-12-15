@@ -139,8 +139,8 @@ class DiffCompletenessTests(TenantTestCase):                                    
                 self.assertEqual(listed - rels, set(), "listed but not a relation")
 
     def test_every_field_of_an_attached_record_is_diffed_or_left_out(self):
-        from Tracker.models import (MeasurementDefinition, StepMeasurementRequirement,
-                                    StepTiming, TrainingRequirement)
+        from Tracker.models import (MeasurementDefinition, SamplingRule, SamplingRuleSet,
+                                    StepMeasurementRequirement, StepTiming, TrainingRequirement)
         from Tracker.models.dwi import Substep, SubstepResource
         from Tracker.services.change_control import diff as d
         covered = {Substep: d._SUBSTEP_DIFF_FIELDS + ('body_blocks',),
@@ -148,7 +148,9 @@ class DiffCompletenessTests(TenantTestCase):                                    
                    StepMeasurementRequirement: d._MEASUREMENT_REQ_DIFF_FIELDS,
                    StepTiming: d._TIMING_DIFF_FIELDS,
                    TrainingRequirement: d._TRAINING_DIFF_FIELDS,
-                   SubstepResource: d._RESOURCE_DIFF_FIELDS}
+                   SubstepResource: d._RESOURCE_DIFF_FIELDS,
+                   SamplingRuleSet: d._SAMPLING_DIFF_FIELDS,
+                   SamplingRule: d._SAMPLING_RULE_DIFF_FIELDS}
         for model, diffed in covered.items():
             fields = {f.attname for f in model._meta.concrete_fields}
             left_out = d._NOT_ROUTING[model.__name__]

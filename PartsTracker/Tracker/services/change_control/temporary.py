@@ -309,7 +309,6 @@ def _fork_with_change(version, draft, pcr, *, user):
     if any(k.startswith('training:') for k in (intent.get('process') or {})):
         from Tracker.services.mes.processes import copy_process_training
         copy_process_training(draft, fork, replace=True)
-
     draft_ps = {str(ps.step.identity_id): ps for ps in draft.process_steps.select_related('step')}
     steps = intent.get('steps', {})
     # tenant-safe: every query below is scoped to the new fork (process=fork).

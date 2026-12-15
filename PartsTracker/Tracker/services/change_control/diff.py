@@ -136,6 +136,14 @@ _NOT_ROUTING = {
     "TrainingRequirement": _BOOKKEEPING | {"step_id", "process_id", "equipment_type_id",
                                            "job_role_id", "all_staff", "notes"},
     "SubstepResource": _BOOKKEEPING | {"substep_id"},
+    # Matched by supplier; its owner, name and lifecycle aren't the plan. The fallback
+    # is diffed as its own text beside its main ruleset.
+    "SamplingRuleSet": _BOOKKEEPING | {"part_type_id", "process_id", "step_id", "supplier_id",
+                                       "name", "origin", "active", "supersedes_id",
+                                       "fallback_ruleset_id", "created_by_id", "modified_by_id",
+                                       "is_fallback"},
+    "SamplingRule": _BOOKKEEPING | {"ruleset_id", "created_by_id", "modified_by_id",
+                                    "algorithm_description", "last_validated"},
     "Processes": {"id", "tenant_id", "external_id", "archived", "deleted_at", "created_at",
                   "updated_at", "version", "previous_version_id", "is_current_version",
                   "part_type_id", "status", "change_description", "approved_at",
@@ -153,7 +161,7 @@ _NOT_ROUTING = {
 # (change-control round 4, 3d).
 _DIFFED_RELATIONS = {
     "Processes": {"process_steps", "step_edges", "training_requirements"},
-    "Steps": {"measurement_definitions", "stepmeasurementrequirement_set", "requirements",
+    "Steps": {"measurement_definitions", "stepmeasurementrequirement_set", "requirements", "sampling_ruleset",
               "equipment_affinities", "substeps", "training_requirements", "timing",
               "process_memberships", "outgoing_edges", "incoming_edges"},
     "Substep": {"resources", "measurement_requirements"},
@@ -164,8 +172,8 @@ _NOT_ROUTING_RELATIONS = {
         "default_for_disassembly": "the part type's pointer to its process",
         "change_requests": "the change record itself",
         "next_versions": "the version chain",
-        "samplingruleset_set": "its own versioned sampling plan, approved on its own",
         "work_orders": "orders running the process, not its content",
+        "samplingruleset_set": "every ruleset belongs to a step (required) and is diffed there",
     },
     "Steps": {
         "assembly_installations": _HISTORY, "batch_executions": _HISTORY, "capa_set": _HISTORY,
@@ -178,7 +186,6 @@ _NOT_ROUTING_RELATIONS = {
         "time_entries": _HISTORY,
         "active_parts": "the parts at the step now",
         "bom_lines_consumed_here": "the BOM's, changed with the BOM",
-        "sampling_ruleset": "its own versioned sampling plan, approved on its own",
         "next_versions": "the version chain",
         "three_d_models": "a versioned product-definition document of its own",
         "changeovers_from": "the work centre's setup matrix, scheduling configuration",
@@ -333,6 +340,43 @@ def _diff_training(a, b) -> Dict[str, Dict[str, Any]]:
                       lambda r: r.training_type.name, ("min_level",))
 
 
+# A sampling rule as the diff lists it.
+_SAMPLING_RULE_DIFF_FIELDS = ("rule_type", "value", "order")
+# A sampling ruleset's plan and gate (round 4b); its rules are listed beside them.
+_SAMPLING_DIFF_FIELDS = ("aql", "inspection_level", "severity", "strategy",
+                         "variables_characteristic_id", "fallback_duration", "gate_metric",
+                         "gate_threshold", "gate_window", "gate_window_n", "gate_min_sample",
+                         "gate_actions", "gate_capa_type", "gate_capa_severity",
+                         "gate_approval_template_id")
+
+
+def _sampling_text(rs) -> str:
+    rules = ", ".join(f"{r.rule_type}={r.value}" for r in rs.rules.filter(archived=False).order_by("order"))
+    plan = ", ".join(f"{f.removesuffix('_id')}={_jsonable(getattr(rs, f))}"
+                     for f in _SAMPLING_DIFF_FIELDS if getattr(rs, f) not in (None, "", []))
+    fallback = f"; fallback: {_sampling_text(rs.fallback_ruleset)}" if rs.fallback_ruleset_id else ""
+    return f"rules [{rules}]" + (f"; {plan}" if plan else "") + fallback
+
+
+def _diff_sampling(rows_a, rows_b) -> Dict[str, Dict[str, Any]]:
+    """{'sampling:<supplier or all>': {from, to}} — the rulesets in force (not fallbacks,
+    which ride on their main ruleset), matched by supplier (round 4b: an inspection-
+    frequency change is routing content)."""
+    def key(rs):
+        return rs.supplier.name if rs.supplier_id else "all suppliers"
+    ra = {key(r): _sampling_text(r) for r in rows_a}
+    rb = {key(r): _sampling_text(r) for r in rows_b}
+    return {f"sampling:{k}": {"from": ra.get(k, "none"), "to": rb.get(k, "none")}
+            for k in sorted(set(ra) | set(rb)) if ra.get(k) != rb.get(k)}
+
+
+def _rulesets(**where):
+    from Tracker.models import SamplingRuleSet
+    return (SamplingRuleSet.objects  # tenant-safe: .objects auto-scopes
+            .filter(archived=False, active=True, is_fallback=False, **where)
+            .select_related("supplier", "fallback_ruleset"))
+
+
 def _diff_attached(a, b) -> Dict[str, Dict[str, Any]]:
     """What hangs off two versions of a step besides its fields: its measurement
     definitions (round 4, 3a), its training, and its times."""
@@ -350,6 +394,7 @@ def _diff_attached(a, b) -> Dict[str, Dict[str, Any]]:
                      _MEASUREMENT_DIFF_FIELDS),
         **_diff_training(a, b),
         **_diff_rows("timing", ta, tb, lambda t: "times", _TIMING_DIFF_FIELDS),
+        **_diff_sampling(_rulesets(step=a), _rulesets(step=b)),
     }
 
 

@@ -284,7 +284,16 @@ def create_new_step_version(
                 load_unload_per_piece=src_timing.load_unload_per_piece,
                 attention_type=src_timing.attention_type,
                 external_setup_minutes=src_timing.external_setup_minutes,
+                # Left out, a fork dropped the step's first-piece buy-off time (and the
+                # diff, which reads timing, showed it changed on every edit).
+                first_piece_buyoff_minutes=src_timing.first_piece_buyoff_minutes,
             )
+
+        # --- Child copy 5: measurement definitions and the sampling rulesets in force ---
+        # Every fork, not only the editor's (step_for_draft): a fork made any other way
+        # (the step form, a script) dropped the step's sampling, lost when its change was
+        # implemented (change-control round 4b). The one copy, here.
+        _copy_uncopied_children(step, new_version, process)
 
         # --- Documents (GenericRelation) ---
         # Carried forward automatically by the base
@@ -594,7 +603,8 @@ def _copy_uncopied_children(old: Steps, new: Steps, process: Processes) -> None:
     # tenant-safe: rule sets keyed to one in-tenant step row.
     for rs in SamplingRuleSet.objects.filter(step=old, archived=False, active=True).order_by('is_fallback'):
         copy = _clone(
-            rs, step_id=new.pk, process_id=process.pk, supersedes_id=None, fallback_ruleset_id=None,
+            rs, step_id=new.pk, process_id=process.pk if process is not None else rs.process_id,
+            supersedes_id=None, fallback_ruleset_id=None,
             variables_characteristic_id=(md_map[rs.variables_characteristic_id].pk
                                          if rs.variables_characteristic_id in md_map
                                          else rs.variables_characteristic_id),
@@ -637,5 +647,4 @@ def step_for_draft(step: Steps, process: Processes, *, user=None, change_descrip
             change_description=change_description or f"Draft copy for {process.name} v{process.version}",
             **field_updates,
         )
-        _copy_uncopied_children(step, new, process)
-        return new
+        return new   # carries its definitions and sampling (create_new_step_version)

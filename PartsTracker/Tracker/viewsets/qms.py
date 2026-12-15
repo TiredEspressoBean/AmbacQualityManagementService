@@ -817,6 +817,19 @@ class SamplingRuleSetViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadat
         qs = super().get_queryset()
         return qs
 
+    # Sampling is routing content: an approved version's changes through a process change.
+    def perform_create(self, serializer):
+        _require_ruleset_editable(step=serializer.validated_data.get('step'))
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        _require_ruleset_editable(serializer.instance)
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        _require_ruleset_editable(instance)
+        super().perform_destroy(instance)
+
     @extend_schema(responses={200: inline_serializer(name="SamplingRuleChange", many=True, fields={
         "id": serializers.IntegerField(),
         "timestamp": serializers.DateTimeField(),
@@ -945,6 +958,19 @@ class SamplingRuleViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, 
         qs = super().get_queryset()
         return qs
 
+    # A rule is its ruleset's content: locked with it (_require_ruleset_editable).
+    def perform_create(self, serializer):
+        _require_ruleset_editable(serializer.validated_data.get('ruleset'))
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        _require_ruleset_editable(serializer.instance.ruleset)
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        _require_ruleset_editable(instance.ruleset)
+        super().perform_destroy(instance)
+
     def get_export_queryset(self):
         """The rules of rulesets in force (active) only — drafts and superseded rulesets
         would put two versions of one ruleset in the file."""
@@ -1051,6 +1077,13 @@ def _require_step_content_editable(step):
         raise ValidationError({"step": (
             "This step is part of an approved process version. Open it from a draft of "
             "the process to change it; the draft gets its own copy.")})
+
+
+def _require_ruleset_editable(ruleset=None, *, step=None):
+    """Sampling is routing content (change-control round 4b): a ruleset of a step an
+    approved version uses changes through a process change, on the draft's copy of the
+    step — the ruleset and rule endpoints edited the live version in place."""
+    _require_step_content_editable(ruleset.step if ruleset is not None else step)
 
 
 # Legacy `NotificationPreferenceViewSet` removed — the only path it served

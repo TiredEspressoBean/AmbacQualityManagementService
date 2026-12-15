@@ -762,6 +762,24 @@ def refresh_draft_on_substep_resource_change(sender, instance, **kwargs):
         _refresh_drafts_for_step(step_id)
 
 
+@receiver([post_save, post_delete], sender='Tracker.SamplingRuleSet')
+def refresh_draft_on_ruleset_change(sender, instance, **kwargs):
+    """A draft step's sampling (change-control round 4b)."""
+    if instance.step_id:
+        _refresh_drafts_for_step(instance.step_id)
+
+
+@receiver([post_save, post_delete], sender='Tracker.SamplingRule')
+def refresh_draft_on_rule_change(sender, instance, **kwargs):
+    """One rule of a draft step's ruleset. By id: in a cascade delete the ruleset may be
+    gone."""
+    from Tracker.models import SamplingRuleSet
+    step_id = (SamplingRuleSet.objects.filter(pk=instance.ruleset_id)  # tenant-safe: .objects auto-scopes
+               .values_list('step_id', flat=True).first())
+    if step_id:
+        _refresh_drafts_for_step(step_id)
+
+
 @receiver([post_save, post_delete], sender='Tracker.TrainingRequirement')
 def refresh_draft_on_training_change(sender, instance, **kwargs):
     """The training a draft's step or the draft process requires."""
