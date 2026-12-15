@@ -80,6 +80,36 @@ def raised_codes(core) -> dict:
     return why
 
 
+def owed_codes(core, raised=None) -> set:
+    """The raised codes still owed a pass through their Repair node — the one "done"
+    rule routing, asking, approving, correcting and the paperwork read.
+
+    Once per FINDING (user ruling 2026-12-15): each slot whose finding raises a code
+    gets its own pass, so a second grade-C nozzle after the first was reconditioned is
+    routed again; a code raised by the level sold or ALWAYS is owed once. A code with
+    all its passes done is neither routed nor asked about: since the position rule
+    (batch 33, 13) a done repair was asked again once the unit had passed its
+    pre-approving check — the customer asked about work already done, or the unit sent
+    home "unrepaired" on a decline (reman hunt round 3, 1)."""
+    from collections import Counter
+    from Tracker.models import RepairCode, StepExecution
+    from Tracker.services.reman.rebuild import resolve_rebuild_plan
+    from Tracker.services.reman.scope import raised_by
+    raised = raised_codes(core) if raised is None else raised
+    if not raised or not core.part_id:
+        return set(raised)
+    slots = resolve_rebuild_plan(core).slots
+    owed = {}
+    for code in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
+            code__in=list(raised), is_current_version=True, archived=False):
+        findings = sum(1 for s in slots if s.resolution == code.trigger and raised_by(code, s))
+        owed[code.code] = max(1, findings)
+    passes = Counter(StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
+        part_id=core.part_id, status='COMPLETED', step__repair_code__isnull=False,
+    ).values_list('step__repair_code__code', flat=True))
+    return {c for c in raised if passes[c] < owed.get(c, 1)}
+
+
 def sold_codes(core) -> set:
     """Codes in the rebuild level sold for this core type — bought, so approved."""
     from Tracker.services.reman.scope import default_preset_for
@@ -149,7 +179,8 @@ def codes_needing_approval(core) -> list[str]:
     process = _process_of(core.part) if core.part_id else None
     if process is None:
         return []
-    raised = raised_codes(core)
+    # Only repairs still owed (owed_codes): a done one isn't asked about again.
+    raised = owed_codes(core)
     sold = sold_codes(core)
     offered = set(StepEdge.objects  # tenant-safe: scoped by the process FK
                   .filter(process=process, to_step__repair_code__code__in=list(raised))
@@ -186,7 +217,6 @@ def repair_route(part, step):
         RepairHold: a finding is waiting on a lead, or the repair this unit needs here
             isn't approved for it yet.
     """
-    from Tracker.models import StepExecution
     from Tracker.services.reman.core_steps import core_of
 
     core = core_of(part)
@@ -221,10 +251,9 @@ def repair_route(part, step):
             f"{step.name}. Raise an NCR for it, or a lead dismisses the finding — the unit "
             "can't go on down the line with it unresolved.")
 
-    raised = raised_codes(core)
-    done = set(StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-        part=part, status='COMPLETED', step__repair_code__isnull=False,
-    ).values_list('step__repair_code__code', flat=True))
+    # Owed a pass: once per finding raising it (owed_codes) — a per-code "done" let a
+    # second finding's repair be skipped (user ruling 2026-12-15).
+    owed = owed_codes(core)
     sold = sold_codes(core)
     # The customer declined it (an optional repair): the unit carries on without it.
     declined = set(core.declined_repair_codes or [])
@@ -234,7 +263,7 @@ def repair_route(part, step):
                                        at=step)
     for e in edges:
         rc = e.to_step.repair_code
-        if rc.code not in raised or rc.code in done or rc.code in declined:
+        if rc.code not in owed or rc.code in declined:
             continue
         if is_approved(core, rc.code, e, sold=sold):
             return e.to_step
@@ -324,7 +353,8 @@ def repair_options(part, step) -> dict:
     edges = repair_branches(_process_of(part), step)
     if core is None or not edges:
         return {'branches': [], 'hold': None, 'core_id': None, 'customer_unit': False}
-    raised = raised_codes(core) if core.status == 'IN_REBUILD' else {}
+    # Needed = still owed a pass (owed_codes), not merely raised: a done repair isn't.
+    raised = owed_codes(core) if core.status == 'IN_REBUILD' else set()
     sold = sold_codes(core)
     branches = [{
         'step_id': str(e.to_step_id),

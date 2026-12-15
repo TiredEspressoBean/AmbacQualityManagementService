@@ -28,8 +28,9 @@ function detailOf(err: unknown, fallback: string) {
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Scrap is offered at the stages the unit is still here, to holders of scrap_core. */
-export function canScrapCore(status: string | undefined, has: (perm: string) => boolean): boolean {
-    return isScrappable(status) && has("scrap_core");
+export function canScrapCore(core: { scrappable?: boolean | null } | undefined,
+                             has: (perm: string) => boolean): boolean {
+    return isScrappable(core) && has("scrap_core");
 }
 
 export function ScrapCoreDialog({ core, open, onOpenChange }: DialogProps & {

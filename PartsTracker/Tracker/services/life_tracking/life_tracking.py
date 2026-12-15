@@ -51,9 +51,11 @@ def carried_overrides(obj, definition) -> dict:
         if old is not None:
             if old.hard_limit_override is None or previous.hard_limit != definition.hard_limit:
                 return {}
+            # Who approved it travels with it, as copy_shelf_life carries it (round 3, 7).
             return {'hard_limit_override': old.hard_limit_override,
                     'soft_limit_override': old.soft_limit_override,
-                    'override_reason': old.override_reason}
+                    'override_reason': old.override_reason,
+                    'override_approved_by': old.override_approved_by}
         previous = previous.previous_version
     return {}
 

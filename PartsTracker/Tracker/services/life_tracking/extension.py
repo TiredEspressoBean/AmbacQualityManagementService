@@ -120,17 +120,50 @@ def request_extension(tracking, user, *, hard_limit, reason: str):
     return approval
 
 
+def _current_tracking(tracking):
+    """`(tracking, lapsed)`: the same item's tracking against the current version of its
+    definition — made, at the count carried, where missing — and whether the revision
+    changed the hard limit (an extension decided now lapses). The tracking itself, not
+    lapsed, while its definition is current."""
+    from Tracker.models import LifeTracking
+    from Tracker.services.life_tracking.life_tracking import carried_count, carried_overrides
+    definition = tracking.definition
+    if definition.is_current_version and not definition.archived:
+        return tracking, False
+    current = definition.get_version_history()[-1]
+    if current.pk == definition.pk or not current.is_current_version or current.archived:
+        return tracking, False
+    obj = tracking.tracked_object
+    carried = carried_count(obj, current)
+    now, _ = LifeTracking.for_object(
+        obj, current, accumulated=carried if carried is not None else Decimal(0),
+        **carried_overrides(obj, current))
+    return now, current.hard_limit != definition.hard_limit
+
+
 def decided(tracking, request, approved: bool) -> None:
     """The cascade's call when an extension request is decided: approved, the hard
     limit is raised (approved by the approver, the request keeping who asked);
     otherwise the asked-for limit is dropped and nothing changes."""
-    from Tracker.services.life_tracking.life_tracking import apply_life_override
+    from Tracker.services.life_tracking.life_tracking import amount, apply_life_override
     # The request's content_object may be a copy loaded before the limit was asked
     # for (cached when the approvers were notified): read the row as it is now.
     tracking.refresh_from_db()
     pending = tracking.pending_hard_limit
     tracking.pending_hard_limit = None
     tracking.save(update_fields=['pending_hard_limit', 'updated_at'])
+    # The limit was revised while this waited: it lands on the current version's
+    # tracking of the same item — or lapses, when the revision changed the hard limit
+    # (the carry rule, life_tracking.carried_overrides). It landed on the superseded
+    # tracking nothing reads (reman hunt round 3, 8).
+    tracking, lapsed = _current_tracking(tracking)
+    if approved and pending is not None and lapsed:
+        request.notes = (f"{request.notes}\n" if request.notes else "") + (
+            f"{tracking.definition.name} was revised to "
+            f"{amount(tracking.definition.hard_limit)} before this was decided; the "
+            "extension lapsed. Ask again against the new limit if it's still needed.")
+        request.save(update_fields=['notes'])
+        return
     if approved and pending is not None:
         from Tracker.services.life_tracking.tool_life import plan_capacity_changed
         was_blocked = tracking.is_blocked

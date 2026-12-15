@@ -57090,6 +57090,9 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        scrappable:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -57128,6 +57131,7 @@ components:
       - returned_at
       - returned_by
       - returns_to_customer
+      - scrappable
       - updated_at
       - usable_component_count
       - work_order
@@ -57403,6 +57407,9 @@ components:
           format: uuid
           readOnly: true
           description: The part this core is. Its part_status is derived from `status`.
+        scrappable:
+          type: boolean
+          readOnly: true
       required:
       - condition_grade
       - core_type
@@ -57414,6 +57421,7 @@ components:
       - pending_finding_count
       - rebuild_decisions_open
       - received_date
+      - scrappable
       - usable_component_count
     CoreLot:
       type: object

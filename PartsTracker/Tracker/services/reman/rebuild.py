@@ -134,11 +134,17 @@ def _harvested_by_position(core):
     # THIS unit and still in stock: a repair-and-return customer's own component, which
     # comes back to them (`_own_candidate` offers the part). Planned as a buy, it shipped
     # them someone else's part.
-    from django.db.models import Q
-    from Tracker.models import PartsStatus
+    # Fitted back into THIS unit (INSTALLED, its usage here) it still fills its slot, as a
+    # fitted component of its own does — read "not recovered", the slot planned a buy, a
+    # replace code and a customer ask (reman hunt round 3, 3).
+    from django.db.models import Exists, OuterRef, Q
+    from Tracker.models import AssemblyUsage, PartsStatus
+    fitted_here = Exists(AssemblyUsage.objects.installed().filter(  # tenant-safe: .objects auto-scopes
+        component=OuterRef('component_part'), assembly_id=core.part_id))
     own_reserved = (Q(component_part__reserved_for_core=core)
-                    & Q(component_part__part_status=PartsStatus.IN_STOCK)
-                    & Q(component_part__archived=False))
+                    & Q(component_part__archived=False)
+                    & (Q(component_part__part_status=PartsStatus.IN_STOCK)
+                       | (Q(component_part__part_status=PartsStatus.INSTALLED) & fitted_here)))
     for hc in (core.harvested_components
                .filter(is_scrapped=False, archived=False)
                .filter(Q(component_part__isnull=True) | own_reserved)
@@ -263,6 +269,12 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
     mine = _first_untaken(own.get(key), taken)
     if mine is None and not position:
         mine = _first_untaken(loose.get(ct_id), taken)
+    elif mine is None:
+        # A positioned slot (from the teardown BOM or a reference designator) whose own
+        # position wasn't recorded at teardown: one of this unit's with NO position
+        # recorded can be it — never another position's (reman hunt round 3, 9). It read
+        # "not recovered" and planned a buy for a part sitting on the bench.
+        mine = _first_untaken(own.get((ct_id, '')), taken)
     if mine is not None:
         taken.add(mine.id)
 

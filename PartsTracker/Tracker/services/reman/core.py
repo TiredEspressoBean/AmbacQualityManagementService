@@ -90,10 +90,16 @@ def scrap_core(core: Core, reason: str = '') -> Core:
     the third end state beside rebuild and harvest.
 
     Raises:
-        ValueError: core is already scrapped.
+        ValueError: core is already scrapped, or past where it can be (SCRAPPABLE_STAGES).
     """
     if core.status == 'SCRAPPED':
         raise ValueError("Core is already scrapped")
+    # Gone (returned, shipped, harvested): nothing here to scrap — the one rule the page
+    # reads too (is_scrappable). The API scrapped them (reman hunt round 3, 12).
+    if not is_scrappable(core.status):
+        raise ValueError(
+            f"{core.core_number} is {core.get_status_display().lower()}; it's no longer here "
+            "to scrap.")
     core.status = 'SCRAPPED'
     core.condition_grade = 'SCRAP'
     if reason:
@@ -107,6 +113,17 @@ def scrap_core(core: Core, reason: str = '') -> Core:
 
 
 REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
+# Stages at which the unit is gone — left the building or consumed — with nothing left
+# to scrap. Every other stage is still here: a rebuilt or declined unit found beyond use
+# before it ships is scrapped like any other (by hand, or by a SCRAP disposition through
+# core_part.scrap_if_core). The one rule — the core's serializer exposes it
+# (`scrappable`) so the page offers Scrap where the server takes it (reman hunt round
+# 3, 12: a returned, shipped or harvested core was scrapped through the API).
+GONE_STAGES = ('RETURNED', 'SHIPPED', 'RETURNED_UNREPAIRED', 'HARVESTED', 'SCRAPPED')
+
+
+def is_scrappable(stage: str) -> bool:
+    return bool(stage) and stage not in GONE_STAGES
 
 
 def _field_history(core: Core, field: str):
@@ -152,6 +169,19 @@ def order_its_ending_closed(core):
             f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "
             "a closed order.")
     return wo
+
+
+def order_to_reopen(core, stage: str):
+    """The work order to reopen when `core` goes back to `stage` — the one rule every
+    path that puts a core back to work reads (reopen, a corrected decline, a component
+    removed from a finished unit: reman hunt round 3, 4/5). Back to a working stage: the
+    order its ending closed (order_its_ending_closed; may raise). Back to a stage that is
+    itself an ending (REBUILT, REBUILT_TO_STOCK, DECLINED…): None — the order stays closed
+    with its own completion, and nothing records it reopened."""
+    from Tracker.services.reman.core_part import ENDED_STAGES
+    if stage in ENDED_STAGES:
+        return None
+    return order_its_ending_closed(core)
 
 
 def reopen_order_with(core, wo, user, reason: str) -> None:
@@ -201,7 +231,9 @@ def reopen_core(core: Core, user, reason: str) -> Core:
     earlier = stage_before(core)
     if earlier is None or earlier in REOPENABLE_STAGES:
         raise ValueError("This core's earlier stage isn't on record; it can't be reopened.")
-    wo = order_its_ending_closed(core)
+    # Only a working stage reopens the order (order_to_reopen): back to REBUILT, say, it
+    # was reopened and its completion wiped though nothing was left to do (5).
+    wo = order_to_reopen(core, earlier)
 
     with transaction.atomic():
         RecordEdit.objects.create(

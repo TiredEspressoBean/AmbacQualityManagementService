@@ -94,7 +94,7 @@ function CoreActionsCell({ core }: { core: CoreRow }) {
                 )}
                 {/* Scrap lives on the core's page, which owns the dialog and the reason
                     it records. */}
-                {isScrappable(core.status) && (
+                {isScrappable(core) && (
                     <DropdownMenuItem asChild className="text-destructive">
                         <Link to="/reman/cores/$id" params={{ id: String(core.id) }}>
                             <Trash2 className="mr-2 h-4 w-4" />

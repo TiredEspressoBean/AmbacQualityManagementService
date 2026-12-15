@@ -104,7 +104,7 @@ export function CoreDetailPage() {
     const components = componentsData?.results ?? [];
 
     // The rarer actions, each offered only where its dialog would be accepted.
-    const offerScrap = canScrapCore(core.status, has);
+    const offerScrap = canScrapCore(core, has);
     const moreItems: { key: MoreKey; label: string; icon?: ReactNode }[] = [
         ...(core.status === "RECEIVED"
             ? [{ key: "receipt" as const, label: "Correct receipt…", icon: <PencilLine /> }] : []),

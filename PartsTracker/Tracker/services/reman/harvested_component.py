@@ -42,21 +42,50 @@ def scrap_component(
     user,
     reason: str = '',
 ) -> HarvestedComponent:
-    """Mark a harvested component as scrapped.
+    """Mark a harvested component as scrapped — the one scrap, by hand or by a SCRAP
+    finding (user ruling 2026-12-15; reman hunt round 3, 6). Fitted in a unit still on
+    the floor, it comes out on the as-built with the reason and its slot reopens; the
+    stock part it became is scrapped too; a unit that has gone refuses (raise an RMA).
 
     Raises:
         ValueError: component is already scrapped.
+        ValidationError: it's fitted in a unit that has gone.
     """
+    from django.db import transaction
     if component.is_scrapped:
         raise ValueError("Component already scrapped")
 
-    component.is_scrapped = True
-    component.scrap_reason = reason
-    component.scrapped_at = timezone.now()
-    component.scrapped_by = user
-    component.condition_grade = 'SCRAP'
-    component.save()
+    with transaction.atomic():
+        _scrap_out_of_units(component, user, reason)
+        component.is_scrapped = True
+        component.scrap_reason = reason
+        component.scrapped_at = timezone.now()
+        component.scrapped_by = user
+        component.condition_grade = 'SCRAP'
+        component.save()
     return component
+
+
+def _scrap_out_of_units(component, user, reason: str) -> None:
+    """Out of any unit `component` (or the stock part it became) is fitted in — removed
+    on the as-built record with `reason`, its slot open for a replacement — and that
+    stock part scrapped, never left in stock with a scrapped source. A unit that has gone
+    refuses (remove_assembly_usage's own check). It stayed fitted, and in stock, as
+    though nothing had been found (reman hunt round 2, 7; round 3, 6)."""
+    from Tracker.models import AssemblyUsage, PartsStatus
+    from Tracker.services.mes.assembly_usage import remove_assembly_usage
+    part = component.component_part if component.component_part_id else None
+    usages = [u for u in (
+        fitted_usage(component),
+        AssemblyUsage.objects.installed().filter(component=part).first()  # tenant-safe: .objects auto-scopes
+        if part is not None else None) if u is not None]
+    for usage in usages:
+        remove_assembly_usage(usage, user, reason=reason)   # refuses a unit that has gone
+    if part is not None:
+        part.refresh_from_db()
+        if part.part_status != PartsStatus.SCRAPPED:
+            from Tracker.services.mes.part_status import scrap_part
+            scrap_part(part, reason=reason or "Its harvested component was scrapped", user=user)
 
 
 def accept_component_to_inventory(

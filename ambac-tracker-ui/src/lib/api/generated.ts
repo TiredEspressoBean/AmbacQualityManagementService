@@ -2134,6 +2134,7 @@ export type Core = {
    */
   authorisation_needed: Array<AuthorisationScopeItem>;
   authorisation_answered_at: string | null;
+  scrappable: boolean;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -2252,6 +2253,7 @@ export type CoreList = {
    * The part this core is. Its part_status is derived from `status`.
    */
   part: string;
+  scrappable: boolean;
 };
 export type CoreReleaseInventory = {
   core: Core;
@@ -21439,6 +21441,7 @@ const CoreList = z.object({
   pending_finding_count: z.number().int(),
   rebuild_decisions_open: z.number().int().nullable(),
   part: z.string().uuid(),
+  scrappable: z.boolean(),
 });
 const PaginatedCoreListList = z.object({
   count: z.number().int(),
@@ -21519,6 +21522,7 @@ const Core = z.object({
   awaiting_authorisation: z.array(AuthorisationScopeItem),
   authorisation_needed: z.array(AuthorisationScopeItem),
   authorisation_answered_at: z.string().datetime({ offset: true }).nullable(),
+  scrappable: z.boolean(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),

@@ -485,9 +485,9 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     # 2026-12-09).
     reopen = None
     if approved and not was_approved:
-        from Tracker.services.reman.core import order_its_ending_closed
+        from Tracker.services.reman.core import order_to_reopen
         try:
-            reopen = order_its_ending_closed(core)
+            reopen = order_to_reopen(core, 'IN_REBUILD')
         except ValueError as exc:
             raise ValidationError(str(exc))
 

@@ -53,6 +53,12 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
         # A reserved part may only serve the core it is reserved to — that core, not any
         # unit on its work order (teardown batches mix customers; reman hunt round 2, 14).
         assert_core_allowed(part, core)
+        # A customer's own unit takes only its own parts: the pool lane is closed to it
+        # (rebuild._pool_candidates), and the API reached it anyway (reman hunt round 3, 11).
+        if not core.allows_pooled_harvest and part.reserved_for_core_id != core.id:
+            raise ValidationError(
+                f"{core.core_number} goes back to its customer and is rebuilt with its own "
+                f"components; {part.ERP_id} isn't one of them.")
 
     # One component is in one unit at a time; removing it (AssemblyUsage.remove) frees it.
     fitted = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
@@ -63,6 +69,19 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
         raise ValidationError(
             f"{harvested or part} is already installed in {fitted.assembly}. Remove it "
             "there first.")
+    if part is not None:
+        # Re-read at install: the plan offered it when it was in stock (round 3, 11).
+        from Tracker.models import PartsStatus
+        part.refresh_from_db(fields=['part_status', 'part_type'])
+        if part.part_status != PartsStatus.IN_STOCK:
+            raise ValidationError(
+                f"{part.ERP_id} is {part.get_part_status_display().lower()}, not in stock; it "
+                "can't be fitted.")
+        wanted = bom_line.component_type_id if bom_line is not None else None
+        if wanted and part.part_type_id != wanted:
+            raise ValidationError(
+                f"{part.ERP_id} is a {part.part_type}, not the {bom_line.component_type} this "
+                "slot takes.")
 
     # Through the one install (services/mes/assembly_usage): a stock part goes out of
     # stock as it goes in.

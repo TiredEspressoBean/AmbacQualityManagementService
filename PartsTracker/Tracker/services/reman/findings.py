@@ -91,10 +91,8 @@ def apply_finding(component, *, user, note: str | None = None):
     note = (f"{note or 'Finding applied'} ({_stamp(user)}): grade {old} → {new}. "
             f"{component.proposed_finding}")
     with transaction.atomic():
-        if new == 'SCRAP':
-            # Out of any unit first (the as-built shows it came out), and its stock part
-            # scrapped with it — refused for a unit that has already gone.
-            _scrap_out_of_units(component, user, note)
+        # A SCRAP grade scraps through the one scrap (harvested_component.scrap_component):
+        # out of any unit, its stock part with it, refused for a unit that has gone.
         component.condition_grade = new
         component.condition_notes = f"{component.condition_notes}\n{note}".strip()
         _clear(component)
@@ -104,30 +102,6 @@ def apply_finding(component, *, user, note: str | None = None):
         if new == 'SCRAP' and not component.is_scrapped:
             scrap_component(component, user, reason=note)
     return component
-
-
-def _scrap_out_of_units(component, user, reason: str) -> None:
-    """A SCRAP finding on a component that's fitted, or accepted to stock (user ruling
-    2026-12-15): in a unit still on the floor it comes out — removed on the as-built
-    record with the finding as the reason, its slot open for a replacement — and the
-    stock part it became is scrapped, never left in stock with a scrapped source. A unit
-    that has gone refuses (remove_assembly_usage's own check: raise an RMA). It stayed
-    fitted, and in stock, as though nothing had been found (reman hunt round 2, 7)."""
-    from Tracker.models import AssemblyUsage, PartsStatus
-    from Tracker.services.mes.assembly_usage import remove_assembly_usage
-    from Tracker.services.reman.harvested_component import fitted_usage
-    part = component.component_part if component.component_part_id else None
-    usages = [u for u in (
-        fitted_usage(component),
-        AssemblyUsage.objects.installed().filter(component=part).first()  # tenant-safe: .objects auto-scopes
-        if part is not None else None) if u is not None]
-    for usage in usages:
-        remove_assembly_usage(usage, user, reason=reason)   # refuses a unit that has gone
-    if part is not None:
-        part.refresh_from_db()
-        if part.part_status != PartsStatus.SCRAPPED:
-            from Tracker.services.mes.part_status import scrap_part
-            scrap_part(part, reason=reason, user=user)
 
 
 def dismiss_finding(component, *, user, reason: str):

@@ -24284,6 +24284,7 @@ export interface components {
             readonly authorisation_needed: components["schemas"]["AuthorisationScopeItem"][];
             /** Format: date-time */
             readonly authorisation_answered_at: string | null;
+            readonly scrappable: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -24424,6 +24425,7 @@ export interface components {
              * @description The part this core is. Its part_status is derived from `status`.
              */
             readonly part: string;
+            readonly scrappable: boolean;
         };
         /**
          * @description A bulk core receipt: a MaterialLot of a core type, and how many of its units are

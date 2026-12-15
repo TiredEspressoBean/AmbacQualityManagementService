@@ -78,6 +78,14 @@ class CoreSerializer(SecureModelMixin):
         source='part.order', queryset=Orders.unscoped.all(), required=False, allow_null=True)
     order_number = serializers.CharField(
         source='part.order.order_number', read_only=True, allow_null=True)
+    # Whether the unit is still here to scrap — the server's rule (core.is_scrappable),
+    # which the page reads rather than keeping its own list.
+    scrappable = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_scrappable(self, obj):
+        from Tracker.services.reman.core import is_scrappable
+        return is_scrappable(obj.status)
 
     class Meta:
         model = Core
@@ -99,6 +107,7 @@ class CoreSerializer(SecureModelMixin):
             'awaiting_authorisation', 'authorisation_needed',
             # When the customer's answer was recorded — there is one to correct.
             'authorisation_answered_at',
+            'scrappable',
             'created_at', 'updated_at', 'archived'
         )
         read_only_fields = (
@@ -253,9 +262,17 @@ class CoreListSerializer(SecureModelMixin):
             # The part this core IS, so a list row can open the unit in the operator
             # runtime without a second fetch.
             'part',
+            # Whether the row offers Scrap: the server's rule (core.is_scrappable).
+            'scrappable',
         )
         read_only_fields = ('part',)
 
+    scrappable = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_scrappable(self, obj):
+        from Tracker.services.reman.core import is_scrappable
+        return is_scrappable(obj.status)
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_rebuild_decisions_open(self, obj):

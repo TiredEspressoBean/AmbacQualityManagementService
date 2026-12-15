@@ -44,20 +44,12 @@ export function coreStageShortLabel(stage: string | null | undefined): string {
     return CORE_STAGE_SHORT_LABEL[stage] ?? coreStageLabel(stage);
 }
 
-/** Stages at which the unit is still here to scrap.
- *
- * `scrap_core` accepts any stage but SCRAPPED — a core is as often found beyond use
- * DURING teardown or rebuild as at receipt — but a unit that has already left or been
- * consumed has nothing to scrap. Kept here rather than in a component because both the
- * core's page and the cores list offer the action and must agree.
- */
-export const SCRAPPABLE_STAGES = new Set([
-    "RECEIVED", "IN_DISASSEMBLY", "DISASSEMBLED", "IN_REBUILD", "AWAITING_AUTHORISATION",
-]);
-
-/** Whether the unit can still be scrapped at this stage. */
-export function isScrappable(stage: string | null | undefined): boolean {
-    return !!stage && SCRAPPABLE_STAGES.has(stage);
+/** Whether the unit is still here to scrap — the server's rule (`scrappable` on the core,
+ * from services/reman/core.is_scrappable): a unit that has left or been consumed has
+ * nothing to scrap. Read from the core rather than a list kept here, so the page offers
+ * Scrap exactly where the server takes it. Both the core's page and the cores list ask. */
+export function isScrappable(core: { scrappable?: boolean | null } | null | undefined): boolean {
+    return !!core?.scrappable;
 }
 
 type Variant = "success" | "warning" | "info" | "danger" | "muted";

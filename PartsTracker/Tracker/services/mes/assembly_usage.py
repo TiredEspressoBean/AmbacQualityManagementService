@@ -52,6 +52,16 @@ def remove_assembly_usage(
         raise ValidationError(
             f"{core.core_number} has already gone ({core.get_status_display()}) — its as-built "
             "record stands; raise an RMA to bring it back.")
+    # A finished unit goes back to work: the order its finishing closed reopens with it
+    # (core.order_to_reopen, the rule Reopen core and a corrected decline read) — it was
+    # left in rebuild on a closed order (reman hunt round 3, 4).
+    reopen = None
+    if core is not None and core.status in ('REBUILT', 'REBUILT_TO_STOCK'):
+        from Tracker.services.reman.core import order_to_reopen
+        try:
+            reopen = order_to_reopen(core, 'IN_REBUILD')
+        except ValueError as exc:
+            raise ValidationError(str(exc))
     with transaction.atomic():
         usage.removed_at = timezone.now()
         usage.removed_by = user
@@ -69,6 +79,10 @@ def remove_assembly_usage(
             why = (reason or '').strip().rstrip('.')
             line = (f"{timezone.now():%Y-%m-%d} {who}: back to rebuild — {usage.component or usage.component_harvested} "
                     f"removed{f': {why}' if why else ''}.")
+            if reopen is not None:
+                from Tracker.services.reman.core import reopen_order_with
+                reopen_order_with(core, reopen, user, f"{usage.component or usage.component_harvested} removed"
+                                  f"{f': {why}' if why else ''}")
             core.status = 'IN_REBUILD'
             core.condition_notes = f"{core.condition_notes}\n{line}".strip()
             core.save(update_fields=['status', 'condition_notes', 'updated_at'])

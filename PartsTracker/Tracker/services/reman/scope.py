@@ -176,14 +176,16 @@ def _expected_repairs(core, raised: dict) -> list:
     if preset is not None:
         sold = {c.code for c in preset.codes.filter(archived=False)}
 
-    from Tracker.services.reman.repair_routing import pre_approved_codes
+    from Tracker.services.reman.repair_routing import _main_line_from, pre_approved_codes
     # The one approval rule (repair_routing.pre_approved_codes, R5): a code pre-approved
     # at any check offering it goes ahead there, so routing passes a Repair node reached
     # only through checks where it isn't pre-approved — that node isn't expected.
-    # Where the unit stands: a pre-approving check it has passed approves nothing now.
+    # Where the unit stands: a pre-approving check it has passed approves nothing now —
+    # for needs_approval too, as routing reads it (reman hunt round 3, 10).
     pre = pre_approved_codes(process, set(because_by_code), at=part.step_id)
+    ahead = _main_line_from(process, part.step_id) if part.step_id else None
     by_step: dict = {}
-    reached_pre: set = set()   # Repair nodes with a pre-approved way in
+    reached_pre: set = set()   # Repair nodes with a pre-approved way in, still ahead
     for edge in (StepEdge.objects  # tenant-safe: scoped by the process FK
                  .filter(process=process, to_step__repair_code__code__in=list(because_by_code))
                  .select_related('from_step', 'to_step__repair_code')
@@ -191,10 +193,11 @@ def _expected_repairs(core, raised: dict) -> list:
         step = edge.to_step
         code, because = because_by_code[step.repair_code.code]
         key = str(step.id)
-        if edge.pre_approved:
+        pre_here = edge.pre_approved and (ahead is None or edge.from_step_id in ahead)
+        if pre_here:
             reached_pre.add(key)
         entry = by_step.get(key)
-        ok = edge.pre_approved or code.code in approved or code.code in sold
+        ok = pre_here or code.code in approved or code.code in sold
         if entry is None:
             by_step[key] = ExpectedRepair(
                 step_id=key, step_name=step.name, code=code.code, code_name=code.name,
