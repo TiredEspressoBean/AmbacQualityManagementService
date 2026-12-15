@@ -93,7 +93,7 @@ class RejectRequestBlockerTests(TenantTestCase):
         f._build_fixtures()
         lot = f._make_lot(status="AWAITING_INSPECTION")
         d = make_disposition(tenant=self.tenant_a, material_lot=lot,
-                             disposition_type="RETURN_TO_SUPPLIER")
+                             disposition_type="RETURN_TO_SUPPLIER", decided=False)
         d.refresh_from_db()
         self.assertFalse(d.can_be_completed())
         self.assertTrue(any("decide it from the lot" in b for b in d.get_completion_blockers()),

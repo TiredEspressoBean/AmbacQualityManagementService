@@ -312,11 +312,23 @@ _NCR_HEADER_FIELDS = ('severity', 'description', 'containment_action', 'containm
                       'containment_completed_by', 'containment_performed_by', 'batch_execution')
 
 
-def make_disposition(**fields):
+def make_disposition(*, decided=True, **fields):
     """A disposition fixture under an NCR, as the product makes every one: the NCR given
     (`ncr=`), else a new one. Header kwargs (severity, description, containment_*,
-    batch_execution) go on the NCR."""
+    batch_execution) go on the NCR.
+
+    A material lot's disposition with a type is DECIDED by default — someone authorised
+    it, as every real decision records (lot_reject, decide_disposition). Without an
+    authoriser it is a whole-lot reject request waiting on the lot
+    (QuarantineDisposition.is_decided); pass `decided=False` for one of those."""
     from Tracker.models import NCR, QuarantineDisposition
+    lot = fields.get('material_lot')
+    if (decided and fields.get('disposition_type') and (lot is not None or fields.get('material_lot_id'))
+            and 'decision_authorized_by' not in fields and 'decision_authorized_by_id' not in fields):
+        from django.contrib.auth import get_user_model
+        tenant = fields.get('tenant') or getattr(lot, 'tenant', None)
+        fields['decision_authorized_by'] = (get_user_model().objects.filter(tenant=tenant)
+                                            .order_by('pk').first())
     header = {k: fields.pop(k) for k in _NCR_HEADER_FIELDS if k in fields}
     ncr = fields.pop('ncr', None)
     if ncr is None:
