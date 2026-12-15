@@ -29,6 +29,8 @@ _UNSCHEDULABLE_PART_STATUSES = frozenset({
     'AWAITING_PICKUP', 'CORE_BANKED', 'RMA_CLOSED', 'QUARANTINED',
     # Waiting on someone else's decision, or no longer a unit at all.
     'ON_HOLD', 'DISMANTLED',
+    # Fitted into another unit: consumed, not a unit to schedule.
+    'INSTALLED',
 })
 
 

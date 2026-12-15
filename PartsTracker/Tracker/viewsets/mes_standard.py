@@ -1960,7 +1960,13 @@ class AssemblyUsageViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     ordering = ['-installed_at']
 
     def perform_create(self, serializer):
-        serializer.save(installed_by=self.request.user)
+        # Through the one install (services/mes/assembly_usage): a stock part fitted
+        # here goes out of stock, as on the reman path. A plain save left it IN_STOCK.
+        from Tracker.services.mes.assembly_usage import install_assembly_usage
+        data = dict(serializer.validated_data)
+        data.pop('installed_by', None)
+        tenant = data.pop('tenant', None) or self.tenant
+        serializer.instance = install_assembly_usage(tenant=tenant, user=self.request.user, **data)
 
     @extend_schema(request=AssemblyRemoveSerializer, responses={200: AssemblyUsageSerializer})
     @action(detail=True, methods=['post'])

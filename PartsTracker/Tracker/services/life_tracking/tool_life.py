@@ -86,14 +86,16 @@ def ensure_trackings(equipment) -> list:
     """The item's life trackings, one per definition of its type: created at the count
     carried from an earlier version of the limit, else zero."""
     from Tracker.models import LifeTracking
-    from Tracker.services.life_tracking.life_tracking import carried_count
+    from Tracker.services.life_tracking.life_tracking import carried_count, carried_overrides
     out = []
     for definition in definitions_for(equipment.equipment_type_id):
         tracking = LifeTracking.objects.for_object(equipment).filter(definition=definition).first()  # tenant-safe: .objects auto-scopes
         if tracking is None:
             carried = carried_count(equipment, definition)
             tracking, _ = LifeTracking.for_object(
-                equipment, definition, accumulated=carried if carried is not None else Decimal(0))
+                equipment, definition, accumulated=carried if carried is not None else Decimal(0),
+                # An approved extension carries unless the limit itself was revised.
+                **carried_overrides(equipment, definition))
         out.append(tracking)
     return out
 
@@ -104,10 +106,28 @@ def _trackings(equipment) -> list:
 
 
 def at_hard_limit(equipment) -> list:
-    """Its trackings at the hard limit, against current limits only (a revised limit
-    leaves its old version's tracking behind)."""
-    return [t for t in _trackings(equipment)
-            if t.definition.is_current_version and not t.definition.archived and t.is_blocked]
+    """Its trackings at the hard limit, against current limits only. The current
+    definition's tracking is made first (ensure_trackings, as the reman-cycle gate
+    does): after a revision the old version's tracking was ignored and the new one
+    didn't exist yet, so a worn-out tool read within life (reman hunt round 2, 5)."""
+    return [t for t in ensure_trackings(equipment) if t.is_blocked]
+
+
+def can_run(equipment) -> bool:
+    """A tool that can run: in service and within life — the one rule for authored
+    tools, pools, a captured tool and scheduling capacity. Authored tools were judged on
+    life alone, so one out of service still counted (user ruling 2026-12-15: only
+    in-service tools count)."""
+    return equipment.status == 'IN_SERVICE' and not at_hard_limit(equipment)
+
+
+def _cant_run_text(equipment) -> list[str]:
+    """Why `equipment` can't run, in words (its limits, or its status)."""
+    hits = at_hard_limit(equipment)
+    if hits:
+        return [_limit_text(equipment, t) for t in hits]
+    return [f"{equipment.name} is {equipment.get_status_display().lower()} — return it to "
+            "service first."]
 
 
 def _limit_text(equipment, tracking) -> str:
@@ -153,15 +173,15 @@ def start_refusals(step, execution=None) -> list[tuple]:
 
 
 def _tool_refusals(step, execution=None) -> list[tuple]:
+    # A tool that can run (can_run): in service and within life.
     recorded = visit_tools(execution)
     if recorded:
         tools = {e.id: e for e in recorded}
-        return [(e, _limit_text(e, t)) for e in tools.values() for t in at_hard_limit(e)]
+        return [(e, why) for e in tools.values() if not can_run(e) for why in _cant_run_text(e)]
     authored = {e.id: e for e in authored_tools(step)}
-    limits = {e.id: at_hard_limit(e) for e in authored.values()}
-    if not authored or any(not hits for hits in limits.values()):
+    if not authored or any(can_run(e) for e in authored.values()):
         return []
-    return [(e, _limit_text(e, t)) for e in authored.values() for t in limits[e.id]]
+    return [(e, why) for e in authored.values() for why in _cant_run_text(e)]
 
 
 def pool_items(fixture) -> list:
@@ -182,7 +202,7 @@ def _pool_refusals(step) -> list[tuple]:
     out = []
     for f in step.required_tooling.filter(archived=False, equipment_type__isnull=False):
         items = pool_items(f)
-        if any(e.status == 'IN_SERVICE' and not at_hard_limit(e) for e in items):
+        if any(can_run(e) for e in items):
             continue
         out.append((items[0] if items else None,
                     f"None of {f.name} is usable — every one is out of service or at its life "
@@ -267,21 +287,25 @@ def on_start(execution) -> None:
     used (scheduling review item 10). With a tool already captured, that's the one."""
     if execution.step_id is None:
         return
+    # Counted once per visit: only a tool this start puts on the visit (stamp's created
+    # flag, as capture() counts). A tool already on it was counted when it went on, and
+    # a supervisor's takeover of a running visit re-runs this — it counted every tool
+    # again (reman hunt round 2, 6).
+    put_on = []
     if not visit_tools(execution):
-        usable = [e for e in authored_tools(execution.step) if not at_hard_limit(e)]
-        if usable:
-            stamp(execution, usable[0])
+        usable = [e for e in authored_tools(execution.step) if can_run(e)]
+        if usable and stamp(execution, usable[0]):
+            put_on.append(usable[0])
     # Each tracked pool the step needs (10b): one of its items is in use — the first
     # usable — unless one of that type is already on the visit.
     on_visit_types = {e.equipment_type_id for e in visit_tools(execution)}
     for pool in execution.step.required_tooling.filter(archived=False, equipment_type__isnull=False):
         if pool.equipment_type_id in on_visit_types:
             continue
-        usable = [e for e in pool_items(pool)
-                  if e.status == 'IN_SERVICE' and not at_hard_limit(e)]
-        if usable:
-            stamp(execution, usable[0])
-    for equipment in visit_tools(execution):
+        usable = [e for e in pool_items(pool) if can_run(e)]
+        if usable and stamp(execution, usable[0]):
+            put_on.append(usable[0])
+    for equipment in put_on:
         count_start(execution, equipment)
 
 
@@ -289,9 +313,8 @@ def capture(execution, equipment, role) -> list[str]:
     """A work instruction captured a tool on the visit. Refused at its hard limit; a new
     one is put on the visit and counted. Returns the soft-limit warnings."""
     from django.core.exceptions import ValidationError
-    blocked = at_hard_limit(equipment)
-    if blocked:
-        raise ValidationError(_limit_text(equipment, blocked[0]))
+    if not can_run(equipment):
+        raise ValidationError(_cant_run_text(equipment)[0])
     if execution is not None and stamp(execution, equipment, role):
         count_start(execution, equipment)
     return [f"{equipment.name} is near its life limit ({t.definition.name}: "
@@ -390,6 +413,5 @@ def fixture_capacity(fixture) -> int:
     if fixture.equipment_type_id is None:
         return fixture.quantity
     items = Equipments.objects.filter(  # tenant-safe: .objects auto-scopes
-        equipment_type_id=fixture.equipment_type_id, status='IN_SERVICE', archived=False,
-        is_current_version=True)
-    return sum(1 for e in items if not at_hard_limit(e))
+        equipment_type_id=fixture.equipment_type_id, archived=False, is_current_version=True)
+    return sum(1 for e in items if can_run(e))

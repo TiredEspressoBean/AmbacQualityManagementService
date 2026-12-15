@@ -53,15 +53,26 @@ def retract_capture(completion, user, reason: str) -> None:
                     raise ValidationError(
                         f"{c} is fitted in {fitted.assembly}; remove it there before voiding "
                         "the teardown that recorded it.")
+                # A rebuild finding raised on it since — waiting or applied: it has moved
+                # on from the teardown that recorded it (reman hunt round 2, 11).
+                from Tracker.services.reman.findings import has_moved_on
+                if has_moved_on(c):
+                    raise ValidationError(
+                        f"{c} has a rebuild finding on record since; the teardown that "
+                        "recorded it can't be voided under it.")
                 harvested.append(c)
         elif sr.kind == "rebuild_finding":
-            applied = set(data.get("applied_component_ids") or [])
+            from Tracker.services.reman.findings import finding_pending_from
             for c in HarvestedComponent.objects.filter(  # tenant-safe: .objects auto-scopes
                     pk__in=data.get("harvested_component_ids") or [], archived=False):
-                if str(c.id) in applied or not c.proposed_grade:
+                # THIS capture's finding still waiting — not whatever is waiting on the
+                # component now: voiding an old capture wiped a newer capture's pending
+                # finding and lifted its repair hold (reman hunt round 2, 11).
+                if not finding_pending_from(c, data):
                     raise ValidationError(
-                        f"The finding on {c} has been decided (applied or dismissed); the "
-                        "capture that raised it can't be voided under the decision.")
+                        f"The finding on {c} has been decided (applied, dismissed or "
+                        "replaced by a later one); the capture that raised it can't be "
+                        "voided under the decision.")
                 findings.append(c)
         elif sr.kind == "component_install":
             installs.extend(AssemblyUsage.objects.installed().filter(  # tenant-safe: .objects auto-scopes

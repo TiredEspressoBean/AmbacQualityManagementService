@@ -750,16 +750,19 @@ class RebuildPlanReadsTheUnitsRealStateTests(_RecoverableFixture):
     def test_a_recovered_part_no_longer_in_stock_is_not_a_pool_candidate(self):
         """Pool candidates filtered on reserved and archived only, so a recovered part
         already installed elsewhere could still be offered."""
-        from Tracker.models import Parts, PartsStatus
+        from Tracker.services.reman.rebuild_execution import install_component
         part = self._accept_recovered_housing()
         wo = self._rebuild(cores=1)
         self.assertEqual(self._plan(wo).slots[0].resolution, "REPLACE_POOL")
 
-        other = [s for s in PartsStatus.values if s != PartsStatus.IN_STOCK][0]
-        Parts.objects.filter(pk=part.pk).update(part_status=other)
+        # Fitted into another unit under rebuild, the real way: it leaves stock
+        # (INSTALLED) — it stayed IN_STOCK and was offered again (reman hunt round 2, 1).
+        install_component(self._rebuild(cores=1).cores.get(), part=part, user=self.user)
         slot = self._plan(wo).slots[0]
         self.assertEqual(slot.resolution, "REPLACE_BUY")
         self.assertFalse([c for c in slot.candidates if c.kind == "HARVESTED_POOL"])
+        part.refresh_from_db()
+        self.assertEqual(part.part_status, "INSTALLED")
 
 
 class PerWorkOrderViewAgreesTests(_RecoverableFixture):

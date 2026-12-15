@@ -37,6 +37,27 @@ def carried_count(obj, definition):
     return None
 
 
+def carried_overrides(obj, definition) -> dict:
+    """The approved extension `obj` had against the newest earlier version of
+    `definition`, as tracking fields to start the new one with — or {}. It carries
+    unless the revision changed the hard limit: a new limit is a new decision, and the
+    extension lapses (user ruling 2026-12-15). It was dropped on every revision."""
+    from django.contrib.contenttypes.models import ContentType
+    ct = ContentType.objects.get_for_model(obj)
+    previous = definition.previous_version
+    while previous is not None:
+        old = LifeTracking.objects.filter(  # tenant-safe: generic FK to a scoped object
+            content_type=ct, object_id=obj.pk, definition=previous).first()
+        if old is not None:
+            if old.hard_limit_override is None or previous.hard_limit != definition.hard_limit:
+                return {}
+            return {'hard_limit_override': old.hard_limit_override,
+                    'soft_limit_override': old.soft_limit_override,
+                    'override_reason': old.override_reason}
+        previous = previous.previous_version
+    return {}
+
+
 def increment_life_tracking(tracking: LifeTracking, value) -> LifeTracking:
     """Add to accumulated value. `value` may be negative for corrections."""
     tracking.accumulated += Decimal(str(value))

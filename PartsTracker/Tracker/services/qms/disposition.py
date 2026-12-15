@@ -228,6 +228,7 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         PartsStatus.CORE_BANKED: 1,
         PartsStatus.RMA_CLOSED: 1,
         PartsStatus.DISMANTLED: 1,
+        PartsStatus.INSTALLED: 1,
     }
 
     # Lock the part so the read-check-write below is atomic. Dispositions are

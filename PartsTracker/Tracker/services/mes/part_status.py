@@ -199,7 +199,9 @@ def _write(part, new, reason, user) -> None:
 
 # Gone already: nothing left to scrap. A unit on the shelf or awaiting pickup can still
 # be damaged, so those scrap like any other (review 2026-11-30).
-_NOT_SCRAPPABLE = frozenset({S.SHIPPED, S.SCRAPPED, S.CANCELLED, S.RMA_CLOSED, S.DISMANTLED})
+# A part fitted into another unit is scrapped by removing it from that unit first.
+_NOT_SCRAPPABLE = frozenset({S.SHIPPED, S.SCRAPPED, S.CANCELLED, S.RMA_CLOSED, S.DISMANTLED,
+                             S.INSTALLED})
 
 
 def scrap_part(part, *, reason: str, user) -> None:

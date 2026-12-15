@@ -97,20 +97,47 @@ def is_approved(core, code: str, edge=None, *, sold=None) -> bool:
     return code in (sold if sold is not None else sold_codes(core))
 
 
-def pre_approved_codes(process, codes) -> set:
-    """Of `codes`, those pre-approved at ANY check in `process` that offers them. The one
+def pre_approved_codes(process, codes, at=None) -> set:
+    """Of `codes`, those pre-approved at a check in `process` that offers them — and,
+    given `at` (where the unit stands), at a check still ahead of it or at it. The one
     rule for "does it need approval" (user ruling via reman hunt 2026-12-09, R5): asking
     (codes_needing_approval), planning (scope._expected_repairs) and routing
     (repair_route) all read it. A code offered at two checks and pre-approved at one goes
     ahead THERE: routing judged edge by edge and held the unit at the other check for an
-    approval nobody was asked for."""
+    approval nobody was asked for. Once the unit has passed that check it goes ahead
+    nowhere, so it's asked like any other code — skipped, it was never done (reman hunt
+    round 2, 13)."""
     from Tracker.models import StepEdge
     if process is None or not codes:
         return set()
-    return set(StepEdge.objects  # tenant-safe: scoped by the process FK
-               .filter(process=process, to_step__repair_code__code__in=list(codes),
-                       pre_approved=True)
-               .values_list('to_step__repair_code__code', flat=True))
+    rows = (StepEdge.objects  # tenant-safe: scoped by the process FK
+            .filter(process=process, to_step__repair_code__code__in=list(codes),
+                    pre_approved=True)
+            .values_list('to_step__repair_code__code', 'from_step_id'))
+    if at is None:
+        return {code for code, _ in rows}
+    reach = _main_line_from(process, at)
+    return {code for code, check in rows if check in reach}
+
+
+def _main_line_from(process, step) -> set:
+    """`step` (a Step or its id) and every step after it on the main line (its DEFAULT
+    edges onward)."""
+    from Tracker.models import StepEdge
+    from Tracker.models.mes_lite import EdgeType
+    onward: dict = {}
+    for a, b in (StepEdge.objects  # tenant-safe: scoped by the process FK
+                 .filter(process=process, edge_type=EdgeType.DEFAULT)
+                 .values_list('from_step_id', 'to_step_id')):
+        onward.setdefault(a, []).append(b)
+    seen, frontier = set(), [getattr(step, 'id', step)]
+    while frontier:
+        node = frontier.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        frontier.extend(onward.get(node, []))
+    return seen
 
 
 def codes_needing_approval(core) -> list[str]:
@@ -127,7 +154,8 @@ def codes_needing_approval(core) -> list[str]:
     offered = set(StepEdge.objects  # tenant-safe: scoped by the process FK
                   .filter(process=process, to_step__repair_code__code__in=list(raised))
                   .values_list('to_step__repair_code__code', flat=True))
-    pre = pre_approved_codes(process, offered)
+    # Pre-approved at a check still ahead of the unit (or at it): it goes ahead there.
+    pre = pre_approved_codes(process, offered, at=core.part.step_id)
     # A repair the customer declined has its answer: it isn't asked about again.
     declined = set(core.declined_repair_codes or [])
     return sorted(code for code in offered
@@ -200,7 +228,10 @@ def repair_route(part, step):
     sold = sold_codes(core)
     # The customer declined it (an optional repair): the unit carries on without it.
     declined = set(core.declined_repair_codes or [])
-    pre_elsewhere = pre_approved_codes(process, {e.to_step.repair_code.code for e in edges})
+    # Pre-approved at a check still ahead (or here): it goes ahead there. One the unit has
+    # passed is asked here like any other code (reman hunt round 2, 13).
+    pre_elsewhere = pre_approved_codes(process, {e.to_step.repair_code.code for e in edges},
+                                       at=step)
     for e in edges:
         rc = e.to_step.repair_code
         if rc.code not in raised or rc.code in done or rc.code in declined:

@@ -73,7 +73,7 @@ def ensure_reman_trackings(core) -> list:
     """The core's reman-cycle trackings, created where missing at the count carried from
     an earlier version of the limit, else its prior remans."""
     from Tracker.models import LifeTracking
-    from Tracker.services.life_tracking.life_tracking import carried_count
+    from Tracker.services.life_tracking.life_tracking import carried_count, carried_overrides
     out = []
     definitions = reman_definitions(core)
     if not definitions:
@@ -86,7 +86,10 @@ def ensure_reman_trackings(core) -> list:
             if start is None:
                 prior = Decimal(prior_remans(core)) if prior is None else prior
                 start = prior
-            tracking, _ = LifeTracking.for_object(core, definition, accumulated=start)
+            # An approved extension carries unless the limit itself was revised (the rule
+            # tool life applies too: life_tracking.carried_overrides).
+            tracking, _ = LifeTracking.for_object(core, definition, accumulated=start,
+                                                  **carried_overrides(core, definition))
         out.append(tracking)
     return out
 

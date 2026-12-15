@@ -59,6 +59,7 @@ export type HarvestedComponent = {
   proposed_finding: string;
   proposed_at: string | null;
   proposed_by_name: string | null;
+  fitted_in: string | null;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -2931,8 +2932,9 @@ export type PartsStatusEnum =
    * `CORE_BANKED` - Core Banked
    * `RMA_CLOSED` - RMA Closed
    * `DISMANTLED` - Dismantled
+   * `INSTALLED` - Installed
    *
-   * @enum PENDING, IN_PROGRESS, AT_OUTSIDE_PROCESS, AWAITING_QA, READY_FOR_NEXT_STEP, COMPLETED, QUARANTINED, REWORK_NEEDED, REWORK_IN_PROGRESS, ON_HOLD, SCRAPPED, CANCELLED, SHIPPED, IN_STOCK, AWAITING_PICKUP, CORE_BANKED, RMA_CLOSED, DISMANTLED
+   * @enum PENDING, IN_PROGRESS, AT_OUTSIDE_PROCESS, AWAITING_QA, READY_FOR_NEXT_STEP, COMPLETED, QUARANTINED, REWORK_NEEDED, REWORK_IN_PROGRESS, ON_HOLD, SCRAPPED, CANCELLED, SHIPPED, IN_STOCK, AWAITING_PICKUP, CORE_BANKED, RMA_CLOSED, DISMANTLED, INSTALLED
    */
   | "PENDING"
   | "IN_PROGRESS"
@@ -2951,7 +2953,8 @@ export type PartsStatusEnum =
   | "AWAITING_PICKUP"
   | "CORE_BANKED"
   | "RMA_CLOSED"
-  | "DISMANTLED";
+  | "DISMANTLED"
+  | "INSTALLED";
 export type ShipmentLot = {
   id: string;
   lot_number: string;
@@ -9965,6 +9968,13 @@ export type RebuildSlotOverride = {
    * @maxLength 50
    */
   string | undefined;
+  slot?: /**
+   * Which unpositioned slot of the line (1..N); 0 for a positioned slot.
+   *
+   * @minimum 0
+   * @maximum 32767
+   */
+  number | undefined;
   /**
      * What the planner decided instead.
     
@@ -15521,6 +15531,13 @@ export type PatchedRebuildSlotOverrideRequest = Partial<{
    */
   position: string;
   /**
+   * Which unpositioned slot of the line (1..N); 0 for a positioned slot.
+   *
+   * @minimum 0
+   * @maximum 32767
+   */
+  slot: number;
+  /**
      * What the planner decided instead.
     
     * `REUSE` - Reuse as-is — the recovered component is serviceable
@@ -17241,6 +17258,7 @@ export type RebuildPlan = {
 };
 export type RebuildSlot = {
   position: string;
+  slot: number;
   is_overridden: boolean;
   proposed_resolution: string;
   override_id: string;
@@ -17284,6 +17302,13 @@ export type RebuildSlotOverrideRequest = {
    * @maxLength 50
    */
   string | undefined;
+  slot?: /**
+   * Which unpositioned slot of the line (1..N); 0 for a positioned slot.
+   *
+   * @minimum 0
+   * @maximum 32767
+   */
+  number | undefined;
   /**
      * What the planner decided instead.
     
@@ -21551,6 +21576,7 @@ const HarvestedComponent = z.object({
   proposed_finding: z.string(),
   proposed_at: z.string().datetime({ offset: true }).nullable(),
   proposed_by_name: z.string().nullable(),
+  fitted_in: z.string().nullable(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -21581,6 +21607,7 @@ const RebuildCandidate = z.object({
 });
 const RebuildSlot = z.object({
   position: z.string(),
+  slot: z.number().int(),
   is_overridden: z.boolean(),
   proposed_resolution: z.string(),
   override_id: z.string(),
@@ -21801,6 +21828,7 @@ const PartsStatusEnum = z.enum([
   "CORE_BANKED",
   "RMA_CLOSED",
   "DISMANTLED",
+  "INSTALLED",
 ]);
 const ShipmentPart = z.object({
   id: z.string().uuid(),
@@ -26294,6 +26322,7 @@ const RebuildSlotOverride = z.object({
   core_number: z.string(),
   bom_line: z.string().uuid(),
   position: z.string().max(50).optional(),
+  slot: z.number().int().gte(0).lte(32767).optional(),
   resolution: ResolutionEnum,
   reason: z.string(),
   overridden_by: z.number().int().nullable(),
@@ -26312,6 +26341,7 @@ const RebuildSlotOverrideRequest = z.object({
   core: z.string().uuid(),
   bom_line: z.string().uuid(),
   position: z.string().max(50).optional(),
+  slot: z.number().int().gte(0).lte(32767).optional(),
   resolution: ResolutionEnum,
   reason: z.string().min(1),
   archived: z.boolean().optional(),
@@ -26321,6 +26351,7 @@ const PatchedRebuildSlotOverrideRequest = z
     core: z.string().uuid(),
     bom_line: z.string().uuid(),
     position: z.string().max(50),
+    slot: z.number().int().gte(0).lte(32767),
     resolution: ResolutionEnum,
     reason: z.string().min(1),
     archived: z.boolean(),

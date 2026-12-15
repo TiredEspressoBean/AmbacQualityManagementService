@@ -36,7 +36,7 @@ DEFAULT_INTERVAL_DAYS = {'A': 30, 'B': 90, 'C': 365}
 DEFAULT_TOLERANCE_PCT = {'A': 1.0, 'B': 3.0, 'C': 5.0}
 DEFAULT_TOLERANCE_UNITS = 0.0
 # Units that have left the floor for good aren't stock to count.
-_GONE = ('SCRAPPED', 'CANCELLED', 'SHIPPED', 'DISMANTLED', 'RMA_CLOSED')
+_GONE = ('SCRAPPED', 'CANCELLED', 'SHIPPED', 'DISMANTLED', 'RMA_CLOSED', 'INSTALLED')
 
 
 @dataclass(frozen=True)

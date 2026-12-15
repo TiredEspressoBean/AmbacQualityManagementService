@@ -203,6 +203,10 @@ class Core(SecureModel):
     # The codes that answer approved — what a correction of it takes back (user decision
     # 2026-10-26, Corrections #22). Empty for a decline.
     authorisation_codes = models.JSONField(default=list, blank=True)
+    # The optional repairs THAT answer declined — what a correction of it rewrites. The
+    # cumulative list below holds every round's; a correction computed from it erased
+    # earlier rounds' declines (user ruling 2026-12-15: keep each answer's declines).
+    authorisation_declined_codes = models.JSONField(default=list, blank=True)
     # Optional repairs the customer declined while approving the rest: the unit is
     # rebuilt without them, nobody asks again, and its paperwork lists them. (Declining
     # a required repair declines the unit instead.)
@@ -839,6 +843,13 @@ class RebuildSlotOverride(SecureModel):
                   "than null on purpose: a unique constraint over a nullable column stops "
                   "preventing anything in Postgres.",
     )
+    # Which unpositioned slot of the line (1..N), 0 for a positioned one: the N slots of
+    # a quantity-N line with no positions shared (line, blank) and one override rewrote
+    # them all (reman hunt round 2, 4).
+    slot = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Which unpositioned slot of the line (1..N); 0 for a positioned slot.",
+    )
     resolution = models.CharField(
         max_length=20,
         choices=SLOT_RESOLUTION_CHOICES,
@@ -859,14 +870,14 @@ class RebuildSlotOverride(SecureModel):
     class Meta:
         verbose_name = 'Rebuild Slot Override'
         verbose_name_plural = 'Rebuild Slot Overrides'
-        ordering = ['core', 'bom_line', 'position']
+        ordering = ['core', 'bom_line', 'position', 'slot']
         constraints = [
             models.UniqueConstraint(
-                fields=['tenant', 'core', 'bom_line', 'position'],
+                fields=['tenant', 'core', 'bom_line', 'position', 'slot'],
                 name='rebuildslotoverride_one_per_slot',
             ),
         ]
 
     def __str__(self):
-        where = self.position or 'unpositioned'
+        where = self.position or f'unpositioned #{self.slot}'
         return f"{self.core.core_number} {where}: {self.resolution}"

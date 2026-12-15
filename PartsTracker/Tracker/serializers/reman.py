@@ -328,6 +328,9 @@ class HarvestedComponentSerializer(SecureModelMixin):
     disassembled_by_name = serializers.SerializerMethodField()
     scrapped_by_name = serializers.SerializerMethodField()
     proposed_by_name = serializers.SerializerMethodField()
+    # The unit it's fitted in, or null: a fitted component isn't free to accept to stock
+    # (harvested_component.taken_refusal), so the page doesn't offer Accept.
+    fitted_in = serializers.SerializerMethodField()
     # Declared, not left to the model: it is BLANK whenever no finding is pending —
     # nearly always — and the inferred field was typed as the bare grade enum, so the
     # generated client would reject every harvested-component response. Explicit
@@ -347,6 +350,7 @@ class HarvestedComponentSerializer(SecureModelMixin):
             'position', 'original_part_number',
             # A finding raised after teardown, waiting on a lead (services/reman/findings).
             'proposed_grade', 'proposed_finding', 'proposed_at', 'proposed_by_name',
+            'fitted_in',
             'created_at', 'updated_at', 'archived'
         )
         read_only_fields = (
@@ -355,6 +359,12 @@ class HarvestedComponentSerializer(SecureModelMixin):
             # Written only by record/apply/dismiss_finding — never set directly.
             'proposed_grade', 'proposed_finding', 'proposed_at',
         )
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_fitted_in(self, obj):
+        from Tracker.services.reman.harvested_component import fitted_usage
+        usage = fitted_usage(obj)
+        return str(usage.assembly) if usage is not None else None
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_proposed_by_name(self, obj):
@@ -463,6 +473,9 @@ class RebuildSlotSerializer(serializers.Serializer):
     why a line costs money.
     """
     position = serializers.CharField(allow_blank=True)
+    # Which unpositioned slot of its line (1..N); 0 when positioned — sent back with an
+    # override so it lands on this slot alone.
+    slot = serializers.IntegerField()
     # Set when a person overrode the proposal; `proposed_resolution` keeps what the
     # system would have done, since "the planner disagreed" only means something next
     # to what they disagreed with.
@@ -622,7 +635,7 @@ class RebuildSlotOverrideSerializer(SecureModelMixin):
     class Meta:
         model = RebuildSlotOverride
         fields = (
-            'id', 'core', 'core_number', 'bom_line', 'position',
+            'id', 'core', 'core_number', 'bom_line', 'position', 'slot',
             'resolution', 'reason', 'overridden_by', 'overridden_by_name',
             'created_at', 'updated_at', 'archived',
         )

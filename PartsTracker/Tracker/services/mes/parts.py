@@ -212,6 +212,8 @@ _ENDED_PART_STATUSES = frozenset({
 LEFT_THE_WORK = frozenset({
     PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED, PartsStatus.SCRAPPED,
     PartsStatus.CANCELLED, PartsStatus.DISMANTLED,
+    # Fitted into another unit: it moves with that unit, not on its own.
+    PartsStatus.INSTALLED,
 })
 
 
@@ -1048,6 +1050,7 @@ TERMINAL_PART_STATUSES = frozenset([
     PartsStatus.CORE_BANKED,
     PartsStatus.RMA_CLOSED,
     PartsStatus.DISMANTLED,
+    PartsStatus.INSTALLED,
 ])
 
 def end_open_executions(part) -> int:

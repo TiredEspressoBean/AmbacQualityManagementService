@@ -62943,6 +62943,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        fitted_in:
+          type: string
+          nullable: true
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -62965,6 +62969,7 @@ components:
       - disassembled_at
       - disassembled_by
       - disassembled_by_name
+      - fitted_in
       - id
       - is_scrapped
       - proposed_at
@@ -73275,6 +73280,7 @@ components:
       - CORE_BANKED
       - RMA_CLOSED
       - DISMANTLED
+      - INSTALLED
       type: string
       description: |-
         * `PENDING` - Pending
@@ -73295,6 +73301,7 @@ components:
         * `CORE_BANKED` - Core Banked
         * `RMA_CLOSED` - RMA Closed
         * `DISMANTLED` - Dismantled
+        * `INSTALLED` - Installed
     PasswordChangeRequest:
       type: object
       properties:
@@ -76414,6 +76421,12 @@ components:
             rather than null on purpose: a unique constraint over a nullable column
             stops preventing anything in Postgres.'
           maxLength: 50
+        slot:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          description: Which unpositioned slot of the line (1..N); 0 for a positioned
+            slot.
         resolution:
           allOf:
           - $ref: '#/components/schemas/ResolutionEnum'
@@ -81730,6 +81743,8 @@ components:
       properties:
         position:
           type: string
+        slot:
+          type: integer
         is_overridden:
           type: boolean
         proposed_resolution:
@@ -81768,6 +81783,7 @@ components:
       - proposed_resolution
       - reason
       - resolution
+      - slot
     RebuildSlotOverride:
       type: object
       description: |-
@@ -81798,6 +81814,12 @@ components:
             rather than null on purpose: a unique constraint over a nullable column
             stops preventing anything in Postgres.'
           maxLength: 50
+        slot:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          description: Which unpositioned slot of the line (1..N); 0 for a positioned
+            slot.
         resolution:
           allOf:
           - $ref: '#/components/schemas/ResolutionEnum'
@@ -81865,6 +81887,12 @@ components:
             rather than null on purpose: a unique constraint over a nullable column
             stops preventing anything in Postgres.'
           maxLength: 50
+        slot:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          description: Which unpositioned slot of the line (1..N); 0 for a positioned
+            slot.
         resolution:
           allOf:
           - $ref: '#/components/schemas/ResolutionEnum'

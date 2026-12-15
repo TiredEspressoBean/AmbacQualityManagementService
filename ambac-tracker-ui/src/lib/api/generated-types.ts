@@ -27058,6 +27058,7 @@ export interface components {
             /** Format: date-time */
             readonly proposed_at: string | null;
             readonly proposed_by_name: string | null;
+            readonly fitted_in: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -32243,9 +32244,10 @@ export interface components {
          *     * `CORE_BANKED` - Core Banked
          *     * `RMA_CLOSED` - RMA Closed
          *     * `DISMANTLED` - Dismantled
+         *     * `INSTALLED` - Installed
          * @enum {string}
          */
-        PartsStatusEnum: "PENDING" | "IN_PROGRESS" | "AT_OUTSIDE_PROCESS" | "AWAITING_QA" | "READY_FOR_NEXT_STEP" | "COMPLETED" | "QUARANTINED" | "REWORK_NEEDED" | "REWORK_IN_PROGRESS" | "ON_HOLD" | "SCRAPPED" | "CANCELLED" | "SHIPPED" | "IN_STOCK" | "AWAITING_PICKUP" | "CORE_BANKED" | "RMA_CLOSED" | "DISMANTLED";
+        PartsStatusEnum: "PENDING" | "IN_PROGRESS" | "AT_OUTSIDE_PROCESS" | "AWAITING_QA" | "READY_FOR_NEXT_STEP" | "COMPLETED" | "QUARANTINED" | "REWORK_NEEDED" | "REWORK_IN_PROGRESS" | "ON_HOLD" | "SCRAPPED" | "CANCELLED" | "SHIPPED" | "IN_STOCK" | "AWAITING_PICKUP" | "CORE_BANKED" | "RMA_CLOSED" | "DISMANTLED" | "INSTALLED";
         PasswordChangeRequest: {
             old_password: string;
             new_password1: string;
@@ -34057,6 +34059,8 @@ export interface components {
             bom_line?: string;
             /** @description Which slot on that line — blank for an unpositioned one. Blank rather than null on purpose: a unique constraint over a nullable column stops preventing anything in Postgres. */
             position?: string;
+            /** @description Which unpositioned slot of the line (1..N); 0 for a positioned slot. */
+            slot?: number;
             /**
              * @description What the planner decided instead.
              *
@@ -36807,6 +36811,7 @@ export interface components {
          */
         RebuildSlot: {
             position: string;
+            slot: number;
             is_overridden: boolean;
             proposed_resolution: string;
             override_id: string;
@@ -36842,6 +36847,8 @@ export interface components {
             bom_line: string;
             /** @description Which slot on that line — blank for an unpositioned one. Blank rather than null on purpose: a unique constraint over a nullable column stops preventing anything in Postgres. */
             position?: string;
+            /** @description Which unpositioned slot of the line (1..N); 0 for a positioned slot. */
+            slot?: number;
             /**
              * @description What the planner decided instead.
              *
@@ -36881,6 +36888,8 @@ export interface components {
             bom_line: string;
             /** @description Which slot on that line — blank for an unpositioned one. Blank rather than null on purpose: a unique constraint over a nullable column stops preventing anything in Postgres. */
             position?: string;
+            /** @description Which unpositioned slot of the line (1..N); 0 for a positioned slot. */
+            slot?: number;
             /**
              * @description What the planner decided instead.
              *

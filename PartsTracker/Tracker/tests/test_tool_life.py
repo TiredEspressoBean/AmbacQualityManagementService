@@ -251,7 +251,11 @@ class ToolLifeTests(TenantTestCase):
         fixture = Fixture.objects.create(tenant=self.tenant_a, name="Press dies", kind='DIE',
                                          quantity=9, equipment_type=self.die_type)
         self.assertEqual(tool_life.fixture_capacity(fixture), 2)
-        LifeTracking.for_object(self.die, parts, accumulated=Decimal(10))  # Die #1 worn out
+        # Die #1 worn out. Its tracking exists already: judging capacity made it
+        # (tool_life.at_hard_limit makes the current tracking first).
+        worn, _ = LifeTracking.for_object(self.die, parts)
+        worn.accumulated = Decimal(10)
+        worn.save()
         self.assertEqual(tool_life.fixture_capacity(fixture), 1)
         from Tracker.services.scheduling.data import get_fixture_availability
         self.assertEqual(get_fixture_availability(self.tenant_a)[fixture.id].quantity, 1)

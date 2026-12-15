@@ -13,6 +13,30 @@ from django.utils import timezone
 from Tracker.models import HarvestedComponent
 
 
+def fitted_usage(component):
+    """The live AssemblyUsage of `component` in a unit, or None."""
+    from Tracker.models import AssemblyUsage
+    return (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
+            .filter(component_harvested=component).select_related('assembly').first())
+
+
+def taken_refusal(component) -> str | None:
+    """Why a harvested component isn't free — to fit into a unit, or to accept to stock —
+    or None. The one rule both read (reman hunt round 2, 2): fitted and accepted are
+    exclusive. A component fitted in a unit was accepted to stock as well (a duplicate
+    identity in two places), and one accepted to stock was fitted as the customer's own.
+    Scrapped, accepted (a part of its own now) or fitted: taken."""
+    if component.is_scrapped:
+        return f"{component} was scrapped."
+    if component.component_part_id:
+        return (f"{component} was already accepted to stock as "
+                f"{component.component_part.ERP_id}; install that part instead.")
+    fitted = fitted_usage(component)
+    if fitted is not None:
+        return f"{component} is already installed in {fitted.assembly}; remove it there first."
+    return None
+
+
 def scrap_component(
     component: HarvestedComponent,
     user,
@@ -60,6 +84,10 @@ def accept_component_to_inventory(
         raise ValueError("Cannot accept scrapped component to inventory")
     if component.component_part:
         raise ValueError("Component already accepted to inventory")
+    # Fitted in a unit: not free (taken_refusal, the rule install reads too).
+    refusal = taken_refusal(component)
+    if refusal:
+        raise ValueError(refusal)
 
     if not erp_id:
         short_id = str(component.pk).replace('-', '')[:8].upper()

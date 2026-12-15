@@ -45,7 +45,9 @@ REPLACE_BUY = 'REPLACE_BUY'
 @dataclass(frozen=True)
 class Candidate:
     """Something that could fill a slot, whatever world it lives in."""
-    kind: str                  # 'HARVESTED_THIS_CORE' | 'HARVESTED_POOL' | 'PURCHASED'
+    # 'HARVESTED_THIS_CORE' | 'RESERVED_THIS_CORE' (its own, accepted to stock: a part id)
+    # | 'HARVESTED_POOL' | 'PURCHASED'
+    kind: str
     id: str
     label: str
     grade: str | None
@@ -69,6 +71,9 @@ class Slot:
     is_overridden: bool = False
     proposed_resolution: str = ''
     override_id: str = ''
+    # Which unpositioned slot of its line (1..N); 0 when positioned. With `position` and
+    # the line, it names this one slot — an override is for it alone.
+    slot: int = 0
 
     @property
     def needs_decision(self) -> bool:
@@ -124,9 +129,20 @@ def _harvested_by_position(core):
     """This core's own usable components, keyed by (component_type_id, position)."""
     out = {}
     loose = {}
+    # Not one accepted to stock — a part of its own now, offered as stock (pool), never
+    # again as the component (reman hunt round 2, 2) — unless that part is reserved to
+    # THIS unit and still in stock: a repair-and-return customer's own component, which
+    # comes back to them (`_own_candidate` offers the part). Planned as a buy, it shipped
+    # them someone else's part.
+    from django.db.models import Q
+    from Tracker.models import PartsStatus
+    own_reserved = (Q(component_part__reserved_for_core=core)
+                    & Q(component_part__part_status=PartsStatus.IN_STOCK)
+                    & Q(component_part__archived=False))
     for hc in (core.harvested_components
                .filter(is_scrapped=False, archived=False)
-               .select_related('component_type').order_by('created_at')):
+               .filter(Q(component_part__isnull=True) | own_reserved)
+               .select_related('component_type', 'component_part').order_by('created_at')):
         key = (str(hc.component_type_id), hc.position or '')
         out.setdefault(key, []).append(hc)
         loose.setdefault(str(hc.component_type_id), []).append(hc)
@@ -207,6 +223,20 @@ def _with_note(finding: str, component) -> str:
     return f"{finding} — {note}" if note else finding
 
 
+def _own_candidate(component) -> 'Candidate':
+    """This unit's own component as a candidate: the component itself, or — accepted to
+    stock and reserved to this unit — the part it became, fitted through the part path
+    (its reservation admits it to this core only: reservation.assert_core_allowed)."""
+    if component.component_part_id:
+        part = component.component_part
+        return Candidate(kind='RESERVED_THIS_CORE', id=str(part.id), label=part.ERP_id,
+                         grade=component.condition_grade,
+                         detail='from this unit (in stock, reserved)')
+    return Candidate(kind='HARVESTED_THIS_CORE', id=str(component.id),
+                     label=component.original_part_number or str(component),
+                     grade=component.condition_grade, detail='from this unit')
+
+
 def _first_untaken(components, taken):
     return next((c for c in components or [] if c.id not in taken), None)
 
@@ -238,11 +268,7 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
 
     candidates = []
     if mine is not None:
-        candidates.append(Candidate(
-            kind='HARVESTED_THIS_CORE', id=str(mine.id),
-            label=mine.original_part_number or str(mine),
-            grade=mine.condition_grade, detail='from this unit',
-        ))
+        candidates.append(_own_candidate(mine))
     candidates += _pool_candidates(component_type, core)
     candidates += _purchased_candidates(component_type)
 
@@ -276,8 +302,11 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
         scrapped_qs = (core.harvested_components
                        .filter(is_scrapped=True, archived=False, component_type=component_type)
                        .exclude(id__in=taken).order_by('created_at'))
-        scrapped = (scrapped_qs.filter(position=position).first() if position else None) \
-            or scrapped_qs.first()
+        # A positioned slot reads only its own position's scrap, as usable components
+        # do above: falling back to any, it claimed another bore's crack and left that
+        # bore "not recovered" (reman hunt round 2, 12).
+        scrapped = (scrapped_qs.filter(position=position).first() if position
+                    else scrapped_qs.first())
         if scrapped is not None:
             taken.add(scrapped.id)
     if mine is not None:
@@ -323,14 +352,15 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
 def _apply_overrides(core, slots, slot_lines):
     """Replace proposed resolutions with the planner's, where one was recorded.
 
-    Keyed on (bom_line, position) — the same pair that identifies a slot — so an
-    override survives re-running the proposal, which is the whole point: the plan is
-    recomputed on every request and a decision must not be.
+    Keyed on (bom_line, position, slot) — what identifies one slot — so an override
+    survives re-running the proposal, which is the whole point: the plan is recomputed
+    on every request and a decision must not be. Unpositioned slots of one line each
+    have their own number: keyed on (line, blank), one override rewrote all N (R4).
     """
     from Tracker.models import RebuildSlotOverride
 
     overrides = {
-        (str(o.bom_line_id), o.position or ''): o
+        (str(o.bom_line_id), o.position or '', o.slot): o
         for o in RebuildSlotOverride.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
             core=core, archived=False)
     }
@@ -339,7 +369,7 @@ def _apply_overrides(core, slots, slot_lines):
 
     out = []
     for slot, line in zip(slots, slot_lines):
-        o = overrides.get((str(line.id), slot.position or ''))
+        o = overrides.get((str(line.id), slot.position or '', slot.slot))
         if o is None:
             out.append(slot)
             continue
@@ -412,11 +442,16 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
             continue  # a raw-material line has no instance identity to assign
         qty = int(line.quantity or 1)
         positions = _positions_for(core.core_type, line.component_type, qty, bom_line=line)
+        unpositioned = 0
         for i in range(qty):
-            slots.append(_resolve_slot(
+            slot = _resolve_slot(
                 core, line.component_type, positions[i], line, own, loose, warnings,
                 torn_down=torn_down, taken=taken,
-            ))
+            )
+            if not positions[i]:
+                unpositioned += 1
+                slot = replace(slot, slot=unpositioned)
+            slots.append(slot)
             slot_lines.append(line)
 
     # Overrides land BEFORE scope is derived. A planner who changes a slot from

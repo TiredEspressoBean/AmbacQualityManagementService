@@ -180,7 +180,8 @@ def _expected_repairs(core, raised: dict) -> list:
     # The one approval rule (repair_routing.pre_approved_codes, R5): a code pre-approved
     # at any check offering it goes ahead there, so routing passes a Repair node reached
     # only through checks where it isn't pre-approved — that node isn't expected.
-    pre = pre_approved_codes(process, set(because_by_code))
+    # Where the unit stands: a pre-approving check it has passed approves nothing now.
+    pre = pre_approved_codes(process, set(because_by_code), at=part.step_id)
     by_step: dict = {}
     reached_pre: set = set()   # Repair nodes with a pre-approved way in
     for edge in (StepEdge.objects  # tenant-safe: scoped by the process FK

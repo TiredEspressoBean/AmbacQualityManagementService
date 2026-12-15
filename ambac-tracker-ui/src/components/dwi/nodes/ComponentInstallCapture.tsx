@@ -130,7 +130,11 @@ function OperatorRuntime({ captured, setCaptured }: {
                 const key = slotKey(slot, i);
                 const row = rowFor.get(key);
                 const base = { bom_line_id: slot.bom_line_id ?? null, position: slot.position ?? "" };
-                const own = slot.candidates.find((c) => c.kind === "HARVESTED_THIS_CORE");
+                // This unit's own: the component, or — accepted to stock, reserved to this
+                // unit — the part it became (fitted as a part).
+                const own = slot.candidates.find((c) =>
+                    c.kind === "HARVESTED_THIS_CORE" || c.kind === "RESERVED_THIS_CORE");
+                const ownIsPart = own?.kind === "RESERVED_THIS_CORE";
                 const pool = slot.candidates.filter((c) => c.kind === "HARVESTED_POOL");
                 const buy = slot.resolution === "REPLACE_BUY";
                 return (
@@ -148,9 +152,11 @@ function OperatorRuntime({ captured, setCaptured }: {
                         ) : own && (slot.resolution === "REUSE" || slot.resolution === "RECONDITION") ? (
                             <label className="flex items-center justify-end gap-2 text-xs">
                                 <Switch
-                                    checked={!!row?.harvested_id}
+                                    checked={!!(ownIsPart ? row?.part_id : row?.harvested_id)}
                                     onCheckedChange={(checked) =>
-                                        setSlot(slot, checked ? { ...base, harvested_id: own.id } : null)}
+                                        setSlot(slot, checked
+                                            ? (ownIsPart ? { ...base, part_id: own.id } : { ...base, harvested_id: own.id })
+                                            : null)}
                                 />
                                 Fitted {own.label}{own.grade ? ` (grade ${own.grade})` : ""}
                             </label>

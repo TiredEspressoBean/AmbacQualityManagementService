@@ -106,6 +106,11 @@ class PartsStatus(models.TextChoices):
     # Reman: the unit was taken apart and its components became parts of their own.
     # Terminal, but NOT output — it was not built, and must not count as produced.
     DISMANTLED = "DISMANTLED", "Dismantled"
+    # A stock part fitted into another unit (an AssemblyUsage holds it): consumed into
+    # that unit, its genealogy on the as-built record. Terminal while fitted — not stock,
+    # not output, not schedulable; removing it from the unit puts it back IN_STOCK
+    # (services/mes/assembly_usage; user ruling 2026-12-15).
+    INSTALLED = "INSTALLED", "Installed"
 
 
 # Statuses at which a unit counts as DONE on an order's progress. A harvested core

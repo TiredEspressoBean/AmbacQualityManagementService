@@ -90,15 +90,44 @@ def apply_finding(component, *, user, note: str | None = None):
     old, new = component.condition_grade, component.proposed_grade
     note = (f"{note or 'Finding applied'} ({_stamp(user)}): grade {old} → {new}. "
             f"{component.proposed_finding}")
-    component.condition_grade = new
-    component.condition_notes = f"{component.condition_notes}\n{note}".strip()
-    _clear(component)
-    component.save(update_fields=[
-        'condition_grade', 'condition_notes',
-        'proposed_grade', 'proposed_finding', 'proposed_by', 'proposed_at', 'updated_at'])
-    if new == 'SCRAP' and not component.is_scrapped:
-        scrap_component(component, user, reason=note)
+    with transaction.atomic():
+        if new == 'SCRAP':
+            # Out of any unit first (the as-built shows it came out), and its stock part
+            # scrapped with it — refused for a unit that has already gone.
+            _scrap_out_of_units(component, user, note)
+        component.condition_grade = new
+        component.condition_notes = f"{component.condition_notes}\n{note}".strip()
+        _clear(component)
+        component.save(update_fields=[
+            'condition_grade', 'condition_notes',
+            'proposed_grade', 'proposed_finding', 'proposed_by', 'proposed_at', 'updated_at'])
+        if new == 'SCRAP' and not component.is_scrapped:
+            scrap_component(component, user, reason=note)
     return component
+
+
+def _scrap_out_of_units(component, user, reason: str) -> None:
+    """A SCRAP finding on a component that's fitted, or accepted to stock (user ruling
+    2026-12-15): in a unit still on the floor it comes out — removed on the as-built
+    record with the finding as the reason, its slot open for a replacement — and the
+    stock part it became is scrapped, never left in stock with a scrapped source. A unit
+    that has gone refuses (remove_assembly_usage's own check: raise an RMA). It stayed
+    fitted, and in stock, as though nothing had been found (reman hunt round 2, 7)."""
+    from Tracker.models import AssemblyUsage, PartsStatus
+    from Tracker.services.mes.assembly_usage import remove_assembly_usage
+    from Tracker.services.reman.harvested_component import fitted_usage
+    part = component.component_part if component.component_part_id else None
+    usages = [u for u in (
+        fitted_usage(component),
+        AssemblyUsage.objects.installed().filter(component=part).first()  # tenant-safe: .objects auto-scopes
+        if part is not None else None) if u is not None]
+    for usage in usages:
+        remove_assembly_usage(usage, user, reason=reason)   # refuses a unit that has gone
+    if part is not None:
+        part.refresh_from_db()
+        if part.part_status != PartsStatus.SCRAPPED:
+            from Tracker.services.mes.part_status import scrap_part
+            scrap_part(part, reason=reason, user=user)
 
 
 def dismiss_finding(component, *, user, reason: str):
@@ -135,7 +164,7 @@ def record_findings_from_capture(step_execution, rows: list[dict], user) -> dict
         raise ValidationError("A rebuild finding is recorded on a core — a part playing a core role.")
     from Tracker.services.reman.repair_routing import auto_apply_pre_approved
 
-    ids, applied = [], []
+    ids, applied, proposed_at = [], [], {}
     with transaction.atomic():
         for idx, row in enumerate(rows):
             component = HarvestedComponent.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
@@ -148,6 +177,35 @@ def record_findings_from_capture(step_execution, rows: list[dict], user) -> dict
             except ValidationError as exc:
                 raise ValidationError(f"row {idx}: {' '.join(exc.messages)}") from exc
             ids.append(str(component.id))
+            # Which proposal is this capture's: a void tells it from a later one by this.
+            proposed_at[str(component.id)] = component.proposed_at.isoformat()
             if auto_apply_pre_approved(component, step_execution, user):
                 applied.append(str(component.id))
-    return {'harvested_component_ids': ids, 'applied_component_ids': applied}
+    return {'harvested_component_ids': ids, 'applied_component_ids': applied,
+            'proposed_at': proposed_at}
+
+
+def finding_pending_from(component, capture: dict) -> bool:
+    """Whether the finding waiting on `component` is the one `capture` (a rebuild-finding
+    capture's recorded result) raised — not a later capture's. A capture recorded before
+    `proposed_at` was kept is matched by its row's grade and finding."""
+    if not component.proposed_grade or str(component.id) in set(
+            capture.get('applied_component_ids') or []):
+        return False
+    stamped = (capture.get('proposed_at') or {}).get(str(component.id))
+    if stamped:
+        return component.proposed_at is not None and component.proposed_at.isoformat() == stamped
+    row = next((r for r in capture.get('rows') or []
+                if str(r.get('harvested_id')) == str(component.id)), None)
+    return row is not None and row.get('grade') == component.proposed_grade \
+        and (row.get('finding') or '').strip() == component.proposed_finding
+
+
+def has_moved_on(component) -> bool:
+    """A rebuild finding raised on `component` — waiting, or applied (its grade changed
+    on the record): it has moved on from its teardown capture."""
+    from Tracker.services.reman.rebuild import _APPLIED_FINDING
+    if component.proposed_grade:
+        return True
+    return any(_APPLIED_FINDING.search(line.strip())
+               for line in (component.condition_notes or '').splitlines())

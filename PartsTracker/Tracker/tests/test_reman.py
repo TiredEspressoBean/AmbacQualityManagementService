@@ -2282,11 +2282,19 @@ class RepairRoutingTests(TenantTestCase):
         ProcessStep.objects.create(process=self.process, step=recheck, order=9)
         StepEdge.objects.create(process=self.process, from_step=recheck, to_step=self.steps['Hone'],
                                 edge_type=EdgeType.ALTERNATE, pre_approved=True)
+        # Recheck is on the route, after Check: a check off the route is never reached, so
+        # it pre-approves nothing (reman hunt round 2, 13).
+        StepEdge.objects.filter(process=self.process, from_step=self.steps['Check'],
+                                to_step=self.steps['Assemble']).update(to_step=recheck)
+        StepEdge.objects.create(process=self.process, from_step=recheck,
+                                to_step=self.steps['Assemble'], edge_type=EdgeType.DEFAULT)
         self._grade('C')
         self._advance()                        # → Check
         self.assertEqual(codes_needing_approval(self.core), [])
         self._advance()                        # carries on: the repair goes ahead at Recheck
-        self.assertEqual(self.core.part.step.name, 'Assemble')
+        self.assertEqual(self.core.part.step.name, 'Recheck')
+        self._advance()                        # Recheck pre-approves it: → Hone
+        self.assertEqual(self.core.part.step.name, 'Hone')
 
     def test_correcting_a_decline_reopens_the_order_it_closed(self):
         """Shop-floor close-out 2026-12-09 (9): the decline ended the order's only core

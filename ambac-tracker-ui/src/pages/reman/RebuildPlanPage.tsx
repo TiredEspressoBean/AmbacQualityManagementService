@@ -61,6 +61,7 @@ function resolutionVariant(resolution: string): "default" | "secondary" | "outli
 
 const SOURCE_LABEL: Record<string, string> = {
     HARVESTED_THIS_CORE: "from this unit",
+    RESERVED_THIS_CORE: "from this unit (in stock, reserved)",
     HARVESTED_POOL: "recovered stock",
     PURCHASED: "purchase",
 };
@@ -128,6 +129,8 @@ export function RebuildPlanPage() {
                     core: id,
                     bom_line: editing.bom_line_id ?? "",
                     position: editing.position ?? "",
+                    // Which unpositioned slot of the line: an override is for this one alone.
+                    slot: editing.slot ?? 0,
                     resolution: draftResolution,
                     reason: draftReason,
                 },

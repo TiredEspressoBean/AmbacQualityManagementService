@@ -44,7 +44,21 @@ def assert_work_order_allowed(part, work_order) -> None:
     core = part.reserved_for_core
     if core.part.work_order_id and core.part.work_order_id == work_order.pk:
         return
+    raise_reserved(part)
 
+
+def assert_core_allowed(part, core) -> None:
+    """Refuse fitting a reserved part into any unit but the core it's reserved to.
+    Checked against the CORE, not its work order: a teardown batch mixes customers on
+    one order, so a part reserved to one customer's unit was admitted to another's on
+    the same order (reman hunt round 2, 14)."""
+    if is_reserved(part) and part.reserved_for_core_id != core.pk:
+        raise_reserved(part)
+
+
+def raise_reserved(part):
+    """Refuse: `part` is reserved to its core's customer."""
+    core = part.reserved_for_core
     raise ValidationError({
         'work_order': (
             f"Part {part.ERP_id} was harvested from core {core.core_number}, which is "

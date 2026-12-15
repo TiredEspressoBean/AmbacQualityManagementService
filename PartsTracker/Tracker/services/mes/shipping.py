@@ -120,7 +120,8 @@ def _ready_parts(tenant):
                         | (Q(step_id__in=ship_steps)
                            & ~Q(part_status__in=[
                                "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK",
-                               "AWAITING_PICKUP", "CORE_BANKED", "RMA_CLOSED", "DISMANTLED"]))))
+                               "AWAITING_PICKUP", "CORE_BANKED", "RMA_CLOSED", "DISMANTLED",
+                               "INSTALLED"]))))
                     # A customer's own reman unit, finished: always someone's.
                     | Q(core_role__fulfilment_mode="REPAIR_RETURN",
                         core_role__status__in=("REBUILT", "DECLINED"))

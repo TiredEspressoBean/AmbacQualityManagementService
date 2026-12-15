@@ -32,10 +32,24 @@ def eligible_disassembly_processes_for(core_type):
             status=ProcessStatus.APPROVED,
             # `.objects` scopes by tenant but does NOT exclude soft-deleted rows, so
             # without this a voided teardown process stayed in the operator's picker.
+            # A superseded version is archived when its successor is approved.
             archived=False,
+            # A temporary change is a deviation for named work orders, not the line.
+            is_temporary=False,
         )
         .order_by('name')
     )
+
+
+def _in_force(process, core_type):
+    """The version of `process`'s line in force now, if it's an eligible teardown
+    process for `core_type` — or None. The stored default can be a superseded version:
+    teardowns ran the old routing (reman hunt round 2, 3)."""
+    from Tracker.services.change_control.rebase import find_current_approved
+    current = find_current_approved(process)
+    if eligible_disassembly_processes_for(core_type).filter(pk=current.pk).exists():
+        return current
+    return None
 
 
 def _resolve_teardown_process(core_type, explicit: Processes | None) -> Processes:
@@ -61,11 +75,18 @@ def _resolve_teardown_process(core_type, explicit: Processes | None) -> Processe
             raise ValueError(
                 f"Process {explicit.name} is not APPROVED (status={explicit.status})",
             )
+        if not eligible_disassembly_processes_for(core_type).filter(pk=explicit.pk).exists():
+            raise ValueError(
+                f"Process {explicit.name} v{explicit.version} isn't the version in force; "
+                "pick the current one.")
         return explicit
 
+    # The default's version in force — the picker's rule (eligible_disassembly_processes_
+    # for), not the stored row, which may be superseded or deleted.
     default = core_type.default_disassembly_process
-    if default is not None and default.is_disassembly and default.status == ProcessStatus.APPROVED:
-        return default
+    current = _in_force(default, core_type) if default is not None else None
+    if current is not None:
+        return current
 
     eligible = list(eligible_disassembly_processes_for(core_type)[:2])
     if len(eligible) == 1:

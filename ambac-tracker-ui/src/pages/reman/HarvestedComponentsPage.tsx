@@ -104,10 +104,14 @@ function ComponentActionsCell({ component }: { component: any }) {
                 )}
                 {!component.is_scrapped && !component.component_part && (
                     <>
-                        <DropdownMenuItem onSelect={() => setAction("accept")}>
-                            <Package className="mr-2 h-4 w-4" />
-                            Accept to Inventory
-                        </DropdownMenuItem>
+                        {/* Fitted in a unit: not free to accept to stock (the server's
+                            harvested_component.taken_refusal). */}
+                        {!component.fitted_in && (
+                            <DropdownMenuItem onSelect={() => setAction("accept")}>
+                                <Package className="mr-2 h-4 w-4" />
+                                Accept to Inventory
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem className="text-destructive" onSelect={() => setAction("scrap")}>
                             <Trash2 className="mr-2 h-4 w-4" />
                             Scrap Component

@@ -68,16 +68,19 @@ def sync_part_status(core) -> None:
     one path by which a core part's status changes, so the two cannot drift.
     """
     from Tracker.services.mes.parts import (
-        HELD_PART_STATUSES, TERMINAL_PART_STATUSES,
-        _cascade_work_order_completion_for_subject,
+        HELD_PART_STATUSES, _cascade_work_order_completion_for_subject,
     )
 
     part = core.part
     status = part_status_for(core.status, on_work_order=part.work_order_id is not None)
     # A QA hold survives a stage change, as it survives a step transition in the part
     # engine: quarantine is cleared by a disposition, never as a side effect of the unit
-    # moving on. Only an ending (scrap, say) overrides it.
-    held = part.part_status in HELD_PART_STATUSES and status not in TERMINAL_PART_STATUSES
+    # moving on. At a route end too, as parts.py keeps HELD at the terminal boundary — a
+    # completed, returned or declined unit kept as quarantined until a disposition
+    # decides it. Every terminal stage overrode it (reman hunt round 2, 16). Only an
+    # explicit ending — scrapped, cancelled — does.
+    held = (part.part_status in HELD_PART_STATUSES
+            and status not in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED))
     if not held and part.part_status != status:
         part.part_status = status
         part.save(update_fields=['part_status', 'updated_at'])

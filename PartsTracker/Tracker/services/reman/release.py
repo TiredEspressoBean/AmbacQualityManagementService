@@ -137,10 +137,14 @@ def request_authorisation(core, user=None):
     """
     from Tracker.services.reman.repair_routing import codes_needing_approval
 
-    if core.status not in ('DISASSEMBLED', 'IN_REBUILD'):
+    # In rebuild only — the one way (the page offers it there). A DISASSEMBLED unit sent
+    # and approved came back IN_REBUILD without moving to the first rebuild step, after
+    # which release_core_to_rebuild refused it (reman hunt round 2, 15). Release it into
+    # rebuild first.
+    if core.status != 'IN_REBUILD':
         raise ValidationError(
-            f"{core.core_number} is {core.get_status_display()} — only a unit before or "
-            "in rebuild can be sent for authorisation."
+            f"{core.core_number} is {core.get_status_display()} — only a unit in rebuild "
+            "can be sent for authorisation. Release it into rebuild first."
         )
 
     if not core.returns_to_customer:
@@ -352,12 +356,20 @@ def record_authorisation(core, approved: bool, user=None, note: str = '', *,
     core.authorisation_method = method.strip()
     core.authorisation_reference = reference.strip()
     core.authorisation_codes = list(codes)
+    # This answer's own declines: a correction rewrites them, not earlier rounds'.
+    core.authorisation_declined_codes = list(declined)
     core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
                              'condition_notes',
                              'authorisation_answered_at', 'authorisation_contact',
                              'authorisation_method', 'authorisation_reference',
-                             'authorisation_codes', 'updated_at'])
+                             'authorisation_codes', 'authorisation_declined_codes',
+                             'updated_at'])
     sync_part_status(core)
+    if not approved:
+        # Declined: the unit's work has ended — its open visit closes, the one way every
+        # path ends one (as scrap and release to inventory do; reman hunt round 2, 8).
+        from Tracker.services.mes.parts import end_open_executions
+        end_open_executions(core.part)
     return core
 
 
@@ -446,10 +458,12 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — its answer can no longer be corrected.")
 
-    # What the recorded answer was about: the repairs it approved and the ones it
-    # declined — or, after a whole-unit decline, what is still waiting.
+    # What the recorded answer was about: the repairs it approved and the ones IT
+    # declined — or, after a whole-unit decline, what is still waiting. Not every round's
+    # declines: computed from the cumulative list, a correction erased earlier rounds'
+    # and correcting back approved a repair declined before (user ruling 2026-12-15).
     old_approved = set(core.authorisation_codes or [])
-    old_declined = set(core.declined_repair_codes or [])
+    old_declined = set(core.authorisation_declined_codes or [])
     asked = (sorted(old_approved | old_declined) if was_approved
              else codes_needing_approval(core))
     if approved:
@@ -480,8 +494,11 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     who = (user.get_full_name() or user.get_username()) if user else 'system'
     core.approved_repair_codes = sorted(
         (set(core.approved_repair_codes or []) - old_approved) | set(new_approved))
-    core.declined_repair_codes = sorted((old_declined - set(asked)) | set(new_declined))
+    # Earlier rounds' declines stand; this answer's are replaced by the corrected ones.
+    core.declined_repair_codes = sorted(
+        (set(core.declined_repair_codes or []) - old_declined) | set(new_declined))
     core.authorisation_codes = list(new_approved)
+    core.authorisation_declined_codes = list(new_declined)
     core.status = 'IN_REBUILD' if approved else 'DECLINED'
     said = 'approved' if approved else 'declined'
     if new_declined:
@@ -497,8 +514,13 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
             from Tracker.services.reman.core import reopen_order_with
             reopen_order_with(core, reopen, user, reason)
         core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
-                                 'authorisation_codes', 'condition_notes', 'updated_at'])
+                                 'authorisation_codes', 'authorisation_declined_codes',
+                                 'condition_notes', 'updated_at'])
         sync_part_status(core)
+        if not approved:
+            # Corrected to a decline: the unit's work ends, its open visit with it (8).
+            from Tracker.services.mes.parts import end_open_executions
+            end_open_executions(core.part)
     return core
 
 

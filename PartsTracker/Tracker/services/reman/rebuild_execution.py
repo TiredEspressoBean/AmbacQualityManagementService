@@ -26,7 +26,7 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
     repair-and-return customer's components are their property.
     """
     from Tracker.models import AssemblyUsage
-    from Tracker.services.reman.reservation import assert_work_order_allowed
+    from Tracker.services.reman.reservation import assert_core_allowed
 
     if (harvested is None) == (part is None):
         raise ValidationError("Install exactly one of a harvested component or a part.")
@@ -44,10 +44,15 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
             )
         if harvested.is_scrapped:
             raise ValidationError(f"{harvested} was scrapped and cannot be installed.")
+        # Accepted to stock, or fitted elsewhere: not free (the rule accept reads too).
+        from Tracker.services.reman.harvested_component import taken_refusal
+        refusal = taken_refusal(harvested)
+        if refusal:
+            raise ValidationError(refusal)
     else:
-        # A reserved part may only serve the core it is reserved to — the existing rule,
-        # read here rather than restated.
-        assert_work_order_allowed(part, core.part.work_order)
+        # A reserved part may only serve the core it is reserved to — that core, not any
+        # unit on its work order (teardown batches mix customers; reman hunt round 2, 14).
+        assert_core_allowed(part, core)
 
     # One component is in one unit at a time; removing it (AssemblyUsage.remove) frees it.
     fitted = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
@@ -59,7 +64,10 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
             f"{harvested or part} is already installed in {fitted.assembly}. Remove it "
             "there first.")
 
-    return AssemblyUsage.objects.create(
+    # Through the one install (services/mes/assembly_usage): a stock part goes out of
+    # stock as it goes in.
+    from Tracker.services.mes.assembly_usage import install_assembly_usage
+    return install_assembly_usage(
         tenant=core.tenant,
         # The unit being rebuilt is the core's part.
         assembly=core.part,
@@ -67,7 +75,7 @@ def install_component(core, *, harvested=None, part=None, user, bom_line=None, s
         component=part,
         bom_line=bom_line,
         step=step,
-        installed_by=user,
+        user=user,
     )
 
 
