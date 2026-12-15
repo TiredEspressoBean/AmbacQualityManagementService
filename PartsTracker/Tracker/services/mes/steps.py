@@ -20,6 +20,7 @@ from Tracker.models.mes_lite import (
     StepMeasurementRequirement,
     StepRequirement,
 )
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.models.mes_standard import SamplingRuleSet
 from Tracker.models.qms import TrainingRequirement
 from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
@@ -435,7 +436,7 @@ def apply_step_sampling_rules_update(
 
         active_parts = Parts.objects.live().filter(
             step=step,
-            part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
+            part_status__in=status_meaning.AT_STEP_NOT_DONE,
         )
         if active_parts.exists():
             _reevaluate_parts_sampling(list(active_parts))

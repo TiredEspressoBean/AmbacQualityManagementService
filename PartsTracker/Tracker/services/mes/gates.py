@@ -617,11 +617,15 @@ def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> li
         # This visit's sample (user ruling 2026-12-08). Any report at the step satisfied
         # it, so a unit back on a rework loop was released on its first visit's sample
         # (shop-floor hunt, H). The rule is visit_reports, which routing reads too.
-        from Tracker.services.qms.quality_report import visit_reports
-        report = visit_reports(part, step, step_execution).first()
-        if not report:
+        # Decided by the visit's verdict, worst wins (visit_verdict): a PENDING report or
+        # placeholder is an inspection not done, which waits (ruling 2026-12-09, "Result
+        # pending waits") — the latest report alone let a PENDING one, or a PASS beside a
+        # PENDING placeholder, satisfy the gate (shop-floor round 3, 7).
+        from Tracker.services.qms.quality_report import visit_reports, visit_verdict
+        verdict, _report = visit_verdict(part, step, step_execution)
+        if verdict in (None, 'PENDING'):
             out.append(Blocker(GateCode.SAMPLING_REQUIRED, "Sampling inspection required but not completed"))
-        elif report.status == 'FAIL':
+        elif verdict == 'FAIL':
             # This visit's failures, each on its disposition — by the link (M1).
             held(GateCode.SAMPLING_FAILED, nonconformance_hold(
                 part, failures=list(visit_reports(part, step, step_execution).filter(status='FAIL'))))

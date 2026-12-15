@@ -16,6 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from Tracker.services.core.clock import plant_tz
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.services.scheduling.calendars import (
     _expand_shifts, _merge_intervals, _subtract_intervals,
 )
@@ -24,14 +25,7 @@ from Tracker.services.scheduling.calendars import (
 # Parts in these states can't be worked, so they never enter the schedule
 # (finished/shipped/inventory, cancelled/scrapped, or held for QA). Active states
 # — PENDING/IN_PROGRESS/AWAITING_QA/READY_FOR_NEXT_STEP/REWORK_* — stay schedulable.
-_UNSCHEDULABLE_PART_STATUSES = frozenset({
-    'COMPLETED', 'SCRAPPED', 'CANCELLED', 'SHIPPED', 'IN_STOCK',
-    'AWAITING_PICKUP', 'CORE_BANKED', 'RMA_CLOSED', 'QUARANTINED',
-    # Waiting on someone else's decision, or no longer a unit at all.
-    'ON_HOLD', 'DISMANTLED',
-    # Fitted into another unit: consumed, not a unit to schedule.
-    'INSTALLED',
-})
+_UNSCHEDULABLE_PART_STATUSES = status_meaning.UNSCHEDULABLE
 
 
 

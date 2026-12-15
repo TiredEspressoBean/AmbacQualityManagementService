@@ -17,6 +17,8 @@ from django.db.models import Count, Exists, Min, OuterRef, Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
+
+from Tracker.models import part_status_meaning as status_meaning
 from rest_framework.response import Response
 
 from Tracker.models import (
@@ -254,7 +256,7 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         # (scheduling review 2026-11-13).
         from Tracker.services.scheduling.data import _life_limited_part_ids
         life_limited = list(_life_limited_part_ids(tenant))
-        cant_start = Q(part__part_status__in=["ON_HOLD", "QUARANTINED"]) | Q(part_id__in=life_limited)
+        cant_start = Q(part__part_status__in=status_meaning.UNDER_A_HOLD) | Q(part_id__in=life_limited)
         in_open_load = Exists(BatchExecution.unscoped.filter(  # tenant-safe: explicit tenant filter
             tenant=tenant, step_id=OuterRef("step_id"), parts=OuterRef("part_id"),
             completed_at__isnull=True))

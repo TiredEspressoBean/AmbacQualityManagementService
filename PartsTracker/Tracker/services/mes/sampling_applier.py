@@ -4,6 +4,7 @@ Sampling rule evaluation. Given a Part, resolves which ruleset applies
 Re-evaluation of remaining parts in a work order also lives here.
 """
 from __future__ import annotations
+from Tracker.models import part_status_meaning as status_meaning
 
 import random
 
@@ -280,7 +281,7 @@ class SamplingFallbackApplier:
             work_order=self.work_order,
             step=self.step,
             part_type=self.part_type,
-            part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
+            part_status__in=status_meaning.AT_STEP_NOT_DONE,
             id__gt=self.part.id
         )
 

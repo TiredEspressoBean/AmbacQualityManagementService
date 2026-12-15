@@ -292,13 +292,22 @@ class ReturnOutcomeTests(_ReturnFixture):
         back = cr.returned_part
         QuarantineDisposition.objects.filter(part=back).update(current_state="CLOSED")
         Parts.objects.filter(pk=back.pk).update(part_status=S.IN_PROGRESS)
-        # Back to Pending (In Progress is refused on the work order stocking completed).
-        for status, expect in ((S.IN_STOCK, "CLOSED"), (S.PENDING, "OPEN")):
-            [r] = correct_status(self.tenant_a.id, [back.pk], status, reason="recount",
-                                 user=self.user_a)
-            self.assertTrue(r.ok, r.error)
-            cr.refresh_from_db()
-            self.assertEqual(cr.status, expect, status)
+        [r] = correct_status(self.tenant_a.id, [back.pk], S.IN_STOCK, reason="recount",
+                             user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        cr.refresh_from_db()
+        self.assertEqual(cr.status, "CLOSED")
+        # Stocking completed the work order; no unit goes back to work on an ended order
+        # (batch 37 item 9), so it is reopened first.
+        [r] = correct_status(self.tenant_a.id, [back.pk], S.PENDING, reason="recount",
+                             user=self.user_a)
+        self.assertFalse(r.ok)
+        WorkOrder.objects.filter(pk=cr.work_order_id).update(workorder_status="IN_PROGRESS")
+        [r] = correct_status(self.tenant_a.id, [back.pk], S.PENDING, reason="recount",
+                             user=self.user_a)
+        self.assertTrue(r.ok, r.error)
+        cr.refresh_from_db()
+        self.assertEqual(cr.status, "OPEN")
 
     def test_an_open_returns_work_order_is_not_cancelled(self):
         from Tracker.services.mes.work_order import cancel_work_order

@@ -339,6 +339,10 @@ def _evaluate_and_advance(
             except Exception as exc:  # noqa: BLE001
                 logger.exception("Per-part advance failed for %s: %s", p.id, exc)
                 result.blockers_by_part[str(p.id)] = [str(exc)]
+        # Nobody left pending: the staged lot moves now, by its own engine (round 3, 2).
+        swept = move_staged_lot(wo, step, operator)
+        staged_ids = {str(p.id) for p in staged}
+        result.parts_advanced.extend(pid for pid in swept if pid not in staged_ids)
         _report_staged(result, staged, step, wo)
         if result.parts_advanced:
             result.status = 'advanced'
@@ -432,8 +436,13 @@ def _evaluate_and_advance(
                 result.status = 'blocked'
                 result.blockers_by_part = {str(current.id): [str(exc)]}
             else:
+                # Every member staged READY and none pending (the one it waited for left
+                # another way): nobody finished last, so the lot moves now (round 3, 2).
+                for pid in move_staged_lot(wo, step, operator):
+                    if pid not in advanced:
+                        advanced.append(pid)
                 result.parts_advanced.extend(advanced)
-                result.status = 'advanced'
+                result.status = 'advanced' if advanced else 'noop'
 
     # ----- Split path: each part evaluated solo -----
     for p in split_parts:
@@ -476,6 +485,46 @@ def _evaluate_and_advance(
         result.status = 'noop'
 
     return result
+
+
+def move_staged_lot(wo, step, operator) -> list:
+    """Move on the lot staged at `step` when none of its live lot-mates is still pending —
+    every remaining member READY_FOR_NEXT_STEP with its visit closed. Returns the ids of
+    the parts moved.
+
+    The one home for "a staged lot moves": its own engine runs it on every pass
+    (_evaluate_and_advance), and move_staged_lots_on loops it. A staged lot waited for
+    "the last one to finish" — and when the member it waited for left another way (split
+    off for rework, scrapped, released back to ready), nobody finished last and the lot
+    stayed put for good (shop-floor round 3, 2). Each group of a part type moves from one
+    member's finished visit — advance_part_step's own lot move, which takes every member
+    where its own visit routed it; nothing is drawn a second time."""
+    from Tracker.models import Parts, PartsStatus, StepExecution
+    from Tracker.services.mes.parts import TERMINAL_PART_STATUSES, advance_part_step
+    if not getattr(step, 'requires_batch_completion', False) or movement_frozen(wo):
+        return []
+    live = (Parts.objects.live()  # tenant-safe: .objects auto-scopes; scoped by the WO FK
+            .filter(work_order=wo, step=step, split_from_lot=False)
+            .exclude(part_status__in=TERMINAL_PART_STATUSES))
+    moved = []
+    for part_type_id in set(live.filter(part_status=PartsStatus.READY_FOR_NEXT_STEP)
+                            .values_list('part_type_id', flat=True)):
+        group = live.filter(part_type_id=part_type_id)
+        if group.exclude(part_status=PartsStatus.READY_FOR_NEXT_STEP).exists():
+            continue   # a lot-mate still pending: it moves the lot when it finishes
+        ready = list(group.order_by('ERP_id'))
+        carrier = ready[0]
+        finished = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+                    .filter(part=carrier, step=step, status='COMPLETED')
+                    .order_by('-visit_number').first())
+        with transaction.atomic():
+            advance_part_step(carrier, operator=operator, skip_gate_check=True,
+                              decision_result=(finished.decision_result or None) if finished else None,
+                              _resume_after_hold=True)
+        still = set(Parts.objects.filter(pk__in=[p.pk for p in ready], step=step)  # tenant-safe: pks from this WO
+                    .values_list('pk', flat=True))
+        moved += [str(p.pk) for p in ready if p.pk not in still]
+    return moved
 
 
 def _first_piece_holding(cohort, blockers_by_part, step, wo) -> str:

@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from .signals_versioning import revision_created
 
+from Tracker.models import part_status_meaning as status_meaning
 from .models import (
     QualityReports, QuarantineDisposition, ThreeDModel, Documents,
     ApprovalRequest, ApprovalResponse,
@@ -562,7 +563,7 @@ def cascade_schedule_slots_on_workorder_complete(sender, instance, **kwargs):
 
 # Part statuses that meaningfully change the schedulable set (a part leaving the
 # flow, or being held out of it).
-_DISRUPTIVE_PART_STATUSES = frozenset({'SCRAPPED', 'CANCELLED', 'QUARANTINED', 'ON_HOLD'})
+_DISRUPTIVE_PART_STATUSES = status_meaning.DISCARDED | status_meaning.UNDER_A_HOLD
 
 
 def _mark_active_schedule_stale(tenant_id) -> None:

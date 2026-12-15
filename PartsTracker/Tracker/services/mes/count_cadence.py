@@ -30,13 +30,14 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from Tracker.models import part_status_meaning as status_meaning
 
 CLASSES = ('A', 'B', 'C')
 DEFAULT_INTERVAL_DAYS = {'A': 30, 'B': 90, 'C': 365}
 DEFAULT_TOLERANCE_PCT = {'A': 1.0, 'B': 3.0, 'C': 5.0}
 DEFAULT_TOLERANCE_UNITS = 0.0
 # Units that have left the floor for good aren't stock to count.
-_GONE = ('SCRAPPED', 'CANCELLED', 'SHIPPED', 'DISMANTLED', 'RMA_CLOSED', 'INSTALLED')
+_GONE = tuple(sorted(status_meaning.LEFT_THE_WORK))
 
 
 @dataclass(frozen=True)

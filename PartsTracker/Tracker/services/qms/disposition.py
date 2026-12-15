@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from Tracker.services.core.clock import tenant_today
+from Tracker.models import part_status_meaning as status_meaning
 
 from Tracker.models import QuarantineDisposition
 
@@ -218,18 +219,14 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
     # a REWORK/REPAIR/USE_AS_IS decision can't reactivate a SCRAPPED/CANCELLED part.
     # (Reversing a terminal status is the deliberate, permission-gated bulk path
     # from 0d, never an incidental side-effect of another disposition.)
-    terminal_rank = {
-        PartsStatus.SCRAPPED: 3,
-        PartsStatus.CANCELLED: 2,
-        PartsStatus.COMPLETED: 1,
-        PartsStatus.SHIPPED: 1,
-        PartsStatus.IN_STOCK: 1,
-        PartsStatus.AWAITING_PICKUP: 1,
-        PartsStatus.CORE_BANKED: 1,
-        PartsStatus.RMA_CLOSED: 1,
-        PartsStatus.DISMANTLED: 1,
-        PartsStatus.INSTALLED: 1,
-    }
+    # Read off the status table (part_status_meaning): scrapped, then cancelled, then any
+    # other status at which the unit's work has ended.
+    def terminal_rank_of(status):
+        if status == PartsStatus.SCRAPPED:
+            return 3
+        if status == PartsStatus.CANCELLED:
+            return 2
+        return 1 if status in status_meaning.ENDED else 0
 
     # Lock the part so the read-check-write below is atomic. Dispositions are
     # per-QR (several can target one part), and the advancement engine writes
@@ -242,13 +239,24 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         part = Parts.objects.select_for_update().get(pk=disposition.part_id)
         if part.part_status == new_status:
             return  # idempotent no-op
-        if part.part_status in (PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED):
+        if part.part_status in status_meaning.AT_THE_CUSTOMER:
             # Gone to the customer (shipped, or a return sent back unrepaired): nothing
             # here can scrap or cancel it, and a
             # disposition on it is a record (decide_disposition refuses the decision;
             # this is the backstop for the model-save cascade).
             return
-        if terminal_rank.get(part.part_status, 0) > terminal_rank.get(new_status, 0):
+        if part.part_status == PartsStatus.INSTALLED and new_status in status_meaning.DISCARDED:
+            # A fitted component scrapped or sent back follows the 12/15 scrap ruling, the
+            # one removal: out of its unit on the as-built record if the unit is still
+            # here (refused, pointing to an RMA, if it has gone), and only then ended. It
+            # was ended behind the as-built, still listed as fitted (shop-floor round 3, b).
+            from Tracker.models import AssemblyUsage
+            from Tracker.services.mes.assembly_usage import remove_assembly_usage
+            usage = AssemblyUsage.objects.installed().filter(component=part).first()  # tenant-safe: .objects auto-scopes
+            if usage is not None:
+                remove_assembly_usage(usage, user, reason=f"disposition {disposition.disposition_number}")
+            part.refresh_from_db()
+        if terminal_rank_of(part.part_status) > terminal_rank_of(new_status):
             return  # current terminal status outranks this decision — don't regress it
         # A decision that puts the part back to work (use as is, rework) releases it
         # only when nothing else on it is still undecided: another open nonconformance
@@ -404,7 +412,7 @@ def decide_disposition(
         # Read fresh: the cached `disposition.part` can predate the shipment.
         part = Parts.objects.select_related('customer_shipment__customer').get(  # tenant-safe: by the disposition's FK
             pk=disposition.part_id)
-        if part.part_status in ('SHIPPED', 'RMA_CLOSED'):
+        if part.part_status in status_meaning.AT_THE_CUSTOMER:
             shipment = part.customer_shipment
             where = f" on {shipment.shipment_number} to {shipment.customer.name}" if shipment else ""
             raise ValueError(

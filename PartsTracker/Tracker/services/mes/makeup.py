@@ -12,6 +12,7 @@ iterative — top up to keep alive == target — so a replacement that later scr
 by the next top-up, and no gross-up-on-the-gross-up is needed.
 """
 from __future__ import annotations
+from Tracker.models import part_status_meaning as status_meaning
 
 import logging
 
@@ -26,7 +27,7 @@ def work_order_shortfall(work_order) -> dict:
     target = work_order.target_good_quantity or work_order.quantity
     parts = work_order.parts  # tenant-safe: reverse FK from the tenant-scoped WO
     alive = parts.exclude(
-        part_status__in=[PartsStatus.SCRAPPED, PartsStatus.CANCELLED]).count()
+        part_status__in=status_meaning.DISCARDED).count()
     # A reman order's units are cores — someone's units, received, not made — so a
     # scrapped one cannot be "made up" by spawning another. It owes no make-up.
     is_reman = work_order.cores.exists()

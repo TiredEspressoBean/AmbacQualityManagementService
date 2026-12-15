@@ -16,6 +16,7 @@ from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from Tracker.services.qms.qa_status import INSPECTED_OK
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 from Tracker.serializers.locations import MovePartsRequestSerializer, MovePartsResultSerializer
 from Tracker.serializers.reman import core_scrap_fields, core_scrap_input
@@ -2220,10 +2221,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         if self.action == 'list':
             from django.db.models import Count, Q, Prefetch
             from Tracker.models import WorkOrderHold
-            completed_statuses = (
-                PartsStatus.COMPLETED, PartsStatus.SHIPPED, PartsStatus.IN_STOCK,
-                PartsStatus.AWAITING_PICKUP, PartsStatus.CORE_BANKED, PartsStatus.RMA_CLOSED,
-            )
+            completed_statuses = status_meaning.COUNTS_COMPLETED
             # tenant-safe: used as a Prefetch on a tenant-scoped parent (WorkOrder)
             open_holds = WorkOrderHold.objects.filter(
                 cleared_at__isnull=True, is_voided=False,
@@ -2649,10 +2647,11 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             )
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        # The parts left behind may have been waiting only on the ones just moved out:
-        # move those lots on now, and say what moved.
+        # The parts left behind may have been waiting only on the ones just moved out — and
+        # the ones moved, staged, may be a whole lot on the child now (round 3, 2): move
+        # both orders' lots on, and say what moved.
         from Tracker.services.mes.work_order import move_staged_lots_on
-        moved = move_staged_lots_on(parent, request.user)
+        moved = move_staged_lots_on(parent, request.user) + move_staged_lots_on(child, request.user)
         return Response({
             "child_work_order_id": str(child.id),
             "child_erp_id": child.ERP_id,
@@ -3291,9 +3290,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         """Change this WO's quantity from the Gantt. Increase → spawns parts at the
         process's first step; decrease → cancels excess UNSTARTED (un-worked) parts.
         400 if a decrease can't be met from unstarted parts."""
-        from Tracker.models import ProcessStep
         from Tracker.services.mes.work_order import (
-            bulk_add_parts_to_workorder, reduce_work_order_quantity,
+            increase_work_order_quantity, reduce_work_order_quantity,
         )
         wo = self.get_object()
         try:
@@ -3303,30 +3301,17 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                             status=status.HTTP_400_BAD_REQUEST)
         if new_q < 0:
             return Response({"detail": "quantity must be >= 0"}, status=status.HTTP_400_BAD_REQUEST)
-        live = wo.parts.exclude(part_status__in=[PartsStatus.CANCELLED, PartsStatus.SCRAPPED])
-        current = live.count()
+        # This changes parts started, not the order quantity: the services, one each way.
+        current = wo.parts.exclude(part_status__in=status_meaning.DISCARDED).count()
         added = cancelled = 0
-        # This changes parts started, not the order quantity. A legacy WO with no order
-        # quantity reads `quantity` as it, so pin it before `quantity` moves.
-        if new_q != current and wo.target_good_quantity is None:
-            wo.target_good_quantity = wo.quantity
-            wo.save(update_fields=['target_good_quantity'])
         try:
             if new_q > current:
-                if not wo.process_id or wo.process.part_type_id is None:
-                    return Response({"detail": "WO has no process/part type to add parts."},
-                                    status=status.HTTP_400_BAD_REQUEST)
-                first_ps = ProcessStep.objects.filter(process=wo.process).order_by('order').first()
-                if first_ps is None:
-                    return Response({"detail": "Process has no steps."},
-                                    status=status.HTTP_400_BAD_REQUEST)
-                new_parts = bulk_add_parts_to_workorder(
-                    wo, wo.process.part_type, first_ps.step, new_q - current,
-                    erp_id_start=current + 1)
-                added = len(new_parts)
-                wo.quantity = new_q
-                wo.save(update_fields=['quantity'])
+                added = increase_work_order_quantity(wo, new_q, user=request.user)
             elif new_q < current:
+                if wo.target_good_quantity is None:
+                    # A legacy WO reads `quantity` as its order quantity: pin it first.
+                    wo.target_good_quantity = wo.quantity
+                    wo.save(update_fields=['target_good_quantity'])
                 cancelled = reduce_work_order_quantity(wo, new_q, user=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)

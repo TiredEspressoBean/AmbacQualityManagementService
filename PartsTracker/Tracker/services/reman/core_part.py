@@ -12,6 +12,7 @@ The part status is DERIVED from the stage, never set independently, so a unit ca
 from __future__ import annotations
 
 from Tracker.models.mes_lite import PartsStatus
+from Tracker.models import part_status_meaning as status_meaning
 
 # Stage → part status. RECEIVED is the one stage that depends on anything else: a unit
 # on a work order is planned work the scheduler must place, one in the bank is not.
@@ -80,7 +81,7 @@ def sync_part_status(core) -> None:
     # decides it. Every terminal stage overrode it (reman hunt round 2, 16). Only an
     # explicit ending — scrapped, cancelled — does.
     held = (part.part_status in HELD_PART_STATUSES
-            and status not in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED))
+            and status not in status_meaning.DISCARDED)
     if not held and part.part_status != status:
         part.part_status = status
         part.save(update_fields=['part_status', 'updated_at'])

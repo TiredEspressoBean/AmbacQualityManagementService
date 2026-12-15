@@ -19,6 +19,7 @@ and `Documents/DIGITAL_WORK_INSTRUCTIONS_DESIGN.md`.
 """
 
 from __future__ import annotations
+from Tracker.models import part_status_meaning as status_meaning
 
 import logging
 from dataclasses import dataclass
@@ -309,27 +310,19 @@ def rejoin_part_to_lot(
         # sibling check below would otherwise pass and stamp rejoined_at on a scrapped
         # record. NB: QUARANTINED is a *clearable* hold, not terminal — a QA-cleared part
         # may still rejoin — so it is deliberately excluded here.
-        _terminal_caller = {
-            PartsStatus.SCRAPPED, PartsStatus.CANCELLED, PartsStatus.SHIPPED,
-            PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP, PartsStatus.COMPLETED,
-            PartsStatus.CORE_BANKED,
-        }
-        if part.part_status in {s.value for s in _terminal_caller}:
+        # The table's ended set: RMA_CLOSED, DISMANTLED and INSTALLED were missing.
+        if part.part_status in status_meaning.ENDED:
             return RejoinResult(part_id=str(part.id), rejoined=False,
                                 prior_reason=part.lot_split_reason or None)
 
         # You rejoin where your siblings are: require at least one other schedulable
         # part of this WO sitting at the same step. Terminal/unschedulable statuses
         # (scrapped, shipped, quarantined, …) aren't a cohort to rejoin.
-        _terminal = {
-            PartsStatus.SCRAPPED, PartsStatus.CANCELLED, PartsStatus.SHIPPED,
-            PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP, PartsStatus.QUARANTINED,
-            PartsStatus.COMPLETED, PartsStatus.CORE_BANKED,
-        }
+        _terminal = status_meaning.UNSCHEDULABLE
         has_sibling = (
             Parts.objects.live().filter(work_order_id=part.work_order_id, step_id=part.step_id)
             .exclude(pk=part.id)
-            .exclude(part_status__in=[s.value for s in _terminal])
+            .exclude(part_status__in=_terminal)
             .exists()
         )
         if not has_sibling:

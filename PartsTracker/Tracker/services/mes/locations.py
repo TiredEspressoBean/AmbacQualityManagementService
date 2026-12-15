@@ -18,6 +18,7 @@ a lot or a serial; `resolve_location` accepts any of: the record, its id, its co
 name, or a scanned label.
 """
 from __future__ import annotations
+from Tracker.models import part_status_meaning as status_meaning
 
 import uuid
 from datetime import timedelta
@@ -30,11 +31,10 @@ LOCATION_PREFIX = "LOC:"
 # Physically here — a lot in any of these can be moved.
 MOVABLE_LOT_STATUSES = ("RECEIVED", "AWAITING_INSPECTION", "ACCEPTED", "IN_USE", "QUARANTINE", "REJECTED")
 # Gone, or not ours to place.
-UNMOVABLE_PART_STATUSES = ("SHIPPED", "SCRAPPED", "CANCELLED", "DISMANTLED", "AT_OUTSIDE_PROCESS",
-                           "INSTALLED")
+UNMOVABLE_PART_STATUSES = tuple(sorted(status_meaning.UNMOVABLE))
 # What may go in a held-only location.
 HELD_LOT_STATUSES = ("QUARANTINE", "REJECTED")
-HELD_PART_STATUSES = ("QUARANTINED", "ON_HOLD", "REWORK_NEEDED")
+HELD_PART_STATUSES = tuple(sorted(status_meaning.HELD))
 
 
 def _strip_prefix(text: str) -> str:

@@ -119,8 +119,9 @@ class PartsStatus(models.TextChoices):
 # not OUTPUT — "units produced" metrics must not count it (CORE_AS_PART_DESIGN.md §8).
 # SHIPPED / IN_STOCK / AWAITING_PICKUP / CORE_BANKED: a route can end there
 # (Steps.terminal_status); short-close counts a banked unit as delivered (2026-12-09).
-PROGRESS_DONE_STATUSES = ('COMPLETED', 'DISMANTLED', 'SHIPPED', 'IN_STOCK', 'AWAITING_PICKUP',
-                          'CORE_BANKED')
+from Tracker.models import part_status_meaning as status_meaning  # noqa: E402
+
+PROGRESS_DONE_STATUSES = tuple(sorted(status_meaning.PROGRESS_DONE))
 
 
 # ===== MODELS =====
@@ -2681,7 +2682,7 @@ class Orders(SecureModel):
 
         # Get all parts for this order (exclude completed/scrapped/cancelled)
         active_parts = self.parts.select_related('step').exclude(
-            part_status__in=[PartsStatus.COMPLETED, PartsStatus.SCRAPPED, PartsStatus.CANCELLED]
+            part_status__in=status_meaning.DISCARDED | {PartsStatus.COMPLETED}
         )
         total_active = active_parts.count()
 
@@ -2949,7 +2950,7 @@ class OrderLine(SecureModel):
                 .filter(archived=False, part_type_id=self.part_type_id,
                         work_order__isnull=False)
                 .exclude(work_order__related_order_id=self.order_id)
-                .exclude(part_status__in=['SCRAPPED', 'CANCELLED']).count())
+                .exclude(part_status__in=status_meaning.DISCARDED).count())
         if not pool:
             return pegged
         # tenant-safe: reverse FK from an in-tenant Orders row.

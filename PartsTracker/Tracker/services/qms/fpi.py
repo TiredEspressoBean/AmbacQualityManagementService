@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from Tracker.models import FPIRecord, FPIResult, FPIStatus, QaApproval
 from Tracker.services.core.clock import plant_date
+from Tracker.models import part_status_meaning as status_meaning
 
 
 def acknowledge_fpi(fpi: FPIRecord, user) -> FPIRecord:
@@ -355,7 +356,7 @@ def _first_piece_in(work_order, step, ctx, prefer=None):
     def fits(part):
         if part is None or part.work_order_id != work_order.id or part.step_id != step.id:
             return False
-        if part.part_status in ('QUARANTINED', 'ON_HOLD'):
+        if part.part_status in status_meaning.UNDER_A_HOLD:
             return False
         if ctx.scope == PER_EQUIPMENT:
             m = machine_of(part, step)

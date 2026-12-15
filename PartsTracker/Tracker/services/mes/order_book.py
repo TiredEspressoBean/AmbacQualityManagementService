@@ -12,6 +12,7 @@ Two entry points, both scoped to what `user` may see (`for_user`):
 - `order_detail(order, user)` — the staff order page: lines, work orders, shipments.
 """
 from __future__ import annotations
+from Tracker.models import part_status_meaning as status_meaning
 
 from dataclasses import dataclass, field
 from datetime import date
@@ -446,7 +447,8 @@ def order_detail(order, user) -> OrderDetail:
             on_time=(shipped_on <= g['due']) if (shipped_on and g['due']) else None))
 
     ready = sum(1 for w in wos for p in f.parts_by_wo.get(w.id, [])
-                if p.step_id and p.step.is_terminal and p.part_status not in ('SHIPPED', 'SCRAPPED', 'CANCELLED'))
+                # Not one that has left: an INSTALLED unit isn't ready to ship either.
+                if p.step_id and p.step.is_terminal and p.part_status not in status_meaning.LEFT_THE_WORK)
     return OrderDetail(row=row, original_completion=order.original_completion_date,
                        estimated_completion=order.estimated_completion,
                        lines=tuple(lines), work_orders=tuple(wo_views),

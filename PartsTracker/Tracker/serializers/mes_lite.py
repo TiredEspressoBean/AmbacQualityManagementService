@@ -3,6 +3,7 @@ from django.db import models
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 from Tracker.services.qms.qa_status import INSPECTED_OK
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 
 from Tracker.models.scheduling import Fixture, StepTiming
@@ -1037,10 +1038,7 @@ class WorkOrderListSerializer(SecureModelMixin):
     def get_completed_parts_count(self, obj):
         if hasattr(obj, '_completed_parts_count'):
             return obj._completed_parts_count
-        return obj.parts.filter(part_status__in=(
-            PartsStatus.COMPLETED, PartsStatus.SHIPPED, PartsStatus.IN_STOCK,
-            PartsStatus.AWAITING_PICKUP, PartsStatus.CORE_BANKED, PartsStatus.RMA_CLOSED,
-        )).count()
+        return obj.parts.filter(part_status__in=status_meaning.COUNTS_COMPLETED).count()
 
     @extend_schema_field(_PROCESS_INFO_SCHEMA)
     def get_process_info(self, obj):
@@ -1091,14 +1089,7 @@ class WorkOrderListSerializer(SecureModelMixin):
 
         # Fallback to queries - only count active parts (exclude SCRAPPED/CANCELLED)
         # This matches the QA detail page filter for consistency
-        from Tracker.models import PartsStatus
-        active_statuses = [
-            PartsStatus.PENDING, PartsStatus.IN_PROGRESS,
-            PartsStatus.AWAITING_QA,  # Parts waiting for QA inspection
-            PartsStatus.REWORK_NEEDED, PartsStatus.REWORK_IN_PROGRESS,
-            PartsStatus.READY_FOR_NEXT_STEP, PartsStatus.COMPLETED
-        ]
-        parts = obj.parts.filter(part_status__in=active_statuses)
+        parts = obj.parts.filter(part_status__in=status_meaning.QA_ACTIVE)
         required = parts.filter(requires_sampling=True).count()
         # Completed = passed at its current step, this visit (services/qms/qa_status.py)
         from Tracker.services.qms.qa_status import with_qa_passed
@@ -1124,7 +1115,7 @@ def _has_live_units(work_order) -> bool:
     cancelled or scrapped, started or not. Once it has, its process is fixed: changing it
     goes through a process change, which moves the parts."""
     return work_order.parts.filter(archived=False).exclude(  # tenant-safe: reverse FK from an in-tenant row
-        part_status__in=['CANCELLED', 'SCRAPPED']).exists()
+        part_status__in=status_meaning.DISCARDED).exists()
 
 
 class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):

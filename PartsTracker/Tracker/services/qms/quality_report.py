@@ -22,6 +22,7 @@ FAIL, so the status change must be a real save, never a queryset .update().
 from __future__ import annotations
 
 from Tracker.models import PartsStatus, SamplingTriggerManager
+from Tracker.models import part_status_meaning as status_meaning
 
 
 # --- who did what: the role-tagged personnel record ---------------------------------
@@ -235,9 +236,7 @@ def on_report_resolved(report, prior_status) -> bool:
 # A failure quarantines every unit it reaches except the ones gone for good (ruling
 # 2026-11-11, ISO 9001 8.7: stock and awaiting-pickup units are held, or they ship). One
 # set for a part's failure and a failed batch cycle (batch_disposition).
-NOT_QUARANTINED_ON_FAIL = (PartsStatus.SHIPPED, PartsStatus.SCRAPPED, PartsStatus.CANCELLED,
-                           PartsStatus.COMPLETED, PartsStatus.RMA_CLOSED, PartsStatus.DISMANTLED,
-                           PartsStatus.INSTALLED)
+NOT_QUARANTINED_ON_FAIL = status_meaning.NOT_QUARANTINED_ON_FAIL
 _NOT_QUARANTINED_ON_FAIL = NOT_QUARANTINED_ON_FAIL
 
 

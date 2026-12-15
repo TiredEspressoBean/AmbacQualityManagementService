@@ -14,6 +14,7 @@ from __future__ import annotations
 from django.db import transaction
 
 from Tracker.models.mes_standard import SamplingRuleSet, SamplingTriggerState
+from Tracker.models import part_status_meaning as status_meaning
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +29,7 @@ def _reevaluate_active_parts_for_ruleset(ruleset: SamplingRuleSet, user=None) ->
     active_parts = Parts.objects.live().filter(
         step=ruleset.step,
         part_type=ruleset.part_type,
-        part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
+        part_status__in=status_meaning.AT_STEP_NOT_DONE,
     )
 
     updates = []
@@ -59,7 +60,7 @@ def _apply_fallback_to_remaining_parts_for_ruleset(
         work_order=triggering_part.work_order,
         step=ruleset.step,
         part_type=ruleset.part_type,
-        part_status__in=[PartsStatus.PENDING, PartsStatus.IN_PROGRESS],
+        part_status__in=status_meaning.AT_STEP_NOT_DONE,
         id__gt=triggering_part.id,
     )
 

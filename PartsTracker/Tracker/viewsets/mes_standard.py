@@ -1969,7 +1969,38 @@ class AssemblyUsageViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         data = dict(serializer.validated_data)
         data.pop('installed_by', None)
         tenant = data.pop('tenant', None) or self.tenant
-        serializer.instance = install_assembly_usage(tenant=tenant, user=self.request.user, **data)
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from rest_framework.exceptions import ValidationError
+        try:
+            serializer.instance = install_assembly_usage(tenant=tenant, user=self.request.user, **data)
+        except DjangoValidationError as e:
+            raise ValidationError({'detail': '; '.join(e.messages)})
+
+    # What is fitted where is the as-built record: changed only by removing it and fitting
+    # again (the install and remove services), never by an edit (shop-floor round 3, c).
+    _LOCKED = ('assembly', 'component', 'component_harvested')
+
+    def perform_update(self, serializer):
+        from rest_framework.exceptions import ValidationError
+        changed = [f for f in self._LOCKED if f in serializer.validated_data
+                   and serializer.validated_data[f] != getattr(serializer.instance, f)]
+        if changed:
+            raise ValidationError({f: "Remove the component and fit it again; what is fitted "
+                                      "where isn't edited." for f in changed})
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        """A delete is a removal (remove_assembly_usage): the as-built record keeps it,
+        removed, and the part goes back to stock."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from rest_framework.exceptions import ValidationError
+        from Tracker.services.mes.assembly_usage import remove_assembly_usage
+        if instance.removed_at:
+            raise ValidationError({'detail': 'Component already removed'})
+        try:
+            remove_assembly_usage(instance, self.request.user, reason="Deleted")
+        except DjangoValidationError as e:
+            raise ValidationError({'detail': '; '.join(e.messages)})
 
     @extend_schema(request=AssemblyRemoveSerializer, responses={200: AssemblyUsageSerializer})
     @action(detail=True, methods=['post'])

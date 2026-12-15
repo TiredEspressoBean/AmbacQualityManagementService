@@ -28,6 +28,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
+from Tracker.models import part_status_meaning as status_meaning
 
 SHIP_TERMINAL = "SHIPPED"
 FROM_STOCK = ("IN_STOCK", "AWAITING_PICKUP")
@@ -403,8 +404,8 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                                   reason=f"Shipped on {shipment.shipment_number}")
                           .order_by("-edited_at").first())
                 prior = before.old_value if before is not None else ""
-                p.part_status = prior if prior in (PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP,
-                                                   PartsStatus.COMPLETED) else PartsStatus.IN_STOCK
+                p.part_status = prior if prior in (status_meaning.IN_STOCK_STATUSES
+                                                   | {PartsStatus.COMPLETED}) else PartsStatus.IN_STOCK
             # The shipment keeps its list of what was on it, through this record.
             RecordEdit.objects.create(
                 tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name="customer_shipment",

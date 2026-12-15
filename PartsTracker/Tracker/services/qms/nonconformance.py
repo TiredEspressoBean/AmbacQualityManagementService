@@ -122,12 +122,18 @@ def fail_destination(part, process):
     A Fail branch into a holding step (MRB Review) isn't a rework destination: that is
     where an UNDECIDED part waits, and a decided one there would never move on. The
     decision goes to the Rework step instead."""
+    return fail_destination_from(part.step_id, process)
+
+
+def fail_destination_from(step_id, process):
+    """fail_destination for a part at `step_id` — the one rule, read too by the advance
+    asking whether a unit is leaving the step its rework was sent to."""
     from Tracker.models import EdgeType, ProcessStep, StepEdge
     from Tracker.services.qms.mrb import is_hold_step
-    if process is None:
+    if process is None or step_id is None:
         return None
     fail_edges = list(StepEdge.objects.filter(  # tenant-safe: scoped by process
-        process=process, from_step_id=part.step_id, edge_type=EdgeType.ALTERNATE)
+        process=process, from_step_id=step_id, edge_type=EdgeType.ALTERNATE)
         .select_related('to_step')[:2])
     if len(fail_edges) == 1 and not is_hold_step(process, fail_edges[0].to_step):
         return fail_edges[0].to_step

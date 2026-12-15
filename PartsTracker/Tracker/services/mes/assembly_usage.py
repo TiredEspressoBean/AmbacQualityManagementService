@@ -18,9 +18,19 @@ def install_assembly_usage(*, tenant, assembly, user, component=None, component_
     """Fit a component into `assembly`: the usage row, and a stock part taken out of
     stock (INSTALLED). It stayed IN_STOCK, so it still counted as recovered stock —
     the next core planned it as a pool candidate — and read In Stock after its unit
-    shipped (reman hunt round 2, 1)."""
+    shipped (reman hunt round 2, 1).
+
+    The one install, with its refusals (assert_installable) — the reman rebuild and the
+    API's create both come here, so neither can fit what the other refuses (shop-floor
+    round 3, c: the generic endpoint fitted a scrapped part, another core's reserved one,
+    or one already fitted elsewhere).
+
+    Raises:
+        ValidationError: the component can't be fitted into this assembly (why)."""
     from django.db import transaction
     from Tracker.models import PartsStatus
+    assert_installable(assembly, component=component, component_harvested=component_harvested,
+                       bom_line=bom_line)
     with transaction.atomic():
         usage = AssemblyUsage.objects.create(
             tenant=tenant, assembly=assembly, component=component,
@@ -29,7 +39,78 @@ def install_assembly_usage(*, tenant, assembly, user, component=None, component_
         if component is not None and component.part_status == PartsStatus.IN_STOCK:
             component.part_status = PartsStatus.INSTALLED
             component.save(update_fields=['part_status', 'updated_at'])
+        # The component changed hands: its own order may be complete now (round 3, 3).
+        if component is not None and component.work_order_id:
+            from Tracker.services.mes.parts import recheck_work_order_completion
+            recheck_work_order_completion(component.work_order)
     return usage
+
+
+def assert_installable(assembly, *, component=None, component_harvested=None, bom_line=None) -> None:
+    """Refuse a component that can't go into `assembly`: exactly one of a stock part or a
+    harvested component; not scrapped, not taken (accepted to stock, or fitted); a stock
+    part in stock, of the slot's type, fitted nowhere else. Into a core: the core under
+    rebuild, its own harvested components only, and a reserved part only to the core it is
+    reserved to — and a customer's own unit only its own parts.
+
+    Raises:
+        ValidationError: why it can't be fitted."""
+    from django.core.exceptions import ValidationError
+    from Tracker.models import PartsStatus
+    from Tracker.services.reman.core_steps import core_of
+
+    harvested, part = component_harvested, component
+    if (harvested is None) == (part is None):
+        raise ValidationError("Install exactly one of a harvested component or a part.")
+    core = core_of(assembly) if assembly is not None else None
+    if core is not None and core.status != 'IN_REBUILD':
+        raise ValidationError(
+            f"{core.core_number} is {core.get_status_display()} — components can only be "
+            "installed into a unit under rebuild.")
+    if harvested is not None:
+        if core is not None and harvested.core_id != core.id:
+            raise ValidationError(
+                f"{harvested} came out of a different core. A repair-and-return unit is "
+                "rebuilt with its own components.")
+        if harvested.is_scrapped:
+            raise ValidationError(f"{harvested} was scrapped and cannot be installed.")
+        # Accepted to stock, or fitted elsewhere: not free (the rule accept reads too).
+        from Tracker.services.reman.harvested_component import taken_refusal
+        refusal = taken_refusal(harvested)
+        if refusal:
+            raise ValidationError(refusal)
+        return
+    if core is not None:
+        # A reserved part may only serve the core it is reserved to — that core, not any
+        # unit on its work order (teardown batches mix customers; reman hunt round 2, 14).
+        from Tracker.services.reman.reservation import assert_core_allowed
+        assert_core_allowed(part, core)
+        # A customer's own unit takes only its own parts (reman hunt round 3, 11).
+        if not core.allows_pooled_harvest and part.reserved_for_core_id != core.id:
+            raise ValidationError(
+                f"{core.core_number} goes back to its customer and is rebuilt with its own "
+                f"components; {part.ERP_id} isn't one of them.")
+    else:
+        from Tracker.services.reman.reservation import is_reserved, raise_reserved
+        if is_reserved(part):
+            raise_reserved(part)
+    # One component is in one unit at a time; removing it frees it.
+    fitted = (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
+              .filter(component=part).select_related('assembly').first())
+    if fitted is not None:
+        raise ValidationError(f"{part} is already installed in {fitted.assembly}. Remove it "
+                              "there first.")
+    # Re-read at install: what was offered may have moved since (round 3, 11).
+    part.refresh_from_db(fields=['part_status', 'part_type'])
+    if part.part_status != PartsStatus.IN_STOCK:
+        raise ValidationError(
+            f"{part.ERP_id} is {part.get_part_status_display().lower()}, not in stock; it "
+            "can't be fitted.")
+    wanted = bom_line.component_type_id if bom_line is not None else None
+    if wanted and part.part_type_id != wanted:
+        raise ValidationError(
+            f"{part.ERP_id} is a {part.part_type}, not the {bom_line.component_type} this "
+            "slot takes.")
 
 
 def remove_assembly_usage(
@@ -73,6 +154,9 @@ def remove_assembly_usage(
         if part is not None and part.part_status == PartsStatus.INSTALLED:
             part.part_status = PartsStatus.IN_STOCK
             part.save(update_fields=['part_status', 'updated_at'])
+        if part is not None and part.work_order_id:
+            from Tracker.services.mes.parts import recheck_work_order_completion
+            recheck_work_order_completion(part.work_order)
         if core is not None and core.status in ('REBUILT', 'REBUILT_TO_STOCK'):
             from Tracker.services.reman.core_part import sync_part_status
             who = (user.get_full_name() or user.get_username()) if user else 'system'

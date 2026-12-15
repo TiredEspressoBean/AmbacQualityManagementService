@@ -28,10 +28,12 @@ import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Statuses at which a unit has ended (services/mes/parts._ENDED_PART_STATUSES). */
-const ENDED = new Set(["COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK", "AWAITING_PICKUP", "RMA_CLOSED", "DISMANTLED"]);
-/** Statuses that count as built (PROGRESS_DONE_STATUSES). */
-const BUILT = new Set(["COMPLETED", "DISMANTLED", "SHIPPED", "IN_STOCK", "AWAITING_PICKUP"]);
+/** Statuses at which a unit has ended (the server's table, models/part_status_meaning.ENDED). */
+const ENDED = new Set(["COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK", "AWAITING_PICKUP",
+    "CORE_BANKED", "RMA_CLOSED", "DISMANTLED", "INSTALLED"]);
+/** Statuses that count as built (part_status_meaning.PROGRESS_DONE). */
+const BUILT = new Set(["COMPLETED", "DISMANTLED", "SHIPPED", "IN_STOCK", "AWAITING_PICKUP", "CORE_BANKED",
+    "INSTALLED"]);
 const SCRAP = "SCRAP";
 
 const shortCloseWorkOrderOptions = (id: string) =>

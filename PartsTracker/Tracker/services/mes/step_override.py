@@ -131,6 +131,24 @@ def stated_outcome(step_execution) -> str:
 
 
 @transaction.atomic
+def rollback_moved_on_refusal(override: StepOverride) -> str | None:
+    """A rollback approval steps back the visit it was asked about — only while that
+    visit is still the part's: approved after the part had moved on, it rolled back
+    whatever step the part was at by then (shop-floor round 3, 8)."""
+    from Tracker.models import StepExecution
+    ex = override.step_execution
+    part = ex.part if ex is not None else None
+    if part is None:
+        return None
+    # The request recorded the part's open visit (parts.rollback_part_step); still open,
+    # it is still the step the rollback was asked about.
+    current = StepExecution.get_current_execution(part)
+    if current is not None and current.pk == ex.pk:
+        return None
+    return (f"{part.ERP_id} has moved on since this rollback was requested; request it "
+            "again from where it is now.")
+
+
 def approve_step_override(
     override: StepOverride,
     user,
@@ -165,6 +183,11 @@ def approve_step_override(
         if not routes_on_evidence(step):
             raise ValueError(f"{getattr(step, 'name', 'This step')} isn't a decision on an "
                              "inspection — there is no route to choose.")
+
+    if override.block_type == BlockType.ROLLBACK:
+        refusal = rollback_moved_on_refusal(override)
+        if refusal:
+            raise ValueError(refusal)
 
     if expiry_hours is None:
         expiry_hours = getattr(step, 'override_expiry_hours', 24)

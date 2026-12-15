@@ -315,7 +315,8 @@ def order_its_ending_closed(core):
     wo = core.part.work_order if core.part_id else None
     if wo is None or wo.workorder_status not in ('COMPLETED', 'CANCELLED'):
         return None
-    if wo.auto_closed_by_id != core.part_id:
+    # A short-closed order was closed on purpose, by a person, whatever stamped it.
+    if wo.auto_closed_by_id != core.part_id or wo.short_closed:
         raise ValueError(
             f"{core.core_number}'s work order {wo.ERP_id} is "
             f"{wo.get_workorder_status_display().lower()}; a core can't be reopened onto "

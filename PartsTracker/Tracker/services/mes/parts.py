@@ -23,6 +23,7 @@ from Tracker.models.mes_lite import (
     StepExecution,
     WorkOrderStatus,
 )
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.services.core.clock import tenant_today
 from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
 
@@ -196,30 +197,19 @@ def _cascade_work_order_completion(part: Parts) -> None:
 
 # What "ended" means for an ORDINARY part — unchanged by the core-as-part work. A reman
 # core's part is judged by its reman stage instead (`core_part.ENDED_STAGES`).
-_ENDED_PART_STATUSES = frozenset({
-    PartsStatus.COMPLETED, PartsStatus.SCRAPPED, PartsStatus.CANCELLED,
-    # A route can end in any of these (Steps.terminal_status); the work is done. The
-    # core bank too: a unit routed there never read ended, and its order never completed
-    # (shop-floor close-out 2026-12-09).
-    PartsStatus.SHIPPED, PartsStatus.IN_STOCK, PartsStatus.AWAITING_PICKUP,
-    PartsStatus.RMA_CLOSED, PartsStatus.CORE_BANKED,
-})
+# The table's (part_status_meaning): INSTALLED was missing from the hand-kept copy.
+_ENDED_PART_STATUSES = status_meaning.ENDED
 
 # A unit that has LEFT the work — gone to the customer, sent back unrepaired, scrapped,
 # cancelled, taken apart. Nothing moves it or sends it to rework in place; a shipped one
 # comes back through Receive return… (walk 2026-11-30). Finished-but-here units
 # (COMPLETED, stock, awaiting pickup) aren't in it.
-LEFT_THE_WORK = frozenset({
-    PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED, PartsStatus.SCRAPPED,
-    PartsStatus.CANCELLED, PartsStatus.DISMANTLED,
-    # Fitted into another unit: it moves with that unit, not on its own.
-    PartsStatus.INSTALLED,
-})
+LEFT_THE_WORK = status_meaning.LEFT_THE_WORK
 
 
 def left_the_work_refusal(part, doing: str) -> str:
     back = (" — receive it as a customer return."
-            if part.part_status in (PartsStatus.SHIPPED, PartsStatus.RMA_CLOSED) else ".")
+            if part.part_status in status_meaning.AT_THE_CUSTOMER else ".")
     return f"{part.ERP_id} is {part.get_part_status_display()}; it can't be {doing}{back}"
 
 
@@ -265,7 +255,7 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     if not all(_part_has_ended(p) for p in parts):
         return
 
-    if all(p.part_status in (PartsStatus.SCRAPPED, PartsStatus.CANCELLED) for p in parts):
+    if all(p.part_status in status_meaning.DISCARDED for p in parts):
         wo.workorder_status = WorkOrderStatus.CANCELLED
     else:
         wo.workorder_status = WorkOrderStatus.COMPLETED
@@ -278,6 +268,15 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     # Ended: what's still picked for it and never drawn is released (E4).
     from Tracker.services.mes.consumption import release_job_picks
     release_job_picks(wo)
+
+
+def recheck_work_order_completion(wo) -> None:
+    """Re-check whether `wo` is complete now that its units changed hands — the one call
+    for every path that moves units on or off an order (a split, its undo, a short-close
+    move, a component fitted or taken out). Only a unit's ending ran the cascade, so an
+    order left with nothing but ended units after a split stayed open for good
+    (shop-floor round 3, 3). No unit's ending closed it, so nothing is stamped closer."""
+    _cascade_work_order_completion_for_subject(wo, by_part=None)
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:
@@ -446,7 +445,8 @@ def advance_part_step(
 
     # 2e: remember whether the part is leaving a rework step, so a successful
     # advance (rework + re-inspection passed) can auto-close its open disposition.
-    leaving_rework_step = part.step.step_type == 'REWORK'
+    leaving_rework_step = (part.step.step_type == 'REWORK'
+                           or is_at_rework_destination(part))
     leaving_step = part.step  # for a fail edge into an MRB hold: the check that failed
 
     current_execution = StepExecution.get_current_execution(part)
@@ -594,8 +594,7 @@ def advance_part_step(
         # though, the rework is done (the step's inspection gated it), as on the per-part
         # path below: kept REWORK_*, the units never read ready and the lot never moved
         # (P).
-        finished_rework = leaving_rework_step and part.part_status in (
-            PartsStatus.REWORK_NEEDED, PartsStatus.REWORK_IN_PROGRESS)
+        finished_rework = leaving_rework_step and part.part_status in status_meaning.IN_REWORK
         if part.part_status not in HELD_PART_STATUSES or finished_rework:
             part.part_status = PartsStatus.READY_FOR_NEXT_STEP
         part.save()
@@ -796,6 +795,26 @@ def is_held_by_hand(part) -> bool:
 
 def on_hold_refusal(part) -> str:
     return f"{part.ERP_id} is on hold — release the hold first."
+
+
+def is_at_rework_destination(part) -> bool:
+    """`part`, in rework, is at the step its rework was sent to — the failing step's Fail
+    branch (nonconformance.fail_destination), whatever that step's type. Completing it
+    is the rework done: a Fail edge into an ordinary step carried REWORK_NEEDED to the end
+    of the route, never closing its disposition (shop-floor round 3, 10). The process
+    editor doesn't require a Fail target to be a REWORK-type step."""
+    if part.part_status not in status_meaning.IN_REWORK or not part.work_order_id:
+        return False
+    from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.nonconformance import fail_destination_from
+    disp = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(archived=False, part=part, disposition_type__in=('REWORK', 'REPAIR'),
+                    current_state__in=('OPEN', 'IN_PROGRESS'), step__isnull=False)
+            .order_by('-created_at').first())
+    if disp is None or disp.step_id == part.step_id:
+        return False
+    dest = fail_destination_from(disp.step_id, part.work_order.process)
+    return dest is not None and dest.pk == part.step_id
 
 
 def _close_open_rework_disposition(part, operator) -> None:
@@ -1040,18 +1059,7 @@ def rollback_part_step(
     }
 
 
-TERMINAL_PART_STATUSES = frozenset([
-    PartsStatus.COMPLETED,
-    PartsStatus.SCRAPPED,
-    PartsStatus.CANCELLED,
-    PartsStatus.SHIPPED,
-    PartsStatus.IN_STOCK,
-    PartsStatus.AWAITING_PICKUP,
-    PartsStatus.CORE_BANKED,
-    PartsStatus.RMA_CLOSED,
-    PartsStatus.DISMANTLED,
-    PartsStatus.INSTALLED,
-])
+TERMINAL_PART_STATUSES = status_meaning.TERMINAL
 
 def end_open_executions(part) -> int:
     """Close the visit a part was on when it left the flow without finishing it —
@@ -1078,11 +1086,7 @@ def end_open_executions(part) -> int:
 # undoing the quarantine. The destination step's block_on_quarantine gate then
 # saw part.part_status=IN_PROGRESS and let it advance further. Preserving the
 # held status here keeps the gate honest at every subsequent step.
-HELD_PART_STATUSES = frozenset([
-    PartsStatus.QUARANTINED,
-    PartsStatus.REWORK_NEEDED,
-    PartsStatus.REWORK_IN_PROGRESS,
-])
+HELD_PART_STATUSES = status_meaning.PRESERVED_ON_TRANSITION
 
 
 def status_set_refusal(part, new_status) -> str | None:

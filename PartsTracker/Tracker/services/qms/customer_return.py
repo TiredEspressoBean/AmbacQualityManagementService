@@ -28,6 +28,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from Tracker.models import PartsStatus
+from Tracker.models import part_status_meaning as status_meaning
 
 S = PartsStatus
 
@@ -42,9 +43,7 @@ _ENDS = {
     S.RMA_CLOSED: 'RETURNED_UNREPAIRED',
 }
 # Back at work: the return is open. ON_HOLD isn't here — a hold isn't a change of end.
-_AT_WORK = frozenset({S.PENDING, S.IN_PROGRESS, S.AWAITING_QA, S.READY_FOR_NEXT_STEP,
-                      S.REWORK_NEEDED, S.REWORK_IN_PROGRESS, S.QUARANTINED, S.COMPLETED,
-                      S.AT_OUTSIDE_PROCESS})
+_AT_WORK = status_meaning.RETURN_AT_WORK
 OUTCOME_LABELS = {
     'SHIPPED_AGAIN': 'Shipped again',
     'SCRAPPED': 'Scrapped',
@@ -53,7 +52,7 @@ OUTCOME_LABELS = {
     'CANCELLED': 'Cancelled',
 }
 # Back from the customer: what a return is received from.
-_AT_THE_CUSTOMER = (S.SHIPPED, S.RMA_CLOSED)
+_AT_THE_CUSTOMER = status_meaning.AT_THE_CUSTOMER
 
 
 def outcome(customer_return) -> str | None:

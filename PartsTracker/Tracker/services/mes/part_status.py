@@ -25,6 +25,7 @@ from __future__ import annotations
 from django.db import transaction
 
 from Tracker.models import PartsStatus
+from Tracker.models import part_status_meaning as status_meaning
 
 S = PartsStatus
 
@@ -102,7 +103,7 @@ def _each(tenant_id, part_ids, fn):
 # reads the step "In Progress" for good. Nothing else ends a visit — a release back to
 # rework, say, keeps the rework visit it was on (review 2026-11-30). One rule for the
 # status actions and the import (`ends_visit`).
-LEAVES_WORK = frozenset({S.SCRAPPED, S.CANCELLED, S.IN_STOCK, S.AWAITING_PICKUP})
+LEAVES_WORK = status_meaning.DISCARDED | status_meaning.IN_STOCK_STATUSES
 
 
 def ends_visit(new_status) -> bool:
@@ -111,7 +112,7 @@ def ends_visit(new_status) -> bool:
 
 # A unit leaves the work: scrapped or cancelled. One service for every path that does
 # it (`end_unit`), so each gets all of what it means.
-UNIT_ENDS = frozenset({S.SCRAPPED, S.CANCELLED})
+UNIT_ENDS = status_meaning.DISCARDED
 
 
 def end_unit(part, new_status, *, user=None, reason: str = "", by_disposition=None,
@@ -200,8 +201,7 @@ def _write(part, new, reason, user) -> None:
 # Gone already: nothing left to scrap. A unit on the shelf or awaiting pickup can still
 # be damaged, so those scrap like any other (review 2026-11-30).
 # A part fitted into another unit is scrapped by removing it from that unit first.
-_NOT_SCRAPPABLE = frozenset({S.SHIPPED, S.SCRAPPED, S.CANCELLED, S.RMA_CLOSED, S.DISMANTLED,
-                             S.INSTALLED})
+_NOT_SCRAPPABLE = status_meaning.NOT_SCRAPPABLE
 
 
 def scrap_part(part, *, reason: str, user, core_scrap: dict | None = None) -> None:
@@ -231,8 +231,8 @@ def scrap_parts(tenant_id, part_ids, *, reason: str, user, core_scrap: dict | No
                  lambda p: scrap_part(p, reason=reason, user=user, core_scrap=core_scrap))
 
 
-_NOT_HOLDABLE = frozenset({S.ON_HOLD, S.QUARANTINED, S.AT_OUTSIDE_PROCESS, S.CORE_BANKED,
-                           S.RMA_CLOSED, S.COMPLETED, S.SCRAPPED, S.CANCELLED, S.SHIPPED})
+# The table's: INSTALLED and DISMANTLED were missing from the hand-kept copy.
+_NOT_HOLDABLE = status_meaning.NOT_HOLDABLE
 
 
 # --- quarantine: held for a quality decision ------------------------------------------------
@@ -249,7 +249,7 @@ def quarantine(part, *, save: bool = True) -> list[str]:
     if part.part_status == S.QUARANTINED:
         return []
     fields = ['part_status']
-    if part.part_status not in (S.SCRAPPED, S.CANCELLED):
+    if part.part_status not in status_meaning.DISCARDED:
         part.status_before_quarantine = part.part_status
         fields.append('status_before_quarantine')
     part.part_status = S.QUARANTINED
@@ -276,7 +276,7 @@ def released_status(part) -> str:
 
 
 # A unit on its way into, or through, a rework loop.
-_IN_TRANSIT_REWORK = (S.REWORK_NEEDED, S.REWORK_IN_PROGRESS)
+_IN_TRANSIT_REWORK = status_meaning.IN_REWORK
 
 
 def _refuse_core(part) -> None:
@@ -447,6 +447,11 @@ def pending_refusal(part, new_status) -> str | None:
     many. A started step is finished, or rolled back (review 2026-11-30)."""
     if new_status != S.PENDING or part is None or part.part_status == S.PENDING:
         return None
+    # Back to work on an order that has ended: In Progress's rule, Pending's too
+    # (shop-floor round 3, 9).
+    ended = ended_order_refusal(getattr(part, 'work_order', None))
+    if ended:
+        return ended
     from Tracker.models import StepExecution
     started = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
                .filter(part=part, archived=False, exited_at__isnull=True,
@@ -466,10 +471,15 @@ def in_progress_refusal(part, new_status, *, step_id=None, work_order=None) -> s
         return None
     if (step_id or getattr(part, 'step_id', None)) is None:
         return "In Progress needs a step."
-    wo = work_order or getattr(part, 'work_order', None)
-    if wo is not None and wo.workorder_status == 'COMPLETED':
-        return (f"{wo.ERP_id} is complete; a unit can't go back to work on it. "
-                f"Rework it through an NCR or a new work order.")
+    return ended_order_refusal(work_order or getattr(part, 'work_order', None))
+
+
+def ended_order_refusal(wo) -> str | None:
+    """A unit isn't put back to work (Pending or In Progress) on an order that has ended,
+    completed or cancelled: nothing would pick it up, and the order reads closed over it."""
+    if wo is not None and wo.workorder_status in ('COMPLETED', 'CANCELLED'):
+        return (f"{wo.ERP_id} is {wo.get_workorder_status_display().lower()}; a unit can't go "
+                f"back to work on it. Rework it through an NCR or a new work order.")
     return None
 
 
