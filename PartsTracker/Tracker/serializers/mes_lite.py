@@ -298,7 +298,10 @@ class OrdersSerializer(SecureModelMixin, BulkOperationsMixin):
         'estimated_completion', 'original_completion_date', 'order_status',
         'current_hubspot_gate',  # TODO: Remove after Phase 5 cleanup
         'current_milestone', 'parts_summary',
-        'process_stages', 'gate_info', 'customer_first_name', 'customer_last_name', 'company_name', 'created_at', 'updated_at', 'archived')
+        'process_stages', 'gate_info', 'customer_first_name', 'customer_last_name', 'company_name',
+        # Contract destruction: units not returned to the customer are destroyed (34b).
+        'destroy_unreturned_units',
+        'created_at', 'updated_at', 'archived')
         read_only_fields = (
             'order_number', 'created_at', 'updated_at', 'parts_summary', 'process_stages', 'gate_info', 'customer_info', 'company_info',
             'customer_first_name', 'customer_last_name', 'company_name', 'original_completion_date', 'latest_note', 'notes_timeline')

@@ -346,7 +346,10 @@ class CorePartDispositionTests(TenantContextMixin, VectorTestCase):
         self.core.part.refresh_from_db()
         self.assertEqual(self.core.status, 'SCRAPPED')
         self.assertEqual(self.core.part.part_status, PartsStatus.SCRAPPED)
-        self.assertIn("disposition", self.core.condition_notes)
+        # Scrapped as a nonconformance, its NCR linked (batch 34b).
+        self.assertIn("disposition", self.core.scrap_note)
+        self.assertEqual(self.core.scrap_reason_category, 'NONCONFORMANCE')
+        self.assertIsNotNone(self.core.scrap_ncr_id)
 
     def test_a_dismantled_part_is_not_revived_by_use_as_is(self):
         Parts.objects.filter(pk=self.core.part_id).update(part_status=PartsStatus.DISMANTLED)

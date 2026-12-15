@@ -1934,6 +1934,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Cores/{id}/customer_release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The customer gave up their declined unit rather than take it back: who said so and their reference. Ownership passes to the shop; harvest or scrap it next. */
+        post: operations["api_Cores_customer_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Cores/{id}/issue_credit/": {
         parameters: {
             query?: never;
@@ -24284,7 +24301,26 @@ export interface components {
             readonly authorisation_needed: components["schemas"]["AuthorisationScopeItem"][];
             /** Format: date-time */
             readonly authorisation_answered_at: string | null;
-            readonly scrappable: boolean;
+            readonly scrap_route: (components["schemas"]["ScrapRouteEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly must_destroy: boolean;
+            readonly scrap_reason_category: components["schemas"]["ScrapReasonCategoryEnum"];
+            readonly scrap_note: string;
+            /** Format: uuid */
+            readonly scrap_ncr: string | null;
+            readonly scrap_ncr_number: string | null;
+            /** Format: date-time */
+            readonly customer_released_at: string | null;
+            readonly customer_released_by: number | null;
+            readonly customer_released_by_name: string | null;
+            readonly customer_release_contact: string;
+            readonly customer_release_reference: string;
+            readonly customer_release_outcome: string | null;
+            readonly destruction_method: components["schemas"]["DestructionMethodEnum"];
+            /** Format: date */
+            readonly destroyed_on: string | null;
+            readonly destroyed_by: number | null;
+            readonly destroyed_by_name: string | null;
+            readonly destruction_witness: string;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -24366,6 +24402,11 @@ export interface components {
         CoreBulkRequestAuthorisationInputRequest: {
             core_ids: string[];
         };
+        /** @description The customer gave up their declined unit: who said so and their reference. */
+        CoreCustomerReleaseRequest: {
+            contact: string;
+            reference: string;
+        };
         /**
          * @description Lightweight core serializer for lists.
          *
@@ -24425,7 +24466,9 @@ export interface components {
              * @description The part this core is. Its part_status is derived from `status`.
              */
             readonly part: string;
-            readonly scrappable: boolean;
+            readonly scrap_route: (components["schemas"]["ScrapRouteEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly scrap_reason_category: components["schemas"]["ScrapReasonCategoryEnum"];
+            readonly customer_release_outcome: string | null;
         };
         /**
          * @description A bulk core receipt: a MaterialLot of a core type, and how many of its units are
@@ -24569,10 +24612,31 @@ export interface components {
             tracking_number?: string;
             notes?: string;
         };
-        /** @description Serializer for scrapping a core */
+        /**
+         * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+         *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+         *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+         *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        CoreScrapCategoryEnum: "DAMAGED_AT_TEARDOWN" | "CONDITION_NOT_INSPECTED" | "HANDLING_OR_STORAGE" | "CUSTOMER_INSTRUCTION" | "OTHER";
+        /**
+         * @description Scrapping a core: why (a category, and a note), and — for a unit its order
+         *     requires destroyed — the destruction record. The category is ignored there, and
+         *     on a unit its customer released for destruction it is set to CONTRACT_DESTRUCTION.
+         */
         CoreScrapRequest: {
             /** @default  */
-            reason: string;
+            category: components["schemas"]["CoreScrapCategoryEnum"] | components["schemas"]["BlankEnum"];
+            /** @default  */
+            note: string;
+            /** @default  */
+            destruction_method: components["schemas"]["DestructionMethodEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            destroyed_on?: string | null;
+            /** @default  */
+            destruction_witness: string;
         };
         CoreStartTeardownBatchInputRequest: {
             core_ids: string[];
@@ -25378,6 +25442,14 @@ export interface components {
             readonly is_saas: boolean;
             readonly is_dedicated: boolean;
         };
+        /**
+         * @description * `CRUSHED` - Crushed
+         *     * `CUT` - Cut
+         *     * `DRILLED` - Drilled
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        DestructionMethodEnum: "CRUSHED" | "CUT" | "DRILLED" | "OTHER";
         DimensionalResultsResponse: {
             part: {
                 [key: string]: unknown;
@@ -29728,6 +29800,8 @@ export interface components {
             readonly customer_first_name: string | null;
             readonly customer_last_name: string | null;
             readonly company_name: string | null;
+            /** @description Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it. */
+            destroy_unreturned_units?: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -29748,6 +29822,8 @@ export interface components {
             current_hubspot_gate?: string | null;
             /** Format: uuid */
             current_milestone?: string | null;
+            /** @description Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it. */
+            destroy_unreturned_units?: boolean;
             archived?: boolean;
         };
         /**
@@ -33463,6 +33539,8 @@ export interface components {
             current_hubspot_gate?: string | null;
             /** Format: uuid */
             current_milestone?: string | null;
+            /** @description Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it. */
+            destroy_unreturned_units?: boolean;
             archived?: boolean;
         };
         /**
@@ -38348,6 +38426,23 @@ export interface components {
          * @enum {string}
          */
         ScopeTypeEnum: "PART_TYPE" | "COMMODITY" | "SPECIAL_PROCESS";
+        /**
+         * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+         *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+         *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+         *     * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+         *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+         *     * `CONTRACT_DESTRUCTION` - Destroyed per contract
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        ScrapReasonCategoryEnum: "DAMAGED_AT_TEARDOWN" | "CONDITION_NOT_INSPECTED" | "HANDLING_OR_STORAGE" | "NONCONFORMANCE" | "CUSTOMER_INSTRUCTION" | "CONTRACT_DESTRUCTION" | "OTHER";
+        /**
+         * @description * `DIRECT` - DIRECT
+         *     * `NONCONFORMANCE` - NONCONFORMANCE
+         * @enum {string}
+         */
+        ScrapRouteEnum: "DIRECT" | "NONCONFORMANCE";
         SendBackCountRequest: {
             /** @description Why it's going back for a recount. */
             reason: string;
@@ -47514,6 +47609,16 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /**
+                 * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+                 *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+                 *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+                 *     * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+                 *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+                 *     * `CONTRACT_DESTRUCTION` - Destroyed per contract
+                 *     * `OTHER` - Other
+                 */
+                scrap_reason_category?: "CONDITION_NOT_INSPECTED" | "CONTRACT_DESTRUCTION" | "CUSTOMER_INSTRUCTION" | "DAMAGED_AT_TEARDOWN" | "HANDLING_OR_STORAGE" | "NONCONFORMANCE" | "OTHER";
                 /** @description A search term. */
                 search?: string;
                 /**
@@ -47766,6 +47871,16 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /**
+                 * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+                 *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+                 *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+                 *     * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+                 *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+                 *     * `CONTRACT_DESTRUCTION` - Destroyed per contract
+                 *     * `OTHER` - Other
+                 */
+                scrap_reason_category?: "CONDITION_NOT_INSPECTED" | "CONTRACT_DESTRUCTION" | "CUSTOMER_INSTRUCTION" | "DAMAGED_AT_TEARDOWN" | "HANDLING_OR_STORAGE" | "NONCONFORMANCE" | "OTHER";
                 /** @description A search term. */
                 search?: string;
                 /**
@@ -47881,6 +47996,34 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    api_Cores_customer_release_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Core. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoreCustomerReleaseRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CoreCustomerReleaseRequest"];
+                "multipart/form-data": components["schemas"]["CoreCustomerReleaseRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Core"];
                 };
             };
         };
@@ -48275,6 +48418,16 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /**
+                 * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+                 *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+                 *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+                 *     * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+                 *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+                 *     * `CONTRACT_DESTRUCTION` - Destroyed per contract
+                 *     * `OTHER` - Other
+                 */
+                scrap_reason_category?: "CONDITION_NOT_INSPECTED" | "CONTRACT_DESTRUCTION" | "CUSTOMER_INSTRUCTION" | "DAMAGED_AT_TEARDOWN" | "HANDLING_OR_STORAGE" | "NONCONFORMANCE" | "OTHER";
                 /** @description A search term. */
                 search?: string;
                 /**
@@ -48351,6 +48504,16 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /**
+                 * @description * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+                 *     * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+                 *     * `HANDLING_OR_STORAGE` - Handling or storage damage
+                 *     * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+                 *     * `CUSTOMER_INSTRUCTION` - Customer instruction
+                 *     * `CONTRACT_DESTRUCTION` - Destroyed per contract
+                 *     * `OTHER` - Other
+                 */
+                scrap_reason_category?: "CONDITION_NOT_INSPECTED" | "CONTRACT_DESTRUCTION" | "CUSTOMER_INSTRUCTION" | "DAMAGED_AT_TEARDOWN" | "HANDLING_OR_STORAGE" | "NONCONFORMANCE" | "OTHER";
                 /** @description A search term. */
                 search?: string;
                 /**

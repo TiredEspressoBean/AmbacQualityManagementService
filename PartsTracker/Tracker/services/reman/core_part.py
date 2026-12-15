@@ -166,12 +166,17 @@ def move_core(core, *, work_order=..., step=..., user=None, reason: str = '') ->
 # core, carry on"; for a core the change is made to the STAGE, and the part follows.
 # ---------------------------------------------------------------------------------------
 
-def scrap_if_core(part, *, reason: str = '') -> bool:
+def scrap_if_core(part, *, reason: str = '', disposition=None, user=None) -> bool:
     """Scrap `part` as a core if it plays one — a stage change — and return True.
 
     Returns False for an ordinary part; the caller then writes SCRAPPED itself. Call it
     BEFORE writing the part's own status, so the stage's work-order cascade sees the
     scrapped unit.
+
+    A SCRAP `disposition` scraps it as a nonconformance (its NCR linked) — the one way a
+    rebuilt unit is scrapped. Any other generic path (a part scrapped by hand, from its
+    lot, at short-close) is a direct scrap with its reason as the note (category OTHER),
+    refused for a rebuilt unit (scrap_core).
     """
     from Tracker.services.reman.core import scrap_core
     from Tracker.services.reman.core_steps import core_of
@@ -180,7 +185,10 @@ def scrap_if_core(part, *, reason: str = '') -> bool:
     if core is None:
         return False
     if core.status != 'SCRAPPED':
-        scrap_core(core, reason=reason)
+        if disposition is not None:
+            scrap_core(core, reason=reason, by_disposition=True, ncr=disposition.ncr, user=user)
+        else:
+            scrap_core(core, reason=reason, category='OTHER', user=user)
     return True
 
 

@@ -19,7 +19,7 @@ from Tracker.models import (
     RebuildScopePreset, RebuildSlotOverride,
 )
 from Tracker.serializers.reman import (
-    CoreSerializer, CoreListSerializer, CoreScrapSerializer,
+    CoreSerializer, CoreListSerializer, CoreScrapSerializer, CoreCustomerReleaseSerializer,
     CoreLotSerializer, CoreLotReceiveSerializer, CoreAssignIdentitySerializer,
     HarvestedComponentSerializer, HarvestedComponentScrapSerializer, HarvestedComponentAcceptSerializer,
     HarvestedComponentFindingDismissSerializer,
@@ -99,7 +99,9 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         base=_CoreImport)
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
     search_fields = ['core_number', 'serial_number', 'source_reference']
-    filterset_fields = ['status', 'condition_grade', 'source_type', 'customer', 'core_type']
+    # scrap_reason_category: engineering finds the scraps inspection didn't cover.
+    filterset_fields = ['status', 'condition_grade', 'source_type', 'customer', 'core_type',
+                        'scrap_reason_category']
     # `disassembly_completed_at` is what the rebuild queue ages on. An ordering field
     # that is not listed here is SILENTLY IGNORED by DRF and the queryset falls back to
     # `ordering` below — so the queue said "oldest first" and showed newest first.
@@ -137,6 +139,9 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         'approve_repair': ['accept_component'],
         # Undoing a scrap or return made by mistake: QA Manager (ruling 2026-12-01).
         'reopen': ['reopen_core'],
+        # The customer giving up a declined unit is their answer, recorded as their
+        # authorisation answers are (batch 34b).
+        'customer_release': ['change_core'],
     }
     crud_exempt_actions = {
         'complete_disassembly',
@@ -144,7 +149,7 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         'request_authorisation_action', 'record_authorisation_action',
         'bulk_request_authorisation', 'bulk_record_authorisation',
         'correct_authorisation_action', 'correct_receipt_action',
-        'return_to_customer', 'approve_repair', 'scrap', 'reopen',
+        'return_to_customer', 'approve_repair', 'scrap', 'reopen', 'customer_release',
     }
 
     def get_serializer_class(self):
@@ -196,10 +201,32 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         core = self.get_object()
         serializer = CoreScrapSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
         try:
-            core.scrap(reason=serializer.validated_data.get('reason', ''))
+            core.scrap(reason=data['note'], category=data['category'], user=request.user,
+                       destruction={'method': data['destruction_method'],
+                                    'on': data['destroyed_on'],
+                                    'witness': data['destruction_witness']})
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(CoreSerializer(core, context={'request': request}).data)
+
+    @extend_schema(request=CoreCustomerReleaseSerializer, responses={200: CoreSerializer},
+                   description="The customer gave up their declined unit rather than take it "
+                               "back: who said so and their reference. Ownership passes to "
+                               "the shop; harvest or scrap it next.")
+    @action(detail=True, methods=['post'], url_path='customer_release')
+    def customer_release(self, request, pk=None):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from Tracker.services.reman.release import record_customer_release
+        core = self.get_object()
+        serializer = CoreCustomerReleaseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            record_customer_release(core, request.user, **serializer.validated_data)
+        except DjangoValidationError as e:
+            return Response({'detail': '; '.join(e.messages)},
+                            status=status.HTTP_400_BAD_REQUEST)
         return Response(CoreSerializer(core, context={'request': request}).data)
 
     @extend_schema(

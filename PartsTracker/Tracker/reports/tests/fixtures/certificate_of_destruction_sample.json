@@ -1,0 +1,21 @@
+{
+  "our_org": "Demo Company",
+  "customer_name": "Northern Trucking Co",
+  "core_number": "CORE-2026-0042",
+  "serial": "SN-CRI-M08C51B2",
+  "part_type": "Common Rail Injector",
+  "order": "ORD-2026-0046",
+  "released_on": "2026-12-14",
+  "released_by_contact": "J. Buyer",
+  "release_reference": "Email 2026-12-14 09:12",
+  "method": "Crushed",
+  "destroyed_on": "2026-12-15",
+  "destroyed_by": "Rosa Kim",
+  "witness": "Ken Ito",
+  "note": null,
+  "components": [
+    {"component": "Nozzle", "identifier": "HC-CORE-2026-0042-N1A2B3C4"}
+  ],
+  "issued_by": "Rosa Kim",
+  "issued_date": "2026-12-15"
+}

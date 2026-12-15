@@ -29,6 +29,7 @@ import { toast } from "sonner";
 
 import { useStartTeardownBatch } from "@/hooks/useStartTeardownBatch";
 import { useScrapCore } from "@/hooks/useScrapCore";
+import { SCRAP_NOTE_REQUIRED, SCRAP_REASON_CHOICES } from "@/lib/reman/core-stages";
 import { useRetrieveProcesses } from "@/hooks/useRetrieveProcesses";
 import { useRetrievePartType } from "@/hooks/useRetrievePartType";
 
@@ -50,6 +51,7 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
     const [teardownOpen, setTeardownOpen] = useState(false);
     const [scrapOpen, setScrapOpen] = useState(false);
     const [scrapReason, setScrapReason] = useState("");
+    const [scrapCategory, setScrapCategory] = useState("");
     const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
 
     const allReceived = useMemo(
@@ -152,7 +154,7 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
     async function submitScrap() {
         const ids = selected.map((c) => c.id);
         const results = await Promise.allSettled(
-            ids.map((id) => scrapMutation.mutateAsync({ id, reason: scrapReason })),
+            ids.map((id) => scrapMutation.mutateAsync({ id, category: scrapCategory, note: scrapReason })),
         );
         const failed = results.filter((r) => r.status === "rejected").length;
         if (failed === 0) {
@@ -164,6 +166,7 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
         }
         setScrapOpen(false);
         setScrapReason("");
+        setScrapCategory("");
         onClear();
     }
 
@@ -305,8 +308,15 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
                             All selected cores will be marked SCRAPPED. This cannot be undone.
                         </DialogDescription>
                     </DialogHeader>
+                    {/* Every core scrap has a category (batch 34b); one for the batch. */}
+                    <Select value={scrapCategory} onValueChange={setScrapCategory}>
+                        <SelectTrigger aria-label="Scrap reason"><SelectValue placeholder="Why — choose a reason" /></SelectTrigger>
+                        <SelectContent>
+                            {SCRAP_REASON_CHOICES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
                     <Textarea
-                        placeholder="Shared reason (optional)"
+                        placeholder={SCRAP_NOTE_REQUIRED.has(scrapCategory) ? "Shared note — say what" : "Shared note (optional)"}
                         value={scrapReason}
                         onChange={(e) => setScrapReason(e.target.value)}
                         rows={3}
@@ -315,7 +325,9 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
                         <Button variant="ghost" onClick={() => setScrapOpen(false)}>
                             Cancel
                         </Button>
-                        <Button onClick={submitScrap} disabled={scrapMutation.isPending}>
+                        <Button onClick={submitScrap}
+                                disabled={scrapMutation.isPending || !scrapCategory
+                                    || (SCRAP_NOTE_REQUIRED.has(scrapCategory) && !scrapReason.trim())}>
                             {scrapMutation.isPending ? "Scrapping…" : "Scrap All"}
                         </Button>
                     </DialogFooter>

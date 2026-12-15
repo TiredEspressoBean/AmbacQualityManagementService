@@ -34,7 +34,7 @@ class CoreReopenTests(TenantTestCase):
 
     def test_reopening_a_scrap_restores_the_stage_grade_and_part(self):
         core = self._teardown(self._core(work_order=self.wo))
-        scrap_core(core, reason="Thought the body was cracked")
+        scrap_core(core, reason="Thought the body was cracked", category="DAMAGED_AT_TEARDOWN")
         core.refresh_from_db()
         self.assertEqual((core.status, core.condition_grade), ("SCRAPPED", "SCRAP"))
         reopen_core(core, self.user_a, "It was a casting mark, not a crack")
@@ -50,7 +50,7 @@ class CoreReopenTests(TenantTestCase):
 
     def test_refusals(self):
         core = self._teardown(self._core())
-        scrap_core(core)
+        scrap_core(core, category="DAMAGED_AT_TEARDOWN")
         core.refresh_from_db()
         with self.assertRaisesMessage(ValueError, "Say why"):
             reopen_core(core, self.user_a, "  ")
@@ -78,7 +78,7 @@ class CoreReopenTests(TenantTestCase):
         # Scrapping the only core on a cores-only order cancels the order: undoing the
         # scrap undoes that too (ruling 2026-12-01).
         core = self._teardown(self._core(work_order=self.wo, number="CORE-R5"))
-        scrap_core(core)
+        scrap_core(core, category="DAMAGED_AT_TEARDOWN")
         self.wo.refresh_from_db()
         self.assertEqual((self.wo.workorder_status, self.wo.auto_closed_by_id),
                          ("CANCELLED", core.part_id))
@@ -93,7 +93,7 @@ class CoreReopenTests(TenantTestCase):
     def test_a_core_on_an_order_closed_otherwise_is_refused(self):
         core = self._teardown(self._core(work_order=self.wo, number="CORE-R7"))
         other = self._core(number="CORE-R8")
-        scrap_core(core)
+        scrap_core(core, category="DAMAGED_AT_TEARDOWN")
         WorkOrder.objects.filter(pk=self.wo.pk).update(workorder_status="CANCELLED",
                                                        auto_closed_by=other.part)
         core.refresh_from_db()
@@ -103,7 +103,7 @@ class CoreReopenTests(TenantTestCase):
     def test_only_a_qa_manager_reopens_through_the_api(self):
         from Tracker.presets import GROUP_PRESETS
         core = self._teardown(self._core(number="CORE-R6"))
-        scrap_core(core)
+        scrap_core(core, category="DAMAGED_AT_TEARDOWN")
         url = f"/api/Cores/{core.id}/reopen/"
         for i, (role, code) in enumerate((("Operator", 403), ("QA Manager", 200))):
             user = get_user_model().objects.create_user(

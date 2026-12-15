@@ -88,19 +88,34 @@ def release_core_to_inventory(core, user=None):
 
     Returns `(core, accepted_parts)`.
     """
+    from Tracker.services.reman.core import must_destroy
     from Tracker.services.reman.harvested_component import accept_component_to_inventory
 
-    if core.status != 'DISASSEMBLED':
+    # A declined unit its customer released is ours to harvest (batch 34b).
+    released = core.status == 'DECLINED' and core.customer_released_at is not None
+    if core.status != 'DISASSEMBLED' and not released:
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — only a disassembled "
-            "core can be released to inventory."
+            "core, or a declined one its customer released, can be released to inventory."
         )
+    if must_destroy(core):
+        raise ValidationError(
+            f"{core.core_number}'s order requires units not returned to the customer to be "
+            "destroyed; it can't be harvested. Scrap it — destroy.")
     if core.returns_to_customer:
         raise ValidationError(
             f"{core.core_number} goes back to its customer, so its components are that "
             "customer's property and cannot be released into stock. Release it into "
             "rebuild instead."
         )
+
+    if released:
+        # A declined unit stopped mid-rebuild: what was fitted comes back out first, so
+        # its own components are accepted and pooled stock goes back on the shelf.
+        from Tracker.models import AssemblyUsage
+        from Tracker.services.mes.assembly_usage import remove_assembly_usage
+        for usage in AssemblyUsage.objects.installed().filter(assembly=core.part):  # tenant-safe: .objects auto-scopes
+            remove_assembly_usage(usage, user, reason=f"{core.core_number} harvested")
 
     accepted = []
     for component in core.harvested_components.filter(
@@ -117,6 +132,49 @@ def release_core_to_inventory(core, user=None):
     from Tracker.services.mes.parts import end_open_executions
     end_open_executions(core.part)
     return core, accepted
+
+
+@transaction.atomic
+def record_customer_release(core, user=None, *, contact: str = '', reference: str = ''):
+    """The customer gave up their declined unit rather than take it back: record who at
+    the customer said so and their reference (email, call ref). Ownership passes to us
+    (`returns_to_customer` goes False); the declined codes stay on the core. What is
+    already accepted to stock from it joins the pool — unless its order requires
+    destruction, when it stays reserved to go with the unit (batch 34b, 2026-12-15).
+
+    The exit follows: harvest (`release_core_to_inventory`), or scrap the whole unit —
+    on a destruction order, only scrap, which destroys it.
+
+    Raises:
+        ValidationError: not a declined customer unit, already released, or no contact
+            or reference.
+    """
+    from Tracker.models import Parts
+    from Tracker.services.reman.core import must_destroy
+    from Tracker.services.reman.reservation import release_reservation
+
+    if core.status != 'DECLINED' or core.fulfilment_mode != 'REPAIR_RETURN':
+        raise ValidationError(
+            f"{core.core_number} is {core.get_status_display()} — only a customer's unit "
+            "whose scope they declined can be released by them.")
+    if core.customer_released_at is not None:
+        raise ValidationError(f"{core.core_number}'s customer already released it.")
+    contact, reference = (contact or '').strip(), (reference or '').strip()
+    if not contact or not reference:
+        raise ValidationError(
+            "Record who at the customer released it and their reference (email or call ref).")
+
+    core.customer_released_at = timezone.now()
+    core.customer_released_by = user if getattr(user, 'is_authenticated', False) else None
+    core.customer_release_contact = contact
+    core.customer_release_reference = reference
+    core.save(update_fields=['customer_released_at', 'customer_released_by',
+                             'customer_release_contact', 'customer_release_reference',
+                             'updated_at'])
+    if not must_destroy(core):
+        for part in Parts.objects.filter(reserved_for_core=core):  # tenant-safe: .objects auto-scopes
+            release_reservation(part, user)
+    return core
 
 
 @transaction.atomic
@@ -538,6 +596,8 @@ def core_shippable(core) -> str | None:
     """Why this unit can't leave on a shipment now, or None when it can."""
     if core.status not in DISPATCH_STAGE:
         return f"{core.get_status_display().lower()} — not finished, so not ready to go"
+    if core.customer_released_at is not None:
+        return "released by its customer — harvest or scrap it"
     if core.status in ('REBUILT', 'DECLINED') and not core.returns_to_customer:
         return "an exchange unit — rebuild it to stock before it ships"
     return None

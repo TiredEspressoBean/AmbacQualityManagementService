@@ -2406,6 +2406,13 @@ class Orders(SecureModel):
     hubspot_last_synced_at = models.DateTimeField(null=True, blank=True)
     """When this order was last synced from HubSpot - NULL if never synced or not a HubSpot order."""
 
+    destroy_unreturned_units = models.BooleanField(
+        default=False,
+        help_text="Units on this order that are not returned to the customer must be "
+                  "destroyed (the customer's contract). Every unit on the order inherits it.")
+    """Contract destruction (batch 34b, 2026-12-15): a unit its customer releases is
+    destroyed, never harvested, and the destruction is recorded."""
+
     class Meta:
         verbose_name = 'Order'
         indexes = [

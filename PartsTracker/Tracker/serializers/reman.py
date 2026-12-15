@@ -78,14 +78,39 @@ class CoreSerializer(SecureModelMixin):
         source='part.order', queryset=Orders.unscoped.all(), required=False, allow_null=True)
     order_number = serializers.CharField(
         source='part.order.order_number', read_only=True, allow_null=True)
-    # Whether the unit is still here to scrap — the server's rule (core.is_scrappable),
-    # which the page reads rather than keeping its own list.
-    scrappable = serializers.SerializerMethodField()
+    # How the unit may be scrapped — the server's rule (core.scrap_route), which the page
+    # reads rather than keeping its own list: DIRECT (Scrap…), NONCONFORMANCE (raise
+    # one; a SCRAP disposition scraps it), or null (gone).
+    scrap_route = serializers.SerializerMethodField()
+    # The order requires units not returned to the customer to be destroyed.
+    must_destroy = serializers.SerializerMethodField()
+    # How a unit its customer released ended; null when they didn't release it.
+    customer_release_outcome = serializers.CharField(read_only=True, allow_null=True)
+    scrap_ncr_number = serializers.CharField(source='scrap_ncr.ncr_number', read_only=True,
+                                             allow_null=True)
+    customer_released_by_name = serializers.SerializerMethodField()
+    destroyed_by_name = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ChoiceField(
+        choices=['DIRECT', 'NONCONFORMANCE'], allow_null=True))
+    def get_scrap_route(self, obj):
+        from Tracker.services.reman.core import scrap_route
+        return scrap_route(obj.status)
 
     @extend_schema_field(serializers.BooleanField())
-    def get_scrappable(self, obj):
-        from Tracker.services.reman.core import is_scrappable
-        return is_scrappable(obj.status)
+    def get_must_destroy(self, obj):
+        from Tracker.services.reman.core import must_destroy
+        return must_destroy(obj)
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_customer_released_by_name(self, obj):
+        u = obj.customer_released_by
+        return (u.get_full_name() or u.username) if u else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_destroyed_by_name(self, obj):
+        u = obj.destroyed_by
+        return (u.get_full_name() or u.username) if u else None
 
     class Meta:
         model = Core
@@ -107,7 +132,17 @@ class CoreSerializer(SecureModelMixin):
             'awaiting_authorisation', 'authorisation_needed',
             # When the customer's answer was recorded — there is one to correct.
             'authorisation_answered_at',
-            'scrappable',
+            'scrap_route', 'must_destroy',
+            # Why it was scrapped (batch 34b), and the nonconformance behind a SCRAP
+            # disposition.
+            'scrap_reason_category', 'scrap_note', 'scrap_ncr', 'scrap_ncr_number',
+            # The customer gave it up, and how it ended.
+            'customer_released_at', 'customer_released_by', 'customer_released_by_name',
+            'customer_release_contact', 'customer_release_reference',
+            'customer_release_outcome',
+            # Destroyed per the order's contract.
+            'destruction_method', 'destroyed_on', 'destroyed_by', 'destroyed_by_name',
+            'destruction_witness',
             'created_at', 'updated_at', 'archived'
         )
         read_only_fields = (
@@ -119,6 +154,11 @@ class CoreSerializer(SecureModelMixin):
             # The part this core IS — what the operator runtime opens. Minted with the
             # core, never set by a client.
             'part',
+            # Written only by scrap and Customer released it, never a plain edit.
+            'scrap_reason_category', 'scrap_note', 'scrap_ncr',
+            'customer_released_at', 'customer_released_by',
+            'customer_release_contact', 'customer_release_reference',
+            'destruction_method', 'destroyed_on', 'destroyed_by', 'destruction_witness',
         )
 
     def create(self, validated_data):
@@ -262,17 +302,22 @@ class CoreListSerializer(SecureModelMixin):
             # The part this core IS, so a list row can open the unit in the operator
             # runtime without a second fetch.
             'part',
-            # Whether the row offers Scrap: the server's rule (core.is_scrappable).
-            'scrappable',
+            # Whether the row offers Scrap: the server's rule (core.scrap_route).
+            'scrap_route',
+            # Why it was scrapped, and how a unit its customer released ended — what
+            # engineering filters on and accounting's core-credit list reads.
+            'scrap_reason_category', 'customer_release_outcome',
         )
-        read_only_fields = ('part',)
+        read_only_fields = ('part', 'scrap_reason_category')
 
-    scrappable = serializers.SerializerMethodField()
+    scrap_route = serializers.SerializerMethodField()
+    customer_release_outcome = serializers.CharField(read_only=True, allow_null=True)
 
-    @extend_schema_field(serializers.BooleanField())
-    def get_scrappable(self, obj):
-        from Tracker.services.reman.core import is_scrappable
-        return is_scrappable(obj.status)
+    @extend_schema_field(serializers.ChoiceField(
+        choices=['DIRECT', 'NONCONFORMANCE'], allow_null=True))
+    def get_scrap_route(self, obj):
+        from Tracker.services.reman.core import scrap_route
+        return scrap_route(obj.status)
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_rebuild_decisions_open(self, obj):
@@ -290,8 +335,24 @@ class CoreListSerializer(SecureModelMixin):
 
 
 class CoreScrapSerializer(serializers.Serializer):
-    """Serializer for scrapping a core"""
-    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    """Scrapping a core: why (a category, and a note), and — for a unit its order
+    requires destroyed — the destruction record. The category is ignored there, and
+    on a unit its customer released for destruction it is set to CONTRACT_DESTRUCTION."""
+    category = serializers.ChoiceField(
+        choices=[c for c in Core.SCRAP_REASON_CHOICES
+                 if c[0] not in ('NONCONFORMANCE', 'CONTRACT_DESTRUCTION')],
+        required=False, allow_blank=True, default='')
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+    destruction_method = serializers.ChoiceField(
+        choices=Core.DESTRUCTION_METHOD_CHOICES, required=False, allow_blank=True, default='')
+    destroyed_on = serializers.DateField(required=False, allow_null=True, default=None)
+    destruction_witness = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class CoreCustomerReleaseSerializer(serializers.Serializer):
+    """The customer gave up their declined unit: who said so and their reference."""
+    contact = serializers.CharField()
+    reference = serializers.CharField()
 
 
 # ===== BULK CORE LOTS (Documents/CORE_AS_PART_DESIGN.md §6) =====

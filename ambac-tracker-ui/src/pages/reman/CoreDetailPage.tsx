@@ -17,7 +17,8 @@ import { usePermissionSet } from "@/hooks/useMyPermissions";
 import { CustomerAnswerDialog } from "@/components/WorkOrderCoresCard";
 import { WorkThisUnit } from "@/components/reman/WorkThisUnit";
 import {
-    IssueCreditDialog, ReopenCoreDialog, ScrapCoreDialog, canIssueCredit, canReopenCore, canScrapCore,
+    CustomerReleaseDialog, IssueCreditDialog, ReleasedUnitExit, ReopenCoreDialog, ScrapCoreDialog,
+    canIssueCredit, canRecordCustomerRelease, canReopenCore, canScrapCore,
 } from "@/components/reman/CoreLifecycleActions";
 import { ReasonActionButton } from "@/components/common/ReasonActionButton";
 import { api } from "@/lib/api/generated";
@@ -27,7 +28,9 @@ import { Badge } from "@/components/ui/badge";
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { coreStageClassName, coreStageLabel, coreStageVariant } from "@/lib/reman/core-stages";
+import {
+    SCRAP_REASON_LABEL, coreStageClassName, coreStageLabel, coreStageVariant, scrapsByNonconformance,
+} from "@/lib/reman/core-stages";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -40,10 +43,11 @@ import {
 } from "@/components/ui/table";
 import { enumLabel, formatDate, formatDateTime } from "@/lib/date-only";
 import {
-    ArrowLeft, ChevronDown, DollarSign, Package, PencilLine, RotateCcw, Trash2, Undo2, Wrench,
+    AlertTriangle, ArrowLeft, ChevronDown, DollarSign, HandHeart, Package, PencilLine, RotateCcw, Trash2,
+    Undo2, Wrench,
 } from "lucide-react";
 
-type MoreKey = "receipt" | "answer" | "credit" | "undoCredit" | "reopen" | "scrap";
+type MoreKey = "receipt" | "answer" | "credit" | "undoCredit" | "reopen" | "scrap" | "release";
 
 function getConditionVariant(grade: string): "default" | "secondary" | "destructive" | "outline" {
     switch (grade) {
@@ -104,7 +108,8 @@ export function CoreDetailPage() {
     const components = componentsData?.results ?? [];
 
     // The rarer actions, each offered only where its dialog would be accepted.
-    const offerScrap = canScrapCore(core, has);
+    // A released unit's scrap is offered beside Harvest (ReleasedUnitExit), not here.
+    const offerScrap = canScrapCore(core, has) && !core.customer_released_at;
     const moreItems: { key: MoreKey; label: string; icon?: ReactNode }[] = [
         ...(core.status === "RECEIVED"
             ? [{ key: "receipt" as const, label: "Correct receipt…", icon: <PencilLine /> }] : []),
@@ -117,6 +122,8 @@ export function CoreDetailPage() {
             ? [{ key: "undoCredit" as const, label: "Undo credit issued…", icon: <Undo2 /> }] : []),
         ...(canReopenCore(core.status, has)
             ? [{ key: "reopen" as const, label: "Reopen core…", icon: <RotateCcw /> }] : []),
+        ...(canRecordCustomerRelease(core, has)
+            ? [{ key: "release" as const, label: "Customer released it…", icon: <HandHeart /> }] : []),
         ...(offerScrap ? [{ key: "scrap" as const, label: "Scrap…" }] : []),
     ];
 
@@ -185,6 +192,23 @@ export function CoreDetailPage() {
                         </>
                     )}
                     <WorkThisUnit core={core} />
+                    {/* Released by its customer: harvest it (the default) or scrap it whole —
+                        only destroy, when its order requires destruction. */}
+                    <ReleasedUnitExit core={core} onScrap={() => setDialog("scrap")} />
+                    {/* A finished unit is scrapped only through a nonconformance whose SCRAP
+                        disposition scraps it (batch 34b). */}
+                    {scrapsByNonconformance(core) && core.part && (
+                        <Button variant="outline" asChild>
+                            <Link to="/quality/ncrs/new" search={{ parts: String(core.part) }}>
+                                <AlertTriangle className="mr-2 h-4 w-4" />
+                                Raise nonconformance
+                            </Link>
+                        </Button>
+                    )}
+                    {core.scrap_reason_category === "CONTRACT_DESTRUCTION" && (
+                        <ReportButton reportType="certificate_of_destruction" params={{ core_id: id! }}
+                            label="Certificate of destruction" size="default" />
+                    )}
                     {moreItems.length > 0 && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -231,6 +255,54 @@ export function CoreDetailPage() {
             />
             <ReopenCoreDialog core={core} open={dialog === "reopen"} onOpenChange={closeUnless("reopen")} />
             <ScrapCoreDialog core={core} open={dialog === "scrap"} onOpenChange={closeUnless("scrap")} />
+            <CustomerReleaseDialog core={core} open={dialog === "release"} onOpenChange={closeUnless("release")} />
+
+            {/* How it ended, when it was scrapped or its customer released it: the
+                reason, the release and the destruction record. */}
+            {(core.status === "SCRAPPED" || core.customer_released_at) && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{core.customer_released_at ? "Released by customer" : "Scrapped"}</CardTitle>
+                        {core.customer_released_at && (
+                            <CardDescription>
+                                Released by {core.customer_release_contact} on {formatDate(core.customer_released_at)}{" "}
+                                ({core.customer_release_reference}) — {core.customer_release_outcome}.
+                                {core.must_destroy && " Its order requires units not returned to be destroyed."}
+                            </CardDescription>
+                        )}
+                    </CardHeader>
+                    <CardContent className="grid gap-4 sm:grid-cols-3">
+                        {core.scrap_reason_category && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Scrap reason</p>
+                                <p>{SCRAP_REASON_LABEL[core.scrap_reason_category] ?? core.scrap_reason_category}</p>
+                                {core.scrap_ncr && (
+                                    <Link to="/quality/ncrs/$ncrId" params={{ ncrId: String(core.scrap_ncr) }} className="link text-sm">
+                                        {core.scrap_ncr_number ?? "View NCR"}
+                                    </Link>
+                                )}
+                            </div>
+                        )}
+                        {core.scrap_note && (
+                            <div className="sm:col-span-2">
+                                <p className="text-sm text-muted-foreground">Note</p>
+                                <p className="text-sm">{core.scrap_note}</p>
+                            </div>
+                        )}
+                        {core.destruction_method && (
+                            <div className="sm:col-span-3">
+                                <p className="text-sm text-muted-foreground">Destruction</p>
+                                <p className="text-sm">
+                                    {enumLabel(core.destruction_method)} on {formatDate(core.destroyed_on)}
+                                    {core.destroyed_by_name && ` by ${core.destroyed_by_name}`}
+                                    {core.destruction_witness && `, witnessed by ${core.destruction_witness}`}.
+                                    {" "}Photos go on the core's attachments.
+                                </p>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
 
             <div className="grid gap-6 md:grid-cols-2">
                 {/* Core Information */}

@@ -244,6 +244,53 @@ class Core(SecureModel):
     )
     core_credit_issued_at = models.DateTimeField(null=True, blank=True)
 
+    # Why a scrapped core was scrapped, structured so engineering can find the patterns
+    # (user ruling 2026-12-15, batch 34b). Every core scrap carries a category;
+    # NONCONFORMANCE and CONTRACT_DESTRUCTION are set by the service, never chosen.
+    SCRAP_REASON_CHOICES = [
+        ('DAMAGED_AT_TEARDOWN', 'Damaged at teardown'),
+        ('CONDITION_NOT_INSPECTED', 'Condition not covered by inspection'),
+        ('HANDLING_OR_STORAGE', 'Handling or storage damage'),
+        ('NONCONFORMANCE', 'Nonconformance (scrap disposition)'),
+        ('CUSTOMER_INSTRUCTION', 'Customer instruction'),
+        ('CONTRACT_DESTRUCTION', 'Destroyed per contract'),
+        ('OTHER', 'Other'),
+    ]
+    scrap_reason_category = models.CharField(
+        max_length=30, choices=SCRAP_REASON_CHOICES, blank=True, db_index=True)
+    scrap_note = models.TextField(blank=True)
+    # The nonconformance whose SCRAP disposition scrapped it (category NONCONFORMANCE).
+    scrap_ncr = models.ForeignKey(
+        'Tracker.NCR', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='scrapped_cores')
+
+    # The customer gave up a declined unit instead of taking it back: who at the
+    # customer said so, their reference, and who recorded it when. Ownership passes to
+    # us from then (`returns_to_customer` goes False).
+    customer_released_at = models.DateTimeField(null=True, blank=True)
+    customer_released_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='released_cores')
+    customer_release_contact = models.CharField(max_length=200, blank=True)
+    customer_release_reference = models.CharField(max_length=200, blank=True)
+
+    # Destruction under the order's contract (Orders.destroy_unreturned_units): how,
+    # when, by whom and who witnessed it — what the certificate of destruction prints.
+    # A photo goes on the core's attachments.
+    DESTRUCTION_METHOD_CHOICES = [
+        ('CRUSHED', 'Crushed'),
+        ('CUT', 'Cut'),
+        ('DRILLED', 'Drilled'),
+        ('OTHER', 'Other'),
+    ]
+    destruction_method = models.CharField(
+        max_length=20, choices=DESTRUCTION_METHOD_CHOICES, blank=True)
+    destroyed_on = models.DateField(null=True, blank=True)
+    destroyed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='destroyed_cores')
+    destruction_witness = models.CharField(max_length=200, blank=True)
+
     # The unit itself. A core is a PART; "core" is the role it plays, and this row holds
     # the role. Generic machinery — step execution, scheduling, DWI, quality records —
     # runs on the part. See Documents/CORE_AS_PART_DESIGN.md.
@@ -325,10 +372,10 @@ class Core(SecureModel):
         from Tracker.services.reman.core import complete_core_disassembly
         return complete_core_disassembly(self, user)
 
-    def scrap(self, reason=""):
+    def scrap(self, reason="", **kwargs):
         """Thin wrapper — delegates to `services.reman.core.scrap_core`."""
         from Tracker.services.reman.core import scrap_core
-        return scrap_core(self, reason)
+        return scrap_core(self, reason, **kwargs)
 
     def issue_credit(self):
         """Thin wrapper — delegates to `services.reman.core.issue_core_credit`."""
@@ -346,7 +393,22 @@ class Core(SecureModel):
         harvest pooling) and a fourth comparison written slightly differently is how
         they drift apart.
         """
-        return self.fulfilment_mode == 'REPAIR_RETURN'
+        # Until the customer releases it: then it is ours (batch 34b).
+        return self.fulfilment_mode == 'REPAIR_RETURN' and self.customer_released_at is None
+
+    @property
+    def customer_release_outcome(self) -> str | None:
+        """How a unit its customer released ended, for the core record and accounting's
+        core-credit list: "released by customer — harvested / scrapped / destroyed per
+        contract", or still to decide. None when the customer didn't release it."""
+        if self.customer_released_at is None:
+            return None
+        if self.status == 'HARVESTED':
+            return 'harvested'
+        if self.status == 'SCRAPPED':
+            return ('destroyed per contract' if self.scrap_reason_category == 'CONTRACT_DESTRUCTION'
+                    else 'scrapped')
+        return 'awaiting harvest or scrap'
 
     @property
     def allows_pooled_harvest(self) -> bool:

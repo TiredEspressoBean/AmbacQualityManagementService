@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from django.utils import timezone
 
-from Tracker.models import Core
+from Tracker.models import AssemblyUsage, Core
+from Tracker.services.core.clock import tenant_today
 from Tracker.services.reman.core_part import sync_part_status
 
 
@@ -82,34 +83,116 @@ def override_teardown_completion(core: Core, user, reason: str) -> Core:
         return complete_core_disassembly(core, user)
 
 
-def scrap_core(core: Core, reason: str = '') -> Core:
-    """Mark a Core as scrapped.
+def scrap_core(core: Core, reason: str = '', *, category: str = '', ncr=None,
+               by_disposition: bool = False, user=None, destruction: dict | None = None) -> Core:
+    """Mark a Core as scrapped, with a structured reason (batch 34b, 2026-12-15).
 
     Works at any point, not only before teardown: a core is just as often found
     unusable DURING disassembly — cracked housing, corrosion past limits — and that is
-    the third end state beside rebuild and harvest.
+    the third end state beside rebuild and harvest. Which way it may be scrapped is
+    `scrap_route`: directly while it's being worked or declined; only by a SCRAP
+    disposition once it is rebuilt (`by_disposition`, category NONCONFORMANCE, `ncr`
+    linked); not at all once gone.
+
+    `reason` is the note. `category` is required for a direct scrap; OTHER and
+    CONDITION_NOT_INSPECTED need a note saying what. A unit its customer released on an
+    order that requires destruction is destroyed: the category is CONTRACT_DESTRUCTION
+    and `destruction` ({method, on, witness}) is required, and what was taken out of it
+    is destroyed with it.
 
     Raises:
-        ValueError: core is already scrapped, or past where it can be (SCRAPPABLE_STAGES).
+        ValueError: already scrapped, gone, rebuilt (scrap by nonconformance), or the
+            reason or destruction record is missing or wrong.
     """
+    from django.db import transaction
+
+    note = (reason or '').strip()
     if core.status == 'SCRAPPED':
         raise ValueError("Core is already scrapped")
+    route = scrap_route(core.status)
     # Gone (returned, shipped, harvested): nothing here to scrap — the one rule the page
-    # reads too (is_scrappable). The API scrapped them (reman hunt round 3, 12).
-    if not is_scrappable(core.status):
+    # reads too. The API scrapped them (reman hunt round 3, 12).
+    if route is None:
         raise ValueError(
             f"{core.core_number} is {core.get_status_display().lower()}; it's no longer here "
             "to scrap.")
-    core.status = 'SCRAPPED'
-    core.condition_grade = 'SCRAP'
-    if reason:
-        core.condition_notes = f"{core.condition_notes}\nScrapped: {reason}".strip()
-    core.save()
-    sync_part_status(core)
-    # The unit's time in the flow is over, so the visit it was on ends too.
-    from Tracker.services.mes.parts import end_open_executions
-    end_open_executions(core.part)
+    if route == SCRAP_BY_NONCONFORMANCE and not by_disposition:
+        raise ValueError(
+            f"{core.core_number} is {core.get_status_display().lower()}; a finished unit is "
+            "scrapped through a nonconformance — raise one and disposition it Scrap.")
+    destroy = core.customer_released_at is not None and must_destroy(core)
+    if by_disposition:
+        category = 'NONCONFORMANCE'
+    elif destroy:
+        category = 'CONTRACT_DESTRUCTION'
+    elif category in AUTOMATIC_SCRAP_CATEGORIES:
+        raise ValueError(f"{dict(Core.SCRAP_REASON_CHOICES)[category]} is set by the system, "
+                         "not chosen.")
+    elif category not in dict(Core.SCRAP_REASON_CHOICES):
+        raise ValueError("Choose why the core is being scrapped.")
+    if category in NOTE_REQUIRED_CATEGORIES and not note:
+        raise ValueError(f"Say what — {dict(Core.SCRAP_REASON_CHOICES)[category].lower()} "
+                         "needs a note.")
+    if destroy:
+        _set_destruction(core, destruction, user)
+
+    with transaction.atomic():
+        if destroy:
+            _destroy_taken_out(core, user)
+        core.status = 'SCRAPPED'
+        core.condition_grade = 'SCRAP'
+        core.scrap_reason_category = category
+        core.scrap_note = note
+        core.scrap_ncr = ncr if by_disposition else None
+        core.save()
+        sync_part_status(core)
+        # The unit's time in the flow is over, so the visit it was on ends too.
+        from Tracker.services.mes.parts import end_open_executions
+        end_open_executions(core.part)
     return core
+
+
+# Set by the service, never chosen: a SCRAP disposition's, and the order's contract.
+AUTOMATIC_SCRAP_CATEGORIES = ('NONCONFORMANCE', 'CONTRACT_DESTRUCTION')
+NOTE_REQUIRED_CATEGORIES = ('OTHER', 'CONDITION_NOT_INSPECTED')
+
+
+def must_destroy(core: Core) -> bool:
+    """The core's order says units not returned to the customer are destroyed
+    (Orders.destroy_unreturned_units) — every unit on it inherits that."""
+    order = core.part.order if core.part_id else None
+    return bool(order is not None and order.destroy_unreturned_units)
+
+
+def _set_destruction(core: Core, destruction: dict | None, user) -> None:
+    """The destruction record onto `core` (saved by the caller): method, date, who, and
+    an optional witness."""
+    d = destruction or {}
+    method = d.get('method') or ''
+    if method not in dict(Core.DESTRUCTION_METHOD_CHOICES):
+        raise ValueError(f"{core.core_number}'s order requires it to be destroyed; record "
+                         "how (crushed, cut, drilled or other).")
+    core.destruction_method = method
+    core.destroyed_on = d.get('on') or tenant_today(core.tenant)
+    core.destroyed_by = user if getattr(user, 'is_authenticated', False) else None
+    core.destruction_witness = (d.get('witness') or '').strip()
+
+
+def _destroy_taken_out(core: Core, user) -> None:
+    """What was taken out of a unit destroyed per contract goes with it: each component
+    not already scrapped — the stock part it became too — unless it is fitted back in
+    the unit itself, which is destroyed whole. Left in stock, the customer's parts
+    outlived the destruction their contract requires."""
+    from Tracker.services.reman.harvested_component import fitted_usage, scrap_component
+    reason = f"Destroyed per contract with {core.core_number}"
+    for hc in core.harvested_components.filter(is_scrapped=False, archived=False):
+        usage = fitted_usage(hc)
+        part = hc.component_part
+        if usage is None and part is not None:
+            usage = AssemblyUsage.objects.installed().filter(component=part).first()  # tenant-safe: .objects auto-scopes
+        if usage is not None and usage.assembly_id == core.part_id:
+            continue
+        scrap_component(hc, user, reason=reason)
 
 
 REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
@@ -120,10 +203,24 @@ REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
 # (`scrappable`) so the page offers Scrap where the server takes it (reman hunt round
 # 3, 12: a returned, shipped or harvested core was scrapped through the API).
 GONE_STAGES = ('RETURNED', 'SHIPPED', 'RETURNED_UNREPAIRED', 'HARVESTED', 'SCRAPPED')
+# Finished units are scrapped only through a nonconformance with a SCRAP disposition,
+# never directly (user ruling 2026-12-15, batch 34b).
+NONCONFORMANCE_ONLY_STAGES = ('REBUILT', 'REBUILT_TO_STOCK')
+SCRAP_DIRECT = 'DIRECT'
+SCRAP_BY_NONCONFORMANCE = 'NONCONFORMANCE'
 
 
 def is_scrappable(stage: str) -> bool:
     return bool(stage) and stage not in GONE_STAGES
+
+
+def scrap_route(stage: str) -> str | None:
+    """How a core at `stage` may be scrapped: DIRECT (Scrap on its page), NONCONFORMANCE
+    (only by a SCRAP disposition), or None (gone). The one rule; the serializers expose
+    it and the page reads it."""
+    if not is_scrappable(stage):
+        return None
+    return SCRAP_BY_NONCONFORMANCE if stage in NONCONFORMANCE_ONLY_STAGES else SCRAP_DIRECT
 
 
 def _field_history(core: Core, field: str):
@@ -228,6 +325,8 @@ def reopen_core(core: Core, user, reason: str) -> Core:
     if core.status == 'RETURNED' and shipment is not None and not shipment.is_voided:
         raise ValueError(
             f"{core.core_number} left on {shipment.shipment_number}. Void the shipment first.")
+    if core.scrap_reason_category == 'CONTRACT_DESTRUCTION':
+        raise ValueError(f"{core.core_number} was destroyed per contract; it can't be reopened.")
     earlier = stage_before(core)
     if earlier is None or earlier in REOPENABLE_STAGES:
         raise ValueError("This core's earlier stage isn't on record; it can't be reopened.")
@@ -248,10 +347,13 @@ def reopen_core(core: Core, user, reason: str) -> Core:
             if before:
                 core.condition_grade = before
                 fields.append('condition_grade')
-            # The scrap note stays (history); the reopen is added after it, so the notes
-            # don't read as still scrapped (walk 2026-12-01).
+            # The notes say it was reopened, and why (walk 2026-12-01).
             core.condition_notes = f"{core.condition_notes}\nReopened: {reason}".strip()
             fields.append('condition_notes')
+            # Not scrapped any more, so no scrap reason: a reopened core left in the
+            # scrap-reason filter is a scrap that didn't happen. The audit log keeps it.
+            core.scrap_reason_category, core.scrap_note, core.scrap_ncr = '', '', None
+            fields += ['scrap_reason_category', 'scrap_note', 'scrap_ncr']
         if core.status == 'RETURNED':
             core.returned_at = None
             core.returned_by = None

@@ -264,8 +264,8 @@ class WorkOrderCascadeTests(_RemanDwiBase):
         core_a = self._make_core(work_order=wo, step=steps[0], number="CORE-A")
         core_b = self._make_core(work_order=wo, step=steps[0], number="CORE-B")
 
-        scrap_core(core_a, reason="cracked housing")
-        scrap_core(core_b, reason="cracked housing")
+        scrap_core(core_a, reason="cracked housing", category="DAMAGED_AT_TEARDOWN")
+        scrap_core(core_b, reason="cracked housing", category="DAMAGED_AT_TEARDOWN")
 
         wo.refresh_from_db()
         self.assertEqual(wo.workorder_status, WorkOrderStatus.CANCELLED)

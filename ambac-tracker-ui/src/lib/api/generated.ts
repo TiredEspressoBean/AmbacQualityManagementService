@@ -2134,7 +2134,23 @@ export type Core = {
    */
   authorisation_needed: Array<AuthorisationScopeItem>;
   authorisation_answered_at: string | null;
-  scrappable: boolean;
+  scrap_route: ScrapRouteEnum | NullEnum | null;
+  must_destroy: boolean;
+  scrap_reason_category: ScrapReasonCategoryEnum;
+  scrap_note: string;
+  scrap_ncr: string | null;
+  scrap_ncr_number: string | null;
+  customer_released_at: string | null;
+  customer_released_by: number | null;
+  customer_released_by_name: string | null;
+  customer_release_contact: string;
+  customer_release_reference: string;
+  customer_release_outcome: string | null;
+  destruction_method: DestructionMethodEnum;
+  destroyed_on: string | null;
+  destroyed_by: number | null;
+  destroyed_by_name: string | null;
+  destruction_witness: string;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -2186,6 +2202,43 @@ export type AuthorisationScopeItem = {
   why: Array<string>;
   required: boolean;
 };
+export type ScrapRouteEnum =
+  /**
+   * * `DIRECT` - DIRECT
+   * `NONCONFORMANCE` - NONCONFORMANCE
+   *
+   * @enum DIRECT, NONCONFORMANCE
+   */
+  "DIRECT" | "NONCONFORMANCE";
+export type ScrapReasonCategoryEnum =
+  /**
+   * * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+   * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+   * `HANDLING_OR_STORAGE` - Handling or storage damage
+   * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+   * `CUSTOMER_INSTRUCTION` - Customer instruction
+   * `CONTRACT_DESTRUCTION` - Destroyed per contract
+   * `OTHER` - Other
+   *
+   * @enum DAMAGED_AT_TEARDOWN, CONDITION_NOT_INSPECTED, HANDLING_OR_STORAGE, NONCONFORMANCE, CUSTOMER_INSTRUCTION, CONTRACT_DESTRUCTION, OTHER
+   */
+  | "DAMAGED_AT_TEARDOWN"
+  | "CONDITION_NOT_INSPECTED"
+  | "HANDLING_OR_STORAGE"
+  | "NONCONFORMANCE"
+  | "CUSTOMER_INSTRUCTION"
+  | "CONTRACT_DESTRUCTION"
+  | "OTHER";
+export type DestructionMethodEnum =
+  /**
+   * * `CRUSHED` - Crushed
+   * `CUT` - Cut
+   * `DRILLED` - Drilled
+   * `OTHER` - Other
+   *
+   * @enum CRUSHED, CUT, DRILLED, OTHER
+   */
+  "CRUSHED" | "CUT" | "DRILLED" | "OTHER";
 export type CoreAssignIdentityRequest = {
   lot: string;
   condition_grade: ConditionGradeEnum;
@@ -2253,7 +2306,9 @@ export type CoreList = {
    * The part this core is. Its part_status is derived from `status`.
    */
   part: string;
-  scrappable: boolean;
+  scrap_route: ScrapRouteEnum | NullEnum | null;
+  scrap_reason_category: ScrapReasonCategoryEnum;
+  customer_release_outcome: string | null;
 };
 export type CoreReleaseInventory = {
   core: Core;
@@ -2342,6 +2397,40 @@ export type CoreRequestAuthorisation = {
   core: Core;
   over_and_above: Array<string>;
 };
+export type CoreScrapRequest = Partial<{
+  /**
+   * @default ""
+   */
+  category: CoreScrapCategoryEnum | BlankEnum;
+  /**
+   * @default ""
+   */
+  note: string;
+  /**
+   * @default ""
+   */
+  destruction_method: DestructionMethodEnum | BlankEnum;
+  destroyed_on: string | null;
+  /**
+   * @default ""
+   */
+  destruction_witness: string;
+}>;
+export type CoreScrapCategoryEnum =
+  /**
+   * * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+   * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+   * `HANDLING_OR_STORAGE` - Handling or storage damage
+   * `CUSTOMER_INSTRUCTION` - Customer instruction
+   * `OTHER` - Other
+   *
+   * @enum DAMAGED_AT_TEARDOWN, CONDITION_NOT_INSPECTED, HANDLING_OR_STORAGE, CUSTOMER_INSTRUCTION, OTHER
+   */
+  | "DAMAGED_AT_TEARDOWN"
+  | "CONDITION_NOT_INSPECTED"
+  | "HANDLING_OR_STORAGE"
+  | "CUSTOMER_INSTRUCTION"
+  | "OTHER";
 export type CountAccuracy = {
   days: number;
   A: ClassAccuracy;
@@ -6563,6 +6652,10 @@ export type Orders = {
   customer_first_name: string | null;
   customer_last_name: string | null;
   company_name: string | null;
+  destroy_unreturned_units?: /**
+   * Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it.
+   */
+  boolean | undefined;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -6592,6 +6685,10 @@ export type OrdersRequest = {
   order_status: OrdersStatusEnum;
   current_hubspot_gate?: (string | null) | undefined;
   current_milestone?: (string | null) | undefined;
+  destroy_unreturned_units?: /**
+   * Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it.
+   */
+  boolean | undefined;
   archived?: boolean | undefined;
 };
 export type OutsideProcessShipment = {
@@ -14952,6 +15049,10 @@ export type PatchedOrdersRequest = Partial<{
   order_status: OrdersStatusEnum;
   current_hubspot_gate: string | null;
   current_milestone: string | null;
+  /**
+   * Units on this order that are not returned to the customer must be destroyed (the customer's contract). Every unit on the order inherits it.
+   */
+  destroy_unreturned_units: boolean;
   archived: boolean;
 }>;
 export type PatchedOvertimeWindowRequest = Partial<{
@@ -21419,6 +21520,16 @@ const SourceTypeEnum = z.enum([
   "WARRANTY",
   "TRADE_IN",
 ]);
+const ScrapRouteEnum = z.enum(["DIRECT", "NONCONFORMANCE"]);
+const ScrapReasonCategoryEnum = z.enum([
+  "DAMAGED_AT_TEARDOWN",
+  "CONDITION_NOT_INSPECTED",
+  "HANDLING_OR_STORAGE",
+  "NONCONFORMANCE",
+  "CUSTOMER_INSTRUCTION",
+  "CONTRACT_DESTRUCTION",
+  "OTHER",
+]);
 const CoreList = z.object({
   id: z.string().uuid(),
   core_number: z.string().max(100).optional(),
@@ -21441,7 +21552,9 @@ const CoreList = z.object({
   pending_finding_count: z.number().int(),
   rebuild_decisions_open: z.number().int().nullable(),
   part: z.string().uuid(),
-  scrappable: z.boolean(),
+  scrap_route: z.union([ScrapRouteEnum, NullEnum]).nullable(),
+  scrap_reason_category: ScrapReasonCategoryEnum,
+  customer_release_outcome: z.string().nullable(),
 });
 const PaginatedCoreListList = z.object({
   count: z.number().int(),
@@ -21476,6 +21589,7 @@ const AuthorisationScopeItem = z.object({
   why: z.array(z.string()),
   required: z.boolean(),
 });
+const DestructionMethodEnum = z.enum(["CRUSHED", "CUT", "DRILLED", "OTHER"]);
 const Core = z.object({
   id: z.string().uuid(),
   core_number: z.string().max(100).optional(),
@@ -21522,7 +21636,23 @@ const Core = z.object({
   awaiting_authorisation: z.array(AuthorisationScopeItem),
   authorisation_needed: z.array(AuthorisationScopeItem),
   authorisation_answered_at: z.string().datetime({ offset: true }).nullable(),
-  scrappable: z.boolean(),
+  scrap_route: z.union([ScrapRouteEnum, NullEnum]).nullable(),
+  must_destroy: z.boolean(),
+  scrap_reason_category: ScrapReasonCategoryEnum,
+  scrap_note: z.string(),
+  scrap_ncr: z.string().uuid().nullable(),
+  scrap_ncr_number: z.string().nullable(),
+  customer_released_at: z.string().datetime({ offset: true }).nullable(),
+  customer_released_by: z.number().int().nullable(),
+  customer_released_by_name: z.string().nullable(),
+  customer_release_contact: z.string(),
+  customer_release_reference: z.string(),
+  customer_release_outcome: z.string().nullable(),
+  destruction_method: DestructionMethodEnum,
+  destroyed_on: z.string().nullable(),
+  destroyed_by: z.number().int().nullable(),
+  destroyed_by_name: z.string().nullable(),
+  destruction_witness: z.string(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -21602,6 +21732,10 @@ const CoreReceiptCorrectionInputRequest = z.object({
   fulfilment_mode: z.string().min(1).optional(),
   reason: z.string().min(1),
 });
+const CoreCustomerReleaseRequest = z.object({
+  contact: z.string().min(1),
+  reference: z.string().min(1),
+});
 const RebuildCandidate = z.object({
   kind: z.string(),
   id: z.string(),
@@ -21679,7 +21813,22 @@ const CoreReturnInputRequest = z
   })
   .partial();
 const CoreReturnError = z.object({ detail: z.string() });
-const CoreScrapRequest = z.object({ reason: z.string().default("") }).partial();
+const CoreScrapCategoryEnum = z.enum([
+  "DAMAGED_AT_TEARDOWN",
+  "CONDITION_NOT_INSPECTED",
+  "HANDLING_OR_STORAGE",
+  "CUSTOMER_INSTRUCTION",
+  "OTHER",
+]);
+const CoreScrapRequest = z
+  .object({
+    category: z.union([CoreScrapCategoryEnum, BlankEnum]).default(""),
+    note: z.string().default(""),
+    destruction_method: z.union([DestructionMethodEnum, BlankEnum]).default(""),
+    destroyed_on: z.string().nullable(),
+    destruction_witness: z.string().default(""),
+  })
+  .partial();
 const UndoCreditInputRequest = z.object({ reason: z.string().min(1) });
 const CoreAssignIdentityRequest = z.object({
   lot: z.string().uuid(),
@@ -24850,6 +24999,7 @@ const Orders = z.object({
   customer_first_name: z.string().nullable(),
   customer_last_name: z.string().nullable(),
   company_name: z.string().nullable(),
+  destroy_unreturned_units: z.boolean().optional(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -24869,6 +25019,7 @@ const OrdersRequest = z.object({
   order_status: OrdersStatusEnum,
   current_hubspot_gate: z.string().uuid().nullish(),
   current_milestone: z.string().uuid().nullish(),
+  destroy_unreturned_units: z.boolean().optional(),
   archived: z.boolean().optional(),
 });
 const PatchedOrdersRequest = z
@@ -24881,6 +25032,7 @@ const PatchedOrdersRequest = z
     order_status: OrdersStatusEnum,
     current_hubspot_gate: z.string().uuid().nullable(),
     current_milestone: z.string().uuid().nullable(),
+    destroy_unreturned_units: z.boolean(),
     archived: z.boolean(),
   })
   .partial();
@@ -32076,10 +32228,13 @@ export const schemas = {
   CoreStatusEnum,
   ConditionGradeEnum,
   SourceTypeEnum,
+  ScrapRouteEnum,
+  ScrapReasonCategoryEnum,
   CoreList,
   PaginatedCoreListList,
   CoreRequest,
   AuthorisationScopeItem,
+  DestructionMethodEnum,
   Core,
   PatchedCoreRequest,
   CoreApproveRepairInputRequest,
@@ -32090,6 +32245,7 @@ export const schemas = {
   CoreAuthorisationCorrectionInputRequest,
   CoreAuthorisationCorrectionError,
   CoreReceiptCorrectionInputRequest,
+  CoreCustomerReleaseRequest,
   RebuildCandidate,
   RebuildSlot,
   ExpectedRepair,
@@ -32105,6 +32261,7 @@ export const schemas = {
   CoreRequestAuthorisationError,
   CoreReturnInputRequest,
   CoreReturnError,
+  CoreScrapCategoryEnum,
   CoreScrapRequest,
   UndoCreditInputRequest,
   CoreAssignIdentityRequest,
@@ -37078,6 +37235,21 @@ Alternative: scrap -&gt; status: scrapped (if core not suitable)`,
         schema: z.string().optional(),
       },
       {
+        name: "scrap_reason_category",
+        type: "Query",
+        schema: z
+          .enum([
+            "CONDITION_NOT_INSPECTED",
+            "CONTRACT_DESTRUCTION",
+            "CUSTOMER_INSTRUCTION",
+            "DAMAGED_AT_TEARDOWN",
+            "HANDLING_OR_STORAGE",
+            "NONCONFORMANCE",
+            "OTHER",
+          ])
+          .optional(),
+      },
+      {
         name: "search",
         type: "Query",
         schema: z.string().optional(),
@@ -37332,6 +37504,21 @@ Alternative: scrap -&gt; status: scrapped (if core not suitable)`,
         schema: z.string().optional(),
       },
       {
+        name: "scrap_reason_category",
+        type: "Query",
+        schema: z
+          .enum([
+            "CONDITION_NOT_INSPECTED",
+            "CONTRACT_DESTRUCTION",
+            "CUSTOMER_INSTRUCTION",
+            "DAMAGED_AT_TEARDOWN",
+            "HANDLING_OR_STORAGE",
+            "NONCONFORMANCE",
+            "OTHER",
+          ])
+          .optional(),
+      },
+      {
         name: "search",
         type: "Query",
         schema: z.string().optional(),
@@ -37418,6 +37605,26 @@ Alternative: scrap -&gt; status: scrapped (if core not suitable)`,
         schema: z.object({}).partial().passthrough(),
       },
     ],
+  },
+  {
+    method: "post",
+    path: "/api/Cores/:id/customer_release/",
+    alias: "api_Cores_customer_release_create",
+    description: `The customer gave up their declined unit rather than take it back: who said so and their reference. Ownership passes to the shop; harvest or scrap it next.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: CoreCustomerReleaseRequest,
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: Core,
   },
   {
     method: "post",
@@ -37598,7 +37805,7 @@ committed to rebuilding — which is also what lets the same call answer
       {
         name: "body",
         type: "Body",
-        schema: z.object({ reason: z.string().default("") }).partial(),
+        schema: CoreScrapRequest,
       },
       {
         name: "id",
@@ -37723,6 +37930,21 @@ issue_credit is).`,
         schema: z.string().optional(),
       },
       {
+        name: "scrap_reason_category",
+        type: "Query",
+        schema: z
+          .enum([
+            "CONDITION_NOT_INSPECTED",
+            "CONTRACT_DESTRUCTION",
+            "CUSTOMER_INSTRUCTION",
+            "DAMAGED_AT_TEARDOWN",
+            "HANDLING_OR_STORAGE",
+            "NONCONFORMANCE",
+            "OTHER",
+          ])
+          .optional(),
+      },
+      {
         name: "search",
         type: "Query",
         schema: z.string().optional(),
@@ -37805,6 +38027,21 @@ issue_credit is).`,
         name: "ordering",
         type: "Query",
         schema: z.string().optional(),
+      },
+      {
+        name: "scrap_reason_category",
+        type: "Query",
+        schema: z
+          .enum([
+            "CONDITION_NOT_INSPECTED",
+            "CONTRACT_DESTRUCTION",
+            "CUSTOMER_INSTRUCTION",
+            "DAMAGED_AT_TEARDOWN",
+            "HANDLING_OR_STORAGE",
+            "NONCONFORMANCE",
+            "OTHER",
+          ])
+          .optional(),
       },
       {
         name: "search",
@@ -38182,7 +38419,10 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: UserDetail,
-  },
+  }
+]);
+
+const endpoints1 = makeApi([
   {
     method: "patch",
     path: "/api/Customers/:id/",
@@ -38202,10 +38442,7 @@ sent back unrepaired by &#x60;return_unrepaired&#x60; on QA&#x27;s decision. Nev
       },
     ],
     response: UserDetail,
-  }
-]);
-
-const endpoints1 = makeApi([
+  },
   {
     method: "delete",
     path: "/api/Customers/:id/",
@@ -43524,7 +43761,10 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
       },
     ],
     response: HeatMapFacetsResponse,
-  },
+  }
+]);
+
+const endpoints2 = makeApi([
   {
     method: "get",
     path: "/api/HeatMapAnnotation/metadata/",
@@ -43532,10 +43772,7 @@ Accepts the same filter parameters as the list endpoint for efficient filtering.
     description: `Return searchable/filterable/orderable field information with filter options.`,
     requestFormat: "json",
     response: ListMetadataResponse,
-  }
-]);
-
-const endpoints2 = makeApi([
+  },
   {
     method: "get",
     path: "/api/hubspot-pipeline-stages/",
@@ -47898,7 +48135,10 @@ COMMITMENTS (owned, due-dated work items). Kept separate by design.`,
     description: `Mark every unread in-app notification as read.`,
     requestFormat: "json",
     response: z.object({ marked: z.number().int() }),
-  },
+  }
+]);
+
+const endpoints3 = makeApi([
   {
     method: "get",
     path: "/api/notifications/feed/unread-count/",
@@ -47906,10 +48146,7 @@ COMMITMENTS (owned, due-dated work items). Kept separate by design.`,
     description: `Number of unread in-app notifications for the current user.`,
     requestFormat: "json",
     response: z.object({ unread: z.number().int() }),
-  }
-]);
-
-const endpoints3 = makeApi([
+  },
   {
     method: "get",
     path: "/api/notifications/rules/customer/",
@@ -52799,7 +53036,10 @@ the PCR diff). Drives the &#x60;MIGRATE_SELECTED&#x60; picker.`,
       },
     ],
     response: AffectedWorkordersResponse,
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "post",
     path: "/api/process-change-orders/:id/approve/",
@@ -52822,10 +53062,7 @@ ApprovalRequest). Once signatures are collected, call
         schema: z.object({}).partial().passthrough(),
       },
     ],
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-orders/:id/author/",
@@ -58216,7 +58453,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.instanceof(File),
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "post",
     path: "/api/Shifts/import-preview/",
@@ -58237,10 +58477,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
         schema: z.unknown(),
       },
     ],
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Shifts/import-status/:task_id/",
@@ -63928,7 +64165,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.void(),
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "get",
     path: "/api/ThreeDModels/:id/version-history/",
@@ -63988,10 +64228,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.array(VersionSummary),
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/ThreeDModels/export/:export_format/",

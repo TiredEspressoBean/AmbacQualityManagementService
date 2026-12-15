@@ -231,11 +231,12 @@ class CoreModelTests(RemanBaseTestCase):
             condition_grade='C'
         )
 
-        core.scrap(reason="Cracked housing, not salvageable")
+        core.scrap(reason="Cracked housing, not salvageable", category="DAMAGED_AT_TEARDOWN")
 
         self.assertEqual(core.status, 'SCRAPPED')
         self.assertEqual(core.condition_grade, 'SCRAP')
-        self.assertIn("Cracked housing", core.condition_notes)
+        self.assertEqual(core.scrap_reason_category, 'DAMAGED_AT_TEARDOWN')
+        self.assertIn("Cracked housing", core.scrap_note)
 
     def test_issue_credit(self):
         """Test issuing core credit."""

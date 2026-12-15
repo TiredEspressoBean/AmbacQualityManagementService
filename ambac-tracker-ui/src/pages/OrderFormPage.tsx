@@ -66,6 +66,7 @@ const formSchema = schemas.OrdersRequest.pick({
     // TODO: Remove current_hubspot_gate after Phase 5 cleanup
     current_hubspot_gate: true,
     current_milestone: true,
+    destroy_unreturned_units: true,
 }).extend({
     // Form uses Date object, converted to string on submit
     estimated_completion: z.date().optional(),
@@ -98,6 +99,7 @@ function initialValues(order: Order | undefined): FormValues {
         current_hubspot_gate: order?.current_hubspot_gate ?? undefined,
         current_milestone: order?.current_milestone ?? undefined,
         company: order?.company ?? undefined,
+        destroy_unreturned_units: order?.destroy_unreturned_units ?? false,
         archived: order?.archived || false,
     };
 }
@@ -329,6 +331,27 @@ function OrderFormBody({ isEditing, orderId, order }: {
                             )}
                         />
                     </div>
+
+                    {/* The customer's contract, beside who they are: every unit on the order
+                        inherits it. A unit they release is destroyed, never harvested. */}
+                    <FormField
+                        control={form.control}
+                        name="destroy_unreturned_units"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border border-warning/50 p-4">
+                                <FormControl>
+                                    <Checkbox checked={!!field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                                </FormControl>
+                                <div className="space-y-1 leading-none">
+                                    <FormLabel>Units not returned to the customer must be destroyed</FormLabel>
+                                    <FormDescription>
+                                        Their contract. A unit they release is destroyed with a recorded
+                                        destruction, never harvested, and what was taken out of it goes too.
+                                    </FormDescription>
+                                </div>
+                            </FormItem>
+                        )}
+                    />
 
                     <FormField
                         control={form.control}

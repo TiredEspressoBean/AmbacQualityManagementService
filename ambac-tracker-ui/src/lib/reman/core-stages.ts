@@ -44,13 +44,47 @@ export function coreStageShortLabel(stage: string | null | undefined): string {
     return CORE_STAGE_SHORT_LABEL[stage] ?? coreStageLabel(stage);
 }
 
-/** Whether the unit is still here to scrap — the server's rule (`scrappable` on the core,
- * from services/reman/core.is_scrappable): a unit that has left or been consumed has
- * nothing to scrap. Read from the core rather than a list kept here, so the page offers
- * Scrap exactly where the server takes it. Both the core's page and the cores list ask. */
-export function isScrappable(core: { scrappable?: boolean | null } | null | undefined): boolean {
-    return !!core?.scrappable;
+type ScrapRouted = { scrap_route?: "DIRECT" | "NONCONFORMANCE" | null } | null | undefined;
+
+/** Whether the unit is scrapped directly (Scrap…) — the server's rule (`scrap_route` on
+ * the core, from services/reman/core.scrap_route). A rebuilt unit is scrapped only
+ * through a nonconformance (`scrapsByNonconformance`); a gone one not at all. Read from
+ * the core rather than a list kept here. Both the core's page and the cores list ask. */
+export function isScrappable(core: ScrapRouted): boolean {
+    return core?.scrap_route === "DIRECT";
 }
+
+/** A finished unit: scrapped only by a nonconformance's SCRAP disposition. */
+export function scrapsByNonconformance(core: ScrapRouted): boolean {
+    return core?.scrap_route === "NONCONFORMANCE";
+}
+
+/** Why a core was scrapped — the categories a person may choose. NONCONFORMANCE and
+ * CONTRACT_DESTRUCTION are set by the server. */
+export const SCRAP_REASON_CHOICES = [
+    { value: "DAMAGED_AT_TEARDOWN", label: "Damaged at teardown" },
+    { value: "CONDITION_NOT_INSPECTED", label: "Condition not covered by inspection" },
+    { value: "HANDLING_OR_STORAGE", label: "Handling or storage damage" },
+    { value: "CUSTOMER_INSTRUCTION", label: "Customer instruction" },
+    { value: "OTHER", label: "Other" },
+] as const;
+
+/** Every category's label, the server-set ones too — for display and the list filter. */
+export const SCRAP_REASON_LABEL: Record<string, string> = {
+    ...Object.fromEntries(SCRAP_REASON_CHOICES.map((c) => [c.value, c.label])),
+    NONCONFORMANCE: "Nonconformance (scrap disposition)",
+    CONTRACT_DESTRUCTION: "Destroyed per contract",
+};
+
+/** Categories whose note must say what. */
+export const SCRAP_NOTE_REQUIRED = new Set(["OTHER", "CONDITION_NOT_INSPECTED"]);
+
+export const DESTRUCTION_METHODS = [
+    { value: "CRUSHED", label: "Crushed" },
+    { value: "CUT", label: "Cut" },
+    { value: "DRILLED", label: "Drilled" },
+    { value: "OTHER", label: "Other" },
+] as const;
 
 type Variant = "success" | "warning" | "info" | "danger" | "muted";
 

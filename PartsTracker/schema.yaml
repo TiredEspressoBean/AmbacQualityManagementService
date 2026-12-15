@@ -5517,6 +5517,26 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: scrap_reason_category
+        schema:
+          type: string
+          enum:
+          - CONDITION_NOT_INSPECTED
+          - CONTRACT_DESTRUCTION
+          - CUSTOMER_INSTRUCTION
+          - DAMAGED_AT_TEARDOWN
+          - HANDLING_OR_STORAGE
+          - NONCONFORMANCE
+          - OTHER
+        description: |-
+          * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+          * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+          * `HANDLING_OR_STORAGE` - Handling or storage damage
+          * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+          * `CUSTOMER_INSTRUCTION` - Customer instruction
+          * `CONTRACT_DESTRUCTION` - Destroyed per contract
+          * `OTHER` - Other
       - name: search
         required: false
         in: query
@@ -5909,6 +5929,26 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: scrap_reason_category
+        schema:
+          type: string
+          enum:
+          - CONDITION_NOT_INSPECTED
+          - CONTRACT_DESTRUCTION
+          - CUSTOMER_INSTRUCTION
+          - DAMAGED_AT_TEARDOWN
+          - HANDLING_OR_STORAGE
+          - NONCONFORMANCE
+          - OTHER
+        description: |-
+          * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+          * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+          * `HANDLING_OR_STORAGE` - Handling or storage damage
+          * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+          * `CUSTOMER_INSTRUCTION` - Customer instruction
+          * `CONTRACT_DESTRUCTION` - Destroyed per contract
+          * `OTHER` - Other
       - name: search
         required: false
         in: query
@@ -6061,6 +6101,44 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/Cores/{id}/customer_release/:
+    post:
+      operationId: api_Cores_customer_release_create
+      description: 'The customer gave up their declined unit rather than take it back:
+        who said so and their reference. Ownership passes to the shop; harvest or
+        scrap it next.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Core.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoreCustomerReleaseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CoreCustomerReleaseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CoreCustomerReleaseRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Core'
           description: ''
   /api/Cores/{id}/issue_credit/:
     post:
@@ -6545,6 +6623,26 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: scrap_reason_category
+        schema:
+          type: string
+          enum:
+          - CONDITION_NOT_INSPECTED
+          - CONTRACT_DESTRUCTION
+          - CUSTOMER_INSTRUCTION
+          - DAMAGED_AT_TEARDOWN
+          - HANDLING_OR_STORAGE
+          - NONCONFORMANCE
+          - OTHER
+        description: |-
+          * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+          * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+          * `HANDLING_OR_STORAGE` - Handling or storage damage
+          * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+          * `CUSTOMER_INSTRUCTION` - Customer instruction
+          * `CONTRACT_DESTRUCTION` - Destroyed per contract
+          * `OTHER` - Other
       - name: search
         required: false
         in: query
@@ -6677,6 +6775,26 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: scrap_reason_category
+        schema:
+          type: string
+          enum:
+          - CONDITION_NOT_INSPECTED
+          - CONTRACT_DESTRUCTION
+          - CUSTOMER_INSTRUCTION
+          - DAMAGED_AT_TEARDOWN
+          - HANDLING_OR_STORAGE
+          - NONCONFORMANCE
+          - OTHER
+        description: |-
+          * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+          * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+          * `HANDLING_OR_STORAGE` - Handling or storage damage
+          * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+          * `CUSTOMER_INSTRUCTION` - Customer instruction
+          * `CONTRACT_DESTRUCTION` - Destroyed per contract
+          * `OTHER` - Other
       - name: search
         required: false
         in: query
@@ -57090,8 +57208,73 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        scrappable:
+        scrap_route:
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/ScrapRouteEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        must_destroy:
           type: boolean
+          readOnly: true
+        scrap_reason_category:
+          allOf:
+          - $ref: '#/components/schemas/ScrapReasonCategoryEnum'
+          readOnly: true
+        scrap_note:
+          type: string
+          readOnly: true
+        scrap_ncr:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        scrap_ncr_number:
+          type: string
+          readOnly: true
+          nullable: true
+        customer_released_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        customer_released_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        customer_released_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        customer_release_contact:
+          type: string
+          readOnly: true
+        customer_release_reference:
+          type: string
+          readOnly: true
+        customer_release_outcome:
+          type: string
+          readOnly: true
+          nullable: true
+        destruction_method:
+          allOf:
+          - $ref: '#/components/schemas/DestructionMethodEnum'
+          readOnly: true
+        destroyed_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        destroyed_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        destroyed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        destruction_witness:
+          type: string
           readOnly: true
         created_at:
           type: string
@@ -57115,13 +57298,25 @@ components:
       - core_type_name
       - created_at
       - customer_name
+      - customer_release_contact
+      - customer_release_outcome
+      - customer_release_reference
+      - customer_released_at
+      - customer_released_by
+      - customer_released_by_name
       - declined_repair_codes
+      - destroyed_by
+      - destroyed_by_name
+      - destroyed_on
+      - destruction_method
+      - destruction_witness
       - disassembled_by
       - disassembled_by_name
       - disassembly_completed_at
       - disassembly_started_at
       - harvested_component_count
       - id
+      - must_destroy
       - order_number
       - part
       - pending_finding_count
@@ -57131,7 +57326,11 @@ components:
       - returned_at
       - returned_by
       - returns_to_customer
-      - scrappable
+      - scrap_ncr
+      - scrap_ncr_number
+      - scrap_note
+      - scrap_reason_category
+      - scrap_route
       - updated_at
       - usable_component_count
       - work_order
@@ -57311,6 +57510,20 @@ components:
             format: uuid
       required:
       - core_ids
+    CoreCustomerReleaseRequest:
+      type: object
+      description: 'The customer gave up their declined unit: who said so and their
+        reference.'
+      properties:
+        contact:
+          type: string
+          minLength: 1
+        reference:
+          type: string
+          minLength: 1
+      required:
+      - contact
+      - reference
     CoreList:
       type: object
       description: |-
@@ -57407,21 +57620,34 @@ components:
           format: uuid
           readOnly: true
           description: The part this core is. Its part_status is derived from `status`.
-        scrappable:
-          type: boolean
+        scrap_route:
+          nullable: true
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/ScrapRouteEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        scrap_reason_category:
+          allOf:
+          - $ref: '#/components/schemas/ScrapReasonCategoryEnum'
+          readOnly: true
+        customer_release_outcome:
+          type: string
+          readOnly: true
+          nullable: true
       required:
       - condition_grade
       - core_type
       - core_type_name
       - customer_name
+      - customer_release_outcome
       - harvested_component_count
       - id
       - part
       - pending_finding_count
       - rebuild_decisions_open
       - received_date
-      - scrappable
+      - scrap_reason_category
+      - scrap_route
       - usable_component_count
     CoreLot:
       type: object
@@ -57734,11 +57960,45 @@ components:
           type: string
         notes:
           type: string
+    CoreScrapCategoryEnum:
+      enum:
+      - DAMAGED_AT_TEARDOWN
+      - CONDITION_NOT_INSPECTED
+      - HANDLING_OR_STORAGE
+      - CUSTOMER_INSTRUCTION
+      - OTHER
+      type: string
+      description: |-
+        * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+        * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+        * `HANDLING_OR_STORAGE` - Handling or storage damage
+        * `CUSTOMER_INSTRUCTION` - Customer instruction
+        * `OTHER` - Other
     CoreScrapRequest:
       type: object
-      description: Serializer for scrapping a core
+      description: |-
+        Scrapping a core: why (a category, and a note), and — for a unit its order
+        requires destroyed — the destruction record. The category is ignored there, and
+        on a unit its customer released for destruction it is set to CONTRACT_DESTRUCTION.
       properties:
-        reason:
+        category:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/CoreScrapCategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        note:
+          type: string
+          default: ''
+        destruction_method:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/DestructionMethodEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destroyed_on:
+          type: string
+          format: date
+          nullable: true
+        destruction_witness:
           type: string
           default: ''
     CoreStartTeardownBatchInputRequest:
@@ -59484,6 +59744,18 @@ components:
       - is_dedicated
       - is_saas
       - mode
+    DestructionMethodEnum:
+      enum:
+      - CRUSHED
+      - CUT
+      - DRILLED
+      - OTHER
+      type: string
+      description: |-
+        * `CRUSHED` - Crushed
+        * `CUT` - Cut
+        * `DRILLED` - Drilled
+        * `OTHER` - Other
     DimensionalResultsResponse:
       type: object
       properties:
@@ -68961,6 +69233,11 @@ components:
           type: string
           nullable: true
           readOnly: true
+        destroy_unreturned_units:
+          type: boolean
+          description: Units on this order that are not returned to the customer must
+            be destroyed (the customer's contract). Every unit on the order inherits
+            it.
         created_at:
           type: string
           format: date-time
@@ -69021,6 +69298,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        destroy_unreturned_units:
+          type: boolean
+          description: Units on this order that are not returned to the customer must
+            be destroyed (the customer's contract). Every unit on the order inherits
+            it.
         archived:
           type: boolean
       required:
@@ -75467,6 +75749,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        destroy_unreturned_units:
+          type: boolean
+          description: Units on this order that are not returned to the customer must
+            be destroyed (the customer's contract). Every unit on the order inherits
+            it.
         archived:
           type: boolean
     PatchedOutsideProcessShipmentRequest:
@@ -84951,6 +85238,32 @@ components:
         * `PART_TYPE` - Part Type
         * `COMMODITY` - Commodity
         * `SPECIAL_PROCESS` - Special Process
+    ScrapReasonCategoryEnum:
+      enum:
+      - DAMAGED_AT_TEARDOWN
+      - CONDITION_NOT_INSPECTED
+      - HANDLING_OR_STORAGE
+      - NONCONFORMANCE
+      - CUSTOMER_INSTRUCTION
+      - CONTRACT_DESTRUCTION
+      - OTHER
+      type: string
+      description: |-
+        * `DAMAGED_AT_TEARDOWN` - Damaged at teardown
+        * `CONDITION_NOT_INSPECTED` - Condition not covered by inspection
+        * `HANDLING_OR_STORAGE` - Handling or storage damage
+        * `NONCONFORMANCE` - Nonconformance (scrap disposition)
+        * `CUSTOMER_INSTRUCTION` - Customer instruction
+        * `CONTRACT_DESTRUCTION` - Destroyed per contract
+        * `OTHER` - Other
+    ScrapRouteEnum:
+      enum:
+      - DIRECT
+      - NONCONFORMANCE
+      type: string
+      description: |-
+        * `DIRECT` - DIRECT
+        * `NONCONFORMANCE` - NONCONFORMANCE
     SendBackCountRequest:
       type: object
       properties:

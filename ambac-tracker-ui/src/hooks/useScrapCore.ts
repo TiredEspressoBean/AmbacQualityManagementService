@@ -4,7 +4,11 @@ import { getCookie } from "@/lib/utils";
 
 type ScrapCoreVars = {
     id: string;
-    reason?: string;
+    /** Why — required except on a unit destroyed per contract, where the server sets it. */
+    category?: string;
+    note?: string;
+    /** The destruction record, for a unit its order requires destroyed. */
+    destruction?: { method: string; on?: string | null; witness?: string };
 };
 
 export const useScrapCore = () => {
@@ -13,7 +17,13 @@ export const useScrapCore = () => {
     return useMutation({
         mutationFn: (vars: ScrapCoreVars) =>
             api.api_Cores_scrap_create(
-                { reason: vars.reason ?? "" },
+                {
+                    category: (vars.category ?? "") as never,
+                    note: vars.note ?? "",
+                    destruction_method: (vars.destruction?.method ?? "") as never,
+                    destroyed_on: vars.destruction?.on ?? null,
+                    destruction_witness: vars.destruction?.witness ?? "",
+                },
                 {
                     params: { id: vars.id },
                     headers: { "X-CSRFToken": getCookie("csrftoken") },

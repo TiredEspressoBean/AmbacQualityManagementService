@@ -295,7 +295,8 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         if new_status == PartsStatus.SCRAPPED:
             from Tracker.services.reman.core_part import scrap_if_core
 
-            if scrap_if_core(part, reason=f"disposition {disposition.disposition_number}"):
+            if scrap_if_core(part, reason=f"disposition {disposition.disposition_number}",
+                             disposition=disposition, user=user):
                 return  # scrap_core ends the open visit too
 
         # Scrap and return take the unit out of the work: the one way every path does it
