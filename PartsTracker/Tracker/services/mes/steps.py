@@ -591,8 +591,15 @@ def _copy_uncopied_children(old: Steps, new: Steps, process: Processes) -> None:
     from Tracker.models.mes_standard import SamplingRule
 
     md_map = {}
+    # The step's live definitions, and any other of its own a copied requirement still
+    # points at (a superseded or archived one): no requirement on the new version is left
+    # pointing at a definition the old version owns, whose edit would reach both.
+    from django.db.models import Q
+    referenced = (StepMeasurementRequirement.objects  # tenant-safe: requirement rows of one in-tenant step
+                  .filter(step=new).values_list('measurement_id', flat=True))
     # tenant-safe: definitions keyed to one in-tenant step row.
-    for md in MeasurementDefinition.objects.filter(step=old, archived=False, is_current_version=True):
+    for md in MeasurementDefinition.objects.filter(step=old).filter(
+            Q(archived=False, is_current_version=True) | Q(pk__in=referenced)):
         md_map[md.pk] = _clone(md, step_id=new.pk)
     for old_pk, copy in md_map.items():
         # tenant-safe: requirement rows of one in-tenant step.

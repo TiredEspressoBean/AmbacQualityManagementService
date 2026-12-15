@@ -57,17 +57,32 @@ def _in_flight_parts(wo):
 
 
 def _stranded_info(part, wo) -> dict[str, Any]:
-    from Tracker.services.reman.core import part_needs_destruction
-    from Tracker.services.reman.core_steps import core_of
     return {
         "part_id": str(part.id),
         "wo_id": str(wo.id),
         "step_id": str(part.step_id),
         "step_name": part.step.name,
-        # A core scrapped here says why, and on a destroy order how it was destroyed.
-        "is_core": core_of(part) is not None,
-        "core_destroy_required": part_needs_destruction(part),
+        # A core scrapped here says why, and on a destroy order how it was destroyed —
+        # set for every stranded part at once (_mark_cores).
+        "is_core": False,
+        "core_destroy_required": False,
     }
+
+
+def _mark_cores(stranded: list) -> list:
+    """`is_core` / `core_destroy_required` on stranded rows, in two queries for them all
+    rather than two a row (sweep 2026-12-15, a sibling of the disposition list)."""
+    from Tracker.models import Core
+    from Tracker.services.reman.core import parts_needing_destruction
+    ids = {row["part_id"] for row in stranded}
+    if not ids:
+        return stranded
+    cores = {str(p) for p in Core.objects.filter(part_id__in=ids).values_list('part_id', flat=True)}  # tenant-safe: .objects auto-scopes
+    destroy = {str(p) for p in parts_needing_destruction(ids)}
+    for row in stranded:
+        row["is_core"] = row["part_id"] in cores
+        row["core_destroy_required"] = row["part_id"] in destroy
+    return stranded
 
 
 def classify_parts_for_migration(wo, new_process) -> dict:
@@ -83,7 +98,7 @@ def classify_parts_for_migration(wo, new_process) -> dict:
             portable += 1
         else:
             stranded.append(_stranded_info(part, wo))
-    return {"portable_count": portable, "stranded": stranded}
+    return {"portable_count": portable, "stranded": _mark_cores(stranded)}
 
 
 def remap_workorder_parts(wo, new_process, resolutions: dict | None, *, user=None,
@@ -118,7 +133,7 @@ def remap_workorder_parts(wo, new_process, resolutions: dict | None, *, user=Non
             continue
         _apply_resolution(part, res, by_identity, user=user, why=why)
 
-    return unresolved
+    return _mark_cores(unresolved)
 
 
 def _held_by_an_ncr(part) -> bool:

@@ -35,14 +35,21 @@ def _prefetch_records(buckets) -> dict:
         for item in items:
             if item.record is not None:
                 by_kind.setdefault(item.kind, []).append(item.record)
+    extra = {}
     if by_kind.get('disposition'):
         prefetch_related_objects(by_kind['disposition'], *DISPOSITION_SELECT, *DISPOSITION_PREFETCH)
+        # Which of their parts need a destruction record, for all of them at once
+        # (QuarantineDispositionSerializer.core_destroy_required).
+        from Tracker.services.reman.core import parts_needing_destruction
+        asked = {d.part_id for d in by_kind['disposition'] if d.part_id}
+        extra.update(destroy_part_ids=parts_needing_destruction(asked), destroy_part_ids_for=asked)
     tasks = by_kind.get('capa_task')
     if not tasks:
-        return {}
+        return extra
     prefetch_related_objects(tasks, 'assigned_to', 'completed_by', 'assignees__user')
     # CapaTasksSerializer reads a task's documents from this when it's there.
-    return {'capa_task_documents': documents_attached_to_many(CapaTasks, [t.pk for t in tasks])}
+    return {**extra,
+            'capa_task_documents': documents_attached_to_many(CapaTasks, [t.pk for t in tasks])}
 
 
 class AttentionItemSerializer(serializers.Serializer):

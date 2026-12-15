@@ -812,12 +812,17 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
 
     @extend_schema_field(serializers.BooleanField())
     def get_core_destroy_required(self, obj):
+        # Off the core role get_core_role already reads: an ordinary part — nearly all —
+        # costs nothing more; only a core reads its order. Parts render as many small
+        # nested lists (a disposition's affected parts), so a per-list query still grew
+        # the disposition list (sweep 2026-12-15).
         from Tracker.models import Core
         from Tracker.services.reman.core import must_destroy
         try:
-            return must_destroy(obj.core_role)
+            core = obj.core_role
         except Core.DoesNotExist:
             return False
+        return must_destroy(core)
 
     @extend_schema_field(serializers.UUIDField(allow_null=True))
     def get_process(self, obj):

@@ -177,8 +177,13 @@ class StepMeasurementRequirementCopyTestCase(TenantTestCase):
         v2_smrs = StepMeasurementRequirement.objects.filter(step=v2)
         self.assertEqual(v2_smrs.count(), 1)
         v2_smr = v2_smrs.first()
-        # Same measurement FK — historically pinned
-        self.assertEqual(v2_smr.measurement_id, self.mdef.pk)
+        # The new version's own copy of the definition (a definition is owned by its
+        # step: the fork clones it, so an edit on the new version stays there). It used
+        # to keep the old version's row — which a draft's tolerance edit then changed
+        # under the approved step too.
+        self.assertNotEqual(v2_smr.measurement_id, self.mdef.pk)
+        self.assertEqual((v2_smr.measurement.step_id, v2_smr.measurement.label),
+                         (v2.pk, self.mdef.label))
         # Control Plan metadata carried forward
         self.assertEqual(v2_smr.tolerance_upper_override, 0.05)
         self.assertNotEqual(v2_smr.pk, self.smr.pk)

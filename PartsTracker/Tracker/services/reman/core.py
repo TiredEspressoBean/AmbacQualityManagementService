@@ -173,6 +173,38 @@ def part_needs_destruction(part) -> bool:
     return core is not None and must_destroy(core)
 
 
+def parts_needing_destruction(part_ids) -> set:
+    """The ids among `part_ids` that part_needs_destruction answers yes for, in one
+    query — what a list reads, so a page of rows doesn't cost two queries a row (the
+    disposition list and Needs-you grew with every row: sweep 2026-12-15)."""
+    return set(Core.objects.filter(  # tenant-safe: .objects auto-scopes
+        part_id__in=[p for p in part_ids if p], part__order__destroy_unreturned_units=True)
+        .values_list('part_id', flat=True))
+
+
+def needs_destruction_in_list(serializer, obj, part_id_of=lambda r: r.part_id) -> bool:
+    """For a serializer field reading part_needs_destruction: answered for the whole list
+    it renders at once and kept in its context (`destroy_part_ids`) — the page's parts
+    when it renders a list, `obj`'s alone otherwise. A caller that renders records one by
+    one (Needs-you) puts the set in the context itself (and `destroy_part_ids_for`, the
+    parts it covers)."""
+    ctx = serializer.context
+    pid = part_id_of(obj)
+    if pid is None:
+        return False
+    if pid not in ctx.get('destroy_part_ids_for', ()):
+        parent = getattr(serializer, 'parent', None)
+        rows = getattr(parent, 'instance', None) if parent is not None else None
+        rows = list(rows) if rows is not None and not isinstance(rows, dict) else [obj]
+        asked = {part_id_of(r) for r in rows} | {pid}
+        if isinstance(ctx, dict):
+            ctx['destroy_part_ids'] = parts_needing_destruction(asked)
+            ctx['destroy_part_ids_for'] = asked
+        else:
+            return pid in parts_needing_destruction({pid})
+    return pid in ctx['destroy_part_ids']
+
+
 def must_destroy(core: Core) -> bool:
     """The core's order says units not returned to the customer are destroyed
     (Orders.destroy_unreturned_units) — every unit on it inherits that."""

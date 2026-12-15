@@ -377,12 +377,32 @@ def _shipped(part) -> dict:
             'customer_name': s.customer.name if s.customer_id else None}
 
 
-def members(ncr) -> list[dict]:
-    from Tracker.services.reman.core import part_needs_destruction
+def destruction_for_ncrs(ncrs) -> set:
+    """The part ids, among every member of `ncrs`, whose scrap needs a destruction record
+    (reman.core.part_needs_destruction) — two queries for a whole list of NCRs, so the
+    list doesn't grow a query per NCR (sweep 2026-12-15)."""
+    from Tracker.models import Parts, QuarantineDisposition
+    from Tracker.services.reman.core import parts_needing_destruction
+    ids = [n.pk for n in ncrs]
+    parts = set(QuarantineDisposition.objects.filter(  # tenant-safe: .objects auto-scopes
+        ncr_id__in=ids, part__isnull=False).values_list('part_id', flat=True))
+    loads = [n.batch_execution_id for n in ncrs if n.batch_execution_id]
+    if loads:
+        parts |= set(Parts.objects.filter(  # tenant-safe: .objects auto-scopes
+            batch_executions__in=loads).values_list('pk', flat=True))
+    return parts_needing_destruction(parts)
+
+
+def members(ncr, *, destroy_ids=None) -> list[dict]:
     """What the NCR covers, one row per part (or lot): its latest decision, and whether
     that one still waits for a decision. A failed load's parts that had already moved
     past the step are listed too (held: False), so nothing in the load is hidden — with
-    the shipment and customer of any that had shipped."""
+    the shipment and customer of any that had shipped.
+
+    `destroy_ids`: which parts need a destruction record, when the caller has them for a
+    whole list (destruction_for_ncrs) — or an empty set when it doesn't show them; left
+    out, one query here."""
+    from Tracker.services.reman.core import parts_needing_destruction
     rows, seen = [], {}
     for d in member_dispositions(ncr):
         key = d.part_id or d.material_lot_id or d.pk
@@ -401,8 +421,9 @@ def members(ncr) -> list[dict]:
             'requested': bool(d.disposition_type) and not is_decided(d),
             # A customer's returned unit: what a Return to customer decision can apply to.
             'is_returned_unit': bool(d.part_id and d.part.returned_from_id),
-            # A core whose order requires destruction: its Scrap takes the record.
-            'core_destroy_required': bool(d.part_id) and part_needs_destruction(d.part),
+            # A core whose order requires destruction: its Scrap takes the record. Set
+            # below for all the rows at once.
+            'core_destroy_required': False,
             **_shipped(d.part if d.part_id else None),
         }
         if key in seen:
@@ -424,8 +445,14 @@ def members(ncr) -> list[dict]:
                              'disposition_type': None, 'current_state': None,
                              'awaiting_decision': False, 'held': False, 'requested': False,
                              'is_returned_unit': p.returned_from_id is not None,
-                             'core_destroy_required': part_needs_destruction(p),
+                             'core_destroy_required': False,
                              **_shipped(p)})
+    # One query for every row, none with no parts (sweep 2026-12-15: per row it grew).
+    asked = {r['part_id'] for r in rows if r['part_id']}
+    if asked:
+        destroy = destroy_ids if destroy_ids is not None else parts_needing_destruction(asked)
+        for r in rows:
+            r['core_destroy_required'] = r['part_id'] in destroy
     return rows
 
 

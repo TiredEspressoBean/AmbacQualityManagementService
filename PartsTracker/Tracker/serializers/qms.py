@@ -1048,8 +1048,20 @@ class NCRSerializer(SecureModelMixin):
 
     @extend_schema_field(NCRMemberSerializer(many=True))
     def get_members(self, obj):
-        from Tracker.services.qms.ncr import members
-        return members(obj)
+        from Tracker.services.qms.ncr import destruction_for_ncrs, members
+        # Which members need a destruction record, for every NCR on the page at once.
+        ctx = self.context
+        if obj.pk not in ctx.get('ncr_destroy_for', ()):
+            parent = getattr(self, 'parent', None)
+            rows = getattr(parent, 'instance', None) if parent is not None else None
+            ncrs = list(rows) if rows is not None and not isinstance(rows, dict) else [obj]
+            if obj not in ncrs:
+                ncrs.append(obj)
+            if not isinstance(ctx, dict):
+                return members(obj)
+            ctx['ncr_destroy_ids'] = destruction_for_ncrs(ncrs)
+            ctx['ncr_destroy_for'] = {n.pk for n in ncrs}
+        return members(obj, destroy_ids=ctx['ncr_destroy_ids'])
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_capa_refs(self, obj):
@@ -1265,7 +1277,8 @@ class QuarantineDispositionSerializer(SecureModelMixin):
         if not obj.ncr_id:
             return []
         from Tracker.services.qms.ncr import members
-        rows = [m for m in members(obj.ncr) if m['part_id']]
+        # Not shown here: no destruction lookup per row (sweep 2026-12-15).
+        rows = [m for m in members(obj.ncr, destroy_ids=frozenset()) if m['part_id']]
         if len(rows) < 2:
             return []
         return [{
@@ -1508,8 +1521,10 @@ class QuarantineDispositionSerializer(SecureModelMixin):
 
     @extend_schema_field(serializers.BooleanField())
     def get_core_destroy_required(self, obj):
-        from Tracker.services.reman.core import part_needs_destruction
-        return bool(obj.part_id) and part_needs_destruction(obj.part)
+        # Answered for the whole list at once: per row it grew the list and Needs-you by
+        # two queries a row (sweep 2026-12-15).
+        from Tracker.services.reman.core import needs_destruction_in_list
+        return needs_destruction_in_list(self, obj)
 
 
 # ===== SUPPLIER QUALIFICATION (ASL) =====
