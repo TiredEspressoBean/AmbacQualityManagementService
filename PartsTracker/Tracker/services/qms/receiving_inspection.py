@@ -112,7 +112,7 @@ def _plan_for(lot, step):
 STANDARD_NAMES = {"C0": "C=0 (Squeglia)", "Z14": "ANSI/ASQ Z1.4", "Z19": "ANSI/ASQ Z1.9"}
 
 
-def plan_snapshot(step, supplier, sp) -> dict:
+def plan_snapshot(step, supplier, sp, lot_size=None) -> dict:
     """The plan as it stood when the sample was drawn, for the record (R3): the plan's
     name, the standard, AQL, level and the switching severity — none of which the
     report kept, so a renamed plan or a changed AQL rewrote what the record said. A
@@ -125,10 +125,14 @@ def plan_snapshot(step, supplier, sp) -> dict:
         "inspection_level": sp.inspection_level,
         "severity": sp.severity,
     }
-    if sp.strategy == "Z19" and sp.sample_size < 2:
-        # How _evaluate_variables_lot judges it (round 3, 8).
+    from Tracker.services.qms.acceptance_sampling import sample_is_the_lot
+    if sp.strategy == "Z19" and sample_is_the_lot(sp.sample_size, lot_size):
+        # How _evaluate_variables_lot judges it (round 3, 8; round 4, 5).
         snapshot["note"] = ("A lot of one: Z1.9 needs at least two readings, so the piece "
-                            "is inspected 100% against the spec limits.")
+                            "is inspected 100% against the spec limits."
+                            if sp.sample_size < 2 else
+                            "The sample is the whole lot, so each piece is inspected 100% "
+                            "against the spec limits.")
     return snapshot
 
 
@@ -470,13 +474,37 @@ def _released_by_a_person(lot) -> tuple:
         .values_list("old_value", flat=True))
 
 
+def _delivery_head(lot):
+    """The delivery a following piece belongs to (the lot it still follows), or None for
+    a lot that takes its own decisions (MaterialLotQuerySet.deliveries)."""
+    if not lot.follows_parent or not lot.parent_lot_id:
+        return None
+    return lot.parent_lot
+
+
+def following_refusal(lot) -> str | None:
+    """A piece still following its delivery isn't held or released on its own: the
+    delivery's hold, release and verdict carry it. Held or released alone, it opened an
+    inspection of its own (quality hunt 2 round 4, 2). The one rule every hold / release
+    entry point reads."""
+    head = _delivery_head(lot)
+    if head is None:
+        return None
+    return (f"Lot {lot.lot_number} follows delivery {head.lot_number}; hold or release the "
+            "delivery.")
+
+
 def reevaluate_hold(lot, user) -> bool:
     """Clear each self-clearing hold whose cause is gone — the CoC was uploaded, the
     heat number entered, the shelf life extended. When no hold is left, the lot is
     routed on as if it had just arrived (which re-checks every other gate). Returns True
     when any hold cleared.
 
-    Called after an edit that could resolve a hold; a no-op for anything else."""
+    Called after an edit that could resolve a hold; a no-op for anything else. On a
+    following piece it re-evaluates the delivery (following_refusal)."""
+    head = _delivery_head(lot)
+    if head is not None:
+        return reevaluate_hold(head, user)
     if lot.status != "QUARANTINE":
         return False
     cleared = [c for c in lot_holds.holds(lot)
@@ -513,6 +541,9 @@ def place_manual_hold(lot, user, reason: str):
     if lot.holds_cores:
         # A lot of cores is held unit by unit; there is no lot-level release for it.
         raise ValueError(f"Lot {lot.lot_number} holds cores — hold the units, not the lot")
+    refusal = following_refusal(lot)
+    if refusal:
+        raise ValueError(refusal)
     if lot.status not in _MANUAL_HOLD_FROM:
         raise ValueError(f"Lot {lot.lot_number} is {lot.get_status_display().lower()}; it can't be held")
     if MANUAL_HOLD in lot_holds.holds(lot):
@@ -562,7 +593,12 @@ def release_from_holds(lot, user, *, to_inspection: bool = False):
       request: ``to_inspection``) → back to that same inspection; routing it again
       opened a second report and execution.
     - Otherwise (held at receipt) → routed on as if just received, with every gate a
-      person released waived."""
+      person released waived.
+
+    Never on a following piece: its delivery's release carries it (following_refusal)."""
+    refusal = following_refusal(lot)
+    if refusal:
+        raise ValueError(refusal)
     origin = _held_from_stock(lot)
     lot.held_from = ""
     lot.save(update_fields=["held_from", "updated_at"])
@@ -574,7 +610,10 @@ def release_from_holds(lot, user, *, to_inspection: bool = False):
         # lot already held): the reject decided it, so it is accepted now — back at a
         # FAIL inspection it was stranded, accept refusing the failure (round 3, 4).
         report = remainder_decided_by_partial_reject(lot)
-        if report is not None:
+        # Expired meanwhile: held for its shelf life, as the partial reject itself does —
+        # accept raised, a 500 that rolled the release (and the edit that set it off) back
+        # (quality hunt 2 round 4, 8).
+        if report is not None and not hold_if_expired(lot):
             accept(report, user, remainder=True)
     else:
         inventory.release_hold(lot)
@@ -594,6 +633,9 @@ def release_hold(lot, user, reason: str, code: str | None = None):
     reason = (reason or "").strip()
     if not reason:
         raise ValueError("Say why the hold is being released")
+    refusal = following_refusal(lot)
+    if refusal:
+        raise ValueError(refusal)
     current = lot_holds.holds(lot)
     if lot.status != "QUARANTINE" or not current:
         raise ValueError(f"Lot {lot.lot_number} is not under a receiving hold")
@@ -692,7 +734,7 @@ def open_inspection(lot, user, *, attribute: bool = True):
             reject_number=sp.reject_number,
             acceptability_constant_k=sp.k,
             variables_characteristic=variables_char,
-            sampling_plan=plan_snapshot(step, lot.supplier, sp),
+            sampling_plan=plan_snapshot(step, lot.supplier, sp, lot_size=int(lot.quantity)),
         )
         # The inspector is who detects: lists reading the detector (a receiving FAIL's,
         # the inspector's day) see them as for any other report.
@@ -768,7 +810,7 @@ def record_sample_units(report, units, user):
                 defn = MeasurementDefinition.unscoped.get(pk=m["definition"])  # tenant-safe: pk from the report's own step
                 record_sample_reading(report, defn, sn, value_numeric=m.get("value_numeric"),
                                       value_pass_fail=m.get("value_pass_fail"), user=user)
-        evaluate_lot_acceptance(report)
+        evaluate_lot_acceptance(report, user)
     return report
 
 
@@ -782,7 +824,7 @@ def record_bulk(report, defectives_found, user):
         _detected_by(report, user)
         report.defectives_found = defectives_found
         report.save(update_fields=["defectives_found"])
-        evaluate_lot_acceptance(report)
+        evaluate_lot_acceptance(report, user)
     return report
 
 
@@ -831,8 +873,9 @@ def lot_tally(report) -> tuple[int, int]:
     return defectives, units_recorded
 
 
-def evaluate_lot_acceptance(report):
-    """Set report.status from defectives vs the snapshot Ac/Re.
+def evaluate_lot_acceptance(report, user=None):
+    """Set report.status from defectives vs the snapshot Ac/Re. ``user``: whose change
+    set it off, named when a withdrawn verdict reverts a severity switch.
 
     Per-unit capture → count defective sampled units. Bulk capture → use the
     recorded defectives_found (the full sample is assumed inspected).
@@ -873,6 +916,11 @@ def evaluate_lot_acceptance(report):
     if status in ("PASS", "FAIL"):
         from Tracker.services.qms.severity_switching import update_after_lot
         update_after_lot(report)
+    elif report.counted_outcome:
+        # Back to Pending (a corrected FAIL, readings taken back): it no longer counts,
+        # and a switch it tipped is reverted (round 4, 4).
+        from Tracker.services.qms.severity_switching import withdraw_lot
+        withdraw_lot(report, user)
     return report
 
 
@@ -929,12 +977,22 @@ def _evaluate_variables_lot(report):
     usl = (float(char.nominal) + float(char.upper_tol)) if (char.nominal is not None and char.upper_tol is not None) else None
     lsl = (float(char.nominal) - float(char.lower_tol)) if (char.nominal is not None and char.lower_tol is not None) else None
 
+    from Tracker.services.qms.acceptance_sampling import sample_is_the_lot
+    # The lot the plan was drawn for: a receiving lot's quantity, or the parts a shipment
+    # brought back (outside_process._plan_for) — the same rule for both.
+    if report.material_lot_id:
+        lot_size = int(report.material_lot.quantity)
+    elif report.osp_shipment_id:
+        lot_size = int(report.osp_shipment.quantity or 0)
+    else:
+        lot_size = None
     if usl is None and lsl is None:
         status = "PENDING"
-    elif n < 2:
+    elif sample_is_the_lot(n, lot_size):
         # A lot of one: s needs two values, so x̄/s vs k can't be computed and the lot sat
         # PENDING for good. The one piece is the lot — inspected 100% against the spec
-        # limits (round 3, 8; the plan snapshot says so).
+        # limits (round 3, 8; the plan snapshot says so). The same whenever n was
+        # clipped to the lot: the sample is the lot, each piece against spec (round 4, 5).
         if len(values) < max(n, 1):
             status = "PENDING"
         else:
@@ -1128,6 +1186,10 @@ def complete_accept_incomplete(report, approver):
         return report
     inventory.mark_lot_accepted(report.material_lot)
     _finalize_execution(report.material_lot, approver)
+    # Accepted on an unfinished sample, it has no verdict to count: an R left from an
+    # earlier evaluation comes out of the window (round 4, 4).
+    from Tracker.services.qms.severity_switching import withdraw_lot
+    withdraw_lot(report, approver)
     return report
 
 

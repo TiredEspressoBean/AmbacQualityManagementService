@@ -11354,6 +11354,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/QuarantineDispositions/{id}/correct_decision/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Correct a lot decision already carried out (QA manager): allowed only while nothing has happened to the lot; recorded as a correction. */
+        post: operations["api_QuarantineDispositions_correct_decision_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/QuarantineDispositions/{id}/decide/": {
         parameters: {
             query?: never;
@@ -24686,6 +24703,18 @@ export interface components {
             reason: string;
         };
         /**
+         * @description * `USE_AS_IS` - USE_AS_IS
+         *     * `SCRAP` - SCRAP
+         *     * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
+         * @enum {string}
+         */
+        CorrectLotDecisionRequestDispositionTypeEnum: "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER";
+        CorrectLotDecisionRequestRequest: {
+            disposition_type: components["schemas"]["CorrectLotDecisionRequestDispositionTypeEnum"];
+            reason: string;
+            customer_approval_reference?: string;
+        };
+        /**
          * @description A lot's supplier, item or PO line recorded wrong at receipt — send only what
          *     changes, and why.
          */
@@ -28556,6 +28585,7 @@ export interface components {
             manufacture_date?: string | null;
             /** Format: date */
             expiration_date?: string | null;
+            readonly held_from: string;
             readonly shelf_life_status: string | null;
             /** Format: uri */
             certificate_of_conformance?: string | null;
@@ -36541,6 +36571,7 @@ export interface components {
             };
             readonly can_be_completed: boolean;
             readonly completion_blockers: string[];
+            readonly lot_decision_final: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -63869,6 +63900,44 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineDisposition"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    api_QuarantineDispositions_correct_decision_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Disposition. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectLotDecisionRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CorrectLotDecisionRequestRequest"];
+                "multipart/form-data": components["schemas"]["CorrectLotDecisionRequestRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

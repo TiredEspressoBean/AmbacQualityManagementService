@@ -2434,6 +2434,23 @@ export type ChoosableScrapReasonEnum =
   | "HANDLING_OR_STORAGE"
   | "CUSTOMER_INSTRUCTION"
   | "OTHER";
+export type CorrectLotDecisionRequestRequest = {
+  disposition_type: CorrectLotDecisionRequestDispositionTypeEnum;
+  /**
+   * @minLength 1
+   */
+  reason: string;
+  customer_approval_reference?: string | undefined;
+};
+export type CorrectLotDecisionRequestDispositionTypeEnum =
+  /**
+   * * `USE_AS_IS` - USE_AS_IS
+   * `SCRAP` - SCRAP
+   * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
+   *
+   * @enum USE_AS_IS, SCRAP, RETURN_TO_SUPPLIER
+   */
+  "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER";
 export type CountAccuracy = {
   days: number;
   A: ClassAccuracy;
@@ -5396,6 +5413,7 @@ export type MaterialLot = {
   hold_reasons: Array<string>;
   manufacture_date?: (string | null) | undefined;
   expiration_date?: (string | null) | undefined;
+  held_from: string;
   shelf_life_status: string | null;
   certificate_of_conformance?: (string | null) | undefined;
   location?: (string | null) | undefined;
@@ -9897,6 +9915,7 @@ export type QuarantineDisposition = {
   annotation_status: {};
   can_be_completed: boolean;
   completion_blockers: Array<string>;
+  lot_decision_final: boolean;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -23801,6 +23820,7 @@ const MaterialLot = z.object({
   hold_reasons: z.array(z.string()),
   manufacture_date: z.string().nullish(),
   expiration_date: z.string().nullish(),
+  held_from: z.string(),
   shelf_life_status: z.string().nullable(),
   certificate_of_conformance: z.string().url().nullish(),
   location: z.string().uuid().nullish(),
@@ -26300,6 +26320,7 @@ const QuarantineDisposition = z.object({
   annotation_status: z.object({}).partial().passthrough(),
   can_be_completed: z.boolean(),
   completion_blockers: z.array(z.string()),
+  lot_decision_final: z.boolean(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -26375,6 +26396,16 @@ const PatchedQuarantineDispositionRequest = z
     archived: z.boolean(),
   })
   .partial();
+const CorrectLotDecisionRequestDispositionTypeEnum = z.enum([
+  "USE_AS_IS",
+  "SCRAP",
+  "RETURN_TO_SUPPLIER",
+]);
+const CorrectLotDecisionRequestRequest = z.object({
+  disposition_type: CorrectLotDecisionRequestDispositionTypeEnum,
+  reason: z.string().min(1),
+  customer_approval_reference: z.string().optional(),
+});
 const api_QuarantineDispositions_decide_create_Body = z.object({
   disposition_type: z.enum([
     "REWORK",
@@ -32791,6 +32822,8 @@ export const schemas = {
   PaginatedQuarantineDispositionList,
   QuarantineDispositionRequest,
   PatchedQuarantineDispositionRequest,
+  CorrectLotDecisionRequestDispositionTypeEnum,
+  CorrectLotDecisionRequestRequest,
   api_QuarantineDispositions_decide_create_Body,
   ReopenDispositionRequestRequest,
   PaginatedRcaRecordList,
@@ -55107,6 +55140,32 @@ the completion blockers.`,
   },
   {
     method: "post",
+    path: "/api/QuarantineDispositions/:id/correct_decision/",
+    alias: "api_QuarantineDispositions_correct_decision_create",
+    description: `Correct a lot decision already carried out (QA manager): allowed only while nothing has happened to the lot; recorded as a correction.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: CorrectLotDecisionRequestRequest,
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: QuarantineDisposition,
+    errors: [
+      {
+        status: 400,
+        schema: z.object({}).partial().passthrough(),
+      },
+    ],
+  },
+  {
+    method: "post",
     path: "/api/QuarantineDispositions/:id/decide/",
     alias: "api_QuarantineDispositions_decide_create",
     description: `Authorize a disposition decision (set the disposition_type). Gated by approve_disposition, co-signable. USE_AS_IS / REPAIR require a customer/design-approval reference.`,
@@ -58460,7 +58519,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.array(VersionSummary),
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/Shifts/export/:export_format/",
@@ -58490,10 +58552,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.instanceof(File),
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "post",
     path: "/api/Shifts/import-preview/",
@@ -64187,7 +64246,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: ThreeDModel,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "delete",
     path: "/api/ThreeDModels/:id/",
@@ -64202,10 +64264,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: z.void(),
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "get",
     path: "/api/ThreeDModels/:id/version-history/",

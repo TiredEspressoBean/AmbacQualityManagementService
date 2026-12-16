@@ -14,6 +14,8 @@ lock the row, validate the source state, and persist. Domain errors raise
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.db import transaction
 
 
@@ -45,6 +47,33 @@ def delivery_quantity(lot):
     piece still following it — what one decision on it covers."""
     return lot.quantity_remaining + sum(
         (delivery_quantity(child) for child in following_children(lot)), 0)
+
+
+def _delivery_pieces(lot) -> list:
+    """``lot`` and every piece still following it, down the tree."""
+    out = [lot]
+    for child in following_children(lot):
+        out.extend(_delivery_pieces(child))
+    return out
+
+
+def empty_delivery(lot, transition):
+    """Carry the delivery ``lot`` heads out with ``transition`` (scrap_lot,
+    mark_lot_returned) and empty it — its own remaining and every following piece's.
+    Returns what the delivery held (delivery_quantity), for a replacement receipt. The
+    one rule every terminal lot transition that empties the lot reads: the pieces were
+    carried to RETURNED / SCRAPPED with their quantity still on the books, and a
+    replacement was expected for the head's share only (quality hunt 2 round 4, 1)."""
+    pieces = _delivery_pieces(lot)        # before the transition frees them
+    held = delivery_quantity(lot)
+    with transaction.atomic():
+        transition(lot)
+        for piece in pieces:
+            piece.refresh_from_db()
+            piece.quantity_remaining = Decimal("0")
+            piece.save(update_fields=["quantity_remaining", "updated_at"])
+    lot.refresh_from_db()
+    return held
 
 
 def _transition(lot, *, allowed_from, to):
@@ -143,6 +172,13 @@ def accept_on_concession(lot):
     """REJECTED/QUARANTINE → ACCEPTED: a use-as-is disposition puts nonconforming stock
     into use, on a recorded concession."""
     return _transition(lot, allowed_from=("REJECTED", "QUARANTINE"), to="ACCEPTED")
+
+
+def reopen_decision(lot):
+    """ACCEPTED (use as is) / SCRAPPED / REJECTED → REJECTED: a QA manager's correction of
+    a lot decision undoes its effect before the corrected one is applied
+    (disposition.correct_lot_decision, the only caller)."""
+    return _transition(lot, allowed_from=("ACCEPTED", "SCRAPPED", "REJECTED"), to="REJECTED")
 
 
 def scrap_lot(lot):

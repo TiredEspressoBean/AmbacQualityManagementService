@@ -268,6 +268,11 @@ export default function EditDispositionFormPage() {
     // caller who holds approve_disposition authorizes directly; otherwise they
     // collect a second-person co-signature.
     const canApproveDisposition = usePermissionSet().has("approve_disposition")
+    // A lot's decision, carried out, is final: Change isn't offered; a QA manager may
+    // correct a wrong entry on an untouched lot (the server checks it is untouched).
+    const lotDecisionFinal = !!disposition?.lot_decision_final
+    const [correctTo, setCorrectTo] = useState<"" | "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER">("")
+    const [correctRef, setCorrectRef] = useState("")
     const [cosignOpen, setCosignOpen] = useState(false)
     const [docsOpen, setDocsOpen] = useState(false)
     const [cosignError, setCosignError] = useState<string | null>(null)
@@ -557,7 +562,8 @@ export default function EditDispositionFormPage() {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <FormLabel required={required.disposition_type}>Disposition Type</FormLabel>
-                                                        <Select key={(field.value as string | undefined) ?? "empty"} onValueChange={field.onChange} value={(field.value as string | undefined) ?? ""}>
+                                                        <Select key={(field.value as string | undefined) ?? "empty"} onValueChange={field.onChange} value={(field.value as string | undefined) ?? ""}
+                                                                disabled={lotDecisionFinal}>
                                                             <FormControl>
                                                                 <SelectTrigger>
                                                                     <SelectValue placeholder="Select type" />
@@ -574,11 +580,58 @@ export default function EditDispositionFormPage() {
                                                                 ))}
                                                             </SelectContent>
                                                         </Select>
+                                                        {lotDecisionFinal && (
+                                                            <p className="text-xs text-muted-foreground">
+                                                                Carried out on lot {disposition?.material_lot_number}. To change it,
+                                                                hold what's left and raise a new disposition.
+                                                            </p>
+                                                        )}
                                                         <FormMessage />
                                                     </FormItem>
                                                 )}
                                             />
                                         </div>
+
+                                        {/* A wrong entry on an untouched lot: the QA manager's correction. */}
+                                        {lotDecisionFinal && canApproveDisposition && disposition && (
+                                            <div className="flex flex-wrap items-end gap-2 rounded-md border p-3">
+                                                <div className="space-y-1">
+                                                    <span className="text-sm font-medium">Correct decision to</span>
+                                                    <Select value={correctTo} onValueChange={(v) => setCorrectTo(v as typeof correctTo)}>
+                                                        <SelectTrigger className="w-56"><SelectValue placeholder="Choose" /></SelectTrigger>
+                                                        <SelectContent>
+                                                            {(["USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER"] as const)
+                                                                .filter((t) => t !== disposition.disposition_type)
+                                                                .map((t) => (
+                                                                    <SelectItem key={t} value={t}>{dispositionTypeLabels[t] ?? t}</SelectItem>
+                                                                ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
+                                                {correctTo === "USE_AS_IS" && (
+                                                    <div className="space-y-1">
+                                                        <span className="text-sm font-medium">Concession reference</span>
+                                                        <Textarea rows={1} className="w-56" value={correctRef}
+                                                                  onChange={(e) => setCorrectRef(e.target.value)} />
+                                                    </div>
+                                                )}
+                                                {correctTo && (
+                                                    <ReasonActionButton
+                                                        label="Correct decision"
+                                                        title={`Correct ${disposition.disposition_number ?? "this decision"}`}
+                                                        description={<>The first decision is undone on the lot and the new one
+                                                            applied. Allowed only while nothing has happened to the lot since;
+                                                            kept on the record as a correction, with your reason.</>}
+                                                        placeholder="Why — e.g. picked the wrong outcome"
+                                                        done="Decision corrected."
+                                                        run={(reason) => api.api_QuarantineDispositions_correct_decision_create(
+                                                            { disposition_type: correctTo, reason,
+                                                              customer_approval_reference: correctRef },
+                                                            { params: { id: String(disposition.id) } })}
+                                                    />
+                                                )}
+                                            </div>
+                                        )}
 
                                         {/* The NCR this decides part of: what's wrong is said there. */}
                                         {disposition?.ncr && (

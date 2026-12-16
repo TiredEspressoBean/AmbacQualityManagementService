@@ -264,6 +264,13 @@ class SamplePlan:
         return cls(5, 0, 1, "C0", "II", "NORMAL")
 
 
+def sample_is_the_lot(n: int, lot_size) -> bool:
+    """A Z1.9 sample that IS the lot — one piece (s needs two), or n clipped to the lot's
+    size: each piece is judged against the spec limits, 100%, not x̄/s against a k
+    tabulated for a different n (user ruling 2026-12-15, extending the one-piece ruling)."""
+    return n < 2 or (lot_size is not None and lot_size > 0 and n >= lot_size)
+
+
 def _snap_aql(aql: float) -> float:
     # Below the tabulated range there's no plan to snap to: snapping up to 0.10 judged
     # an AQL 0.010 lot ten times looser than asked (walk 2026-11-10). Fail closed.

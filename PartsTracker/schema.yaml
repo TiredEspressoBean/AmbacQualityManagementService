@@ -27964,6 +27964,50 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/QuarantineDispositions/{id}/correct_decision/:
+    post:
+      operationId: api_QuarantineDispositions_correct_decision_create
+      description: 'Correct a lot decision already carried out (QA manager): allowed
+        only while nothing has happened to the lot; recorded as a correction.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Disposition.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuarantineDisposition'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/QuarantineDispositions/{id}/decide/:
     post:
       operationId: api_QuarantineDispositions_decide_create
@@ -58121,6 +58165,29 @@ components:
       required:
       - containment_action
       - reason
+    CorrectLotDecisionRequestDispositionTypeEnum:
+      enum:
+      - USE_AS_IS
+      - SCRAP
+      - RETURN_TO_SUPPLIER
+      type: string
+      description: |-
+        * `USE_AS_IS` - USE_AS_IS
+        * `SCRAP` - SCRAP
+        * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
+    CorrectLotDecisionRequestRequest:
+      type: object
+      properties:
+        disposition_type:
+          $ref: '#/components/schemas/CorrectLotDecisionRequestDispositionTypeEnum'
+        reason:
+          type: string
+          minLength: 1
+        customer_approval_reference:
+          type: string
+      required:
+      - disposition_type
+      - reason
     CorrectLotSourceRequest:
       type: object
       description: |-
@@ -66400,6 +66467,9 @@ components:
           type: string
           format: date
           nullable: true
+        held_from:
+          type: string
+          readOnly: true
         shelf_life_status:
           type: string
           nullable: true
@@ -66533,6 +66603,7 @@ components:
       - customer_shipment_number
       - delivery_state
       - erp_posted_at
+      - held_from
       - hold_reason
       - hold_reasons
       - holds_cores
@@ -81245,6 +81316,9 @@ components:
           items:
             type: string
           readOnly: true
+        lot_decision_final:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -81274,6 +81348,7 @@ components:
       - disposition_number
       - escalated_from_step
       - id
+      - lot_decision_final
       - material_lot_number
       - ncr
       - ncr_number

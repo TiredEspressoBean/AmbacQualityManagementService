@@ -810,6 +810,14 @@ class SamplingSeverityState(SecureModel):
     # Lots NOT accepted since the current severity began. On tightened, 5 of them
     # (cumulative) is the standard's discontinue point (Z1.4 §8.4; round-3 #11).
     rejects_in_regime = models.PositiveIntegerField(default=0)
+    # What the last switch replaced, and the lot that tipped it: a lot whose verdict is
+    # withdrawn (back to Pending) takes its count back, and a switch it tipped is reverted
+    # to this regime (severity_switching.withdraw_lot; quality hunt 2 round 4, 4).
+    previous_severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, blank=True,
+                                         default='')
+    previous_since = models.DateTimeField(null=True, blank=True)
+    switched_by = models.ForeignKey('Tracker.QualityReports', null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name='+')
 
     class Meta:
         verbose_name = 'Sampling Severity State'

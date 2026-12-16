@@ -479,8 +479,10 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         'close': ['close_disposition'],
         # Reopening one closed by mistake is the QA manager's call (the SoD tier).
         'reopen': ['approve_disposition'],
+        # So is correcting a lot decision already carried out (user ruling 2026-12-15).
+        'correct_decision': ['approve_disposition'],
     }
-    crud_exempt_actions = {'close', 'decide', 'reopen'}
+    crud_exempt_actions = {'close', 'decide', 'reopen', 'correct_decision'}
 
     # The disposition DECISION (choosing the disposition_type) is the authorized
     # act under AS9100/ISO 9001 8.7 & 21 CFR 820.90 — the record must carry the
@@ -534,6 +536,29 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         from Tracker.services.qms.disposition import reopen_disposition
         try:
             disposition = reopen_disposition(self.get_object(), request.user, request.data.get('reason', ''))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self.get_serializer(disposition).data)
+
+    @extend_schema(
+        request=inline_serializer(name="CorrectLotDecisionRequest", fields={
+            "disposition_type": serializers.ChoiceField(
+                choices=["USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER"]),
+            "reason": serializers.CharField(),
+            "customer_approval_reference": serializers.CharField(required=False, allow_blank=True),
+        }),
+        responses={200: QuarantineDispositionSerializer, 400: OpenApiTypes.OBJECT},
+        description="Correct a lot decision already carried out (QA manager): allowed only "
+                    "while nothing has happened to the lot; recorded as a correction.",
+    )
+    @action(detail=True, methods=['post'], url_path='correct_decision')
+    def correct_decision(self, request, pk=None):
+        from Tracker.services.qms.disposition import correct_lot_decision
+        try:
+            disposition = correct_lot_decision(
+                self.get_object(), disposition_type=request.data.get('disposition_type', ''),
+                user=request.user, reason=request.data.get('reason', ''),
+                customer_approval={'reference': request.data.get('customer_approval_reference')})
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disposition).data)

@@ -400,7 +400,10 @@ export function MaterialsPage() {
                                             RTV sheet (PDF)
                                         </DropdownMenuItem>
                                     )}
-                                    {canRejectWholeLot && (l.status === "ACCEPTED" || l.status === "IN_USE") && (
+                                    {/* Stock, or stock on hold (held from ACCEPTED / IN_USE): the
+                                        server's reject_remainder takes both. */}
+                                    {canRejectWholeLot && (l.status === "ACCEPTED" || l.status === "IN_USE"
+                                        || (l.status === "QUARANTINE" && (l.held_from === "ACCEPTED" || l.held_from === "IN_USE"))) && (
                                         <>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem className="text-destructive focus:text-destructive"

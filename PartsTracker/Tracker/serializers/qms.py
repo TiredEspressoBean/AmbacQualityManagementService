@@ -1184,6 +1184,9 @@ class QuarantineDispositionSerializer(SecureModelMixin):
     work_order_id = serializers.SerializerMethodField()
     work_order_erp_id = serializers.SerializerMethodField()
     decision_authorized_by_name = serializers.SerializerMethodField()
+    # A lot's decision, carried out: final — changed only by a QA manager's Correct
+    # decision (disposition.correct_lot_decision), so the page doesn't offer Change.
+    lot_decision_final = serializers.SerializerMethodField()
 
     # Write-only intent: mark containment complete (stamps who recorded it and when).
     containment_completed = serializers.BooleanField(write_only=True, required=False)
@@ -1207,6 +1210,10 @@ class QuarantineDispositionSerializer(SecureModelMixin):
     def get_raised_by_name(self, obj):
         u = obj.ncr.raised_by if obj.ncr_id else None
         return u.display_name if u is not None else None
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_lot_decision_final(self, obj):
+        return bool(obj.material_lot_id and obj.is_decided)
 
     class Meta:
         model = QuarantineDisposition
@@ -1242,7 +1249,7 @@ class QuarantineDispositionSerializer(SecureModelMixin):
             'work_order_id', 'work_order_erp_id',
             # Computed
             'part_erp_id', 'assignee_name', 'choices_data', 'annotation_status',
-            'can_be_completed', 'completion_blockers',
+            'can_be_completed', 'completion_blockers', 'lot_decision_final',
             # SecureModel timestamps — a disposition's whole job is tracking a
             # decision over time, so "opened at" / "last touched" are core, not
             # incidental. Read-only (auto-managed by SecureModel.save).
@@ -1255,7 +1262,7 @@ class QuarantineDispositionSerializer(SecureModelMixin):
             # one, or a new one).
             'ncr',
             'disposition_number', 'assignee_name', 'choices_data', 'step_info', 'rework_limit_exceeded',
-            'annotation_status', 'can_be_completed', 'completion_blockers',
+            'annotation_status', 'can_be_completed', 'completion_blockers', 'lot_decision_final',
             'severity_display', 'containment_completed_by_name', 'scrap_verified_by_name',
             'work_order_id', 'work_order_erp_id', 'affected_parts', 'escalated_from_step',
             # Decision authority is recorded by the `decide` service, never by a

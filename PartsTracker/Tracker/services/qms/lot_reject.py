@@ -122,6 +122,11 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
         raise ValueError("At rejection, the lot goes back to the supplier or is scrapped.")
     if lot.status not in ("AWAITING_INSPECTION", "QUARANTINE"):
         raise ValueError(f"Lot {lot.lot_number} is {lot.status}; it is not under inspection.")
+    if ri._held_from_stock(lot):
+        # Stock on hold isn't under receiving inspection: rejecting it here counted a
+        # receiving outcome for switching (quality hunt 2 round 4, 7).
+        raise ValueError(f"Lot {lot.lot_number} is stock on hold, not under receiving "
+                         "inspection — reject what's left of it (Reject remainder).")
 
     total = Decimal(str(lot.quantity_remaining))
     qty = None if rejected_quantity is None else Decimal(str(rejected_quantity))
@@ -170,6 +175,18 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
                 description=description, report=report, severity=severity, decided=False)
             return lot, disposition, "WHOLE_LOT_REQUESTED"
 
+        if is_whole_lot_request_open(lot):
+            # The request is the decision waiting: a permitted reject confirms it — one
+            # disposition, whoever calls (the lot page or a DWI stage) — rather than
+            # opening a second beside it (quality hunt 2 round 4, 6).
+            request = _open_request(lot)
+            if request is not None and request.disposition_type != disposition_type:
+                raise ValueError(f"A whole-lot reject of {lot.lot_number} asking for "
+                                 f"{request.get_disposition_type_display().lower()} is waiting "
+                                 "— confirm the open request, or decline it first.")
+            lot, disposition = confirm_whole_lot_reject(lot, user)
+            return lot, disposition, "WHOLE_LOT"
+
         # Measured before the reject moves the pieces along with the lot.
         covered = inventory.delivery_quantity(lot)
         ri.reject(report, user)
@@ -190,6 +207,15 @@ def _open_report(lot):
 def is_whole_lot_request_open(lot) -> bool:
     """A whole-lot reject is waiting on someone who may decide it."""
     return lot.status == "QUARANTINE" and HOLD_WHOLE_LOT_REJECT_REQUESTED in lot_holds.holds(lot)
+
+
+def _open_request(lot):
+    """The open whole-lot request's disposition on ``lot`` (its decision not made yet),
+    or None — the one confirm_whole_lot_reject decides."""
+    from Tracker.models import QuarantineDisposition
+    return (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
+            .filter(material_lot=lot, archived=False, decision_authorized_by__isnull=True)
+            .exclude(current_state="CLOSED").order_by("-created_at").first())
 
 
 def _reject_requested_lot(lot, user) -> None:
@@ -218,16 +244,13 @@ def _accept_requested_lot(lot, user) -> None:
 
 def confirm_whole_lot_reject(lot, user):
     """Someone with `reject_whole_lot` confirms an inspector's whole-lot request."""
-    from Tracker.models import QuarantineDisposition
     if not can_reject_whole_lot(user, lot.tenant):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if not is_whole_lot_request_open(lot):
         raise ValueError(f"Lot {lot.lot_number} has no whole-lot reject waiting.")
     with transaction.atomic():
+        disposition = _open_request(lot)
         _reject_requested_lot(lot, user)
-        disposition = (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
-                       .filter(material_lot=lot).exclude(current_state="CLOSED")
-                       .order_by("-created_at").first())
         if disposition is not None:
             # Confirming the request is the decision: who confirmed authorized it.
             from django.utils import timezone
@@ -274,11 +297,21 @@ def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if disposition_type not in REJECT_DISPOSITIONS:
         raise ValueError("The remainder goes back to the supplier or is scrapped.")
+    from Tracker.services.qms import receiving_inspection as ri
     remaining = Decimal(str(lot.quantity_remaining))
-    if lot.status not in ("ACCEPTED", "IN_USE") or remaining <= 0:
+    # Stock on hold (held from ACCEPTED / IN_USE) is stock too: its reject comes here, not
+    # through the receiving reject (quality hunt 2 round 4, 7).
+    held = ri._held_from_stock(lot) is not None
+    if (lot.status not in ("ACCEPTED", "IN_USE") and not held) or remaining <= 0:
         raise ValueError(f"Lot {lot.lot_number} has no accepted stock left to reject.")
     with transaction.atomic():
-        inventory.reject_from_stock(lot)
+        if held:
+            lot_holds.clear_holds(lot)   # rejected: the decision supersedes every hold
+            lot.held_from = ""
+            lot.save(update_fields=["held_from", "updated_at"])
+            inventory.mark_lot_rejected(lot)
+        else:
+            inventory.reject_from_stock(lot)
         lot.refresh_from_db()
         report = lot.quality_reports.order_by("-created_at").first()
         # Escalated after the fact: a new nonconformance, whatever the lot's earlier
@@ -316,10 +349,7 @@ def apply_disposition_to_lot(disposition) -> None:
         lot_holds.clear_holds(lot)  # accepted on concession: the decision covers its holds
         inventory.accept_on_concession(lot)
     elif disposition.disposition_type == "SCRAP" and lot.status in ("REJECTED", "QUARANTINE"):
-        inventory.scrap_lot(lot)
-        lot.refresh_from_db()
-        lot.quantity_remaining = Decimal("0")
-        lot.save(update_fields=["quantity_remaining", "updated_at"])
+        inventory.empty_delivery(lot, inventory.scrap_lot)   # its following pieces too
 
 
 def ship_back(lot, user, *, note: str = "", rma_number: str = "", replacement_promised_date=None):
@@ -343,12 +373,11 @@ def ship_back(lot, user, *, note: str = "", rma_number: str = "", replacement_pr
     if blockers:
         raise ValueError(f"Lot {lot.lot_number} can't go back yet: {'; '.join(blockers)}.")
     with transaction.atomic():
-        returned_qty = lot.quantity_remaining
-        inventory.mark_lot_returned(lot)
-        lot.refresh_from_db()
-        lot.quantity_remaining = Decimal("0")
+        # The whole delivery goes back, following pieces included, and a replacement is
+        # expected for all of it (inventory.empty_delivery).
+        returned_qty = inventory.empty_delivery(lot, inventory.mark_lot_returned)
         lot.rma_number = (rma_number or "").strip() or lot.rma_number
-        lot.save(update_fields=["quantity_remaining", "rma_number", "updated_at"])
+        lot.save(update_fields=["rma_number", "updated_at"])
         if replacement_promised_date is not None and returned_qty > 0:
             from Tracker.services.mes.material_lot import record_expected_receipt
             record_expected_receipt(

@@ -377,8 +377,12 @@ def decide_disposition(
     notes: str = '',
     customer_approval: dict | None = None,
     destruction: dict | None = None,
+    _correcting: bool = False,
 ) -> QuarantineDisposition:
     """Authorize and record a disposition decision (its ``disposition_type``).
+
+    ``_correcting``: correct_lot_decision's call, the one way a lot's carried-out
+    decision changes.
 
     ``destruction`` ({method, on, witness}): scrapping a core whose order requires units
     not returned to be destroyed records how it was destroyed — every scrap of such a
@@ -405,6 +409,16 @@ def decide_disposition(
 
     if disposition.current_state == 'CLOSED':
         raise ValueError("This disposition is closed; its decision can no longer be changed.")
+
+    # A lot's decision is final once carried out (user ruling 2026-12-15): a re-decide
+    # silently skipped its new effect on a lot already scrapped or accepted. A wrong entry
+    # is corrected by a QA manager (correct_lot_decision), on an untouched lot.
+    if (not _correcting and disposition.material_lot_id and disposition.is_decided
+            and disposition_type != disposition.disposition_type):
+        raise ValueError(
+            f"This decision has been carried out on lot {disposition.material_lot.lot_number}. "
+            "To change it, hold what's left and raise a new disposition; a wrong entry can be "
+            "corrected by a QA manager.")
 
     # Rework and repair act on a part, which a bought lot isn't: the decision was
     # recorded and the lot sat REJECTED with nothing to do. Its outcomes are back to the
@@ -568,6 +582,93 @@ def decide_disposition(
     return disposition
 
 
+# What a lot decision leaves the lot as, when nothing has happened to it since.
+_LOT_EFFECT = {'USE_AS_IS': 'ACCEPTED', 'SCRAP': 'SCRAPPED', 'RETURN_TO_SUPPLIER': 'REJECTED'}
+
+
+def lot_correction_refusal(disposition) -> str | None:
+    """Why a lot decision can't be corrected now, or None: something has happened to the
+    lot since — drawn from, shipped, returned, split, or its quantity changed. The
+    correction is for a wrong entry on an untouched lot (user ruling 2026-12-15)."""
+    from Tracker.models import MaterialLot, MaterialUsage
+    lot = disposition.material_lot
+    if lot is None or not disposition.is_decided:
+        return "Only a decided lot disposition is corrected."
+    if disposition.current_state == 'CLOSED':
+        return f"{disposition.disposition_number} is closed; reopen it first."
+    lot.refresh_from_db()
+    expected = _LOT_EFFECT.get(disposition.disposition_type)
+    if lot.status != expected:
+        return (f"Lot {lot.lot_number} is {lot.get_status_display().lower()} since the decision; "
+                "it can't be corrected. Hold what's left and raise a new disposition.")
+    if MaterialUsage.objects.filter(lot=lot).exists():  # tenant-safe: keyed to a scoped lot
+        return (f"Lot {lot.lot_number} has been drawn from since the decision; it can't be "
+                "corrected. Hold what's left and raise a new disposition.")
+    if MaterialLot.objects.filter(parent_lot=lot, dispositions__isnull=True).exists():  # tenant-safe: keyed to a scoped lot
+        return f"Lot {lot.lot_number} has been split since the decision; it can't be corrected."
+    # What the decision covered (its own quantity, not the delivery's: pieces a partial
+    # reject split off have decisions of their own). A scrap emptied it; anything else
+    # left it as decided.
+    decided_qty = _decided_quantity(disposition)
+    if lot.quantity_remaining != (0 if lot.status == 'SCRAPPED' else decided_qty):
+        return f"Lot {lot.lot_number}'s quantity has changed since the decision; it can't be corrected."
+    return None
+
+
+def _decided_quantity(disposition):
+    """The quantity a lot decision covered: its own, else the lot's."""
+    return disposition.quantity if disposition.quantity is not None else disposition.material_lot.quantity
+
+
+@transaction.atomic
+def correct_lot_decision(disposition, *, disposition_type: str, user, reason: str,
+                         customer_approval: dict | None = None) -> QuarantineDisposition:
+    """A QA manager corrects a wrong lot decision (user ruling 2026-12-15): the first
+    effect is undone (the lot back to REJECTED, its quantity restored), the new decision
+    is applied through decide_disposition, and the change is kept as a correction — an
+    edit of `disposition_type` with who and why, and a line in the notes. Only while
+    nothing has happened to the lot (lot_correction_refusal). The part path differs: a
+    part's scrap or return is re-decided in place, with a reason (decision 2026-10-22).
+
+    Raises:
+        ValueError: no permission or reason; the same decision; not allowed now."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit
+    from Tracker.services.mes import inventory
+
+    if not (user and user.has_tenant_perm('approve_disposition', disposition.tenant)):
+        raise ValueError("Correcting a lot decision is a QA manager's (approve disposition).")
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValueError("Say why the decision is being corrected.")
+    old = disposition.disposition_type
+    if disposition_type == old:
+        raise ValueError("That is the decision already recorded.")
+    refusal = lot_correction_refusal(disposition)
+    if refusal:
+        raise ValueError(refusal)
+    lot = disposition.material_lot
+    inventory.reopen_decision(lot)
+    lot.refresh_from_db()
+    # A scrap emptied it: back to what THIS decision scrapped — not the delivery's quantity,
+    # which counted a partial reject's split-off pieces back as stock (round 4 hunt).
+    decided_qty = _decided_quantity(disposition)
+    if lot.quantity_remaining != decided_qty:
+        lot.quantity_remaining = decided_qty
+        lot.save(update_fields=['quantity_remaining', 'updated_at'])
+    valid = dict(QuarantineDisposition.DISPOSITION_TYPES)
+    who = user.get_full_name() or user.get_username()
+    RecordEdit.objects.create(
+        tenant=disposition.tenant, content_type=ContentType.objects.get_for_model(QuarantineDisposition),
+        object_id=disposition.id, field_name='disposition_type', old_value=old,
+        new_value=disposition_type, reason=reason, edited_by=user)
+    return decide_disposition(
+        disposition, disposition_type=disposition_type, authorized_by=user,
+        notes=f"Corrected from {valid.get(old, old)} to {valid.get(disposition_type, disposition_type)} "
+              f"by {who}: {reason}",
+        customer_approval=customer_approval, _correcting=True)
+
+
 def complete_disposition_resolution(
     disposition: QuarantineDisposition,
     user,
@@ -646,6 +747,14 @@ def reopen_disposition(disposition: QuarantineDisposition, user, reason: str) ->
         locked = QuarantineDisposition.objects.select_for_update().get(pk=disposition.pk)  # tenant-safe: .objects auto-scopes
         if locked.current_state != 'CLOSED':
             raise ValueError(f"{locked.disposition_number} isn't closed — there's nothing to reopen.")
+        from Tracker.services.qms.lot_reject import DECLINED_NOTE
+        if (locked.material_lot_id and not locked.disposition_type
+                and DECLINED_NOTE in (locked.resolution_notes or '')):
+            # A declined whole-lot request: its lot went back to inspection or stock, so a
+            # decision recorded on it would do nothing to the lot (round 4 hunt). Decisions
+            # are final; a new reject is a new request.
+            raise ValueError(f"{locked.disposition_number} was a declined whole-lot reject "
+                             "request; raise a new reject request.")
         RecordEdit.objects.create(
             tenant=locked.tenant, content_type=ContentType.objects.get_for_model(QuarantineDisposition),
             object_id=locked.id, field_name='current_state', old_value='CLOSED', new_value='IN_PROGRESS',

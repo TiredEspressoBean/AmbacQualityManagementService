@@ -289,7 +289,8 @@ def receive_parts_back(shipment, user=None):
             reject_number=sp.reject_number,
             acceptability_constant_k=sp.k,
             variables_characteristic=variables_char,
-            sampling_plan=plan_snapshot(step, shipment.supplier, sp),
+            sampling_plan=plan_snapshot(step, shipment.supplier, sp,
+                                        lot_size=int(shipment.quantity or 0)),
         )
 
     return report

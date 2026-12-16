@@ -473,6 +473,9 @@ class MaterialLotSerializer(SecureModelMixin):
             'received_date', 'received_by', 'received_by_name',
             'quantity', 'quantity_remaining', 'unit_of_measure',
             'status', 'hold_reason', 'hold_reasons', 'manufacture_date', 'expiration_date',
+            # The status a hold took it from: held stock (ACCEPTED / IN_USE) rejects as a
+            # remainder, not through receiving (lot_reject; quality round 4, 7).
+            'held_from',
             'shelf_life_status',
             'certificate_of_conformance', 'location', 'storage_location', 'location_path',
             'heat_number', 'source_type', 'received_as_quantity', 'received_as_unit',
@@ -490,7 +493,7 @@ class MaterialLotSerializer(SecureModelMixin):
         read_only_fields = (
             'created_at', 'updated_at', 'quantity_remaining',
             'parent_lot_number', 'child_lot_count', 'received_by',
-            'hold_reason',
+            'hold_reason', 'held_from',
             # Kept by the service: the first promise, and the buyer's chases (`chase`).
             'original_promised_date', 'chase_note', 'chased_at', 'holds_cores',
             'rma_number', 'replaces', 'customer_shipment', 'hold_reasons',

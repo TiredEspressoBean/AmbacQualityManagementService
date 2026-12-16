@@ -131,7 +131,68 @@ def update_after_lot(report, outcome: str | None = None) -> None:
         report.counted_at = timezone.now()
     report.counted_outcome = outcome
     report.save(update_fields=["counted_outcome", "counted_at"])
-    _switch(state, outcome, supplier)
+    _switch(state, outcome, supplier, report)
+
+
+def withdraw_lot(report, user=None) -> None:
+    """A lot's verdict went back to Pending (a corrected FAIL, readings taken back), or it
+    ends accepted on an unfinished sample: it no longer counts. Its outcome comes out of
+    the severity window — the regime's counters are replayed from its other counted lots
+    — and a switch this lot tipped, with no lot since, is reverted to the regime it
+    replaced, kept as an edit of the state's severity (who and why). update_after_lot's
+    own rule: a lot counts once, as its final verdict (quality hunt 2 round 4, 4)."""
+    previous = report.counted_outcome
+    if not previous or report.material_lot_id is None or report.step_id is None:
+        return
+    state = _get_state(report.step, report.material_lot.supplier)
+    counted_at = report.counted_at
+    report.counted_outcome = ""
+    report.counted_at = None
+    report.save(update_fields=["counted_outcome", "counted_at"])
+    if state is None:
+        return
+    if state.switched_by_id == report.pk and state.lots_in_regime == 0 and state.previous_severity:
+        _record_revert(state, report, user)
+        state.severity = state.previous_severity
+        state.severity_since = state.previous_since
+        state.previous_severity, state.previous_since, state.switched_by = "", None, None
+        _replay(state)
+    elif counted_at and state.severity_since and counted_at >= state.severity_since:
+        _replay(state)
+
+
+def _record_revert(state, report, user) -> None:
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit, SamplingSeverityState
+    who = user if getattr(user, "is_authenticated", False) else report.primary_detector
+    if who is None:
+        return   # nobody to name: the state's own fields still say what it was
+    RecordEdit.objects.create(
+        tenant=state.tenant, content_type=ContentType.objects.get_for_model(SamplingSeverityState),
+        object_id=state.id, field_name="severity", old_value=state.severity,
+        new_value=state.previous_severity, edited_by=who,
+        reason=(f"Lot {report.material_lot.lot_number}'s verdict was withdrawn; the switch it "
+                f"tipped to {state.get_severity_display().lower()} is reverted."))
+
+
+def _replay(state) -> None:
+    """Rebuild the regime's counters from its counted lots, in the order they counted."""
+    from Tracker.models import QualityReports
+    lots = (QualityReports.objects  # tenant-safe: .objects auto-scopes
+            .filter(step_id=state.step_id, material_lot__supplier_id=state.supplier_id,
+                    counted_at__gte=state.severity_since)
+            .exclude(counted_outcome="").order_by("counted_at")
+            .values_list("counted_outcome", flat=True))
+    state.recent_outcomes, state.consecutive_accepts = [], 0
+    state.lots_in_regime, state.rejects_in_regime = 0, 0
+    for outcome in lots:
+        _fold(state, outcome)
+    state.discontinued = (state.severity == "TIGHTENED"
+                          and state.rejects_in_regime >= _DISCONTINUE_TIGHTENED_REJECTS)
+    state.save(update_fields=[
+        "severity", "severity_since", "recent_outcomes", "consecutive_accepts",
+        "lots_in_regime", "rejects_in_regime", "discontinued", "previous_severity",
+        "previous_since", "switched_by", "updated_at"])
 
 
 def _fold(state, outcome) -> None:
@@ -176,10 +237,12 @@ def _replace(state, report, previous, outcome) -> None:
         state.consecutive_accepts = later + 1 + before
 
 
-def _switch(state, outcome, supplier) -> None:
-    """Apply the standard's switching rules to the counters and save them."""
+def _switch(state, outcome, supplier, report=None) -> None:
+    """Apply the standard's switching rules to the counters and save them. A switch
+    remembers what it replaced and the lot that tipped it (withdraw_lot reads them)."""
     transitioned = False
     emit_discontinue = False
+    was, was_since = state.severity, state.severity_since
 
     if state.severity == "NORMAL":
         if state.recent_outcomes.count("R") >= _NORMAL_TO_TIGHTENED_REJECTS:
@@ -198,9 +261,13 @@ def _switch(state, outcome, supplier) -> None:
         if outcome in ("R", "G"):     # reject or gap reverts reduced → normal
             _reset_regime(state, "NORMAL"); transitioned = True
 
+    if transitioned:
+        state.previous_severity, state.previous_since = was, was_since
+        state.switched_by = report
     state.save(update_fields=[
         "severity", "severity_since", "recent_outcomes", "consecutive_accepts",
-        "lots_in_regime", "rejects_in_regime", "discontinued", "updated_at",
+        "lots_in_regime", "rejects_in_regime", "discontinued", "previous_severity",
+        "previous_since", "switched_by", "updated_at",
     ])
     if emit_discontinue:
         _emit_discontinued(state, supplier)

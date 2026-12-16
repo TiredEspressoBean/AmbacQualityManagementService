@@ -204,12 +204,15 @@ class DispositionOutcomeTests(_Fixture):
         self.assertEqual((lot.status, lot.quantity_remaining), ("SCRAPPED", Decimal(0)))
 
     def test_use_as_is_on_a_concession_accepts_it(self):
-        from Tracker.services.qms.disposition import decide_disposition
+        from Tracker.services.qms.disposition import correct_lot_decision
         lot = self._lot()
         self.client.post(f"/api/MaterialLots/{lot.id}/reject/", {"whole_lot": True}, format="json")
         d = lot.dispositions.get()
-        decide_disposition(d, disposition_type="USE_AS_IS", authorized_by=self.qa,
-                           customer_approval={"reference": "DEV-2026-14"})
+        # The reject's return-to-supplier is carried out (REJECTED): a lot decision is
+        # final, so use as is is the QA manager's correction (ruling 2026-12-15).
+        correct_lot_decision(d, disposition_type="USE_AS_IS", user=self.qa,
+                             reason="Customer granted a deviation",
+                             customer_approval={"reference": "DEV-2026-14"})
         lot.refresh_from_db()
         self.assertEqual(lot.status, "ACCEPTED")
 
