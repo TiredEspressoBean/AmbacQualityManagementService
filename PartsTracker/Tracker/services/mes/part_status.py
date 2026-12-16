@@ -266,7 +266,7 @@ def released_status(part) -> str:
     past the Rework step's cap, say): a decision that lets it carry on (use as is, not a
     nonconformance) ends that rework, so it carries on IN_PROGRESS. It went on down the
     pass edge still "rework needed" (quality hunt 1 round 2, M3). An undone rework
-    decision is caught before this (disposition.pending_rework_decision)."""
+    decision is caught before this (part_decisions.part_decision: rework governs)."""
     prior = part.status_before_quarantine
     if prior in _IN_TRANSIT_REWORK:
         return S.IN_PROGRESS

@@ -1197,6 +1197,11 @@ class QuarantineDisposition(SecureModel):
     # rework decision buys that step one more visit (user decision 2026-10-22).
     escalated_from_step = models.ForeignKey(
         'Steps', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    # Closed as moot when another decision ended the part (scrapped or returned under it):
+    # nothing left to decide. Correcting that ending reopens the ones it closed
+    # (services/qms/part_decisions; user ruling 2026-12-15).
+    moot_under = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='mooted')
 
     # Rework tracking
     rework_attempt_at_step = models.IntegerField(default=1)

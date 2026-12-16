@@ -82,8 +82,7 @@ class VisitCapTests(TenantContextMixin, VectorTestCase):
         return QuarantineDisposition.objects.get(part=self.part, escalated_from_step=self.inspect)
 
     def _decide(self, disposition, kind, **kw):
-        from Tracker.services.qms.disposition import decide_disposition
-        from Tracker.services.qms.mrb import route_after_decision
+        from Tracker.services.qms.disposition import decide_disposition, route_after_decision
         decide_disposition(disposition, disposition_type=kind, authorized_by=self.user, **kw)
         route_after_decision(disposition, self.user)
         self.part.refresh_from_db()

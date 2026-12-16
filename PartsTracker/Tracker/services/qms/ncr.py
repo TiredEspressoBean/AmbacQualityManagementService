@@ -137,10 +137,7 @@ def ncr_for_failed_report(report):
         Parts.unscoped.select_for_update().filter(pk=report.part_id).first()  # tenant-safe: the report's own FK
     ncr = None
     if report.batch_execution_id:
-        ncr = (NCR.unscoped  # tenant-safe: the report's own tenant
-               .filter(tenant_id=report.tenant_id, archived=False, state='OPEN',
-                       batch_execution_id=report.batch_execution_id)
-               .order_by('created_at').first())
+        ncr = open_ncr_for_load(report.batch_execution)
     elif report.part_id:
         ncr = open_ncr_for_part(report.part)
     if ncr is not None:
@@ -160,6 +157,26 @@ def ncr_for_failed_report(report):
     if reclaim:
         _attach(report, ncr)
     return ncr, True
+
+
+def open_ncr_for_load(batch):
+    """The open NCR containing a load: its own, or the one it was combined into — combined
+    away, the load's lookups found nothing, so a part added later wasn't held and a second
+    failure raised (and re-contained) a new NCR (quality hunt 1 round 4, E1). The one
+    lookup a failed report, a part joining a failed load and discarding a load read."""
+    if batch is None:
+        return None
+    own = (NCR.unscoped  # tenant-safe: the batch's own tenant
+           .filter(tenant_id=batch.tenant_id, archived=False, batch_execution_id=batch.pk)
+           .order_by('created_at'))
+    for ncr in own:
+        seen = set()
+        while ncr is not None and ncr.state != 'OPEN' and ncr.combined_into_id and ncr.pk not in seen:
+            seen.add(ncr.pk)
+            ncr = ncr.combined_into
+        if ncr is not None and ncr.state == 'OPEN':
+            return ncr
+    return None
 
 
 _HEADER = ('description', 'severity', 'containment_action', 'containment_performed_by')
@@ -781,6 +798,10 @@ def combine_ncrs(target, others, *, user) -> NCR:
         CustomerReturn.unscoped.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
         if _RANK.get(other.severity, 0) > _RANK.get(target.severity, 0):
             target.severity = other.severity
+        if other.batch_execution_id and not target.batch_execution_id:
+            # The load it contained is the combined NCR's now (open_ncr_for_load also
+            # follows combined_into, for a target that has a load of its own).
+            target.batch_execution_id = other.batch_execution_id
         if other.header_by_hand or other.severity_floor:
             # A person set that severity: combined in, it is a floor the records'
             # refresh (follow_severity) never goes below (quality round 3, 4). Its own

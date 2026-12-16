@@ -147,9 +147,9 @@ class ReopenDispositionTests(FalseFailCorrectionTests):
 
 
 class ScrapRedecisionTests(FalseFailCorrectionTests):
-    """Changing a Scrap decision while the disposition is open un-scraps the part, with
-    a reason, and both decisions stay on the record (user decision 2026-10-22). It used
-    to half-apply: moved to Rework but still SCRAPPED, the Scrap reasoning overwritten."""
+    """A carried-out Scrap or Return to Supplier is final: it isn't re-decided in place;
+    a QA manager corrects it, with a reason, and both decisions stay on the record (user
+    rulings 2026-10-22 and 2026-12-15 — parts use the lots' correction model)."""
 
     def _scrap(self):
         from Tracker.services.qms.disposition import decide_disposition
@@ -157,55 +157,48 @@ class ScrapRedecisionTests(FalseFailCorrectionTests):
                            notes="Burr too deep to dress out.")
         self.part.refresh_from_db()
         self.assertEqual(self.part.part_status, PartsStatus.SCRAPPED)
+        self.ncr.refresh_from_db()
 
-    def test_changing_scrap_needs_a_reason(self):
-        from Tracker.services.qms.disposition import decide_disposition
-        self._scrap()
-        with self.assertRaisesMessage(ValueError, "say why"):
-            decide_disposition(self.ncr, disposition_type="USE_AS_IS", authorized_by=self.manager,
-                               customer_approval={"reference": "CONC-9"})
-
-    def test_a_scrapped_core_isnt_brought_back_by_re_deciding(self):
-        # A core's scrap is undone by Reopen core… on the core, not by the disposition.
+    def _correct(self, kind, reason, **kw):
         from unittest.mock import patch
-        from Tracker.services.qms.disposition import decide_disposition
-        self._scrap()
-        with patch("Tracker.services.reman.core_steps.core_of", return_value=object()):
-            with self.assertRaisesMessage(ValueError, "Use Reopen core"):
-                decide_disposition(self.ncr, disposition_type="REWORK", authorized_by=self.manager,
-                                   notes="Scrapped the wrong core.")
-        self.part.refresh_from_db()
-        self.assertEqual(self.part.part_status, PartsStatus.SCRAPPED)
+        from Tracker.services.qms.disposition import correct_decision
+        with patch.object(self.manager, "has_tenant_perm", return_value=True):
+            return correct_decision(self.ncr, disposition_type=kind, user=self.manager,
+                                    reason=reason, **kw)
 
-    def test_changing_scrap_unscraps_and_keeps_both_decisions(self):
+    def test_a_carried_out_scrap_isnt_re_decided_and_a_correction_needs_a_reason(self):
         from Tracker.services.qms.disposition import decide_disposition
         self._scrap()
-        decide_disposition(self.ncr, disposition_type="USE_AS_IS", authorized_by=self.manager,
-                           notes="Engineering says the burr is cosmetic.",
-                           customer_approval={"reference": "CONC-9"})
+        with self.assertRaisesMessage(ValueError, "carried out"):
+            decide_disposition(self.ncr, disposition_type="USE_AS_IS", authorized_by=self.manager,
+                               notes="cosmetic", customer_approval={"reference": "CONC-9"})
+        with self.assertRaisesMessage(ValueError, "Say why"):
+            self._correct("USE_AS_IS", "", customer_approval={"reference": "CONC-9"})
+
+    def test_correcting_scrap_unscraps_and_keeps_both_decisions(self):
+        self._scrap()
+        self._correct("USE_AS_IS", "Engineering says the burr is cosmetic.",
+                      customer_approval={"reference": "CONC-9"})
         self.part.refresh_from_db()
         self.ncr.refresh_from_db()
         self.assertNotEqual(self.part.part_status, PartsStatus.SCRAPPED)
         self.assertIn("too deep", self.ncr.resolution_notes)
-        self.assertIn("changed from Scrap", self.ncr.resolution_notes)
+        self.assertIn("Corrected from Scrap", self.ncr.resolution_notes)
         self.assertIn("cosmetic", self.ncr.resolution_notes)
 
-    def test_changing_return_to_supplier_reinstates_the_part(self):
-        """Return to Supplier cancels the part, and CANCELLED outranks the other
-        decisions' statuses — re-deciding it left the part cancelled (hunt 2026-11-05)."""
+    def test_correcting_return_to_supplier_reinstates_the_part(self):
+        """Return to Supplier cancels the part; corrected, it is back (hunt 2026-11-05)."""
         from Tracker.services.qms.disposition import decide_disposition
         decide_disposition(self.ncr, disposition_type="RETURN_TO_SUPPLIER", authorized_by=self.manager,
                            notes="Vendor defect.")
         self.part.refresh_from_db()
         self.assertEqual(self.part.part_status, PartsStatus.CANCELLED)
-        with self.assertRaisesMessage(ValueError, "say why"):
-            decide_disposition(self.ncr, disposition_type="REWORK", authorized_by=self.manager)
-        decide_disposition(self.ncr, disposition_type="REWORK", authorized_by=self.manager,
-                           notes="We can dress it in house.")
+        self.ncr.refresh_from_db()
+        self._correct("REWORK", "We can dress it in house.")
         self.part.refresh_from_db()
         self.ncr.refresh_from_db()
         self.assertNotEqual(self.part.part_status, PartsStatus.CANCELLED)
-        self.assertIn("changed from Return to Supplier", self.ncr.resolution_notes)
+        self.assertIn("Corrected from Return to Supplier", self.ncr.resolution_notes)
 
     def test_an_edit_adds_to_the_notes_rather_than_replacing_them(self):
         from rest_framework.request import Request

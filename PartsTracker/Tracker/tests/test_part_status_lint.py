@@ -28,8 +28,6 @@ STRING_LIST = re.compile(
 ALLOWED = {
     ("services/mes/part_status.py", "IMPORTABLE_STATUSES"):
         "the statuses an import may start a unit at — the import's own choice, not a meaning",
-    ("services/qms/disposition.py", "ROUTABLE_STATUSES"):
-        "a disposition routes a part still waiting on it (held, or not yet started) — its own rule",
 }
 
 

@@ -27967,8 +27967,8 @@ paths:
   /api/QuarantineDispositions/{id}/correct_decision/:
     post:
       operationId: api_QuarantineDispositions_correct_decision_create
-      description: 'Correct a lot decision already carried out (QA manager): allowed
-        only while nothing has happened to the lot; recorded as a correction.'
+      description: 'Correct a decision already carried out, on a part or a lot (QA
+        manager): refused where it can''t come back; recorded as a correction.'
       parameters:
       - in: path
         name: id
@@ -27983,13 +27983,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+              $ref: '#/components/schemas/CorrectDecisionRequestRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+              $ref: '#/components/schemas/CorrectDecisionRequestRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/CorrectLotDecisionRequestRequest'
+              $ref: '#/components/schemas/CorrectDecisionRequestRequest'
         required: true
       security:
       - cookieAuth: []
@@ -58165,21 +58165,29 @@ components:
       required:
       - containment_action
       - reason
-    CorrectLotDecisionRequestDispositionTypeEnum:
+    CorrectDecisionRequestDispositionTypeEnum:
       enum:
-      - USE_AS_IS
+      - REWORK
+      - REPAIR
       - SCRAP
+      - USE_AS_IS
       - RETURN_TO_SUPPLIER
+      - NOT_NONCONFORMANCE
+      - RETURN_TO_CUSTOMER
       type: string
       description: |-
-        * `USE_AS_IS` - USE_AS_IS
+        * `REWORK` - REWORK
+        * `REPAIR` - REPAIR
         * `SCRAP` - SCRAP
+        * `USE_AS_IS` - USE_AS_IS
         * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
-    CorrectLotDecisionRequestRequest:
+        * `NOT_NONCONFORMANCE` - NOT_NONCONFORMANCE
+        * `RETURN_TO_CUSTOMER` - RETURN_TO_CUSTOMER
+    CorrectDecisionRequestRequest:
       type: object
       properties:
         disposition_type:
-          $ref: '#/components/schemas/CorrectLotDecisionRequestDispositionTypeEnum'
+          $ref: '#/components/schemas/CorrectDecisionRequestDispositionTypeEnum'
         reason:
           type: string
           minLength: 1
@@ -81316,7 +81324,7 @@ components:
           items:
             type: string
           readOnly: true
-        lot_decision_final:
+        decision_final:
           type: boolean
           readOnly: true
         created_at:
@@ -81345,10 +81353,10 @@ components:
       - decision_authorized_at
       - decision_authorized_by
       - decision_authorized_by_name
+      - decision_final
       - disposition_number
       - escalated_from_step
       - id
-      - lot_decision_final
       - material_lot_number
       - ncr
       - ncr_number

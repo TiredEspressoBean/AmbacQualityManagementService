@@ -36,8 +36,10 @@ def _report(tenant, part, step, status, **kw):
 class MrbAndRedecideTests(RepeatFailureReachesMrbTests):
 
     def test_redeciding_a_scrap_reopens_the_order_its_ending_closed(self):
+        # Corrected, since batch 41 (a carried-out scrap is final; a QA manager corrects it).
+        from unittest.mock import patch
         from Tracker.services.mes.part_status import ended_order_refusal
-        from Tracker.services.qms.disposition import decide_disposition
+        from Tracker.services.qms.disposition import correct_decision, decide_disposition
         self.part.part_status = PartsStatus.QUARANTINED
         self.part.save(update_fields=["part_status"])
         d = make_disposition(tenant=self.tenant, part=self.part, step=self.part.step)
@@ -46,8 +48,9 @@ class MrbAndRedecideTests(RepeatFailureReachesMrbTests):
         self.assertIn(wo.workorder_status, ("CANCELLED", "COMPLETED"))
         self.assertEqual(wo.auto_closed_by_id, self.part.pk)
         d.refresh_from_db()
-        decide_disposition(d, disposition_type="REWORK", authorized_by=self.user,
-                           notes="scrapped the wrong unit")
+        with patch.object(self.user, "has_tenant_perm", return_value=True):
+            correct_decision(d, disposition_type="REWORK", user=self.user,
+                             reason="scrapped the wrong unit")
         wo.refresh_from_db()
         self.assertEqual(wo.workorder_status, "IN_PROGRESS")
         self.assertIsNone(ended_order_refusal(wo))   # the revived unit can start

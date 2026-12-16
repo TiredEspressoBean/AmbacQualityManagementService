@@ -157,7 +157,7 @@ class ReworkCapUseAsIsTests(RepeatFailureReachesMrbTests):
 
     def test_use_as_is_at_mrb_on_the_way_into_rework_carries_on(self):
         from Tracker.services.qms.disposition import decide_disposition
-        from Tracker.services.qms.mrb import route_after_decision
+        from Tracker.services.qms.disposition import route_after_decision
         # The Rework step's cap is used up: the next rework decision escalates to MRB.
         Steps.objects.filter(pk=self.rework.pk).update(max_visits=1)
         StepExecution.objects.create(tenant=self.tenant, part=self.part, step=self.rework,

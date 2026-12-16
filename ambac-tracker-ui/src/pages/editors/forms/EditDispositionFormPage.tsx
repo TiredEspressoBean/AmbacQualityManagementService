@@ -34,7 +34,6 @@ import { ArrowLeft, Loader2, AlertTriangle, ExternalLink, CheckCircle, FileText,
 
 import { ReportButton } from "@/components/reports/ReportButton"
 import { SecondPersonCosignDialog } from "@/components/second-person-cosign-dialog"
-import { ReasonPromptDialog } from "@/components/change-control/ReasonPromptDialog"
 import { ScrapConfirmDialog } from "@/components/quality/ScrapConfirmDialog"
 import { ConcessionFields } from "@/components/quality/ConcessionFields"
 import { usePermissionSet } from "@/hooks/useMyPermissions"
@@ -268,10 +267,10 @@ export default function EditDispositionFormPage() {
     // caller who holds approve_disposition authorizes directly; otherwise they
     // collect a second-person co-signature.
     const canApproveDisposition = usePermissionSet().has("approve_disposition")
-    // A lot's decision, carried out, is final: Change isn't offered; a QA manager may
-    // correct a wrong entry on an untouched lot (the server checks it is untouched).
-    const lotDecisionFinal = !!disposition?.lot_decision_final
-    const [correctTo, setCorrectTo] = useState<"" | "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER">("")
+    // A decision carried out, on a part or a lot, is final: Change isn't offered; a QA
+    // manager may correct a wrong entry (the server refuses where it can't come back).
+    const decisionFinal = !!disposition?.decision_final
+    const [correctTo, setCorrectTo] = useState<"" | (typeof schemas.DispositionTypeEnum.options)[number]>("")
     const [correctRef, setCorrectRef] = useState("")
     const [cosignOpen, setCosignOpen] = useState(false)
     const [docsOpen, setDocsOpen] = useState(false)
@@ -336,9 +335,8 @@ export default function EditDispositionFormPage() {
         }, { params: { id: dispositionId! }, headers: csrf() })
     }
 
-    // Scrap can't be taken back casually, so it confirms; changing a Scrap decision
-    // un-scraps the part and says why (user decision 2026-10-22).
-    const [decisionGate, setDecisionGate] = useState<{ values: FormValues; kind: "scrap" | "unscrap" } | null>(null)
+    // Scrap can't be taken back casually, so it confirms.
+    const [decisionGate, setDecisionGate] = useState<{ values: FormValues; kind: "scrap" } | null>(null)
     const [pendingNote, setPendingNote] = useState<string | undefined>(undefined)
 
     const onSubmit = async (values: FormValues) => {
@@ -352,12 +350,8 @@ export default function EditDispositionFormPage() {
             setDecisionGate({ values, kind: "scrap" })
             return
         }
-        // Return to Supplier is undone the same way: it cancelled the part.
-        if (changing && (disposition?.disposition_type === "SCRAP"
-            || disposition?.disposition_type === "RETURN_TO_SUPPLIER")) {
-            setDecisionGate({ values, kind: "unscrap" })
-            return
-        }
+        // A carried-out Scrap or Return isn't changed here: it is final, corrected by a QA
+        // manager (Correct decision below; user ruling 2026-12-15).
         await proceed(values)
     }
 
@@ -563,7 +557,7 @@ export default function EditDispositionFormPage() {
                                                     <FormItem>
                                                         <FormLabel required={required.disposition_type}>Disposition Type</FormLabel>
                                                         <Select key={(field.value as string | undefined) ?? "empty"} onValueChange={field.onChange} value={(field.value as string | undefined) ?? ""}
-                                                                disabled={lotDecisionFinal}>
+                                                                disabled={decisionFinal}>
                                                             <FormControl>
                                                                 <SelectTrigger>
                                                                     <SelectValue placeholder="Select type" />
@@ -580,10 +574,12 @@ export default function EditDispositionFormPage() {
                                                                 ))}
                                                             </SelectContent>
                                                         </Select>
-                                                        {lotDecisionFinal && (
+                                                        {decisionFinal && (
                                                             <p className="text-xs text-muted-foreground">
-                                                                Carried out on lot {disposition?.material_lot_number}. To change it,
-                                                                hold what's left and raise a new disposition.
+                                                                Carried out on {disposition?.material_lot_number
+                                                                    ? `lot ${disposition.material_lot_number}`
+                                                                    : disposition?.part_erp_id ?? "the part"}. To change it,
+                                                                raise a new disposition.
                                                             </p>
                                                         )}
                                                         <FormMessage />
@@ -592,15 +588,18 @@ export default function EditDispositionFormPage() {
                                             />
                                         </div>
 
-                                        {/* A wrong entry on an untouched lot: the QA manager's correction. */}
-                                        {lotDecisionFinal && canApproveDisposition && disposition && (
+                                        {/* A wrong entry: the QA manager's correction. */}
+                                        {decisionFinal && canApproveDisposition && disposition && (
                                             <div className="flex flex-wrap items-end gap-2 rounded-md border p-3">
                                                 <div className="space-y-1">
                                                     <span className="text-sm font-medium">Correct decision to</span>
                                                     <Select value={correctTo} onValueChange={(v) => setCorrectTo(v as typeof correctTo)}>
                                                         <SelectTrigger className="w-56"><SelectValue placeholder="Choose" /></SelectTrigger>
                                                         <SelectContent>
-                                                            {(["USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER"] as const)
+                                                            {(disposition.material_lot
+                                                                ? (["USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER"] as const)
+                                                                : (["REWORK", "REPAIR", "USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER",
+                                                                    ...(isReturnedUnit ? ["RETURN_TO_CUSTOMER"] as const : [])] as const))
                                                                 .filter((t) => t !== disposition.disposition_type)
                                                                 .map((t) => (
                                                                     <SelectItem key={t} value={t}>{dispositionTypeLabels[t] ?? t}</SelectItem>
@@ -608,7 +607,7 @@ export default function EditDispositionFormPage() {
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
-                                                {correctTo === "USE_AS_IS" && (
+                                                {(correctTo === "USE_AS_IS" || correctTo === "REPAIR") && (
                                                     <div className="space-y-1">
                                                         <span className="text-sm font-medium">Concession reference</span>
                                                         <Textarea rows={1} className="w-56" value={correctRef}
@@ -984,26 +983,6 @@ export default function EditDispositionFormPage() {
                     const v = decisionGate?.values
                     setDecisionGate(null)
                     if (v) void proceed(v)
-                }}
-            />
-
-            {/* Changing a Scrap / Return to Supplier decision reinstates the part: the
-                reason goes on the record. */}
-            <ReasonPromptDialog
-                open={decisionGate?.kind === "unscrap"}
-                onOpenChange={(o) => { if (!o) setDecisionGate(null) }}
-                title={disposition?.disposition_type === "RETURN_TO_SUPPLIER"
-                    ? "Change the Return to Supplier decision?" : "Change the Scrap decision?"}
-                description={disposition?.disposition_type === "RETURN_TO_SUPPLIER"
-                    ? "The part is reinstated and the new decision applies. Both decisions and your reason stay on the disposition."
-                    : "The part comes back out of scrap and the new decision applies. Both decisions and your reason stay on the disposition."}
-                placeholder={disposition?.disposition_type === "RETURN_TO_SUPPLIER"
-                    ? "Why the return decision was wrong" : "Why the scrap decision was wrong"}
-                confirmLabel="Change decision"
-                onSubmit={(reason) => {
-                    const v = decisionGate?.values
-                    setDecisionGate(null)
-                    if (v) void proceed(v, reason.trim())
                 }}
             />
 

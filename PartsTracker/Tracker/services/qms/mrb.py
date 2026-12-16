@@ -119,52 +119,40 @@ def _hold(part, from_step, description, *, supersede_rework=False):
     return disposition
 
 
-def route_after_decision(disposition, user) -> None:
-    """Move an escalated part out of MRB per the decision. No-op for a disposition
-    that isn't an escalation, or a part no longer at the MRB step."""
-    from Tracker.models import EdgeType, StepEdge, StepExecution
+# Leaving MRB: disposition.route_after_decision decides WHETHER from the part's combined
+# decision (part_decisions — every decision on the part in, the worst governing); these
+# say WHERE, and move it.
 
-    if not disposition.escalated_from_step_id or disposition.part_id is None:
-        return
-    kind = disposition.disposition_type
-    if kind not in ('REWORK', 'REPAIR', 'USE_AS_IS'):
-        return
-    part = disposition.part
-    part.refresh_from_db()
+def rework_target(part):
+    """Out of MRB to rework: the one routing rule (nonconformance.fail_destination) — MRB
+    has no Fail branch, so the process's Rework step; None → routed by hand."""
+    from Tracker.services.qms.nonconformance import fail_destination
     process = part.work_order.process if part.work_order_id else None
-    if process is None or not is_hold_step(process, part.step):
-        return  # not at MRB (already routed, or never got there): nothing to move
-    # Another decision on the part still undecided holds it: it stays quarantined at MRB,
-    # and moves when the last one is decided (the same rule apply_disposition_to_part
-    # reads; quality round 3, 8). Moved now, it went back to work held.
-    from Tracker.models import part_status_meaning as status_meaning
-    from Tracker.services.qms.disposition import undecided_elsewhere
-    if undecided_elsewhere(part, exclude=disposition) or part.part_status in status_meaning.ENDED:
-        return   # ended: a later decision (scrap) outranks leaving MRB
-    capped = disposition.escalated_from_step
+    return fail_destination(part, process) if process is not None else None
 
-    if kind in ('REWORK', 'REPAIR'):
-        # The one routing rule (nonconformance.fail_destination): MRB has no Fail
-        # branch, so the process's Rework step; none → routed by hand.
-        from Tracker.services.qms.nonconformance import fail_destination
-        target = fail_destination(part, process)
-        if target is None:
-            return
-    else:
-        check = capped
-        if capped.step_type == 'REWORK':
-            # Capped going INTO rework: the check it failed is where it came from.
-            before = (StepExecution.objects  # tenant-safe: scoped by the part FK
-                      .filter(part=part).exclude(step=part.step)
-                      .order_by('-entered_at').first())
-            check = before.step if before else capped
-        edge = StepEdge.objects.filter(  # tenant-safe: scoped by process
-            process=process, from_step=check, edge_type=EdgeType.DEFAULT).first()
-        if edge is None:
-            return
-        target = edge.to_step
 
-    _move(part, target, user)
+def release_target(part, escalation):
+    """Out of MRB on use as is: down the pass edge of the check whose visit cap sent it
+    here — or, capped going INTO rework, of the check it failed before that."""
+    from Tracker.models import EdgeType, StepEdge, StepExecution
+    process = part.work_order.process if part.work_order_id else None
+    if process is None:
+        return None
+    check = escalation.escalated_from_step
+    if check.step_type == 'REWORK':
+        before = (StepExecution.objects  # tenant-safe: scoped by the part FK
+                  .filter(part=part).exclude(step=part.step)
+                  .order_by('-entered_at').first())
+        check = before.step if before else check
+    edge = StepEdge.objects.filter(  # tenant-safe: scoped by process
+        process=process, from_step=check, edge_type=EdgeType.DEFAULT).first()
+    return edge.to_step if edge is not None else None
+
+
+def leave(part, step, user) -> None:
+    """Move a part out of MRB to ``step`` (None: routed by hand)."""
+    if step is not None:
+        _move(part, step, user)
 
 
 def _move(part, step, user) -> None:

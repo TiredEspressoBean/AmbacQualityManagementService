@@ -11363,7 +11363,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Correct a lot decision already carried out (QA manager): allowed only while nothing has happened to the lot; recorded as a correction. */
+        /** @description Correct a decision already carried out, on a part or a lot (QA manager): refused where it can't come back; recorded as a correction. */
         post: operations["api_QuarantineDispositions_correct_decision_create"];
         delete?: never;
         options?: never;
@@ -24703,14 +24703,18 @@ export interface components {
             reason: string;
         };
         /**
-         * @description * `USE_AS_IS` - USE_AS_IS
+         * @description * `REWORK` - REWORK
+         *     * `REPAIR` - REPAIR
          *     * `SCRAP` - SCRAP
+         *     * `USE_AS_IS` - USE_AS_IS
          *     * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
+         *     * `NOT_NONCONFORMANCE` - NOT_NONCONFORMANCE
+         *     * `RETURN_TO_CUSTOMER` - RETURN_TO_CUSTOMER
          * @enum {string}
          */
-        CorrectLotDecisionRequestDispositionTypeEnum: "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER";
-        CorrectLotDecisionRequestRequest: {
-            disposition_type: components["schemas"]["CorrectLotDecisionRequestDispositionTypeEnum"];
+        CorrectDecisionRequestDispositionTypeEnum: "REWORK" | "REPAIR" | "SCRAP" | "USE_AS_IS" | "RETURN_TO_SUPPLIER" | "NOT_NONCONFORMANCE" | "RETURN_TO_CUSTOMER";
+        CorrectDecisionRequestRequest: {
+            disposition_type: components["schemas"]["CorrectDecisionRequestDispositionTypeEnum"];
             reason: string;
             customer_approval_reference?: string;
         };
@@ -36571,7 +36575,7 @@ export interface components {
             };
             readonly can_be_completed: boolean;
             readonly completion_blockers: string[];
-            readonly lot_decision_final: boolean;
+            readonly decision_final: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -63933,9 +63937,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CorrectLotDecisionRequestRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["CorrectLotDecisionRequestRequest"];
-                "multipart/form-data": components["schemas"]["CorrectLotDecisionRequestRequest"];
+                "application/json": components["schemas"]["CorrectDecisionRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CorrectDecisionRequestRequest"];
+                "multipart/form-data": components["schemas"]["CorrectDecisionRequestRequest"];
             };
         };
         responses: {

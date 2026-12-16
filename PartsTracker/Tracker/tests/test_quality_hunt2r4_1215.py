@@ -88,10 +88,10 @@ class LotDecisionIsFinalTests(_Lots):
     def test_a_correction_from_scrap_to_return_is_recorded(self):
         from django.contrib.contenttypes.models import ContentType
         from Tracker.models import QuarantineDisposition, RecordEdit
-        from Tracker.services.qms.disposition import correct_lot_decision
+        from Tracker.services.qms.disposition import correct_decision
         lot, d = self._decided("SCRAP")
         self.assertEqual((lot.status, lot.quantity_remaining), ("SCRAPPED", Decimal(0)))
-        correct_lot_decision(d, disposition_type="RETURN_TO_SUPPLIER", user=self.user,
+        correct_decision(d, disposition_type="RETURN_TO_SUPPLIER", user=self.user,
                              reason="Picked the wrong outcome")
         lot.refresh_from_db()
         d.refresh_from_db()
@@ -106,7 +106,7 @@ class LotDecisionIsFinalTests(_Lots):
         """Round 4 hunt: a 100 lot, 10 split off on a reject of their own, 90 scrapped —
         corrected to use as is, it has 90, not the delivery's 100."""
         from Tracker.models import MaterialLot
-        from Tracker.services.qms.disposition import correct_lot_decision, decide_disposition
+        from Tracker.services.qms.disposition import correct_decision, decide_disposition
         lot = self._lot("P-40", status="REJECTED", qty="100")
         MaterialLot.objects.filter(pk=lot.pk).update(quantity_remaining=Decimal(90))  # tenant-safe: fixture
         piece = MaterialLot.objects.create(
@@ -119,7 +119,7 @@ class LotDecisionIsFinalTests(_Lots):
         d.save(update_fields=["quantity"])
         decide_disposition(d, disposition_type="SCRAP", authorized_by=self.user)
         d.refresh_from_db()
-        correct_lot_decision(d, disposition_type="USE_AS_IS", user=self.user,
+        correct_decision(d, disposition_type="USE_AS_IS", user=self.user,
                              reason="Concession agreed after all",
                              customer_approval={"reference": "CONC-90"})
         lot.refresh_from_db()
@@ -127,11 +127,11 @@ class LotDecisionIsFinalTests(_Lots):
 
     def test_a_correction_after_a_draw_is_refused(self):
         from Tracker.models import MaterialLot
-        from Tracker.services.qms.disposition import correct_lot_decision
+        from Tracker.services.qms.disposition import correct_decision
         lot, d = self._decided("USE_AS_IS")
         MaterialLot.objects.filter(pk=lot.pk).update(quantity_remaining=Decimal(45))  # tenant-safe: a draw
         with self.assertRaises(ValueError):
-            correct_lot_decision(d, disposition_type="SCRAP", user=self.user, reason="Wrong")
+            correct_decision(d, disposition_type="SCRAP", user=self.user, reason="Wrong")
 
 
 # --- 7 ---------------------------------------------------------------------------------------

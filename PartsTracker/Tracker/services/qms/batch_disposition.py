@@ -105,7 +105,8 @@ def join_failed_load(batch, parts) -> None:
     a decision of their own, as the parts there at the failure were."""
     from Tracker.models import NCR, PartsStatus, QuarantineDisposition
 
-    ncr = NCR.objects.filter(archived=False, state='OPEN', batch_execution=batch).first()  # tenant-safe: scoped by the batch FK
+    from Tracker.services.qms.ncr import open_ncr_for_load
+    ncr = open_ncr_for_load(batch)
     if ncr is None:
         return
     report = ncr.reports.order_by('created_at').first()

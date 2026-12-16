@@ -45,6 +45,11 @@ def verify_root_cause(rca: RcaRecord, user, verification_notes: str | None = Non
         ValidationError: self-verification rules violated.
     """
     _assert_rca_workable(rca.capa)
+    # Nothing to verify without a root cause written down — the rule CAPA.rca_complete
+    # (and so rca_verified) reads: a blank one was approved and read as verified
+    # (quality hunt 1 round 4, E4).
+    if not (rca.root_cause_summary or '').strip():
+        raise ValidationError("Write the root cause before it is verified.")
     # If conducted_by is NULL (deleted user), `user == None` is False, which
     # would let the verifier slip past self-verification rules. Require an
     # explicit, non-null match instead.

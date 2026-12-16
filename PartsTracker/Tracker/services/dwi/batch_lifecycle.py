@@ -565,7 +565,8 @@ def discard_batch(*, batch: "BatchExecution", user: "User", reason: str = "",
             return
         if batch.sealed_at is not None:
             raise ValidationError("This load is sealed; the cycle has run. Correct its parts instead.")
-        if NCR.objects.filter(archived=False, batch_execution=batch, state="OPEN").exists():  # tenant-safe: keyed to a scoped batch
+        from Tracker.services.qms.ncr import open_ncr_for_load
+        if open_ncr_for_load(batch) is not None:
             raise ValidationError("A failed check has contained this load; its NCR decides "
                                   "what happens to it.")
         why = (reason or "").strip() or LOAD_DISCARDED

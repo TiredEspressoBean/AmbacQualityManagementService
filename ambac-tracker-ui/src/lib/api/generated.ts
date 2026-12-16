@@ -2434,23 +2434,33 @@ export type ChoosableScrapReasonEnum =
   | "HANDLING_OR_STORAGE"
   | "CUSTOMER_INSTRUCTION"
   | "OTHER";
-export type CorrectLotDecisionRequestRequest = {
-  disposition_type: CorrectLotDecisionRequestDispositionTypeEnum;
+export type CorrectDecisionRequestRequest = {
+  disposition_type: CorrectDecisionRequestDispositionTypeEnum;
   /**
    * @minLength 1
    */
   reason: string;
   customer_approval_reference?: string | undefined;
 };
-export type CorrectLotDecisionRequestDispositionTypeEnum =
+export type CorrectDecisionRequestDispositionTypeEnum =
   /**
-   * * `USE_AS_IS` - USE_AS_IS
+   * * `REWORK` - REWORK
+   * `REPAIR` - REPAIR
    * `SCRAP` - SCRAP
+   * `USE_AS_IS` - USE_AS_IS
    * `RETURN_TO_SUPPLIER` - RETURN_TO_SUPPLIER
+   * `NOT_NONCONFORMANCE` - NOT_NONCONFORMANCE
+   * `RETURN_TO_CUSTOMER` - RETURN_TO_CUSTOMER
    *
-   * @enum USE_AS_IS, SCRAP, RETURN_TO_SUPPLIER
+   * @enum REWORK, REPAIR, SCRAP, USE_AS_IS, RETURN_TO_SUPPLIER, NOT_NONCONFORMANCE, RETURN_TO_CUSTOMER
    */
-  "USE_AS_IS" | "SCRAP" | "RETURN_TO_SUPPLIER";
+  | "REWORK"
+  | "REPAIR"
+  | "SCRAP"
+  | "USE_AS_IS"
+  | "RETURN_TO_SUPPLIER"
+  | "NOT_NONCONFORMANCE"
+  | "RETURN_TO_CUSTOMER";
 export type CountAccuracy = {
   days: number;
   A: ClassAccuracy;
@@ -9915,7 +9925,7 @@ export type QuarantineDisposition = {
   annotation_status: {};
   can_be_completed: boolean;
   completion_blockers: Array<string>;
-  lot_decision_final: boolean;
+  decision_final: boolean;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -26320,7 +26330,7 @@ const QuarantineDisposition = z.object({
   annotation_status: z.object({}).partial().passthrough(),
   can_be_completed: z.boolean(),
   completion_blockers: z.array(z.string()),
-  lot_decision_final: z.boolean(),
+  decision_final: z.boolean(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),
@@ -26396,13 +26406,17 @@ const PatchedQuarantineDispositionRequest = z
     archived: z.boolean(),
   })
   .partial();
-const CorrectLotDecisionRequestDispositionTypeEnum = z.enum([
-  "USE_AS_IS",
+const CorrectDecisionRequestDispositionTypeEnum = z.enum([
+  "REWORK",
+  "REPAIR",
   "SCRAP",
+  "USE_AS_IS",
   "RETURN_TO_SUPPLIER",
+  "NOT_NONCONFORMANCE",
+  "RETURN_TO_CUSTOMER",
 ]);
-const CorrectLotDecisionRequestRequest = z.object({
-  disposition_type: CorrectLotDecisionRequestDispositionTypeEnum,
+const CorrectDecisionRequestRequest = z.object({
+  disposition_type: CorrectDecisionRequestDispositionTypeEnum,
   reason: z.string().min(1),
   customer_approval_reference: z.string().optional(),
 });
@@ -32822,8 +32836,8 @@ export const schemas = {
   PaginatedQuarantineDispositionList,
   QuarantineDispositionRequest,
   PatchedQuarantineDispositionRequest,
-  CorrectLotDecisionRequestDispositionTypeEnum,
-  CorrectLotDecisionRequestRequest,
+  CorrectDecisionRequestDispositionTypeEnum,
+  CorrectDecisionRequestRequest,
   api_QuarantineDispositions_decide_create_Body,
   ReopenDispositionRequestRequest,
   PaginatedRcaRecordList,
@@ -55142,13 +55156,13 @@ the completion blockers.`,
     method: "post",
     path: "/api/QuarantineDispositions/:id/correct_decision/",
     alias: "api_QuarantineDispositions_correct_decision_create",
-    description: `Correct a lot decision already carried out (QA manager): allowed only while nothing has happened to the lot; recorded as a correction.`,
+    description: `Correct a decision already carried out, on a part or a lot (QA manager): refused where it can&#x27;t come back; recorded as a correction.`,
     requestFormat: "json",
     parameters: [
       {
         name: "body",
         type: "Body",
-        schema: CorrectLotDecisionRequestRequest,
+        schema: CorrectDecisionRequestRequest,
       },
       {
         name: "id",

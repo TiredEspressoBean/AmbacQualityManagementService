@@ -103,6 +103,9 @@ NOT_QUARANTINED_ON_FAIL = having("no_fail_hold")
 # Named derivations — genuinely different questions, said once.
 # In rework, sent or being done: a step transition keeps it, a rework split reads it.
 IN_REWORK = frozenset({REWORK_NEEDED, REWORK_IN_PROGRESS})
+# Waiting on a decision: held for one, or not yet started — where a rework decision
+# still moves the part (disposition.apply_disposition_to_part).
+AWAITING_DECISION = frozenset({QUARANTINED, PENDING})
 # At work on our floor: schedulable, and not out at a vendor. A dispatch list's units.
 ON_THE_FLOOR = having("schedulable") - {AT_OUTSIDE_PROCESS}
 # What a QA view counts as a work order's active units: at work here, or finished — not

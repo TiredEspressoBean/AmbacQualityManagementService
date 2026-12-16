@@ -541,21 +541,21 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         return Response(self.get_serializer(disposition).data)
 
     @extend_schema(
-        request=inline_serializer(name="CorrectLotDecisionRequest", fields={
+        request=inline_serializer(name="CorrectDecisionRequest", fields={
             "disposition_type": serializers.ChoiceField(
-                choices=["USE_AS_IS", "SCRAP", "RETURN_TO_SUPPLIER"]),
+                choices=[c for c, _ in QuarantineDisposition.DISPOSITION_TYPES]),
             "reason": serializers.CharField(),
             "customer_approval_reference": serializers.CharField(required=False, allow_blank=True),
         }),
         responses={200: QuarantineDispositionSerializer, 400: OpenApiTypes.OBJECT},
-        description="Correct a lot decision already carried out (QA manager): allowed only "
-                    "while nothing has happened to the lot; recorded as a correction.",
+        description="Correct a decision already carried out, on a part or a lot (QA manager): "
+                    "refused where it can't come back; recorded as a correction.",
     )
     @action(detail=True, methods=['post'], url_path='correct_decision')
     def correct_decision(self, request, pk=None):
-        from Tracker.services.qms.disposition import correct_lot_decision
+        from Tracker.services.qms.disposition import correct_decision
         try:
-            disposition = correct_lot_decision(
+            disposition = correct_decision(
                 self.get_object(), disposition_type=request.data.get('disposition_type', ''),
                 user=request.user, reason=request.data.get('reason', ''),
                 customer_approval={'reference': request.data.get('customer_approval_reference')})

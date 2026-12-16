@@ -177,7 +177,7 @@ def accept_on_concession(lot):
 def reopen_decision(lot):
     """ACCEPTED (use as is) / SCRAPPED / REJECTED → REJECTED: a QA manager's correction of
     a lot decision undoes its effect before the corrected one is applied
-    (disposition.correct_lot_decision, the only caller)."""
+    (disposition.correct_decision, the only caller)."""
     return _transition(lot, allowed_from=("ACCEPTED", "SCRAPPED", "REJECTED"), to="REJECTED")
 
 
