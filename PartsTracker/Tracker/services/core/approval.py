@@ -1034,12 +1034,26 @@ def delegate_approval(response: ApprovalResponse, delegatee, reason: str):
             or request.responses.filter(approver=delegatee)
                .exclude(decision=ApprovalDecision.WITHDRAWN).exists()):
         raise ValidationError(f"{who} is already an approver on this request.")
+    # A member of a group routed on the request is on it too: handed a seat, they could
+    # be the only cover of their own group's stage as well (round 6, 4c).
+    from Tracker.models import UserRole
+    routed = set(request.group_assignments.values_list('group_id', flat=True))
+    if routed and UserRole.objects.filter(  # tenant-safe: the delegate's own roles
+            user=delegatee, group_id__in=routed).exists():
+        raise ValidationError(f"{who} is in a group this request is routed to, so is already "
+                              "on it; choose someone else.")
+    # A requester who may not decide the request holds no seat to hand on (round 6, 4b) —
+    # the guard claim_approval has.
+    if delegator.pk == request.requested_by_id and not self_approval_permitted(request, delegator):
+        raise PermissionDenied("You asked for this approval; you can't hand a seat on it on.")
 
-    original, order, is_required, group_id = _delegators_seat(request, delegator)
+    original, order, is_required, groups = _delegators_seat(request, delegator)
     ApproverAssignment.objects.create(
         approval_request=request, user=delegatee, is_required=is_required,
         sequence_order=order, assignment_source=ApproverAssignmentSource.DELEGATION,
-        assigned_by=delegator, delegated_from=original, for_group_id=group_id)
+        assigned_by=delegator, delegated_from=original,
+        for_group_id=groups[0] if groups else None,
+        covers_groups=[str(g) for g in groups])
     if original is not None:
         original.delete()
 
@@ -1081,12 +1095,18 @@ def _delegators_seat(request, delegator):
                  .values_list('group_id', flat=True))
     mine = request.approver_assignments.filter(user=delegator).first()
     if mine is not None:
-        group_id = mine.for_group_id
-        if group_id is None:
-            ga = (request.group_assignments.filter(group_id__in=theirs,
-                                                   sequence_order=mine.sequence_order).first())
-            group_id = ga.group_id if ga is not None else None
-        return mine, mine.sequence_order, mine.is_required, group_id
+        # Exactly the groups this seat covered (round 6, 4a): the ones it was bound to,
+        # else every group at its stage the delegator's presence covered — several, or
+        # none — never one picked of several, and never more by the delegate's membership.
+        if mine.covers_groups is not None:
+            groups = list(mine.covers_groups)
+        elif mine.for_group_id:
+            groups = [mine.for_group_id]
+        else:
+            groups = list(request.group_assignments.filter(
+                group_id__in=theirs, sequence_order=mine.sequence_order)
+                .values_list('group_id', flat=True))
+        return mine, mine.sequence_order, mine.is_required, groups
     # No assignment: only a group seat that is still open — unclaimed and uncovered, at
     # the OPEN stage — is theirs to hand on. A group at a finished stage, or one someone
     # already holds, added a required seat nobody needed (change-control round 5, 3).
@@ -1100,4 +1120,4 @@ def _delegators_seat(request, delegator):
     # Parallel: optional beside named required approvers, whose answers decide it; required
     # when nobody else is, or ALL_REQUIRED over no one approved it on the hand-off alone.
     required = sequential or not request.approver_assignments.filter(is_required=True).exists()
-    return None, (None if st.order == FINAL else st.order), required, gid
+    return None, (None if st.order == FINAL else st.order), required, [gid]

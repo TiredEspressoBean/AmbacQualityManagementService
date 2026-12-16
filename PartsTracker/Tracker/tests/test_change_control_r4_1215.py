@@ -27,17 +27,18 @@ class ExactSeatTests(r3.DelegationTests):
         self.assertEqual(self._status(req), 'APPROVED')
 
     def test_the_delegate_fills_one_seat_not_two(self):                                 # 2b
+        # Since change-control round 6, 4c: a member of another group routed on the
+        # request isn't a delegate at all — handed QA's seat, Bob would also cover Ops.
+        from django.core.exceptions import ValidationError
         from Tracker.models import GroupApproverAssignment, TenantGroup, User, UserRole
-        from Tracker.services.core.approval import submit_approval_response
         ops = TenantGroup.objects.create(tenant=self.tenant_a, name="T-Ops", is_custom=True)
         dave = User.objects.create_user(username="dave", password="pw", tenant=self.tenant_a)
         for u in (self.bob, dave):
             UserRole.objects.create(user=u, group=ops)
         req = self._request(sequence_type='SEQUENTIAL')
         GroupApproverAssignment.objects.create(approval_request=req, group=ops, sequence_order=0)
-        self._delegate(req, self.alice, self.bob)          # Bob covers QA for Alice
-        submit_approval_response(req, self.bob, 'APPROVED', comments="ok")
-        self.assertEqual(self._status(req), 'PENDING')      # Ops still needs its own member
+        with self.assertRaisesMessage(ValidationError, "routed to"):
+            self._delegate(req, self.alice, self.bob)
 
     def test_no_hand_off_back_to_the_delegator(self):                                   # 2c
         from django.core.exceptions import ValidationError

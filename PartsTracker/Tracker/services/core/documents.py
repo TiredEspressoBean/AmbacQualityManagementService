@@ -226,8 +226,9 @@ def clone_current_documents(*, source, target):
       blob. No bytes are re-read or re-uploaded. When the new version's
       file is genuinely replaced later, the upload path writes a fresh
       key and the versions diverge naturally.
-    - is a **fresh Document row in its own version chain** (new id, version
-      reset, `previous_version` cleared) attached to `target` via GFK.
+    - is a **fresh Document row in its own version chain** (new id,
+      `previous_version` cleared — or the cloned revision in force behind it) attached
+      to `target` via GFK, keeping its source's version number.
     - **carries the approval lifecycle forward unchanged** — an unchanged
       document stays in its current status (e.g. APPROVED) with approver
       and compliance dates intact. Revving the parent does not reset
@@ -273,20 +274,25 @@ def clone_current_documents(*, source, target):
 
     cloned = []
     for doc in source_docs:
-        # A draft or in-review current revision: the revision in force (released) behind
+        # A current revision not in force (draft, in review, approved but not released —
+        # Documents.is_in_force, the rule in_force() reads): the revision in force behind
         # it comes too, as the clone's predecessor — cloned alone, the new process version
-        # had no released document at all (change-control round 5, 11).
+        # had no released document at all (change-control round 5, 11; round 6, 2).
+        # Each clone keeps its source's version number, so releasing the draft clone
+        # obsoletes its released predecessor and superseded_by_version reads the chain
+        # (round 6, 1): reset to v1 both, two revisions stayed in force.
         released = None
-        if doc.status in ('DRAFT', 'UNDER_REVIEW'):
+        if not doc.is_in_force:
             prior, seen = doc.previous_version, set()
             while prior is not None and prior.pk not in seen:
                 seen.add(prior.pk)
-                if prior.status == 'RELEASED' and not prior.archived:
-                    released = _clone(prior, is_current_version=False)
+                if prior.is_in_force:
+                    released = _clone(prior, is_current_version=False, version=prior.version)
                     cloned.append(released)
                     break
                 prior = prior.previous_version
-        cloned.append(_clone(doc, **({'previous_version': released} if released else {})))
+        cloned.append(_clone(doc, version=doc.version,
+                             **({'previous_version': released} if released else {})))
     return cloned
 
 

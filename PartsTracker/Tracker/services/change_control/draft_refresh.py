@@ -157,12 +157,23 @@ def refresh_submitted_change(process_id, user=None) -> int:
 
 
 def refresh_change_order(process_id, user=None, *, plan_edited: str = '') -> int:
-    """The order's round (REGULATED): for each change order whose draft is `process_id`
-    and whose approval is pending or given (not yet implemented), when its draft has moved
-    from what the approval covered — or its plan was edited (`plan_edited`: what) —
-    withdraw its approvals and send it back for review: a pending request asks again; an
-    approved order goes back to DRAFT, its round retired, to be sent for approval anew.
-    Recorded on the order (who, what changed). Returns the approvals withdrawn."""
+    """The order's round for every change order whose draft is `process_id`
+    (refresh_order). Returns the approvals withdrawn."""
+    from Tracker.models import ProcessChangeOrder
+    return sum(refresh_order(pco, user, plan_edited=plan_edited)
+               for pco in (ProcessChangeOrder.objects  # tenant-safe: .objects auto-scopes
+                           .filter(draft_process_version_id=process_id, status__in=_ORDER_ROUND)
+                           .select_related('request__target_process', 'draft_process_version')))
+
+
+def refresh_order(pco, user=None, *, plan_edited: str = '') -> int:
+    """The order's round (REGULATED), keyed by the ORDER — an extension order has no
+    draft (change-control round 6, 3): while its approval is pending or given (not yet
+    implemented), when its draft has moved from what the approval covered — or its plan
+    was edited (`plan_edited`: what) — withdraw its approvals and send it back for
+    review: a pending request asks again; an approved order goes back to DRAFT, its round
+    retired, to be sent for approval anew. Recorded on the order (who, what changed).
+    Returns the approvals withdrawn."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import ProcessChangeOrder, RecordEdit
     from Tracker.services.change_control.process_change import (
@@ -170,16 +181,17 @@ def refresh_change_order(process_id, user=None, *, plan_edited: str = '') -> int
     )
 
     withdrawn = 0
-    for pco in (ProcessChangeOrder.objects  # tenant-safe: .objects auto-scopes
-                .filter(draft_process_version_id=process_id, status__in=_ORDER_ROUND)
-                .select_related('request__target_process', 'draft_process_version')):
+    for pco in [pco]:
+        if pco.status not in _ORDER_ROUND:
+            continue
         if resolve_change_control_mode(pco.tenant) != ChangeControlMode.REGULATED:
             continue
         live = _requests_for(pco, statuses=('PENDING', 'APPROVED'))
         if not live.exists():
             continue   # not sent for approval yet: edit away
-        new = changed_since_approval(pco.request.target_process, pco.draft_process_version,
-                                     pco.approved_diff)
+        new = (changed_since_approval(pco.request.target_process, pco.draft_process_version,
+                                      pco.approved_diff)
+               if pco.draft_process_version_id else None)
         if new is None and not plan_edited:
             continue
         actor = user or pco.authored_by or pco.request.submitted_by

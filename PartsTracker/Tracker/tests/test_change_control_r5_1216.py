@@ -136,12 +136,13 @@ class SeatsAndStagesTests(r3.DelegationTests):
         self.assertNotIn(self.requester.pk, {u.pk for u in pending_users(req)})
 
     def test_a_bound_seat_doesnt_show_another_group_covered(self):                       # 8
+        # Since change-control round 6, 4c a member of a routed group isn't a delegate, so
+        # the bound seat is Bob's (not in Ops) and Ops waits on a member of its own.
         from Tracker.models import GroupApproverAssignment, TenantGroup, User, UserRole
         from Tracker.services.core.approval_stages import describe
         ops = TenantGroup.objects.create(tenant=self.tenant_a, name="T-Ops5", is_custom=True)
         dave = User.objects.create_user(username="dave5", password="pw", tenant=self.tenant_a)
-        for u in (self.bob, dave):
-            UserRole.objects.create(user=u, group=ops)
+        UserRole.objects.create(user=dave, group=ops)
         req = self._request(sequence_type='SEQUENTIAL')
         GroupApproverAssignment.objects.create(approval_request=req, group=ops, sequence_order=0)
         self._delegate(req, self.alice, self.bob)          # Bob covers QA for Alice

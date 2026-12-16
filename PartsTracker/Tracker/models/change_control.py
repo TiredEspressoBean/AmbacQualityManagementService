@@ -505,6 +505,10 @@ class ProcessChangeOrder(BaseChangeOrder):
     # later edit that moves it withdraws the approvals (REGULATED; change-control round 5,
     # 1) and implementation refuses a draft that no longer matches it.
     approved_diff = models.JSONField(null=True, blank=True)
+    # Its plan and effective date when sent for approval (process_change.order_plan):
+    # what the approval covers besides the draft — an extension order's whole content.
+    # Implementation refuses a plan that no longer matches (REGULATED; round 6, 3).
+    approved_plan = models.JSONField(null=True, blank=True)
     # Who wrote the implementation plan (author_pco) — the order's author, whom
     # separation of duties keeps off its approval. `created_by` is whoever's approval
     # created the order, on the signature path the request's first approver

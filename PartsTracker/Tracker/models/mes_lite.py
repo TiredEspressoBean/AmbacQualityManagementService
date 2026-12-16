@@ -659,6 +659,14 @@ class Steps(SecureModel):
 
     _is_versioned = True  # ISO 9001 4.4, MIL-STD-31000
 
+    # Which versions of a step line are in force, for SecureModel.get_version_history
+    # (user ruling 2026-12-10; change-control round 6, 6): one used by an in-force process
+    # version, or one that isn't a fork of an open draft (used by no draft process). An
+    # open draft's step fork showed up as the step's history.
+    VERSION_IN_FORCE = (
+        models.Q(process_memberships__process__status__in=Processes.IN_FORCE_STATUSES)
+        | ~models.Q(process_memberships__process__status='DRAFT'))
+
     # Identity line — every row in the same `previous_version` chain
     # shares this UUID. Lets us find "the current version of this
     # logical step" via a single indexed lookup

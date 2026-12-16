@@ -212,7 +212,18 @@ def empty_change_refusal(pcr: ProcessChangeRequest, *, diff=None, doing: str = '
         return ("The draft is the same as the approved routing — there is nothing to "
                 "review. Make the change in the draft first.")
     return (f"{pcr.artifact_number}'s draft is the same as the approved routing — there's "
-            "nothing to approve yet. The author re-makes the change first.")
+            f"nothing to {doing} yet. The author re-makes the change first.")
+
+
+def emptied_order_refusal(pco, *, doing: str) -> str | None:
+    """The order round's empty-change rule (change-control round 6, 7): a change reviewed
+    with content (its proposed diff had changes) whose draft no longer changes anything
+    is refused, in either mode. A change reviewed as text alone — its draft made when the
+    order was — goes by the order's own round as before."""
+    pcr = pco.request
+    if not diff_has_changes(pcr.proposed_change_diff or {}):
+        return None
+    return empty_change_refusal(pcr, doing=doing)
 
 
 def approve_pcr(
@@ -547,13 +558,21 @@ def author_pco(
 
     pco.save(update_fields=update_fields)
     # The plan is what the order's approval covers too: edited while its approval is
-    # pending, the approvals are withdrawn (REGULATED; change-control round 5, 1).
-    if pco.draft_process_version_id and (implementation_plan is not None or effective_date is not None):
-        from Tracker.services.change_control.draft_refresh import refresh_change_order
+    # pending or given, the approvals are withdrawn (REGULATED; change-control round 5, 1)
+    # — draft or no draft: an extension order has none (round 6, 3).
+    if implementation_plan is not None or effective_date is not None:
+        from Tracker.services.change_control.draft_refresh import refresh_order
         what = " and ".join(w for w, v in (("its implementation plan", implementation_plan),
                                            ("its effective date", effective_date)) if v is not None)
-        refresh_change_order(pco.draft_process_version_id, user=user, plan_edited=what)
+        refresh_order(pco, user=user, plan_edited=what)
     return pco
+
+
+def order_plan(pco) -> dict:
+    """What an order's approval covers besides its draft: the plan and its date — kept
+    when it is sent for approval (approved_plan) and checked at implementation."""
+    return {'implementation_plan': (pco.implementation_plan or '').strip(),
+            'effective_date': pco.effective_date.isoformat() if pco.effective_date else None}
 
 
 def assert_request_approved(pco: ProcessChangeOrder) -> None:
@@ -598,6 +617,17 @@ def approve_pco(
             f"Must be DRAFT."
         )
     assert_request_approved(pco)
+    # An emptied draft changes nothing: the order round refuses it as the request round
+    # does (change-control round 6, 7).
+    empty = emptied_order_refusal(pco, doing='approve')
+    if empty:
+        raise ValueError(empty)
+    # One request at a time (round 6, 8): a second sat beside the first.
+    from django.contrib.contenttypes.models import ContentType
+    if ApprovalRequest.objects.filter(  # tenant-safe: .objects auto-scopes
+            content_type=ContentType.objects.get_for_model(ProcessChangeOrder),
+            object_id=str(pco.id), status='PENDING', archived=False).exists():
+        raise ValueError(f"{pco.artifact_number} is already waiting on its approval.")
 
     if not pco.implementation_plan or not pco.implementation_plan.strip():
         raise ValueError("PCO must have an implementation_plan before approval.")
@@ -623,7 +653,9 @@ def approve_pco(
     if pco.draft_process_version_id is not None:
         from Tracker.services.change_control.diff import compute_process_diff
         pco.approved_diff = compute_process_diff(pco.request.target_process, pco.draft_process_version)
-        pco.save(update_fields=['approved_diff', 'updated_at'])
+    # And its plan, draft or not (approved_plan; round 6, 3).
+    pco.approved_plan = order_plan(pco)
+    pco.save(update_fields=['approved_diff', 'approved_plan', 'updated_at'])
     return ApprovalRequest.create_from_template(
         content_object=pco,
         template=template,
@@ -737,12 +769,22 @@ def implement_pco(
         )
     assert_request_approved(pco)
 
+    # REGULATED: the plan must still be what the order's approval covered — an extension
+    # order's too, which has no draft (change-control round 6, 3).
+    if (mode == ChangeControlMode.REGULATED and pco.approved_plan is not None
+            and order_plan(pco) != pco.approved_plan):
+        raise ValueError(f"{pco.artifact_number}'s plan has changed since the order was "
+                         "approved; it goes back for approval on the plan as it stands.")
+
     pcr = pco.request
     if pcr.extends_request_id is not None:
         return _implement_extension(pco, user=user, mode=mode)
 
     if pco.draft_process_version_id is None:
         raise ValueError("PCO has no linked draft_process_version to implement.")
+    empty = emptied_order_refusal(pco, doing='implement')   # emptied since (round 6, 7)
+    if empty:
+        raise ValueError(empty)
 
     # Another change shipped since this was approved: implementing it would overwrite
     # that one. Its author brings it up to date and it is approved again.

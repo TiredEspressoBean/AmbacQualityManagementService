@@ -310,15 +310,42 @@ def _diff_routing(a, b) -> Dict[str, Dict[str, Any]]:
     return out
 
 
+def _chain_root(obj):
+    """The first version of `obj`'s version chain — the entity it is a version of."""
+    seen, cur = set(), obj
+    while getattr(cur, "previous_version_id", None) and cur.pk not in seen:
+        seen.add(cur.pk)
+        cur = cur.previous_version
+    return cur
+
+
+def _field_value(row, field):
+    """A field as the diff compares it — the one rule for every field it reads. A
+    reference (`*_id`) by the referenced entity's stable identity, not its row id: a new
+    version of a work centre, supplier, repair code or machine is the same entity (user
+    ruling 2026-12-09), so re-pointing to it isn't a change (change-control round 6, 5).
+    A version-chain root for a versioned row; a substep by its identity; a measurement
+    definition by its label (a re-forked step clones its definitions — round 5, 7)."""
+    if not field.endswith("_id"):
+        # As stored, compared as values (0 and 0.0000 are one rate); _jsonable on output.
+        return getattr(row, field, None)
+    if getattr(row, field, None) is None:
+        return None
+    ref = getattr(row, field.removesuffix("_id"), None)
+    if ref is None:
+        return _jsonable(getattr(row, field))
+    if field == "substep_id":
+        return str(ref.identity_id)
+    if field == "variables_characteristic_id":
+        return ref.label
+    return str(_chain_root(ref).pk)
+
+
 def _row_text(name: str, row, fields: tuple[str, ...]) -> str:
-    """A related row in words for the diff: its name and each field's value. A
-    substep is named by its identity, so a forked substep row reads the same."""
-    def value(f):
-        if f == "substep_id":
-            sub = getattr(row, "substep", None)
-            return str(sub.identity_id) if sub is not None else None
-        return _jsonable(getattr(row, f, None))
-    return f"{name} (" + ", ".join(f"{f.removesuffix('_id')}={value(f)}" for f in fields) + ")"
+    """A related row in words for the diff: its name and each field's value
+    (_field_value: references by their stable identity)."""
+    return f"{name} (" + ", ".join(f"{f.removesuffix('_id')}={_jsonable(_field_value(row, f))}"
+                                   for f in fields) + ")"
 
 
 def _diff_rows(prefix: str, rows_a, rows_b, key, fields) -> Dict[str, Dict[str, Any]]:
@@ -351,13 +378,8 @@ _SAMPLING_DIFF_FIELDS = ("aql", "inspection_level", "severity", "strategy",
 
 
 def _sampling_value(rs, field):
-    """A plan field as the diff compares it. The variables characteristic by its label —
-    its stable key — not its row id: a re-forked step clones its definitions, and the id
-    showed a sampling change that wasn't one (change-control round 5, 7)."""
-    if field == "variables_characteristic_id":
-        char = rs.variables_characteristic if rs.variables_characteristic_id else None
-        return char.label if char is not None else None
-    return _jsonable(getattr(rs, field))
+    """A plan field as the diff compares it (_field_value, the one rule)."""
+    return _jsonable(_field_value(rs, field))
 
 
 def _sampling_text(rs) -> str:
@@ -414,8 +436,8 @@ def _diff_scalars(a, b, fields: tuple[str, ...]) -> Dict[str, Dict[str, Any]]:
     """Return {field: {from, to}} for any field that differs between a and b."""
     result: Dict[str, Dict[str, Any]] = {}
     for f in fields:
-        va = getattr(a, f, None)
-        vb = getattr(b, f, None)
+        va = _field_value(a, f)   # references by their stable identity (round 6, 5)
+        vb = _field_value(b, f)
         if va != vb:
             result[f] = {"from": _jsonable(va), "to": _jsonable(vb)}
     return result

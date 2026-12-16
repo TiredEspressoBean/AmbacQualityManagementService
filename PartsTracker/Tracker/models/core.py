@@ -2673,6 +2673,10 @@ class ApproverAssignment(models.Model):
     for_group = models.ForeignKey(
         'TenantGroup', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
         help_text="The group this seat covers, when delegated by a member answering for it")
+    # A delegated seat covers exactly the groups the delegator's seat covered — several,
+    # or none — and never more by the delegate's own membership (change-control round 6,
+    # 4a). Group ids; null on a seat that wasn't delegated (for_group is read then).
+    covers_groups = models.JSONField(null=True, blank=True)
 
     # Notification tracking
     notified_at = models.DateTimeField(
@@ -3266,6 +3270,11 @@ class DocumentType(SecureModel):
         return f"{self.name} ({self.code})"
 
 
+# The revision in force, said once: RELEASED and not deleted. The queryset filter and
+# Documents.is_in_force both read it.
+DOCUMENT_IN_FORCE = {'status': 'RELEASED', 'archived': False}
+
+
 class DocumentsQuerySet(SecureQuerySet):
     """Which revisions count, in one home."""
 
@@ -3275,7 +3284,7 @@ class DocumentsQuerySet(SecureQuerySet):
         chain has one. A current-version filter alone printed a draft or in-review
         revision, or a deleted one, as the drawing in force (reports hunt r1 round 2,
         R3)."""
-        return self.filter(status='RELEASED', archived=False)
+        return self.filter(**DOCUMENT_IN_FORCE)
 
 
 def _documents_queryset(qs):
@@ -3479,6 +3488,11 @@ class Documents(SecureModel):
 
     def __str__(self):
         return self.file_name
+
+    @property
+    def is_in_force(self) -> bool:
+        """This revision is the one in force (DOCUMENT_IN_FORCE, the rule in_force() reads)."""
+        return all(getattr(self, k) == v for k, v in DOCUMENT_IN_FORCE.items())
 
     def save(self, *args, **kwargs):
         # Auto-fill, as auto_now_add did — on insert, always — but on the plant's day.

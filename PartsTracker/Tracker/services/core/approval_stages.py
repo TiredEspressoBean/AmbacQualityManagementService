@@ -45,6 +45,12 @@ def _order(value) -> int:
     return FINAL if value is None else value
 
 
+def _as_group_id(value):
+    """A group id kept in JSON (a string), as the UUID group_ids hold."""
+    import uuid
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+
+
 def stages(request) -> list[Stage]:
     """The request's stages, in order."""
     from Tracker.models import ApproverAssignmentSource
@@ -54,7 +60,12 @@ def stages(request) -> list[Stage]:
         st.user_ids.append(a.user_id)
         if a.assignment_source == ApproverAssignmentSource.CLAIMED:
             st.claimed_ids.append(a.user_id)
-        if a.for_group_id:
+        if a.covers_groups is not None:
+            # A delegated seat: exactly the groups it was handed, none by the delegate's
+            # own membership (round 6, 4a).
+            st.covered_ids.extend(_as_group_id(g) for g in a.covers_groups)
+            st.bound_ids.append(a.user_id)
+        elif a.for_group_id:
             st.covered_ids.append(a.for_group_id)
             st.bound_ids.append(a.user_id)
     for g in request.group_assignments.all():
