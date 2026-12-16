@@ -889,31 +889,37 @@ def is_at_rework_destination(part) -> bool:
 
 def _close_open_rework_disposition(part, operator) -> None:
     """2e: a reworked part just left its rework step (rework + re-inspection
-    passed), so auto-close its open REWORK/REPAIR disposition. Best-effort — if
-    the disposition still has blockers (e.g. containment not recorded), it's left
-    open for QA to finish. Closing also re-runs the disposition's rework-routing,
-    but that's a no-op here since the part is already split."""
+    passed), so auto-close its open REWORK/REPAIR dispositions: the newest (the
+    rework this pass finishes) and every other one whose rework is done
+    (part_decisions.rework_done) — a first rework whose re-inspection failed, then a
+    second decided and done, left the first open for good (batch 47). Best-effort —
+    one that still has blockers (e.g. containment not recorded) is left open; recording
+    containment retries it (ncr.close_done_reworks). Closing also re-runs the
+    disposition's rework-routing, but that's a no-op here since the part is already
+    split."""
     from Tracker.models import QuarantineDisposition
     from Tracker.services.qms.disposition import complete_disposition_resolution
+    from Tracker.services.qms.part_decisions import rework_done
 
-    disp = (
-        QuarantineDisposition.objects.filter(archived=False,
+    open_reworks = list(
+        QuarantineDisposition.objects.filter(archived=False,  # tenant-safe: part FK
             part=part,
             disposition_type__in=('REWORK', 'REPAIR'),
             current_state__in=('OPEN', 'IN_PROGRESS'),
         )
         .order_by('-created_at')
-        .first()
     )
-    if disp is None:
-        return
-    try:
-        complete_disposition_resolution(disp, operator, rework_verified=True)
-    except Exception:
-        logger.warning(
-            "Could not auto-close rework disposition %s for part %s (left open).",
-            disp.pk, part.id,
-        )
+    for i, disp in enumerate(open_reworks):
+        if i > 0 and not rework_done(disp):
+            continue
+        try:
+            with transaction.atomic():
+                complete_disposition_resolution(disp, operator, rework_verified=True)
+        except Exception:
+            logger.warning(
+                "Could not auto-close rework disposition %s for part %s (left open).",
+                disp.pk, part.id,
+            )
 
 
 def _attempt_lot_rejoin(part, operator) -> None:

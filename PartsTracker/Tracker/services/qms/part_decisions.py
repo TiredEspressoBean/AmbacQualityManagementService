@@ -92,6 +92,49 @@ def part_decision(part, *, deciding=None) -> PartDecision:
     return PartDecision(governing=governing, held=held, next=nxt, escalation=escalation)
 
 
+def rework_done(disposition) -> bool:
+    """Has this rework / repair been done — a fact read off its effect record and the
+    part's visits, not the record's state (batch 47): the part completed the rework step
+    the decision sent it to (the effect's `to_step`) after the decision, and has left
+    it. Leaving the rework step is the re-inspection passed — the step's inspection
+    gates the advance (2e reads the same). Decided before effects were kept: any rework
+    step completed since, and left."""
+    from Tracker.models import Parts, StepExecution
+    if disposition.part_id is None or disposition.disposition_type not in REWORKING:
+        return False
+    effect = disposition.effect or {}
+    routed = (effect.get('kind') == 'ROUTED_TO_REWORK' and effect.get('to_step')
+              and effect.get('to_step') != effect.get('from_step'))
+    visits = StepExecution.objects.filter(  # tenant-safe: keyed to an in-tenant part
+        part_id=disposition.part_id, status='COMPLETED', exited_at__isnull=False)
+    if disposition.decision_authorized_at:
+        visits = visits.filter(exited_at__gt=disposition.decision_authorized_at)
+    if routed:
+        rework_step = effect['to_step']
+        visits = visits.filter(step_id=rework_step)
+    elif effect.get('kind') in (None, 'LEGACY'):
+        visits = visits.filter(step__step_type='REWORK')
+    else:
+        return False   # never sent anywhere: nothing on record says it was reworked
+    left = [v.step_id for v in visits.only('step_id')]
+    if not left:
+        return False
+    step_now = Parts.objects.filter(pk=disposition.part_id).values_list('step_id', flat=True).first()  # tenant-safe: by FK
+    return any(s != step_now for s in left)
+
+
+def rework_outstanding(disposition) -> bool:
+    """A part's rework or repair not yet done: it closes itself when the reworked part
+    passes re-inspection (2e), never by hand (user ruling 2026-12-16). Done
+    (rework_done), it may be closed by hand like any decision — a 2e close its other
+    blockers refused (containment) left it open for good (batch 47). A rework recorded
+    on a part it couldn't act on (NO_EFFECT) closes as any record does."""
+    return bool(disposition.part_id and disposition.disposition_type in REWORKING
+                and disposition.current_state != 'CLOSED'
+                and (disposition.effect or {}).get('kind') != 'NO_EFFECT'
+                and not rework_done(disposition))
+
+
 def carried_out(disposition, *, fresh: bool = True) -> bool:
     """Has this decision been carried out? A lot's is at once. A part's is when it has an
     effect record (disposition.effect — what carrying it out did, NO_EFFECT included),

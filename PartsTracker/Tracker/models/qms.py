@@ -1212,12 +1212,11 @@ class QuarantineDisposition(SecureModel):
 
     @property
     def awaiting_rework(self) -> bool:
-        """A part's rework or repair not yet done: it closes itself when the reworked part
-        passes re-inspection (2e), not by hand (user ruling 2026-12-16). A rework recorded
-        on a part it couldn't act on (NO_EFFECT) closes as any record does."""
-        return bool(self.part_id and self.disposition_type in ('REWORK', 'REPAIR')
-                    and self.current_state != 'CLOSED'
-                    and (self.effect or {}).get('kind') != 'NO_EFFECT')
+        """A part's rework or repair not yet done — a thin wrapper over
+        services.qms.part_decisions.rework_outstanding, which reads whether it was done
+        off the effect record and the part's visits."""
+        from Tracker.services.qms.part_decisions import rework_outstanding
+        return rework_outstanding(self)
 
     # Rework tracking
     rework_attempt_at_step = models.IntegerField(default=1)

@@ -685,6 +685,30 @@ def record_containment_complete(ncr, user) -> None:
     ncr.containment_completed_by = user if getattr(user, "is_authenticated", False) else None
     ncr.containment_completed_at = timezone.now()
     ncr.save(update_fields=["containment_completed_by", "containment_completed_at", "updated_at"])
+    close_done_reworks(ncr, user)
+
+
+def close_done_reworks(ncr, user) -> list:
+    """2e again, now its blocker has cleared: close each open rework / repair under the
+    NCR whose rework is done (part_decisions.rework_done). 2e's own close was refused by
+    the missing containment — the default on a Major NCR and every operator "Send to
+    rework" — and nothing tried again, so the decision and its NCR stayed open (batch
+    47). Best-effort per decision: one still blocked stays for QA. Returns those closed."""
+    from Tracker.services.qms.disposition import complete_disposition_resolution
+    from Tracker.services.qms.part_decisions import REWORKING, rework_done
+    closed = []
+    for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
+              .filter(ncr=ncr, archived=False, disposition_type__in=REWORKING,
+                      part__isnull=False).exclude(current_state='CLOSED')):
+        if not rework_done(d):
+            continue
+        try:
+            with transaction.atomic():
+                complete_disposition_resolution(d, user, rework_verified=True)
+            closed.append(d)
+        except ValueError:
+            pass
+    return closed
 
 
 _CONTAINMENT = ('containment_action', 'containment_performed_by')
@@ -736,6 +760,7 @@ def correct_containment(ncr, *, action: str, performed_by=None, reason: str, use
     locked.save(update_fields=['containment_original_action', 'containment_action',
                                'containment_performed_by', 'containment_corrected_by',
                                'containment_corrected_at', 'containment_correction_reason', 'updated_at'])
+    close_done_reworks(locked, user)   # anything still waiting on it (batch 47)
     return locked
 
 
