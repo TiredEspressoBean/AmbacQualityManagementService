@@ -58193,6 +58193,20 @@ components:
           minLength: 1
         customer_approval_reference:
           type: string
+        scrap_reason_category:
+          oneOf:
+          - $ref: '#/components/schemas/ChoosableScrapReasonEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destruction_method:
+          oneOf:
+          - $ref: '#/components/schemas/DestructionMethodEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        destroyed_on:
+          type: string
+          format: date
+          nullable: true
+        destruction_witness:
+          type: string
       required:
       - disposition_type
       - reason

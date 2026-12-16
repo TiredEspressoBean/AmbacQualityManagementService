@@ -24717,6 +24717,11 @@ export interface components {
             disposition_type: components["schemas"]["CorrectDecisionRequestDispositionTypeEnum"];
             reason: string;
             customer_approval_reference?: string;
+            scrap_reason_category?: components["schemas"]["ChoosableScrapReasonEnum"] | components["schemas"]["BlankEnum"];
+            destruction_method?: components["schemas"]["DestructionMethodEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            destroyed_on?: string | null;
+            destruction_witness?: string;
         };
         /**
          * @description A lot's supplier, item or PO line recorded wrong at receipt — send only what

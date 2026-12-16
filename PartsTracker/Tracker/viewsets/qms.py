@@ -39,6 +39,7 @@ from Tracker.serializers.qms import (
     NCRSerializer, RaiseNCRSerializer, AddPartsToNCRSerializer, CombineNCRsSerializer, AssignNCRSerializer, AddDefectsToNCRSerializer, CorrectContainmentSerializer,
 )
 from Tracker.serializers.dms import ThreeDModelSerializer, HeatMapAnnotationsSerializer
+from Tracker.serializers.reman import core_scrap_fields
 # Module-level so `request_approval` can name it in @extend_schema; the
 # function-local import stays for the runtime path.
 from Tracker.serializers.core import ApprovalRequestSerializer
@@ -546,6 +547,8 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
                 choices=[c for c, _ in QuarantineDisposition.DISPOSITION_TYPES]),
             "reason": serializers.CharField(),
             "customer_approval_reference": serializers.CharField(required=False, allow_blank=True),
+            # A correction to Scrap on a destroy order records the destruction, as decide does.
+            **core_scrap_fields(),
         }),
         responses={200: QuarantineDispositionSerializer, 400: OpenApiTypes.OBJECT},
         description="Correct a decision already carried out, on a part or a lot (QA manager): "
@@ -558,7 +561,8 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
             disposition = correct_decision(
                 self.get_object(), disposition_type=request.data.get('disposition_type', ''),
                 user=request.user, reason=request.data.get('reason', ''),
-                customer_approval={'reference': request.data.get('customer_approval_reference')})
+                customer_approval={'reference': request.data.get('customer_approval_reference')},
+                destruction=_destruction(request))
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disposition).data)
@@ -582,7 +586,7 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
         read-only on update); this is the one authorized path to set/change it.
         Delegates to `decide_disposition`, attributing the decision to the
         resolved signer (caller or inline co-signer)."""
-        from Tracker.services.qms.disposition import decide_disposition
+        from Tracker.services.qms.disposition import decide_and_route
         disposition = self.get_object()
 
         disposition_type = request.data.get('disposition_type')
@@ -599,7 +603,9 @@ class QuarantineDispositionViewSet(TenantScopedMixin, ListMetadataMixin, DataExp
             'date': _approval_date(request),
         }
         try:
-            decide_disposition(
+            # Decide, then route (the one call): the routing used to wait for the form's
+            # PATCH, so an API decision left the part where it was.
+            decide_and_route(
                 disposition,
                 disposition_type=disposition_type,
                 authorized_by=signer,

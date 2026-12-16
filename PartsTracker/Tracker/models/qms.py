@@ -1202,6 +1202,10 @@ class QuarantineDisposition(SecureModel):
     # (services/qms/part_decisions; user ruling 2026-12-15).
     moot_under = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='mooted')
+    # The part's status when this decision ended it (scrap / return carried out): what a
+    # correction puts back — a finished unit back to stock or completed, untouched order;
+    # a unit in work back to held at its step (quality hunt 1 round 5, 2 and 10).
+    ended_from_status = models.CharField(max_length=50, blank=True, default='')
 
     # Rework tracking
     rework_attempt_at_step = models.IntegerField(default=1)

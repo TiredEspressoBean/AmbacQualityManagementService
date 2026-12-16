@@ -507,7 +507,7 @@ def decide_ncr(ncr, *, disposition_type: str, authorized_by, part_ids=None, disp
         ValueError: nothing left to decide; a part named that isn't waiting for a decision
             on this NCR; or any refusal decide_disposition makes.
     """
-    from Tracker.services.qms.disposition import decide_disposition, route_after_decision
+    from Tracker.services.qms.disposition import decide_and_route
 
     if ncr.state == 'CLOSED':
         raise ValueError(f"{ncr.ncr_number} is closed; its decisions can no longer be changed.")
@@ -532,10 +532,16 @@ def decide_ncr(ncr, *, disposition_type: str, authorized_by, part_ids=None, disp
         chosen = list({d.pk: d for d in [*(d for i in wanted_parts for d in by_part[i]),
                                          *(by_id[i] for i in wanted_ids)]}.values())
     for d in chosen:
+        # Re-read: an earlier decision in this loop may have closed it as moot (a scrap
+        # ends the part once) — deciding it anyway overwrote the closure and put a second
+        # live Scrap on the part (quality hunt 1 round 5, 6).
+        d.refresh_from_db()
+        if d.current_state == 'CLOSED':
+            continue
         try:
-            decide_disposition(d, disposition_type=disposition_type, authorized_by=authorized_by,
-                               notes=notes, customer_approval=customer_approval,
-                               destruction=destruction)
+            decide_and_route(d, disposition_type=disposition_type, authorized_by=authorized_by,
+                             notes=notes, customer_approval=customer_approval,
+                             destruction=destruction)
         except ValueError as e:
             if len(chosen) == 1:
                 raise
@@ -543,8 +549,6 @@ def decide_ncr(ncr, *, disposition_type: str, authorized_by, part_ids=None, disp
             what = d.part.ERP_id if d.part_id else (
                 f"lot {d.material_lot.lot_number}" if d.material_lot_id else d.disposition_number)
             raise ValueError(f"{what}: {e}") from e
-    for d in chosen:
-        route_after_decision(d, authorized_by)
     return chosen
 
 

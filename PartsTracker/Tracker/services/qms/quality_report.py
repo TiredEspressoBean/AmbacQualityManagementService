@@ -108,6 +108,26 @@ def visit_reports(part, step, step_execution=None):
     return reports.order_by('-created_at')
 
 
+def report_visit_id(report):
+    """The visit (StepExecution id) `report` belongs to: the one it is tied to, else its
+    unit's latest visit at the step that had begun when it was made — visit_reports' rule
+    from the report's side. None with no visit recorded. The quality gate groups by it: an
+    untied report grouped by unit put a reworked unit's passing re-inspection with its
+    earlier failure (quality hunt 1 round 5, 8)."""
+    from django.db.models import Q
+    from Tracker.models import StepExecution
+    if report.step_execution_id:
+        return report.step_execution_id
+    if not report.part_id or not report.step_id:
+        return None
+    visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
+             .filter(part_id=report.part_id, step_id=report.step_id, archived=False)
+             .filter(Q(entered_at__lte=report.created_at)
+                     | Q(entered_at__isnull=True, started_at__lte=report.created_at))
+             .order_by('-visit_number', '-entered_at').values_list('id', flat=True).first())
+    return visit
+
+
 # Worst first (user ruling 2026-12-09): a check with a visual result and a measured one has
 # two reports on the visit, and the newest was routinely a PENDING placeholder.
 VERDICT_ORDER = ('FAIL', 'REPAIR', 'PENDING', 'PASS')

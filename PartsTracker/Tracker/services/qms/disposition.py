@@ -151,6 +151,9 @@ def _end_part(part, governing, user) -> None:
         if usage is not None:
             remove_assembly_usage(usage, user, reason=f"disposition {governing.disposition_number}")
         part.refresh_from_db()
+    # What the ending changed, for a correction to put back exactly (ended_from_status).
+    governing.ended_from_status = part.part_status
+    governing.save(update_fields=['ended_from_status', 'updated_at'])
     from Tracker.services.reman.core_part import scrap_if_core
     if not (status == PartsStatus.SCRAPPED and scrap_if_core(
             part, reason=f"disposition {governing.disposition_number}", disposition=governing, user=user)):
@@ -308,8 +311,9 @@ def decide_disposition(
     # un-scrap / reinstate branch. A wrong entry is a QA manager's correction
     # (correct_decision). Until carried out — the part still held waiting on a twin —
     # it may be changed. A unit at the customer counts as carried out (E5).
-    if (not _correcting and disposition.is_decided
-            and disposition_type != disposition.disposition_type):
+    # The same type again too: a re-decide overwrote who authorized it, when, and the
+    # concession reference (quality hunt 1 round 5, 7).
+    if not _correcting and disposition.is_decided:
         from Tracker.services.qms.part_decisions import carried_out
         if carried_out(disposition):
             what = (f"lot {disposition.material_lot.lot_number}" if disposition.material_lot_id
@@ -446,10 +450,14 @@ def lot_correction_refusal(disposition) -> str | None:
     if lot.status != expected:
         return (f"Lot {lot.lot_number} is {lot.get_status_display().lower()} since the decision; "
                 "it can't be corrected. Hold what's left and raise a new disposition.")
-    if MaterialUsage.objects.filter(lot=lot).exists():  # tenant-safe: keyed to a scoped lot
+    # Since the decision: draws and splits made before it (stock drawn, then held and
+    # rejected) don't count (quality hunt 1 round 5, 3).
+    since = ({'created_at__gt': disposition.decision_authorized_at}
+             if disposition.decision_authorized_at else {})
+    if MaterialUsage.objects.filter(lot=lot, **since).exists():  # tenant-safe: keyed to a scoped lot
         return (f"Lot {lot.lot_number} has been drawn from since the decision; it can't be "
                 "corrected. Hold what's left and raise a new disposition.")
-    if MaterialLot.objects.filter(parent_lot=lot, dispositions__isnull=True).exists():  # tenant-safe: keyed to a scoped lot
+    if MaterialLot.objects.filter(parent_lot=lot, dispositions__isnull=True, **since).exists():  # tenant-safe: keyed to a scoped lot
         return f"Lot {lot.lot_number} has been split since the decision; it can't be corrected."
     # What the decision covered (its own quantity, not the delivery's: pieces a partial
     # reject split off have decisions of their own). A scrap emptied it; anything else
@@ -482,9 +490,14 @@ def part_correction_refusal(disposition) -> str | None:
         return f"{core.core_number} was destroyed per contract; its decision can't be corrected."
     kind = disposition.disposition_type
     if kind in pd.REWORKING + pd.RELEASING and pd.carried_out(disposition):
+        # Since the decision: the failing visit that stayed open and was started through
+        # the quarantine isn't work done since (quality hunt 1 round 5, 3).
+        decided = disposition.decision_authorized_at
         current = StepExecution.get_current_execution(part)
+        worked = (current is not None and current.started_at is not None
+                  and (decided is None or current.started_at > decided))
         moved = disposition.step_id is not None and part.step_id != disposition.step_id
-        if (current is not None and current.started_at) or (kind in pd.RELEASING and moved):
+        if worked or (kind in pd.RELEASING and moved):
             return (f"{part.ERP_id} has been worked on since the decision; it can't be "
                     "corrected. Raise a new disposition.")
     return None
@@ -515,11 +528,28 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
             reopen_core(core, user, reason)
             part.refresh_from_db()
         else:
-            from Tracker.services.mes.parts import order_its_ending_closed, reopen_order_closed_by
-            order = order_its_ending_closed(part)   # closed for another reason: refused here
-            if order is not None:
-                reopen_order_closed_by(part, order, user, f"{disposition.disposition_number} corrected")
-            quarantine(part)
+            # Put back exactly what the ending changed (ended_from_status; round 5, 2 and
+            # 10). A unit that had finished (in stock, completed, awaiting pickup) before
+            # its failure goes back to that, its order untouched and no new visit; one in
+            # work goes back to held, and the order is reopened only when its ending was
+            # what closed it — never refused because another unit closed it.
+            from Tracker.services.mes.parts import reopen_order_closed_by
+            was = disposition.ended_from_status or PartsStatus.QUARANTINED
+            # Finished: ended so (a COMPLETED escape), or held by the failure after it had
+            # finished (status_before_quarantine: in stock, awaiting pickup, completed).
+            finished = (was in status_meaning.ENDED
+                        or (was == PartsStatus.QUARANTINED
+                            and part.status_before_quarantine in status_meaning.ENDED))
+            wo = part.work_order if part.work_order_id else None
+            if (not finished and wo is not None and wo.auto_closed_by_id == part.pk
+                    and wo.workorder_status in ('COMPLETED', 'CANCELLED') and not wo.short_closed):
+                reopen_order_closed_by(part, wo, user, f"{disposition.disposition_number} corrected")
+            part.part_status = was
+            part.save(update_fields=['part_status', 'updated_at'])
+            if finished:
+                from Tracker.services.qms.customer_return import follow
+                follow(part)
+                return
     elif part.part_status != PartsStatus.QUARANTINED:
         if disposition.step_id and part.step_id != disposition.step_id:
             StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
@@ -549,7 +579,8 @@ def _reopen_moot(disposition, who: str) -> None:
 
 @transaction.atomic
 def correct_decision(disposition, *, disposition_type: str, user, reason: str,
-                     customer_approval: dict | None = None) -> QuarantineDisposition:
+                     customer_approval: dict | None = None,
+                     destruction: dict | None = None) -> QuarantineDisposition:
     """A QA manager corrects a wrong decision, on a part or a lot — the one correction
     (user rulings 2026-12-15): the first effect is undone (a lot back to REJECTED with its
     quantity; a part revived or taken back to held; decisions it closed as moot
@@ -596,11 +627,11 @@ def correct_decision(disposition, *, disposition_type: str, user, reason: str,
         tenant=disposition.tenant, content_type=ContentType.objects.get_for_model(QuarantineDisposition),
         object_id=disposition.id, field_name='disposition_type', old_value=old,
         new_value=disposition_type, reason=reason, edited_by=user)
-    return decide_disposition(
+    return decide_and_route(
         disposition, disposition_type=disposition_type, authorized_by=user,
         notes=f"Corrected from {valid.get(old, old)} to {valid.get(disposition_type, disposition_type)} "
               f"by {who}: {reason}",
-        customer_approval=customer_approval, _correcting=True)
+        customer_approval=customer_approval, destruction=destruction, _correcting=True)
 
 
 def complete_disposition_resolution(
@@ -681,6 +712,15 @@ def reopen_disposition(disposition: QuarantineDisposition, user, reason: str) ->
         locked = QuarantineDisposition.objects.select_for_update().get(pk=disposition.pk)  # tenant-safe: .objects auto-scopes
         if locked.current_state != 'CLOSED':
             raise ValueError(f"{locked.disposition_number} isn't closed — there's nothing to reopen.")
+        if locked.moot_under_id:
+            # Closed as moot when another decision ended the part: only correcting that
+            # ending brings it back (correct_decision; quality hunt 1 round 5, 5).
+            ending = locked.moot_under
+            what = locked.part.ERP_id if locked.part_id else "the part"
+            under = ending.ncr.ncr_number if ending.ncr_id else ending.disposition_number
+            verb = 'scrapped' if ending.disposition_type == 'SCRAP' else 'returned to the supplier'
+            raise ValueError(f"{locked.disposition_number} closed because {what} was {verb} "
+                             f"under {under}; correct that decision instead.")
         from Tracker.services.qms.lot_reject import DECLINED_NOTE
         if (locked.material_lot_id and not locked.disposition_type
                 and DECLINED_NOTE in (locked.resolution_notes or '')):
@@ -792,6 +832,16 @@ def record_scrap_verification(disposition, user, *, verified: bool) -> None:
     else:
         return
     disposition.save(update_fields=["scrap_verified", "scrap_verified_by", "scrap_verified_at", "updated_at"])
+
+
+def decide_and_route(disposition: QuarantineDisposition, **decision) -> QuarantineDisposition:
+    """Decide, then carry the part's combined decision out on the floor — the one call
+    every decision path makes (the decide action, decide_ncr, correct_decision), so the
+    routing can't be skipped: a correction at MRB stayed at MRB (quality hunt 1 round 5,
+    1). ``decision``: decide_disposition's keywords."""
+    disposition = decide_disposition(disposition, **decision)
+    route_after_decision(disposition, decision.get('authorized_by'))
+    return disposition
 
 
 def route_after_decision(disposition: QuarantineDisposition, user) -> None:

@@ -2441,6 +2441,10 @@ export type CorrectDecisionRequestRequest = {
    */
   reason: string;
   customer_approval_reference?: string | undefined;
+  scrap_reason_category?: (ChoosableScrapReasonEnum | BlankEnum) | undefined;
+  destruction_method?: (DestructionMethodEnum | BlankEnum) | undefined;
+  destroyed_on?: (string | null) | undefined;
+  destruction_witness?: string | undefined;
 };
 export type CorrectDecisionRequestDispositionTypeEnum =
   /**
@@ -26419,6 +26423,12 @@ const CorrectDecisionRequestRequest = z.object({
   disposition_type: CorrectDecisionRequestDispositionTypeEnum,
   reason: z.string().min(1),
   customer_approval_reference: z.string().optional(),
+  scrap_reason_category: z
+    .union([ChoosableScrapReasonEnum, BlankEnum])
+    .optional(),
+  destruction_method: z.union([DestructionMethodEnum, BlankEnum]).optional(),
+  destroyed_on: z.string().nullish(),
+  destruction_witness: z.string().optional(),
 });
 const api_QuarantineDispositions_decide_create_Body = z.object({
   disposition_type: z.enum([

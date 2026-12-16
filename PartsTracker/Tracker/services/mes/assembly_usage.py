@@ -134,6 +134,17 @@ def remove_assembly_usage(
         raise ValidationError(
             f"{core.core_number} has already gone ({core.get_status_display()}) — its as-built "
             "record stands; raise an RMA to bring it back.")
+    # Any other assembly that has gone to the customer: the same (12/15 ruling) — only
+    # reman cores were guarded, so a component came out of a shipped unit's as-built
+    # record (quality hunt 1 round 5, 9). The status table's "at the customer".
+    from Tracker.models import part_status_meaning as status_meaning
+    assembly = usage.assembly if usage.assembly_id else None
+    if core is None and assembly is not None:
+        assembly.refresh_from_db(fields=['part_status'])
+        if assembly.part_status in status_meaning.AT_THE_CUSTOMER:
+            raise ValidationError(
+                f"{assembly.ERP_id} has already gone ({assembly.get_part_status_display()}) — its "
+                "as-built record stands; raise an RMA to bring it back.")
     # A finished unit goes back to work: the order its finishing closed reopens with it
     # (core.order_to_reopen, the rule Reopen core and a corrected decline read) — it was
     # left in rebuild on a closed order (reman hunt round 3, 4).

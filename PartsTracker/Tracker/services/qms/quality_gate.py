@@ -113,7 +113,7 @@ def _window_results(ruleset, work_order, material_lot):
     A superseded report (its capture voided and taken again) isn't a result: the
     re-capture is. Both counted (round-3 #18)."""
     from Tracker.models.qms import QualityReports
-    from Tracker.services.qms.quality_report import VERDICT_ORDER
+    from Tracker.services.qms.quality_report import VERDICT_ORDER, report_visit_id
 
     qs = QualityReports.objects.filter(archived=False, superseded_at__isnull=True)
     if material_lot is not None:
@@ -125,8 +125,9 @@ def _window_results(ruleset, work_order, material_lot):
         for r in (qs.filter(part__work_order=work_order, step=ruleset.step,
                             status__in=VERDICT_ORDER)
                   .order_by("-created_at")):
-            # A report tied to no visit belongs to its unit's visit at the step.
-            visits.setdefault(r.step_execution_id or ("part", r.part_id), []).append(r)
+            # A report tied to no visit belongs to the visit it was made in
+            # (quality_report.report_visit_id), else to its unit.
+            visits.setdefault(report_visit_id(r) or ("part", r.part_id), []).append(r)
         results = []
         for reports in visits.values():   # newest visit first: dicts keep insertion order
             verdict = next(v for v in VERDICT_ORDER if any(r.status == v for r in reports))
@@ -222,7 +223,7 @@ def _dispatch_action(action, *, ruleset, firing, work_order, material_lot,
         return
 
     if action == GateAction.HOLD_LOT:
-        _hold(ruleset, work_order=work_order, material_lot=material_lot)
+        _hold(ruleset, work_order=work_order, material_lot=material_lot, user=user, trigger=trigger)
         return
 
     if action == GateAction.RAISE_CAPA_SCAR:
@@ -236,7 +237,7 @@ def _dispatch_action(action, *, ruleset, firing, work_order, material_lot,
     logger.warning("Unknown quality gate action: %s", action)
 
 
-def _hold(ruleset, *, work_order, material_lot):
+def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None):
     from Tracker.services.scheduling.staleness import mark_active_schedule_stale
 
     if material_lot is not None:
@@ -250,19 +251,29 @@ def _hold(ruleset, *, work_order, material_lot):
         # gate must re-plan around it.
         mark_active_schedule_stale(material_lot.tenant_id)
         return
-    # In-process: quarantine the not-yet-advanced parts in the window — every unit still
-    # at the step, a passed one waiting for its lot-mates (READY_FOR_NEXT_STEP, AWAITING_QA)
-    # too: only PENDING / IN_PROGRESS were held, so those advanced despite the hold
-    # (quality hunt 1 round 2). Not units gone for good (the FAIL rule's list).
-    from Tracker.models import Parts, PartsStatus
+    # In-process: hold the not-yet-advanced parts in the window — every unit still at the
+    # step, a passed one waiting for its lot-mates (READY_FOR_NEXT_STEP, AWAITING_QA) too
+    # (quality hunt 1 round 2). Not units gone for good (the FAIL rule's list), nor ones
+    # already held. A named hold (part_status.hold_part: ON_HOLD with the gate as its
+    # reason, released by a lead — 11/16), as the lot branch names its hold: quarantined
+    # with no disposition, a unit that passed was stranded (quality hunt 1 round 5, 11).
+    # A unit that itself failed is quarantined by its own FAIL already. Quarantine stays
+    # the fallback where no one can be named or the hold is refused (a core).
+    from Tracker.models import Parts
+    from Tracker.models import part_status_meaning as status_meaning
+    from Tracker.services.mes.part_status import StatusChangeRefused, hold_part, quarantine
     from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
-    # One save per part, not a queryset .update(): a quarantine is a quality record,
-    # and only a save writes each part's audit entry. The window is one WO at one step.
+    who = user if getattr(user, "is_authenticated", False) else getattr(trigger, "primary_detector", None)
+    reason = f"Quality gate '{getattr(ruleset, 'name', '') or 'gate'}' tripped at {ruleset.step.name}"
     for part in (Parts.objects.live()
                  .filter(work_order=work_order, step=ruleset.step)
-                 .exclude(part_status__in=(*NOT_QUARANTINED_ON_FAIL, PartsStatus.QUARANTINED))):
-        from Tracker.services.mes.part_status import quarantine
-        quarantine(part)
+                 .exclude(part_status__in=NOT_QUARANTINED_ON_FAIL | status_meaning.UNDER_A_HOLD)):
+        try:
+            if who is None:
+                raise StatusChangeRefused("no one to name")
+            hold_part(part, reason=reason, user=who)
+        except StatusChangeRefused:
+            quarantine(part)
     mark_active_schedule_stale(work_order.tenant_id)
 
 

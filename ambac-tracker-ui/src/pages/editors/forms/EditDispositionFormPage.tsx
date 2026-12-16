@@ -272,6 +272,8 @@ export default function EditDispositionFormPage() {
     const decisionFinal = !!disposition?.decision_final
     const [correctTo, setCorrectTo] = useState<"" | (typeof schemas.DispositionTypeEnum.options)[number]>("")
     const [correctRef, setCorrectRef] = useState("")
+    // A correction to Scrap on a destroy order records the destruction, as a decision does.
+    const [correctScrap, setCorrectScrap] = useState<CoreScrapValue>(emptyCoreScrap)
     const [cosignOpen, setCosignOpen] = useState(false)
     const [docsOpen, setDocsOpen] = useState(false)
     const [cosignError, setCosignError] = useState<string | null>(null)
@@ -614,6 +616,10 @@ export default function EditDispositionFormPage() {
                                                                   onChange={(e) => setCorrectRef(e.target.value)} />
                                                     </div>
                                                 )}
+                                                {correctTo === "SCRAP" && disposition.core_destroy_required && (
+                                                    <CoreScrapFields value={correctScrap} onChange={setCorrectScrap}
+                                                                     category={false} destruction idPrefix="correct-destroy" />
+                                                )}
                                                 {correctTo && (
                                                     <ReasonActionButton
                                                         label="Correct decision"
@@ -625,7 +631,10 @@ export default function EditDispositionFormPage() {
                                                         done="Decision corrected."
                                                         run={(reason) => api.api_QuarantineDispositions_correct_decision_create(
                                                             { disposition_type: correctTo, reason,
-                                                              customer_approval_reference: correctRef },
+                                                              customer_approval_reference: correctRef,
+                                                              ...(correctTo === "SCRAP" && disposition.core_destroy_required
+                                                                  ? coreScrapBody(correctScrap, { category: false, destruction: true })
+                                                                  : {}) },
                                                             { params: { id: String(disposition.id) } })}
                                                     />
                                                 )}
