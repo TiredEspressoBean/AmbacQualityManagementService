@@ -297,15 +297,18 @@ def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = N
     and why as an edit of its status. A short-closed order is reopened the way a mistaken
     short-close is (work_order.reopen_short_closed): the quantity the close gave back to its
     order line is taken back, so the shortfall isn't planned twice — once on the line, once
-    on this order (shop-floor round 3, #5). Returns what the order was, for restore_order
-    to put back."""
+    on this order (shop-floor round 3, #5). Either way its customer order, completed by it,
+    is back in progress. Returns what both were, for restore_order to put back exactly."""
     from django.contrib.contenttypes.models import ContentType
-    from Tracker.models import RecordEdit, WorkOrder
+    from Tracker.models import OrdersStatus, RecordEdit, WorkOrder
+    order = wo.related_order if wo.related_order_id else None
     was = {'id': str(wo.id), 'status': wo.workorder_status,
            'true_completion': wo.true_completion.isoformat() if wo.true_completion else None,
            'auto_closed_by': str(wo.auto_closed_by_id) if wo.auto_closed_by_id else None,
            'short_closed': bool(wo.short_closed),
-           'short_close_returned_quantity': wo.short_close_returned_quantity}
+           'short_close_returned_quantity': wo.short_close_returned_quantity,
+           'order_id': str(order.pk) if order is not None else None,
+           'order_status': order.order_status if order is not None else None}
     if wo.short_closed:
         from Tracker.services.mes.work_order import reopen_short_closed
         reopen_short_closed(wo, user=user, reason=f"Reopened with {label or part.ERP_id}, put "
@@ -323,17 +326,22 @@ def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = N
     wo.true_completion = None
     wo.auto_closed_by = None
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
+    if order is not None and order.order_status == OrdersStatus.COMPLETED:
+        order.order_status = OrdersStatus.IN_PROGRESS   # as reopen_short_closed does
+        order.save(update_fields=['order_status'])
     part.work_order = wo  # the part's cached order is the reopened one
     return was
 
 
 def restore_order(was: dict, user, reason: str) -> None:
-    """Put back an order reopen_order_closed_by reopened (`was`, what it returned) — a
-    corrected rework decision undoing its reopen. Left alone if anything has closed or
-    changed it since. Recorded as an edit of its status."""
+    """Put back what reopen_order_closed_by reopened (`was`, what it returned) — a
+    corrected rework decision undoing its reopen: the work order closed again as it was
+    (short-closed with its returned quantity, when it had been), and its customer order
+    back to the status it had. The pair is symmetric. Left alone if anything has closed
+    or changed the work order since. Recorded as an edit of its status."""
     from django.contrib.contenttypes.models import ContentType
     from django.utils.dateparse import parse_date
-    from Tracker.models import RecordEdit, WorkOrder
+    from Tracker.models import Orders, OrdersStatus, RecordEdit, WorkOrder
     wo = WorkOrder.objects.filter(pk=was['id']).first()  # tenant-safe: .objects auto-scopes
     if wo is None or wo.workorder_status != WorkOrderStatus.IN_PROGRESS:
         return
@@ -348,6 +356,12 @@ def restore_order(was: dict, user, reason: str) -> None:
     wo.short_close_returned_quantity = was.get('short_close_returned_quantity') or 0
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by', 'short_closed',
                            'short_close_returned_quantity'])
+    if was.get('order_id') and was.get('order_status'):
+        order = Orders.objects.filter(pk=was['order_id']).first()  # tenant-safe: .objects auto-scopes
+        if (order is not None and order.order_status == OrdersStatus.IN_PROGRESS
+                and was['order_status'] != OrdersStatus.IN_PROGRESS):
+            order.order_status = was['order_status']
+            order.save(update_fields=['order_status'])
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:

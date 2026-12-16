@@ -636,17 +636,28 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
     had before the failure), its rework count put back, an order its rework reopened
     closed again as it was. A unit back at work on a closed order reopens it, whoever
     closed it (user ruling 2026-12-16, B), with an open visit at its step; a finished one
-    goes back to stock or completed with no visit. Its customer return follows it (E2)."""
+    goes back to stock or completed with no visit. Its customer return follows it (E2).
+
+    Returns what an order this undo reopened was (reopen_order_closed_by), for the
+    corrected decision's effect to carry — so correcting back closes it again as it was —
+    or None."""
     from Tracker.models import PartsStatus, StepExecution, Steps
     from Tracker.services.mes.parts import (
         order_its_ending_closed, reopen_order_closed_by, restore_order,
     )
     effect = disposition.effect
-    if not effect or effect.get('kind') == NO_EFFECT:
-        return
+    if not effect:
+        return None
+    why = f"{disposition.disposition_number} corrected: {reason}"
+    if effect.get('kind') == NO_EFFECT:
+        # A record change — but an order an earlier correction reopened (carried here)
+        # is closed again as it was.
+        if effect.get('reopened_order'):
+            restore_order(effect['reopened_order'], user, why)
+        return None
     part = disposition.part
     part.refresh_from_db()
-    why = f"{disposition.disposition_number} corrected: {reason}"
+    reopened = None
     finished = _finished(effect)
     core = None
     if effect['kind'] == ENDED:
@@ -670,18 +681,22 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
         part.total_rework_count = max(0, part.total_rework_count - int(effect.get('rework_delta') or 0))
         part.save(update_fields=fields)
         if effect.get('reopened_order'):
+            # Closed again as it was: the part goes back to where it stood when the order
+            # was closed; the corrected decision moves it on from there (a rework reopens
+            # the order again, D).
             restore_order(effect['reopened_order'], user, why)
             part.refresh_from_db()
-        if not finished:
+        elif not finished:
             wo = order_its_ending_closed(part)
             if wo is not None:
-                reopen_order_closed_by(part, wo, user, why)
+                reopened = reopen_order_closed_by(part, wo, user, why)
     if not finished and part.step_id and StepExecution.get_current_execution(part) is None:
         from Tracker.services.mes.parts import open_visit
         open_visit(part=part, step=part.step, status='PENDING',
                    visit_number=StepExecution.get_visit_count(part, part.step) + 1)
     from Tracker.services.qms.customer_return import follow
     follow(part)
+    return reopened
 
 
 def _reopen_moot(disposition, who: str) -> None:
@@ -727,6 +742,7 @@ def correct_decision(disposition, *, disposition_type: str, user, reason: str,
     if refusal:
         raise ValueError(refusal)
     who = user.get_full_name() or user.get_username()
+    reopened = None
     if disposition.material_lot_id:
         lot = disposition.material_lot
         pieces = (disposition.effect or {}).get('pieces')
@@ -744,7 +760,7 @@ def correct_decision(disposition, *, disposition_type: str, user, reason: str,
                 lot.quantity_remaining = decided_qty
                 lot.save(update_fields=['quantity_remaining', 'updated_at'])
     else:
-        _undo_part_effect(disposition, user, reason)
+        reopened = _undo_part_effect(disposition, user, reason)
         _reopen_moot(disposition, who)
     # Undone: the corrected decision records its own effect.
     _keep_over(disposition, None)
@@ -753,11 +769,18 @@ def correct_decision(disposition, *, disposition_type: str, user, reason: str,
         tenant=disposition.tenant, content_type=ContentType.objects.get_for_model(QuarantineDisposition),
         object_id=disposition.id, field_name='disposition_type', old_value=old,
         new_value=disposition_type, reason=reason, edited_by=user)
-    return decide_and_route(
+    disposition = decide_and_route(
         disposition, disposition_type=disposition_type, authorized_by=user,
         notes=f"Corrected from {valid.get(old, old)} to {valid.get(disposition_type, disposition_type)} "
               f"by {who}: {reason}",
         customer_approval=customer_approval, destruction=destruction, _correcting=True)
+    if reopened is not None:
+        # The order this correction reopened is part of what it did: correcting back
+        # closes it again as it was (one reopen/restore pair).
+        disposition.refresh_from_db(fields=['effect'])
+        if disposition.effect is not None and not disposition.effect.get('reopened_order'):
+            _keep_over(disposition, {**disposition.effect, 'reopened_order': reopened})
+    return disposition
 
 
 def complete_disposition_resolution(

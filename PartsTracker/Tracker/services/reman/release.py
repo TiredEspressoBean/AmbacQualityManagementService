@@ -307,7 +307,8 @@ def over_and_above_scope(core) -> OverAndAboveScope | None:
     plan = resolve_rebuild_plan(core)
     codes = {c.code: c for c in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
         code__in=[a['code'] for a in asked], is_current_version=True, archived=False)}
-    replaced = [s for s in plan.slots if s.resolution in _PART_SOURCE]
+    # Every slot that raises a code, as routing reads them (raising_slots; round 4, 4).
+    replaced = [s for s in plan.raising_slots if s.resolution in _PART_SOURCE]
     numbers = dict(PartTypes.objects.filter(  # tenant-safe: .objects auto-scopes
         id__in={s.component_type_id for s in replaced}).values_list('id', 'ERP_id'))
     numbers = {str(k): v or '' for k, v in numbers.items()}

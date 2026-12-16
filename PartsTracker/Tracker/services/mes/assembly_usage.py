@@ -68,7 +68,14 @@ def assert_installable(assembly, *, component=None, component_harvested=None, bo
             f"{core.core_number} is {core.get_status_display()} — components can only be "
             "installed into a unit under rebuild.")
     if harvested is not None:
-        if core is not None and harvested.core_id != core.id:
+        # A harvested component fits only its own core — into any other unit, core or
+        # not, it goes through accept-to-stock first, which makes it a part (reman
+        # round 4, 6: a customer's component went into an unrelated assembly).
+        if core is None:
+            raise ValidationError(
+                f"{harvested} is a component harvested from {harvested.core.core_number}; it "
+                "goes back into that unit only. Accept it to stock first to use it elsewhere.")
+        if harvested.core_id != core.id:
             raise ValidationError(
                 f"{harvested} came out of a different core. A repair-and-return unit is "
                 "rebuilt with its own components.")
@@ -111,6 +118,18 @@ def assert_installable(assembly, *, component=None, component_harvested=None, bo
         raise ValidationError(
             f"{part.ERP_id} is a {part.part_type}, not the {bom_line.component_type} this "
             "slot takes.")
+    # A recovered part (harvested from another unit) only on a line that allows recovery —
+    # the one rule (mes/bom.line_allows_recovery) the plan, demand, staging and
+    # consumption read (reman round 4, 3). A unit's own part going back is its own.
+    if bom_line is not None:
+        from Tracker.models import HarvestedComponent
+        from Tracker.services.mes.bom import line_allows_recovery
+        source = HarvestedComponent.objects.filter(component_part=part).first()  # tenant-safe: keyed to an in-tenant part
+        own = source is not None and core is not None and source.core_id == core.id
+        if source is not None and not own and not line_allows_recovery(bom_line):
+            raise ValidationError(
+                f"{part.ERP_id} is a recovered part, and this line takes a new "
+                f"{bom_line.component_type} every time.")
 
 
 def remove_assembly_usage(

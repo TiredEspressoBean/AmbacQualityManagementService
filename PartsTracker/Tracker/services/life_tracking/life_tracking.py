@@ -55,7 +55,8 @@ def carried_overrides(obj, definition) -> dict:
             return {'hard_limit_override': old.hard_limit_override,
                     'soft_limit_override': old.soft_limit_override,
                     'override_reason': old.override_reason,
-                    'override_approved_by': old.override_approved_by}
+                    'override_approved_by': old.override_approved_by,
+                    'expires_on': old.expires_on}   # the date it meant (round 4, 9)
         previous = previous.previous_version
     return {}
 
@@ -74,6 +75,11 @@ def reset_life_tracking(
 ) -> LifeTracking:
     """Zero the accumulated value (e.g. after rebuild/overhaul).
 
+    A reset starts a fresh life (user ruling 2026-12-16): an extension approved for the
+    old life goes with it — hard and soft overrides, the reason and approver cleared,
+    kept in the reset entry — so a refurbished tool runs to the standard limit until a
+    new extension is approved.
+
     Appends an entry to `reset_history` for audit. django-auditlog also
     captures the change automatically.
     """
@@ -85,9 +91,20 @@ def reset_life_tracking(
         # Shown on the item's Life section ("reset by … — why").
         'by': (user.get_full_name() or user.get_username()) if user else '',
     }
+    if tracking.hard_limit_override is not None or tracking.soft_limit_override is not None:
+        history_entry['cleared_extension'] = {
+            'hard_limit': float(tracking.hard_limit_override) if tracking.hard_limit_override is not None else None,
+            'soft_limit': float(tracking.soft_limit_override) if tracking.soft_limit_override is not None else None,
+            'reason': tracking.override_reason,
+            'approved_by': str(tracking.override_approved_by_id) if tracking.override_approved_by_id else None,
+        }
     tracking.reset_history = tracking.reset_history + [history_entry]
     tracking.accumulated = Decimal('0')
     tracking.source = LifeTracking.Source.RESET
+    tracking.hard_limit_override = None
+    tracking.soft_limit_override = None
+    tracking.override_reason = ''
+    tracking.override_approved_by = None
     tracking.save()
     return tracking
 
@@ -98,14 +115,18 @@ def apply_life_override(
     soft_limit=None,
     reason: str = '',
     approved_by=None,
+    expires_on=None,
 ) -> LifeTracking:
     """Set per-instance limit overrides (engineering-approved extended service).
 
-    Pass None to clear an override.
+    Pass None to clear an override. `expires_on`: the use-by date the new limit means,
+    for a calendar record that expires on a date (shelf life); without one, the record
+    goes by its limit — a date kept from before would outrank the new limit.
     """
     tracking.hard_limit_override = hard_limit
     tracking.soft_limit_override = soft_limit
     tracking.override_reason = reason
     tracking.override_approved_by = approved_by
+    tracking.expires_on = expires_on
     tracking.save()
     return tracking

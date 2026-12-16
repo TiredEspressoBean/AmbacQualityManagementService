@@ -74,6 +74,10 @@ class Slot:
     # Which unpositioned slot of its line (1..N); 0 when positioned. With `position` and
     # the line, it names this one slot — an override is for it alone.
     slot: int = 0
+    # A part already fitted into this unit fills the slot (reman round 4, 2): its
+    # label. The slot keeps its resolution — the repair it raised stands — but needs no
+    # part any more, so demand counts nothing for it.
+    filled_by: str = ''
 
     @property
     def needs_decision(self) -> bool:
@@ -95,9 +99,14 @@ class RebuildPlan:
     slots: list = field(default_factory=list)
     expected_repairs: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    # Every resolved slot, before the kit drops lines consumed at repairs not expected:
+    # what raises codes. Routing, asking, approving and the scope read these, so a
+    # finding on a slot consumed at a Repair node not yet expected still raises its code
+    # (reman round 4, 4); the kit (`slots`) is what goes in.
+    raising_slots: list = field(default_factory=list)
 
 
-def _positions_for(core_type, component_type, quantity: int, bom_line=None) -> list:
+def _positions_for(core_type, component_type, quantity: int, bom_line=None, used=None) -> list:
     """Position labels for a component on this core type.
 
     Prefers the teardown BOM's `positions`, which is the neat part: the positions a
@@ -106,15 +115,23 @@ def _positions_for(core_type, component_type, quantity: int, bom_line=None) -> l
     assembly line's `reference_designator`, then to anonymous ordinals — position is
     optional by design, since high-volume exchange does not care which of four
     identical nozzles goes in which bore.
+
+    `used`: teardown positions earlier lines of this plan took, per component type. A
+    BOM that lists one quantity-1 line per designator gives each line its own position
+    — every such line read positions[0] (reman round 4, 11) — the next one not yet taken.
     """
     from Tracker.models import DisassemblyBOMLine
 
+    used = used if used is not None else {}
+    taken = used.setdefault(str(component_type.id), set())
     line = DisassemblyBOMLine.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
         core_type=core_type, component_type=component_type, is_current_version=True,
         archived=False,
     ).first()
-    if line and line.positions and len(line.positions) >= quantity:
-        return list(line.positions[:quantity])
+    free = [p for p in (line.positions or []) if p not in taken] if line else []
+    if len(free) >= quantity:
+        taken.update(free[:quantity])
+        return list(free[:quantity])
 
     # A single `reference_designator` names ONE slot, so it only stands in when the
     # line is quantity 1. Spreading one designator across N slots would label four
@@ -155,15 +172,60 @@ def _harvested_by_position(core):
     return out, loose
 
 
-def _pool_candidates(component_type, core):
-    """Accepted harvest from OTHER cores, admissible only if this core may pool.
+def _scrapped_by_position(core):
+    """This core's components scrapped at the bench, keyed as _harvested_by_position."""
+    out, loose = {}, {}
+    for hc in (core.harvested_components.filter(is_scrapped=True, archived=False)
+               .select_related('component_type').order_by('created_at')):
+        out.setdefault((str(hc.component_type_id), hc.position or ''), []).append(hc)
+        loose.setdefault(str(hc.component_type_id), []).append(hc)
+    return out, loose
+
+
+def _own_for_slot(by_position, loose, ct_id, position, taken):
+    """This slot's own component, the one rule the usable and the scrapped lookups read:
+    the one that came out of this very position; for an unpositioned slot, any of the
+    type; for a positioned one, one recorded with NO position — never another position's
+    (reman hunt round 2, 12 and round 3, 9; the scrapped lookup skipped the unpositioned
+    fallback, reman round 4, 7). Not one already given a slot."""
+    mine = _first_untaken(by_position.get((ct_id, position or '')), taken)
+    if mine is None and not position:
+        mine = _first_untaken(loose.get(ct_id), taken)
+    elif mine is None:
+        mine = _first_untaken(by_position.get((ct_id, '')), taken)
+    return mine
+
+
+def _fitted_parts(core):
+    """Parts fitted into this unit that aren't its own components — recovered pool
+    stock, purchased stock, another reserved part — by component type: each fills a slot
+    (reman round 4, 2). Its own (a component, or the part it became) are _harvested_by_position's."""
+    from Tracker.models import AssemblyUsage
+    out = {}
+    if not core.part_id:
+        return out
+    for usage in (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
+                  .filter(assembly_id=core.part_id, component__isnull=False)
+                  .exclude(component__harvested_from__core=core)
+                  .select_related('component').order_by('installed_at')):
+        out.setdefault(str(usage.component.part_type_id), []).append(usage.component)
+    return out
+
+
+def _pool_candidates(component_type, core, bom_line=None, pool_taken=()):
+    """Accepted harvest from OTHER cores, admissible only if this core may pool and the
+    line allows a recovered part (mes/bom.line_allows_recovery — the rule demand,
+    staging and consumption read; reman round 4, 3) — and not one another slot of the
+    plan read has already claimed (`pool_taken`; round 4, 1).
 
     Deliberately excludes anything reserved to a different core — `reserved_for_core`
     is the existing rule and this is a read of it, not a second copy.
     """
-    from Tracker.services.mes.bom import usable_stock_parts
+    from Tracker.services.mes.bom import line_allows_recovery, usable_stock_parts
 
     if not core.allows_pooled_harvest:
+        return []
+    if bom_line is not None and not line_allows_recovery(bom_line):
         return []
     # Through the shared base, which also requires IN_STOCK. This used to filter on
     # reserved and archived only, so a recovered part already installed in another
@@ -171,6 +233,7 @@ def _pool_candidates(component_type, core):
     qs = (
         usable_stock_parts(component_type.id, tenant=core.tenant, for_reman=True)
         .exclude(harvested_from__isnull=True)
+        .exclude(id__in=[pk for pk in pool_taken])
         .select_related('harvested_from')[:5]
     )
     return [
@@ -248,7 +311,7 @@ def _first_untaken(components, taken):
 
 
 def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings,
-                  torn_down=True, taken=None):
+                  torn_down=True, taken=None, scrapped=None, fitted=None, pool_taken=None):
     """Propose a resolution for one slot, and say why.
 
     The reason is not decoration: a planner confirming "grade B, original, within
@@ -259,29 +322,25 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
     — every unpositioned slot of a quantity-N line read the same first component, so
     one recovered nozzle "filled" four slots and three missing ones went unbought
     (reman hunt 2026-12-09, R1).
+
+    Pool parts are ASSIGNED the same way (reman round 4, 1): `pool_taken` is every pool
+    part a slot of the plan read has claimed — across cores when the caller reads
+    several (demand) — and a slot with none left unclaimed resolves REPLACE_BUY. A part
+    already fitted into this unit fills a slot (`fitted`; round 4, 2).
     """
     taken = taken if taken is not None else set()
+    pool_taken = pool_taken if pool_taken is not None else set()
     ct_id = str(component_type.id)
-    key = (ct_id, position or '')
 
-    # Prefer the component that came out of this very position; fall back to one of
-    # the same type from this core when teardown recorded no position.
-    mine = _first_untaken(own.get(key), taken)
-    if mine is None and not position:
-        mine = _first_untaken(loose.get(ct_id), taken)
-    elif mine is None:
-        # A positioned slot (from the teardown BOM or a reference designator) whose own
-        # position wasn't recorded at teardown: one of this unit's with NO position
-        # recorded can be it — never another position's (reman hunt round 3, 9). It read
-        # "not recovered" and planned a buy for a part sitting on the bench.
-        mine = _first_untaken(own.get((ct_id, '')), taken)
+    # This slot's own component (_own_for_slot: its position, else none recorded).
+    mine = _own_for_slot(own, loose, ct_id, position, taken)
     if mine is not None:
         taken.add(mine.id)
 
     candidates = []
     if mine is not None:
         candidates.append(_own_candidate(mine))
-    candidates += _pool_candidates(component_type, core)
+    candidates += _pool_candidates(component_type, core, bom_line, pool_taken)
     candidates += _purchased_candidates(component_type)
 
     if mine is not None and mine.condition_grade in SERVICEABLE_GRADES:
@@ -306,25 +365,21 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
             candidates=candidates,
         )
 
-    scrapped = None
+    lost = None
     if mine is None and torn_down:
         # Recovered but scrapped at the bench: what the customer is deciding on is that
         # finding ("hairline crack at the needle guide"), not "not recovered".
-        # One finding per scrapped component, as for the usable ones (R1).
-        scrapped_qs = (core.harvested_components
-                       .filter(is_scrapped=True, archived=False, component_type=component_type)
-                       .exclude(id__in=taken).order_by('created_at'))
-        # A positioned slot reads only its own position's scrap, as usable components
-        # do above: falling back to any, it claimed another bore's crack and left that
-        # bore "not recovered" (reman hunt round 2, 12).
-        scrapped = (scrapped_qs.filter(position=position).first() if position
-                    else scrapped_qs.first())
-        if scrapped is not None:
-            taken.add(scrapped.id)
+        # One finding per scrapped component, as for the usable ones (R1), and found by
+        # the same rule (_own_for_slot).
+        if scrapped is None:
+            scrapped = _scrapped_by_position(core)
+        lost = _own_for_slot(scrapped[0], scrapped[1], ct_id, position, taken)
+        if lost is not None:
+            taken.add(lost.id)
     if mine is not None:
         finding = _with_note(f"Grade {mine.condition_grade}", mine)
-    elif scrapped is not None:
-        finding = _with_note("scrapped at the bench", scrapped)
+    elif lost is not None:
+        finding = _with_note("scrapped at the bench", lost)
     elif torn_down:
         finding = 'not recovered from this unit'
     else:
@@ -332,14 +387,31 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
         # a missing part rather than an unopened unit. The distinction matters: one is
         # a shortage, the other is an estimate.
         finding = 'not torn down yet'
+    # Already fitted into this unit — a pool part, a purchased stock part: it fills the
+    # slot, whatever it is (round 4, 2). The slot keeps a replacement's resolution (the
+    # repair it raised stands); demand counts nothing for it.
+    fit = _first_untaken((fitted or {}).get(ct_id), taken)
+    if fit is not None:
+        taken.add(fit.id)
+        from Tracker.models import HarvestedComponent
+        recovered = HarvestedComponent.objects.filter(component_part=fit).exists()  # tenant-safe: keyed to an in-tenant part
+        return Slot(
+            position=position, component_type_id=ct_id,
+            component_type_name=component_type.name,
+            bom_line_id=str(bom_line.id) if bom_line else None,
+            finding=finding, resolution=REPLACE_POOL if recovered else REPLACE_BUY,
+            reason=f"{fit.ERP_id} fitted", candidates=candidates, filled_by=fit.ERP_id,
+        )
     pool = [c for c in candidates if c.kind == 'HARVESTED_POOL']
     if pool:
+        # Assigned, not netted: this slot claims one; the next slot sees the rest.
+        pool_taken.add(pool[0].id)
         return Slot(
             position=position, component_type_id=ct_id,
             component_type_name=component_type.name,
             bom_line_id=str(bom_line.id) if bom_line else None,
             finding=finding, resolution=REPLACE_POOL,
-            reason=f"{len(pool)} in recovered stock",
+            reason=f"recovered stock: {pool[0].label}",
             candidates=candidates,
         )
 
@@ -408,13 +480,17 @@ def _repair_step_ids(core) -> set:
         process=process, step__repair_code__isnull=False).values_list('step_id', flat=True)}
 
 
-def resolve_rebuild_plan(core) -> RebuildPlan:
+def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
     """Propose what goes back into `core`, slot by slot. Writes nothing.
 
     The kit is the released assembly BOM filtered to this unit's route: a line
     consumed on the main line is always in it, and a line consumed at a Repair node
     drops only when that repair isn't expected (`_repair_step_ids` against the
     scope's expected repairs) — reported as a warning, not dropped silently.
+
+    `pool_taken`: the recovered pool parts slots have already claimed, shared by a
+    caller reading several cores at once (demand) so one part fills one slot across
+    all of them (reman round 4, 1). Updated in place.
     """
     from Tracker.services.mes.bom_explosion import _released_bom
 
@@ -432,6 +508,10 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
         )
 
     own, loose = _harvested_by_position(core)
+    scrapped = _scrapped_by_position(core)
+    fitted = _fitted_parts(core)
+    pool_taken = pool_taken if pool_taken is not None else set()
+    used_positions = {}
     # Opened: disassembled, or anywhere past it. This read `== 'DISASSEMBLED'`, so a
     # unit already IN_REBUILD was told "has not finished teardown … every slot reads
     # as a purchase" on the very page its rebuild is run from.
@@ -453,12 +533,14 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
         if line.component_type_id is None:
             continue  # a raw-material line has no instance identity to assign
         qty = int(line.quantity or 1)
-        positions = _positions_for(core.core_type, line.component_type, qty, bom_line=line)
+        positions = _positions_for(core.core_type, line.component_type, qty, bom_line=line,
+                                   used=used_positions)
         unpositioned = 0
         for i in range(qty):
             slot = _resolve_slot(
                 core, line.component_type, positions[i], line, own, loose, warnings,
-                torn_down=torn_down, taken=taken,
+                torn_down=torn_down, taken=taken, scrapped=scrapped, fitted=fitted,
+                pool_taken=pool_taken,
             )
             if not positions[i]:
                 unpositioned += 1
@@ -482,6 +564,7 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
     # consumed there is always in the kit; a line consumed at a Repair node is in it
     # only when that repair is expected — its code raised (repair_routing). A line with
     # no consuming step can't be placed, so it stays.
+    raising_slots = list(slots)
     expected = scope.step_ids
     repair_step_ids = _repair_step_ids(core)
     in_kit, dropped = [], 0
@@ -503,4 +586,5 @@ def resolve_rebuild_plan(core) -> RebuildPlan:
         fulfilment_mode=core.fulfilment_mode,
         bom_revision=bom.revision, entry_scope=scope.entry_scope,
         slots=slots, expected_repairs=scope.expected_repairs, warnings=warnings,
+        raising_slots=raising_slots,
     )

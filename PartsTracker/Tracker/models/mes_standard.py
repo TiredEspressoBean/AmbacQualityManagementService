@@ -2922,7 +2922,8 @@ class AssemblyUsage(SecureModel):
         on_delete=models.SET_NULL,
         related_name='removed_assemblies'
     )
-    removal_reason = models.CharField(max_length=100, blank=True)
+    # Text: a scrap's or a voided capture's reason lands here (reman round 4, 5).
+    removal_reason = models.TextField(blank=True)
 
     # The same managers as every SecureModel, carrying `.installed()`.
     objects = AssemblyUsageManager()

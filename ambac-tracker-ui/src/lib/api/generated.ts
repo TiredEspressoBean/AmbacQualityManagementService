@@ -20666,7 +20666,7 @@ const PatchedAssemblyUsageRequest = z
     archived: z.boolean(),
   })
   .partial();
-const AssemblyRemoveRequest = z.object({ reason: z.string().min(1) });
+const AssemblyRemoveRequest = z.object({ reason: z.string().min(1).max(2000) });
 const BOMLineSourceEnum = z.enum(["MAKE", "BUY"]);
 const BOMLine = z.object({
   id: z.string().uuid(),
@@ -23270,7 +23270,7 @@ const HarvestedComponentFindingDismissRequest = z.object({
   reason: z.string().min(1),
 });
 const HarvestedComponentScrapRequest = z
-  .object({ reason: z.string().default("") })
+  .object({ reason: z.string().max(2000).default("") })
   .partial();
 const HeatMapAnnotationsSeverityEnum = z.enum([
   "LOW",
@@ -34695,7 +34695,7 @@ POST: Executes the query.`,
       {
         name: "body",
         type: "Body",
-        schema: z.object({ reason: z.string().min(1) }),
+        schema: z.object({ reason: z.string().min(1).max(2000) }),
       },
       {
         name: "id",
@@ -43547,7 +43547,9 @@ Components are created during core disassembly, then either:
       {
         name: "body",
         type: "Body",
-        schema: z.object({ reason: z.string().default("") }).partial(),
+        schema: z
+          .object({ reason: z.string().max(2000).default("") })
+          .partial(),
       },
       {
         name: "id",

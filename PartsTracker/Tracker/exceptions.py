@@ -100,6 +100,13 @@ def custom_exception_handler(exc, context):
             call_for(blockers, current_tenant_var.get())
         exc = DRFValidationError(body)
 
+    # A status change a service refused (part_status.StatusChangeRefused) is a refusal
+    # with a reason, like a Django ValidationError: an action that didn't catch it sent
+    # a bare 500 (reman round 4, 12). One home, so every action answers alike.
+    from Tracker.services.mes.part_status import StatusChangeRefused
+    if isinstance(exc, StatusChangeRefused):
+        exc = DRFValidationError({'detail': str(exc)})
+
     # Handle Django's Http404
     if isinstance(exc, Http404):
         exc = ResourceNotFound(detail=str(exc) if str(exc) else None)

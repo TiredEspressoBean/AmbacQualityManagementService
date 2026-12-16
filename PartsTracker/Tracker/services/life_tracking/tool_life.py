@@ -310,13 +310,18 @@ def on_start(execution) -> None:
 
 
 def capture(execution, equipment, role) -> list[str]:
-    """A work instruction captured a tool on the visit. Refused at its hard limit; a new
-    one is put on the visit and counted. Returns the soft-limit warnings."""
+    """A work instruction captured a tool on the visit. A tool already on this visit is
+    simply recorded again — the visit's run is already counted on it, so its limit
+    doesn't refuse it (reman round 4, 8). A NEW one is refused at its hard limit, else
+    put on the visit and counted. Returns the soft-limit warnings."""
     from django.core.exceptions import ValidationError
-    if not can_run(equipment):
-        raise ValidationError(_cant_run_text(equipment)[0])
-    if execution is not None and stamp(execution, equipment, role):
-        count_start(execution, equipment)
+    on_visit = execution is not None and any(
+        e.pk == equipment.pk for e in visit_tools(execution))
+    if not on_visit:
+        if not can_run(equipment):
+            raise ValidationError(_cant_run_text(equipment)[0])
+        if execution is not None and stamp(execution, equipment, role):
+            count_start(execution, equipment)
     return [f"{equipment.name} is near its life limit ({t.definition.name}: "
             f"{amount(t.current_value)} of {amount(t.effective_hard_limit)}) — tell tooling."
             for t in _trackings(equipment) if t.status == 'WARNING']

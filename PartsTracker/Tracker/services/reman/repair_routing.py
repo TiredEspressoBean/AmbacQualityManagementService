@@ -67,11 +67,14 @@ def repair_branches(process, step):
 
 def raised_codes(core) -> dict:
     """{code: [why]} for the codes this unit's rebuild raises — its plan's findings, the
-    rebuild level sold, and ALWAYS codes."""
+    rebuild level sold, and ALWAYS codes. Read from every resolved slot
+    (RebuildPlan.raising_slots), not the kit: a finding on a slot consumed at a Repair
+    node not yet expected dropped its code, and the repair was never routed, asked or
+    approved (reman round 4, 4)."""
     from Tracker.services.reman.rebuild import resolve_rebuild_plan
     from Tracker.services.reman.scope import resolve_scope
 
-    scope = resolve_scope(core, resolve_rebuild_plan(core).slots)
+    scope = resolve_scope(core, resolve_rebuild_plan(core).raising_slots)
     why: dict = {}
     for r in scope.expected_repairs:
         why.setdefault(r.code, list(r.because))
@@ -102,7 +105,7 @@ def owed_codes(core, raised=None, slots=None) -> set:
     if not raised or not core.part_id:
         return set(raised)
     if slots is None:
-        slots = resolve_rebuild_plan(core).slots
+        slots = resolve_rebuild_plan(core).raising_slots   # the same set raised_codes reads
     owed = {}
     for code in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
             code__in=list(raised), is_current_version=True, archived=False):

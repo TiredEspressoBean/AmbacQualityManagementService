@@ -1251,4 +1251,6 @@ class AssemblyUsageSerializer(SecureModelMixin):
 class AssemblyRemoveSerializer(serializers.Serializer):
     """Taking a component back out of the unit — fitted by mistake, or the wrong one.
     The reason is kept on the usage (Corrections #23)."""
-    reason = serializers.CharField(allow_blank=False)
+    reason = serializers.CharField(
+        allow_blank=False, max_length=2000,
+        error_messages={'max_length': "Keep the reason under 2000 characters."})

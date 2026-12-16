@@ -54146,6 +54146,7 @@ components:
         reason:
           type: string
           minLength: 1
+          maxLength: 2000
       required:
       - reason
     AssemblyUsage:
@@ -63448,6 +63449,7 @@ components:
         reason:
           type: string
           default: ''
+          maxLength: 2000
     HeatMapAnnotations:
       type: object
       description: Serializer for heatmap annotations

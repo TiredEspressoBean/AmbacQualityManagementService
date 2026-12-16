@@ -149,6 +149,48 @@ class ShortClosedReopenTests(_Shop):
                          ("IN_PROGRESS", False, 0))
         self.assertEqual(line.remaining_quantity, 0)
 
+    def test_correcting_back_restores_the_order_and_line_exactly(self):
+        # One reopen/restore pair (batch 46 addendum): reopened by a correction, closed
+        # again as it was by correcting back.
+        from Tracker.services.qms.disposition import correct_decision
+        wo, line, order, d = self._short_closed_with_a_scrap()
+        before = (wo.workorder_status, wo.short_closed, wo.short_close_returned_quantity,
+                  order.order_status, line.remaining_quantity)
+        with _as_qa(self.user):
+            correct_decision(QuarantineDisposition.objects.get(pk=d.pk), disposition_type="USE_AS_IS",
+                             user=self.user, reason="Wrong unit", customer_approval={"reference": "C-45"})
+            correct_decision(QuarantineDisposition.objects.get(pk=d.pk), disposition_type="SCRAP",
+                             user=self.user, reason="It was the right unit after all")
+        wo.refresh_from_db()
+        order.refresh_from_db()
+        line.refresh_from_db()
+        self.assertEqual((wo.workorder_status, wo.short_closed, wo.short_close_returned_quantity,
+                          order.order_status, line.remaining_quantity), before)
+
+    def _short_closed_with_a_scrap(self):
+        from datetime import date, timedelta
+        from Tracker.models import OrderLine, Orders
+        from Tracker.services.mes.work_order import short_close_work_order
+        from Tracker.services.qms.disposition import decide_disposition
+        work = self._step("Work", 1)
+        order = Orders.objects.create(tenant=self.tenant, name="ORD-B46", order_status="PENDING")
+        line = OrderLine.objects.create(tenant=self.tenant, order=order, line_number=1,
+                                        part_type=self.pt, quantity=10,
+                                        due_date=date.today() + timedelta(days=30))
+        wo = self._wo(n=10, target_good_quantity=10, order_line=line, related_order=order)
+        for i in range(8):
+            self._part(wo, f"R-{i}", work, status=PartsStatus.COMPLETED, visit=False)
+        held = self._part(wo, "R-8", work, status=PartsStatus.QUARANTINED)
+        last = self._part(wo, "R-9", work)
+        d = make_disposition(tenant=self.tenant, part=held, step=work, severity="MINOR")
+        decide_disposition(d, disposition_type="SCRAP", authorized_by=self.user)
+        short_close_work_order(wo, reason="customer cut the order", user=self.user,
+                               dispositions={str(last.id): {"action": "SCRAP"}},
+                               return_shortfall=True)
+        for x in (wo, order, line):
+            x.refresh_from_db()
+        return wo, line, order, d
+
 
 # --- C: an undone rework doesn't close by hand ------------------------------------------------
 
@@ -287,13 +329,15 @@ class EffectMigrationRunTests(TransactionTestCase):
                                         part_status=PartsStatus.SCRAPPED)
             d = make_disposition(tenant=tenant, part=part, held=False)
         QuarantineDisposition.unscoped.filter(pk=d.pk).update(disposition_type="SCRAP")
-        before, after = [("Tracker", "0368_pco_approved_diff")], [("Tracker", "0369_disposition_effect")]
+        before = [("Tracker", "0368_pco_approved_diff")]
         try:
             MigrationExecutor(connection).migrate(before)
             with connection.cursor() as c:
                 c.execute('UPDATE "Tracker_quarantinedisposition" SET ended_from_status = %s WHERE id = %s',
                           [PartsStatus.IN_STOCK, d.pk])
         finally:
-            MigrationExecutor(connection).migrate(after)
+            # Forward to the latest, not to 0369: later migrations would be left unapplied.
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
         effect = QuarantineDisposition.unscoped.filter(pk=d.pk).values_list("effect", flat=True).get()
         self.assertEqual((effect["kind"], effect["from_status"]), ("ENDED", PartsStatus.IN_STOCK))

@@ -509,7 +509,9 @@ class HarvestedComponentFindingDismissSerializer(serializers.Serializer):
 
 class HarvestedComponentScrapSerializer(serializers.Serializer):
     """Serializer for scrapping a harvested component"""
-    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    reason = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=2000,
+        error_messages={'max_length': "Keep the reason under 2000 characters."})
 
 
 class HarvestedComponentAcceptSerializer(serializers.Serializer):

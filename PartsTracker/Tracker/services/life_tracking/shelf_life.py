@@ -116,12 +116,15 @@ def attach_shelf_life(lot):
             lot.expiration_date = reference_date + timedelta(days=days)
             lot.save(update_fields=["expiration_date", "updated_at"])
 
+    # The record expires on the lot's date, compared as a date (LifeTracking.expires_on):
+    # the one rule MaterialLotQuerySet.usable() reads (reman round 4, 9).
     tracking, _created = LifeTracking.for_object(
         lot,
         definition,
         reference_date=reference_date,
         source=source,
         hard_limit_override=override,
+        expires_on=lot.expiration_date,
     )
     return tracking
 
@@ -141,7 +144,7 @@ def copy_shelf_life(parent, child):
         source=lt.source, cached_status=lt.cached_status,
         hard_limit_override=lt.hard_limit_override, soft_limit_override=lt.soft_limit_override,
         override_reason=lt.override_reason, pending_hard_limit=lt.pending_hard_limit,
-        override_approved_by=lt.override_approved_by)
+        override_approved_by=lt.override_approved_by, expires_on=lt.expires_on)
     return tracking
 
 
@@ -212,6 +215,7 @@ def extend_shelf_life(lot, new_expiration_date: date, reason: str, approved_by=N
         soft_limit=lt.soft_limit_override,
         reason=reason,
         approved_by=approved_by,
+        expires_on=new_expiration_date,   # flips exactly on the new date (round 4, 9)
     )
     lot.expiration_date = new_expiration_date
     lot.save(update_fields=["expiration_date", "updated_at"])

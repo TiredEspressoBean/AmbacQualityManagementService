@@ -100,9 +100,12 @@ def work_order_line_demand(work_order, lines) -> dict:
     # What each unit has already drawn from stock: gone from on-hand, so gone from its
     # demand — the same rule as a new build's (services/mes/consumption), read per unit
     # because a reman order's demand is read per core. A component fitted from the
-    # recovered pool or a stock unit (install_component) isn't a lot draw and moves no
-    # lot stock, so it's neither netted here nor taken off on-hand.
+    # recovered pool or a stock unit (install_component) isn't a lot draw: it leaves
+    # stock as INSTALLED, and its slot reads filled (Slot.filled_by), so it asks for
+    # nothing here (reman round 4, 2).
     drawn = drawn_by_part(work_order.tenant, [c.part_id for c in cores])
+    # One recovered pool part fills one slot across every core read here (round 4, 1).
+    pool_taken: set = set()
     buys = {line.id: buy_line_item(line) for line in lines}
 
     def add(bucket, line_id, qty):
@@ -115,8 +118,8 @@ def work_order_line_demand(work_order, lines) -> dict:
     for core in cores:
         if _uses_plan(core):
             by_line: dict = {}
-            for slot in resolve_rebuild_plan(core).slots:
-                if slot.bom_line_id:
+            for slot in resolve_rebuild_plan(core, pool_taken=pool_taken).slots:
+                if slot.bom_line_id and not slot.filled_by:   # fitted: nothing needed
                     by_line.setdefault(slot.bom_line_id, []).append(slot.resolution)
             for line in lines:
                 if line.component_type_id is None:

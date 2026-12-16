@@ -536,7 +536,9 @@ class HarvestedComponent(SecureModel):
 
     # Disposition
     is_scrapped = models.BooleanField(default=False)
-    scrap_reason = models.CharField(max_length=200, blank=True)
+    # Text: a bench finding's whole note lands here (findings.apply_finding), and a
+    # CharField(200) overflowed into a 500 (reman round 4, 5).
+    scrap_reason = models.TextField(blank=True)
     scrapped_at = models.DateTimeField(null=True, blank=True)
     scrapped_by = models.ForeignKey(
         User,

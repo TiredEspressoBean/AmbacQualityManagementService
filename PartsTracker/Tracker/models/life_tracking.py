@@ -256,6 +256,12 @@ class LifeTracking(SecureModel):
         blank=True,
         help_text="For calendar-based: manufacture/install/overhaul date"
     )
+    # A calendar record with a use-by DATE (shelf life: the supplier's date, the type's
+    # duration, an extension): expired from that plant day on, compared as dates — the
+    # rule MaterialLotQuerySet.usable() reads off the lot's mirror. A limit in months or
+    # years, kept to 2 places, can't name a day (0.01 year is 3.65 days), so the record
+    # flipped a day or more off its date (reman round 4, 9).
+    expires_on = models.DateField(null=True, blank=True)
 
     source = models.CharField(
         max_length=20,
@@ -422,12 +428,17 @@ class LifeTracking(SecureModel):
 
     @property
     def status(self):
-        """Returns 'OK', 'WARNING', or 'EXPIRED'."""
+        """Returns 'OK', 'WARNING', or 'EXPIRED'. A record with a use-by date
+        (`expires_on`) expires on that plant day; any other against its hard limit."""
         current = self.current_value
         hard = self.effective_hard_limit
         soft = self.effective_soft_limit
 
-        if hard is not None and current >= hard:
+        if self.expires_on is not None:
+            from Tracker.services.core.clock import tenant_today
+            if tenant_today(self.tenant) >= self.expires_on:
+                return 'EXPIRED'
+        elif hard is not None and current >= hard:
             return 'EXPIRED'
         if soft is not None and current >= soft:
             return 'WARNING'
