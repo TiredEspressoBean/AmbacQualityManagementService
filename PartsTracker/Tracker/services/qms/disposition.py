@@ -96,9 +96,14 @@ def record_operator_rework(part, user, reason: str):
         raise ValueError("Say why the part is going to rework.")
     where = part.step.name if part.step_id else 'its step'
     with transaction.atomic():
-        existing = (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
-                    .filter(part=part, archived=False, current_state__in=["OPEN", "IN_PROGRESS"])
-                    .order_by("created_at").first())
+        # Joins only one still undecided, or a decided rework not yet routed — the move
+        # this is. Any other decision (a routed rework, a release, a record) keeps its own
+        # record, and the split's note_moved would have rewritten its effect (round 7, 3).
+        existing = next((d for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
+                                     .filter(part=part, archived=False,
+                                             current_state__in=["OPEN", "IN_PROGRESS"])
+                                     .order_by("created_at"))
+                         if _joinable_by_operator_rework(d)), None)
         ncr = (existing.ncr if existing is not None and existing.ncr_id else None) or open_ncr_for_part(part)
         if ncr is None:
             ncr = raise_ncr(tenant=part.tenant, description=f"Sent to rework at {where}: {reason}",
@@ -131,6 +136,18 @@ def record_operator_rework(part, user, reason: str):
     return disposition
 
 
+def _joinable_by_operator_rework(d) -> bool:
+    """An operator's Send to rework may join `d`: undecided, or a rework decided and not
+    yet routed (no record, or one that left the part where it was decided)."""
+    if not d.disposition_type:
+        return True
+    if d.disposition_type not in ('REWORK', 'REPAIR'):
+        return False
+    effect = d.effect
+    return effect is None or (effect.get('kind') == ROUTED_TO_REWORK
+                              and effect.get('to_step') == effect.get('from_step'))
+
+
 # --- The effect record (quality hunt 1 round 6) ----------------------------------------
 # What carrying a part's decision out actually did, kept on the disposition
 # (QuarantineDisposition.effect). A correction undoes exactly that, or refuses when the
@@ -138,6 +155,9 @@ def record_operator_rework(part, user, reason: str):
 # every round found a state where that was wrong.
 ENDED, ROUTED_TO_REWORK, RELEASED, NO_EFFECT, LEGACY = (
     'ENDED', 'ROUTED_TO_REWORK', 'RELEASED', 'NO_EFFECT', 'LEGACY')
+# Not carried out yet, holding only an order a correction reopened (round 7, 4): the
+# decision's effect takes it over when it is carried out.
+WAITING = 'WAITING'
 
 
 def _sid(pk):
@@ -163,11 +183,14 @@ def _landed(effect: dict, part) -> dict:
 
 def _keep(disposition, effect: dict) -> None:
     """Record `effect` on `disposition`: over none, or over a NO_EFFECT that a decision
-    now governing replaces — never over a real effect (re-applying is a no-op)."""
+    now governing replaces, or a WAITING one (whose reopened order it takes over) —
+    never over a real effect (re-applying is a no-op)."""
     current = (QuarantineDisposition.objects  # tenant-safe: by pk of a scoped row
                .filter(pk=disposition.pk).values_list('effect', flat=True).first())
-    if current and current.get('kind') != NO_EFFECT:
+    if current and current.get('kind') not in (NO_EFFECT, WAITING):
         return
+    if current and current.get('reopened_order') and not effect.get('reopened_order'):
+        effect = {**effect, 'reopened_order': current['reopened_order']}
     disposition.effect = effect
     QuarantineDisposition.objects.filter(pk=disposition.pk).update(  # tenant-safe: by pk
         effect=effect, updated_at=timezone.now())
@@ -250,6 +273,13 @@ def _close_moot(part, governing, user) -> None:
               .exclude(pk=governing.pk)):
         said = d.get_disposition_type_display() if d.disposition_type else 'undecided'
         note = f"Moot: the part was {verb} under {under}; this decision was {said.lower()}."
+        if d.effect:
+            # What it had done stays in the note; the record clears, so a reopened one
+            # decides afresh and reads as not carried out (round 7, 2).
+            e = d.effect
+            note += (f" It had been carried out ({e.get('kind', '').lower().replace('_', ' ')}: "
+                     f"{e.get('from_status', '')} to {e.get('to_status', '')}).")
+        d.effect = None
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip() if d.resolution_notes else note
         d.disposition_type = ''
         d.current_state = 'CLOSED'
@@ -304,7 +334,19 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
             part.refresh_from_db()
         elif state.next == pd.REWORK:
             still_there = governing.step_id is not None and part.step_id == governing.step_id
-            if ((part.part_status in status_meaning.AWAITING_DECISION or still_there)
+            done = governing.effect if (governing.effect or {}).get('kind') == ROUTED_TO_REWORK else None
+            if done is not None:
+                # Carried out already and governing again (round 7, 5): where its record
+                # left the part, nothing moves; elsewhere the new move is recorded on it
+                # — the rework counted once — so a correction undoes exactly what happened.
+                left_it = (part.part_status == done.get('to_status')
+                           and _sid(part.step_id) == done.get('to_step'))
+                if (not left_it and part.part_status not in status_meaning.IN_REWORK
+                        and (part.part_status in status_meaning.AWAITING_DECISION or still_there)):
+                    part.part_status = PartsStatus.REWORK_NEEDED
+                    part.save(update_fields=['part_status'])
+                    _keep_over(governing, _landed(done, part))
+            elif ((part.part_status in status_meaning.AWAITING_DECISION or still_there)
                     and part.part_status != PartsStatus.REWORK_NEEDED):
                 effect = _effect(part, ROUTED_TO_REWORK, rework_delta=1)
                 from Tracker.services.mes.parts import order_its_ending_closed, reopen_order_closed_by
@@ -326,9 +368,18 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
             _keep(governing, _landed(effect, part))
             from Tracker.services.qms.customer_return import follow
             follow(part)
-        if not pd.carried_out(disposition):
-            _keep(disposition, _effect(part, NO_EFFECT,
-                                       governed_by=_sid(governing.pk) if governing is not None else None))
+        # Every other decision carried out with this one gets its record (round 7, 1): one
+        # decided earlier that waited on a twin, now superseded by the governing one, never
+        # stays without a record once the part has moved — NO_EFFECT, governed by it.
+        governed_by = _sid(governing.pk) if governing is not None else None
+        waiting = list(QuarantineDisposition.objects  # tenant-safe: part FK
+                       .filter(part_id=part.pk, archived=False)
+                       .exclude(disposition_type='').exclude(disposition_type__isnull=True)
+                       .exclude(current_state='CLOSED').exclude(pk=disposition.pk))
+        for d in [disposition] + waiting:
+            if not pd.carried_out(d):
+                by = None if governing is not None and d.pk == governing.pk else governed_by
+                _keep(d, _effect(part, NO_EFFECT, governed_by=by))
 
 
 # USE_AS_IS and REPAIR accept known-nonconforming product, so the standard treats
@@ -586,7 +637,7 @@ def part_correction_refusal(disposition) -> str | None:
     part.refresh_from_db()
     disposition.refresh_from_db(fields=['effect'])
     effect = disposition.effect
-    if effect is not None and effect.get('kind') == NO_EFFECT:
+    if effect is not None and effect.get('kind') in (NO_EFFECT, WAITING):
         return None
     if part.part_status in status_meaning.AT_THE_CUSTOMER:
         return f"{part.ERP_id} has left; it comes back on an RMA, not by correcting the decision."
@@ -649,7 +700,7 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
     if not effect:
         return None
     why = f"{disposition.disposition_number} corrected: {reason}"
-    if effect.get('kind') == NO_EFFECT:
+    if effect.get('kind') in (NO_EFFECT, WAITING):
         # A record change — but an order an earlier correction reopened (carried here)
         # is closed again as it was.
         if effect.get('reopened_order'):
@@ -706,6 +757,7 @@ def _reopen_moot(disposition, who: str) -> None:
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip()
         d.current_state = 'OPEN'
         d.moot_under = None
+        d.effect = None   # undecided again: its next decision records afresh (round 7, 2)
         d.resolution_completed, d.resolution_completed_by, d.resolution_completed_at = False, None, None
         d.save()
 
@@ -776,9 +828,13 @@ def correct_decision(disposition, *, disposition_type: str, user, reason: str,
         customer_approval=customer_approval, destruction=destruction, _correcting=True)
     if reopened is not None:
         # The order this correction reopened is part of what it did: correcting back
-        # closes it again as it was (one reopen/restore pair).
+        # closes it again as it was (one reopen/restore pair). Held by an undecided twin
+        # (nothing carried out yet), it is kept as WAITING — not carried out — and the
+        # decision's effect takes it over when it is carried out (round 7, 4).
         disposition.refresh_from_db(fields=['effect'])
-        if disposition.effect is not None and not disposition.effect.get('reopened_order'):
+        if disposition.effect is None:
+            _keep_over(disposition, {'kind': WAITING, 'reopened_order': reopened})
+        elif not disposition.effect.get('reopened_order'):
             _keep_over(disposition, {**disposition.effect, 'reopened_order': reopened})
     return disposition
 

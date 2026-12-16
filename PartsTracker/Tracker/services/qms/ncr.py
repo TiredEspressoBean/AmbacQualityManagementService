@@ -876,6 +876,9 @@ def combine_ncrs(target, others, *, user) -> NCR:
     # One owner: what moved in is the kept NCR's owner's now.
     if target.assigned_to_id is not None:
         _assign_open(target, target.assigned_to_id)
+    # Containment carried onto the target clears what held a done rework open (batch 47).
+    if target.containment_completed_at:
+        close_done_reworks(target, user)
     sync_state(target.pk)
     target.refresh_from_db()
     return target

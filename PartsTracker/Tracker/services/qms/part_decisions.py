@@ -148,6 +148,9 @@ def carried_out(disposition, *, fresh: bool = True) -> bool:
         return False
     if fresh and disposition.pk:
         from Tracker.models import QuarantineDisposition
-        return (QuarantineDisposition.objects  # tenant-safe: by pk of a scoped row
-                .filter(pk=disposition.pk, effect__isnull=False).exists())
-    return disposition.effect is not None
+        effect = (QuarantineDisposition.objects  # tenant-safe: by pk of a scoped row
+                  .filter(pk=disposition.pk).values_list('effect', flat=True).first())
+    else:
+        effect = disposition.effect
+    # WAITING holds only an order a correction reopened: not carried out (round 7, 4).
+    return effect is not None and effect.get('kind') != 'WAITING'
