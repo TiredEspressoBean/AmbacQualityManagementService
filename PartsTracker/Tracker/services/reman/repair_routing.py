@@ -109,6 +109,12 @@ def owed_codes(core, raised=None, slots=None) -> set:
     owed = {}
     for code in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
             code__in=list(raised), is_current_version=True, archived=False):
+        # A whole-unit code (no component type) is owed one pass in all, however many
+        # findings raise it (user ruling 2026-12-16; reman round 5, 7); a component code
+        # one per finding.
+        if code.component_type_id is None:
+            owed[code.code] = 1
+            continue
         findings = sum(1 for s in slots if s.resolution == code.trigger and raised_by(code, s))
         owed[code.code] = max(1, findings)
     passes = Counter(StepExecution.objects.filter(  # tenant-safe: scoped by the part FK

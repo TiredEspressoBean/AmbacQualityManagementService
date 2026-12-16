@@ -54492,7 +54492,10 @@ components:
             type: string
         required:
           type: boolean
+        added_since:
+          type: boolean
       required:
+      - added_since
       - code
       - name
       - required

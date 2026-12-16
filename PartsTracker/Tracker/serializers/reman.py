@@ -23,7 +23,9 @@ _AUTHORISATION_SCOPE = inline_serializer(name='AuthorisationScopeItem', many=Tru
     'code': serializers.CharField(), 'name': serializers.CharField(),
     'why': serializers.ListField(child=serializers.CharField()),
     # The shop's setting on the code: declining a required repair declines the unit.
-    'required': serializers.BooleanField()})
+    'required': serializers.BooleanField(),
+    # Raised after the request went out: the answer doesn't cover it; ask again (12/16).
+    'added_since': serializers.BooleanField()})
 
 
 # ===== CORE SERIALIZERS =====

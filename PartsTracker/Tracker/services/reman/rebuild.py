@@ -78,6 +78,9 @@ class Slot:
     # label. The slot keeps its resolution — the repair it raised stands — but needs no
     # part any more, so demand counts nothing for it.
     filled_by: str = ''
+    # The recovered pool part this slot claimed (REPLACE_POOL as proposed): released
+    # when the planner overrides the slot away from the pool (reman round 5, 2).
+    claimed: str = ''
 
     @property
     def needs_decision(self) -> bool:
@@ -142,7 +145,31 @@ def _positions_for(core_type, component_type, quantity: int, bom_line=None, used
     return [''] * quantity
 
 
-def _harvested_by_position(core):
+def _fitted_here(core) -> list:
+    """Every part fitted in this unit, once each: (part, its harvested component when it
+    came out of THIS unit, else None) — the one lookup of what's fitted, ownership a
+    property of each row (reman round 5, 1). Two filters each assumed the other counted
+    an own part: one accepted unreserved (an exchange unit's), then fitted back, was in
+    neither, and its slot planned a buy."""
+    from Tracker.models import AssemblyUsage, HarvestedComponent
+    if not core.part_id:
+        return []
+    parts = [u.component for u in (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
+                                   .filter(assembly_id=core.part_id, component__isnull=False)
+                                   .select_related('component').order_by('installed_at'))]
+    sources = {hc.component_part_id: hc for hc in (HarvestedComponent.objects  # tenant-safe: .objects auto-scopes
+               .filter(component_part_id__in=[p.pk for p in parts])
+               .select_related('component_type', 'component_part'))}
+    out = []
+    for part in parts:
+        hc = sources.get(part.pk)
+        own = hc if (hc is not None and hc.core_id == core.id and not hc.is_scrapped
+                     and not hc.archived) else None
+        out.append((part, own))
+    return out
+
+
+def _harvested_by_position(core, fitted=None):
     """This core's own usable components, keyed by (component_type_id, position)."""
     out = {}
     loose = {}
@@ -151,21 +178,22 @@ def _harvested_by_position(core):
     # THIS unit and still in stock: a repair-and-return customer's own component, which
     # comes back to them (`_own_candidate` offers the part). Planned as a buy, it shipped
     # them someone else's part.
-    # Fitted back into THIS unit (INSTALLED, its usage here) it still fills its slot, as a
-    # fitted component of its own does — read "not recovered", the slot planned a buy, a
-    # replace code and a customer ask (reman hunt round 3, 3).
-    from django.db.models import Exists, OuterRef, Q
-    from Tracker.models import AssemblyUsage, PartsStatus
-    fitted_here = Exists(AssemblyUsage.objects.installed().filter(  # tenant-safe: .objects auto-scopes
-        component=OuterRef('component_part'), assembly_id=core.part_id))
-    own_reserved = (Q(component_part__reserved_for_core=core)
+    # Fitted back into THIS unit, it fills its slot as a fitted component of its own does,
+    # reserved or not (_fitted_here decides it is its own; reman hunt round 3, 3 and
+    # round 5, 1).
+    from django.db.models import Q
+    from Tracker.models import PartsStatus
+    own_in_stock = (Q(component_part__reserved_for_core=core)
                     & Q(component_part__archived=False)
-                    & (Q(component_part__part_status=PartsStatus.IN_STOCK)
-                       | (Q(component_part__part_status=PartsStatus.INSTALLED) & fitted_here)))
-    for hc in (core.harvested_components
-               .filter(is_scrapped=False, archived=False)
-               .filter(Q(component_part__isnull=True) | own_reserved)
-               .select_related('component_type', 'component_part').order_by('created_at')):
+                    & Q(component_part__part_status=PartsStatus.IN_STOCK))
+    rows = list(core.harvested_components
+                .filter(is_scrapped=False, archived=False)
+                .filter(Q(component_part__isnull=True) | own_in_stock)
+                .select_related('component_type', 'component_part').order_by('created_at'))
+    seen = {hc.pk for hc in rows}
+    rows += [own for _part, own in (fitted if fitted is not None else _fitted_here(core))
+             if own is not None and own.pk not in seen]
+    for hc in rows:
         key = (str(hc.component_type_id), hc.position or '')
         out.setdefault(key, []).append(hc)
         loose.setdefault(str(hc.component_type_id), []).append(hc)
@@ -196,19 +224,14 @@ def _own_for_slot(by_position, loose, ct_id, position, taken):
     return mine
 
 
-def _fitted_parts(core):
-    """Parts fitted into this unit that aren't its own components — recovered pool
-    stock, purchased stock, another reserved part — by component type: each fills a slot
-    (reman round 4, 2). Its own (a component, or the part it became) are _harvested_by_position's."""
-    from Tracker.models import AssemblyUsage
+def _fitted_parts(core, fitted=None):
+    """Parts fitted into this unit that aren't its own — recovered pool stock, purchased
+    stock, another core's reserved part — by component type: each fills a slot (reman
+    round 4, 2). Its own are _harvested_by_position's (_fitted_here decides which)."""
     out = {}
-    if not core.part_id:
-        return out
-    for usage in (AssemblyUsage.objects.installed()  # tenant-safe: .objects auto-scopes
-                  .filter(assembly_id=core.part_id, component__isnull=False)
-                  .exclude(component__harvested_from__core=core)
-                  .select_related('component').order_by('installed_at')):
-        out.setdefault(str(usage.component.part_type_id), []).append(usage.component)
+    for part, own in (fitted if fitted is not None else _fitted_here(core)):
+        if own is None:
+            out.setdefault(str(part.part_type_id), []).append(part)
     return out
 
 
@@ -256,9 +279,11 @@ def _purchased_candidates(component_type):
     """
     from Tracker.models import MaterialLot
 
-    qs = MaterialLot.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-        material_type=component_type, quantity_remaining__gt=0, archived=False,
-    ).select_related('supplier')[:5]
+    # The lot rules in one home (reman round 5, 5): on hand and not shelf-life expired
+    # (usable), and ours (our_stock) — a hand filter offered expired and customers' lots.
+    qs = (MaterialLot.objects.usable().our_stock()  # tenant-safe: .objects auto-scopes to the request tenant
+          .filter(material_type=component_type, quantity_remaining__gt=0, archived=False)
+          .select_related('supplier')[:5])
     return [
         Candidate(
             kind='PURCHASED', id=str(lot.id), label=lot.lot_number, grade=None,
@@ -412,7 +437,7 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
             bom_line_id=str(bom_line.id) if bom_line else None,
             finding=finding, resolution=REPLACE_POOL,
             reason=f"recovered stock: {pool[0].label}",
-            candidates=candidates,
+            candidates=candidates, claimed=pool[0].id,
         )
 
     if not core.allows_pooled_harvest and mine is None:
@@ -433,6 +458,16 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
     )
 
 
+def _overrides_by_slot(core) -> dict:
+    """The planner's overrides, keyed by (bom_line, position, slot) — one slot each."""
+    from Tracker.models import RebuildSlotOverride
+    return {
+        (str(o.bom_line_id), o.position or '', o.slot): o
+        for o in RebuildSlotOverride.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            core=core, archived=False)
+    }
+
+
 def _apply_overrides(core, slots, slot_lines):
     """Replace proposed resolutions with the planner's, where one was recorded.
 
@@ -441,13 +476,7 @@ def _apply_overrides(core, slots, slot_lines):
     on every request and a decision must not be. Unpositioned slots of one line each
     have their own number: keyed on (line, blank), one override rewrote all N (R4).
     """
-    from Tracker.models import RebuildSlotOverride
-
-    overrides = {
-        (str(o.bom_line_id), o.position or '', o.slot): o
-        for o in RebuildSlotOverride.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-            core=core, archived=False)
-    }
+    overrides = _overrides_by_slot(core)
     if not overrides:
         return slots
 
@@ -507,11 +536,13 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
             ],
         )
 
-    own, loose = _harvested_by_position(core)
+    fitted_here = _fitted_here(core)   # one lookup; own vs not decided once (round 5, 1)
+    own, loose = _harvested_by_position(core, fitted_here)
     scrapped = _scrapped_by_position(core)
-    fitted = _fitted_parts(core)
+    fitted = _fitted_parts(core, fitted_here)
     pool_taken = pool_taken if pool_taken is not None else set()
     used_positions = {}
+    overrides = _overrides_by_slot(core)
     # Opened: disassembled, or anywhere past it. This read `== 'DISASSEMBLED'`, so a
     # unit already IN_REBUILD was told "has not finished teardown … every slot reads
     # as a purchase" on the very page its rebuild is run from.
@@ -545,6 +576,11 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
             if not positions[i]:
                 unpositioned += 1
                 slot = replace(slot, slot=unpositioned)
+            # Overridden away from the pool: its claim goes back before the next slot (or
+            # the next core read in demand) resolves (reman round 5, 2).
+            o = overrides.get((str(line.id), slot.position or '', slot.slot))
+            if o is not None and o.resolution != REPLACE_POOL and slot.claimed:
+                pool_taken.discard(slot.claimed)
             slots.append(slot)
             slot_lines.append(line)
 

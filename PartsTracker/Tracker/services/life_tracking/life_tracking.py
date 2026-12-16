@@ -106,6 +106,9 @@ def reset_life_tracking(
     tracking.override_reason = ''
     tracking.override_approved_by = None
     tracking.save()
+    # An extension still waiting lapses with the old life (reman round 5, 6).
+    from Tracker.services.life_tracking.extension import lapse_on_reset
+    lapse_on_reset(tracking, user)
     return tracking
 
 

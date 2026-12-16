@@ -22988,6 +22988,7 @@ export interface components {
             name: string;
             why: string[];
             required: boolean;
+            added_since: boolean;
         };
         /**
          * @description * `off` - Off (flag stale only; planner re-solves by hand)

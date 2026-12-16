@@ -203,6 +203,10 @@ class Core(SecureModel):
     # The codes that answer approved — what a correction of it takes back (user decision
     # 2026-10-26, Corrections #22). Empty for a decline.
     authorisation_codes = models.JSONField(default=list, blank=True)
+    # The codes the authorisation request asked about when it went out: what an
+    # "approved" approves — exactly those (user ruling 2026-12-16; reman round 5, 8). A
+    # code raised after it went out needs its own ask. Null on a request sent before.
+    authorisation_asked_codes = models.JSONField(null=True, blank=True)
     # The optional repairs THAT answer declined — what a correction of it rewrites. The
     # cumulative list below holds every round's; a correction computed from it erased
     # earlier rounds' declines (user ruling 2026-12-15: keep each answer's declines).

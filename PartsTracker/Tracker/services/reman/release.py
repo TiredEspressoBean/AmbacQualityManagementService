@@ -26,6 +26,32 @@ from django.utils import timezone
 from Tracker.services.core.clock import tenant_today
 
 
+def teardown_segment(process) -> list:
+    """The teardown segment of a reman route, in order — its one home (reman round 5,
+    3): the main line from the entry step along DEFAULT edges up to the step a teardown
+    ends on (the first terminal step; the route's end when none is). Finishing it is
+    DISASSEMBLED (core_steps.finish_route) and the release picks up after it
+    (_first_rebuild_step). Repair branches (ALTERNATE edges) and the rebuild steps past
+    it aren't in it."""
+    from Tracker.models import ProcessStep, StepEdge
+    from Tracker.models.mes_lite import EdgeType
+    rows = list(ProcessStep.objects.filter(process=process)  # tenant-safe: scoped by the process FK
+                .select_related('step').order_by('order'))
+    if not rows:
+        return []
+    entry = next((r for r in rows if r.is_entry_point), rows[0]).step
+    nxt = {e.from_step_id: e.to_step for e in (StepEdge.objects  # tenant-safe: scoped by the process FK
+           .filter(process=process, edge_type=EdgeType.DEFAULT).select_related('to_step'))}
+    segment, seen, step = [], set(), entry
+    while step is not None and step.pk not in seen:
+        seen.add(step.pk)
+        segment.append(step)
+        if step.is_terminal:
+            break
+        step = nxt.get(step.pk)
+    return segment
+
+
 def _first_rebuild_step(core):
     """Where the rebuild picks up: the next step on the main line after where teardown
     left the unit. Returns `(step, plan)`; step is None when there's nowhere to go.
@@ -219,9 +245,23 @@ def request_authorisation(core, user=None):
         )
 
     core.status = 'AWAITING_AUTHORISATION'
-    core.save(update_fields=['status', 'updated_at'])
+    # What this request asks about: the answer approves exactly these (round 5, 8).
+    core.authorisation_asked_codes = list(over_and_above)
+    core.save(update_fields=['status', 'authorisation_asked_codes', 'updated_at'])
     sync_part_status(core)
     return core, over_and_above
+
+
+def asked_codes(core) -> list:
+    """The codes the authorisation request out on `core` asked about, still waiting on an
+    answer — the one set its answer and a correction read (user ruling 2026-12-16).
+    Sent before the set was kept: what waits now, as before."""
+    from Tracker.services.reman.repair_routing import codes_needing_approval
+    waiting = codes_needing_approval(core)
+    if core.authorisation_asked_codes is None:
+        return waiting
+    asked = set(core.authorisation_asked_codes)
+    return [c for c in waiting if c in asked]
 
 
 def pending_authorisation_scope(core, *, asking: bool = False) -> list[dict]:
@@ -239,6 +279,13 @@ def pending_authorisation_scope(core, *, asking: bool = False) -> list[dict]:
     codes = codes_needing_approval(core)
     if not codes:
         return []
+    # Out with the customer: what was asked, then anything raised since — shown as added
+    # since, for its own ask; the answer doesn't approve it (round 5, 8).
+    added = set()
+    if not asking and core.authorisation_asked_codes is not None:
+        asked = asked_codes(core)
+        added = {c for c in codes if c not in asked}
+        codes = asked + [c for c in codes if c in added]
     why = raised_codes(core)
     rows = (RepairCode.objects  # tenant-safe: .objects auto-scopes
             .filter(code__in=codes, archived=False, is_current_version=True)
@@ -248,7 +295,7 @@ def pending_authorisation_scope(core, *, asking: bool = False) -> list[dict]:
     # the safe default.
     required_by = {c: r for c, _, r in rows}
     return [{'code': c, 'name': names.get(c, ''), 'why': [str(w) for w in why.get(c, [])],
-             'required': required_by.get(c, True)}
+             'required': required_by.get(c, True), 'added_since': c in added}
             for c in codes]
 
 
@@ -374,15 +421,15 @@ def record_authorisation(core, approved: bool, user=None, note: str = '', *,
     `contact`, `method` and `reference` say who answered, how, and the reference to
     trace it — nobody at the customer needs a login for their answer to be on record.
     """
-    from Tracker.services.reman.repair_routing import codes_needing_approval
-
     if core.status != 'AWAITING_AUTHORISATION':
         raise ValidationError(
             f"{core.core_number} is not awaiting authorisation (it is "
             f"{core.get_status_display()})."
         )
 
-    waiting = codes_needing_approval(core)
+    # Exactly what the request asked about (asked_codes; user ruling 2026-12-16): a code
+    # raised since it went out waits for its own ask.
+    waiting = asked_codes(core)
     codes, declined, required_declined = (
         _split_answer(core, waiting, declined_codes) if approved else ([], [], []))
     if required_declined:
@@ -506,7 +553,6 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
         ValidationError: no reason, nothing recorded to correct, the same answer, or work
             has begun on a repair the correction would take back.
     """
-    from Tracker.services.reman.repair_routing import codes_needing_approval
 
     reason = (reason or '').strip()
     if not reason:
@@ -531,7 +577,7 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     old_approved = set(core.authorisation_codes or [])
     old_declined = set(core.authorisation_declined_codes or [])
     asked = (sorted(old_approved | old_declined) if was_approved
-             else codes_needing_approval(core))
+             else asked_codes(core))   # the request's own set (round 5, 8)
     if approved:
         new_approved, new_declined, required_declined = _split_answer(core, asked, declined_codes)
         if required_declined:

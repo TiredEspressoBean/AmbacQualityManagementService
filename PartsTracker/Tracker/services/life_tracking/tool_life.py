@@ -101,8 +101,10 @@ def ensure_trackings(equipment) -> list:
 
 
 def _trackings(equipment) -> list:
-    from Tracker.models import LifeTracking
-    return list(LifeTracking.objects.for_object(equipment).select_related('definition'))  # tenant-safe: .objects auto-scopes
+    """Its trackings against current definitions only — the filter at_hard_limit reads
+    (ensure_trackings). Every tracking was read, so a superseded limit's old tracking
+    warned at capture (reman round 5, 4)."""
+    return ensure_trackings(equipment)
 
 
 def at_hard_limit(equipment) -> list:

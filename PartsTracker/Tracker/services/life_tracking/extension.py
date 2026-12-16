@@ -77,6 +77,33 @@ def open_request(tracking):
             .order_by('-requested_at').first())
 
 
+def _reset_since(tracking, request) -> bool:
+    """`tracking` was reset after `request` was made (its reset history)."""
+    from django.utils.dateparse import parse_datetime
+    asked = getattr(request, 'requested_at', None)
+    if asked is None:
+        return False
+    for entry in tracking.reset_history or []:
+        at = parse_datetime(entry.get('at') or '')
+        if at is not None and asked is not None and at > asked:
+            return True
+    return False
+
+
+def lapse_on_reset(tracking, user) -> None:
+    """A reset starts a fresh life (user ruling 2026-12-16): an extension still waiting
+    lapses — its request closed as lapsed, recorded, the asked-for limit cleared."""
+    request = open_request(tracking)
+    if request is not None:
+        request.status = 'CANCELLED'
+        request.notes = (f"{request.notes}\n" if request.notes else "") + (
+            "Lapsed: the tool was reset; request again for the new life.")
+        request.save(update_fields=['status', 'notes'])
+    if tracking.pending_hard_limit is not None:
+        tracking.pending_hard_limit = None
+        tracking.save(update_fields=['pending_hard_limit', 'updated_at'])
+
+
 def request_extension(tracking, user, *, hard_limit, reason: str):
     """Ask for `tracking`'s hard limit to be raised to `hard_limit`. Returns the
     ApprovalRequest. Raises ValidationError for a missing reason, a limit that doesn't
@@ -86,6 +113,11 @@ def request_extension(tracking, user, *, hard_limit, reason: str):
     from Tracker.services.core.approval import notify_approvers
     from Tracker.services.life_tracking.life_tracking import amount
 
+    # A lot's shelf life extends through extend_shelf_life, which moves its use-by date
+    # with it (reman round 5, 9): raised here, the record's date and the lot's split.
+    if tracking.content_type.model == 'materiallot':
+        raise ValidationError("A lot's shelf life is extended on the lot, with the new use-by "
+                              "date (Extend shelf life).")
     reason = (reason or '').strip()
     if len(reason) < 10:
         raise ValidationError("Say why it's safe to run longer (at least 10 characters).")
@@ -152,6 +184,13 @@ def decided(tracking, request, approved: bool) -> None:
     pending = tracking.pending_hard_limit
     tracking.pending_hard_limit = None
     tracking.save(update_fields=['pending_hard_limit', 'updated_at'])
+    # Reset since it was asked for: a fresh life, which the request didn't cover (user
+    # ruling 2026-12-16; reman round 5, 6). Nothing is applied.
+    if approved and _reset_since(tracking, request):
+        request.notes = (f"{request.notes}\n" if request.notes else "") + (
+            "The tool was reset after this was asked for; request again for the new life.")
+        request.save(update_fields=['notes'])
+        return
     # The limit was revised while this waited: it lands on the current version's
     # tracking of the same item — or lapses, when the revision changed the hard limit
     # (the carry rule, life_tracking.carried_overrides). It landed on the superseded

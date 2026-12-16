@@ -2204,6 +2204,7 @@ export type AuthorisationScopeItem = {
   name: string;
   why: Array<string>;
   required: boolean;
+  added_since: boolean;
 };
 export type ScrapRouteEnum =
   /**
@@ -21642,6 +21643,7 @@ const AuthorisationScopeItem = z.object({
   name: z.string(),
   why: z.array(z.string()),
   required: z.boolean(),
+  added_since: z.boolean(),
 });
 const DestructionMethodEnum = z.enum(["CRUSHED", "CUT", "DRILLED", "OTHER"]);
 const Core = z.object({

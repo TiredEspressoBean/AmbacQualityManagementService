@@ -524,14 +524,19 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
         if (approve) now.delete(code); else now.add(code);
         return { ...d, [id]: [...now] };
     });
+    // What the request asked about — the answer covers only that. A repair raised since it
+    // went out is listed apart, for its own ask (user ruling 2026-12-16).
+    const asked = (u: (typeof units)[number]) => (u.awaiting_authorisation ?? []).filter((i) => !i.added_since);
+    const addedSince = Array.from(new Set(units.flatMap((u) =>
+        (u.awaiting_authorisation ?? []).filter((i) => i.added_since).map((i) => i.code))));
     // Units a declined REQUIRED repair sends back unrepaired.
     const goingBack = approved ? units.filter((u) =>
-        (u.awaiting_authorisation ?? []).some((i) => i.required && isDeclined(String(u.id), i.code))) : [];
-    // The lot grid's columns: every repair waiting on any of the units.
-    const columns = Array.from(new Map(units.flatMap((u) => u.awaiting_authorisation ?? [])
+        asked(u).some((i) => i.required && isDeclined(String(u.id), i.code))) : [];
+    // The lot grid's columns: every repair asked about on any of the units.
+    const columns = Array.from(new Map(units.flatMap(asked)
         .map((i) => [i.code, i] as const)).values());
     const setColumn = (code: string, approve: boolean) => units.forEach((u) => {
-        if ((u.awaiting_authorisation ?? []).some((i) => i.code === code)) setItem(String(u.id), code, approve);
+        if (asked(u).some((i) => i.code === code)) setItem(String(u.id), code, approve);
     });
     const allBack = approved && units.length > 0 && goingBack.length === units.length;
     return (
@@ -547,9 +552,15 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
                             : many ? "Each unit goes back to them unrepaired." : "The unit goes back to them unrepaired."}
                     </DialogDescription>
                 </DialogHeader>
+                {addedSince.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                        Added since the request went out, so not covered by this answer — ask again:{" "}
+                        <span className="font-mono">{addedSince.join(", ")}</span>
+                    </p>
+                )}
                 {approved && !many && units[0] && (
                     <ul className="space-y-2 rounded-md border p-2 text-sm">
-                        {(units[0].awaiting_authorisation ?? []).map((item) => {
+                        {asked(units[0]).map((item) => {
                             const id = String(units[0].id);
                             const off = isDeclined(id, item.code);
                             return (
@@ -602,7 +613,7 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
                             <TableBody>
                                 {units.map((u) => {
                                     const id = String(u.id);
-                                    const codes = new Set((u.awaiting_authorisation ?? []).map((i) => i.code));
+                                    const codes = new Set(asked(u).map((i) => i.code));
                                     return (
                                         <TableRow key={id}>
                                             <TableCell className="font-mono text-xs">

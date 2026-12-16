@@ -141,7 +141,6 @@ def teardown_lead_days(core_type, tenant=None) -> int | None:
     is worse than none: it reads as authored fact on the sheet and a planner schedules
     against it.
     """
-    from Tracker.models import ProcessStep
     from Tracker.services.reman.teardown import _resolve_teardown_process
 
     # The process a planned teardown would ACTUALLY use — the same resolution
@@ -155,11 +154,13 @@ def teardown_lead_days(core_type, tenant=None) -> int | None:
     if tenant is not None and proc.tenant_id != tenant.id:
         return None
 
+    # The teardown segment only (release.teardown_segment, the one home): every step of
+    # the process counted rebuild steps and Repair branches too (reman round 5, 3).
+    from Tracker.services.reman.release import teardown_segment
     total = timedelta()
     found = False
-    for ps in (ProcessStep.objects.filter(process=proc)  # tenant-safe: scoped by `process` FK
-               .select_related('step')):
-        d = getattr(ps.step, 'expected_duration', None)
+    for step in teardown_segment(proc):
+        d = getattr(step, 'expected_duration', None)
         if d:
             total += d
             found = True
