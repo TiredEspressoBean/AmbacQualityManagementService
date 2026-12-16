@@ -476,10 +476,8 @@ def _released_by_a_person(lot) -> tuple:
 
 def _delivery_head(lot):
     """The delivery a following piece belongs to (the lot it still follows), or None for
-    a lot that takes its own decisions (MaterialLotQuerySet.deliveries)."""
-    if not lot.follows_parent or not lot.parent_lot_id:
-        return None
-    return lot.parent_lot
+    a lot that takes its own decisions (inventory.follows_delivery, the one rule)."""
+    return lot.parent_lot if inventory.follows_delivery(lot) else None
 
 
 def following_refusal(lot) -> str | None:
@@ -915,7 +913,7 @@ def evaluate_lot_acceptance(report, user=None):
     # Q2). update_after_lot replaces the lot's entry when its verdict changes.
     if status in ("PASS", "FAIL"):
         from Tracker.services.qms.severity_switching import update_after_lot
-        update_after_lot(report)
+        update_after_lot(report, user=user)
     elif report.counted_outcome:
         # Back to Pending (a corrected FAIL, readings taken back): it no longer counts,
         # and a switch it tipped is reverted (round 4, 4).
@@ -1057,7 +1055,7 @@ def accept(report, user, *, remainder: bool = False):
         report.status = "FAIL"
         report.save(update_fields=["status"])
         from Tracker.services.qms.severity_switching import update_after_lot
-        update_after_lot(report)
+        update_after_lot(report, user=user)
     return report
 
 
@@ -1219,5 +1217,5 @@ def reject(report, user):
     # sample decided it, or the whole lot rejected after a passing sample (which counted
     # A; quality hunt 2 round 2, Q2). Its entry is replaced, not added.
     from Tracker.services.qms.severity_switching import update_after_lot
-    update_after_lot(report, outcome="R")
+    update_after_lot(report, outcome="R", user=user)
     return report

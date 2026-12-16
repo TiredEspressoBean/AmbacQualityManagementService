@@ -42,6 +42,13 @@ def following_children(lot) -> list:
         dispositions__isnull=True))
 
 
+def follows_delivery(lot) -> bool:
+    """``lot`` still follows its delivery: split off before the decision and not decided
+    on its own — the rule following_children reads from the parent's side. A piece a
+    partial reject gave its own disposition has left (quality hunt 2 round 5, 2)."""
+    return bool(lot.follows_parent and lot.parent_lot_id and not lot.dispositions.exists())
+
+
 def delivery_quantity(lot):
     """What's left of the delivery ``lot`` heads: its own remaining and that of every
     piece still following it — what one decision on it covers."""

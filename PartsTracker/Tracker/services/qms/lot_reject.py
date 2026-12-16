@@ -135,6 +135,11 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
     whole = whole_lot or qty is None or qty >= total
 
     with transaction.atomic():
+        if not whole and is_whole_lot_request_open(lot):
+            # The documented path: the request decides the whole lot, so a partial reject
+            # beside it counted the same pieces twice (quality hunt 2 round 5, 3).
+            raise ValueError(f"A whole-lot reject of {lot.lot_number} is waiting — decline or "
+                             "confirm the open request first.")
         if not whole:
             from Tracker.services.mes.material_lot import split_material_lot
             child = split_material_lot(lot, qty, reason="Rejected at receiving inspection")
@@ -147,6 +152,9 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
             disposition = _open_disposition(
                 child, user=user, disposition_type=disposition_type, quantity=qty,
                 description=description, report=report, severity=severity)
+            # Decided on its own: it has left its delivery (inventory.follows_delivery).
+            child.follows_parent = False
+            child.save(update_fields=["follows_parent", "updated_at"])
             # The rest of the lot carries on: accepted on this inspection. (A held lot's
             # remainder stays held — its hold is a separate decision.)
             lot.refresh_from_db()
@@ -248,17 +256,21 @@ def confirm_whole_lot_reject(lot, user):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if not is_whole_lot_request_open(lot):
         raise ValueError(f"Lot {lot.lot_number} has no whole-lot reject waiting.")
+    disposition = _open_request(lot)
+    if disposition is None:
+        # Nothing to confirm: rejecting anyway left a REJECTED lot with no decision on it
+        # (quality hunt 2 round 5, 4).
+        raise ValueError(f"Lot {lot.lot_number}'s whole-lot request has no open decision to "
+                         "confirm; release the hold and raise the reject again.")
     with transaction.atomic():
-        disposition = _open_request(lot)
         _reject_requested_lot(lot, user)
-        if disposition is not None:
-            # Confirming the request is the decision: who confirmed authorized it.
-            from django.utils import timezone
-            disposition.decision_authorized_by = _authority(user)
-            disposition.decision_authorized_at = timezone.now()
-            disposition.save(update_fields=["decision_authorized_by", "decision_authorized_at",
-                                            "updated_at"])
-            apply_disposition_to_lot(disposition)
+        # Confirming the request is the decision: who confirmed authorized it.
+        from django.utils import timezone
+        disposition.decision_authorized_by = _authority(user)
+        disposition.decision_authorized_at = timezone.now()
+        disposition.save(update_fields=["decision_authorized_by", "decision_authorized_at",
+                                        "updated_at"])
+        apply_disposition_to_lot(disposition)
     lot.refresh_from_db()
     return lot, disposition
 
@@ -269,11 +281,12 @@ DECLINED_NOTE = "Whole-lot reject declined"
 
 
 def decline_whole_lot_request(lot, user, reason: str) -> None:
-    """Close the pending disposition of a whole-lot request that QA has declined."""
+    """Close the pending disposition of a whole-lot request that QA has declined — the
+    request's own (undecided) one, the lookup confirming reads (_open_request). Every open
+    disposition on the lot used to close, a decided one beside it included (round 5, 4)."""
     from django.utils import timezone
-    from Tracker.models import QuarantineDisposition
-    for d in (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
-              .filter(material_lot=lot).exclude(current_state="CLOSED")):
+    d = _open_request(lot)
+    if d is not None:
         # The request carried the outcome asked for (return to supplier, scrap). Declined,
         # nothing was decided: closed with that type it read as a return that never
         # happened, and returns are counted (supplier scorecard, NCR by type, SCARs).

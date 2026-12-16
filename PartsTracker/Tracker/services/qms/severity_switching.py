@@ -93,7 +93,7 @@ def _reset_regime(state, severity):
     state.discontinued = False
 
 
-def update_after_lot(report, outcome: str | None = None) -> None:
+def update_after_lot(report, outcome: str | None = None, user=None) -> None:
     """Apply the Z1.4 switching procedures after a receiving lot is decided. No-op for
     non-Z14 plans.
 
@@ -119,6 +119,17 @@ def update_after_lot(report, outcome: str | None = None) -> None:
         return
     if previous == "R" and report.material_lot.status in _REJECTED_LOT:
         # The lot was rejected: a later evaluation of its sample doesn't un-reject it.
+        return
+    if previous and _tipped_the_switch(state, report):
+        # The lot that tipped the switch, corrected either way: the switch is reverted and
+        # the lot re-counted in the regime it was counted in — folded into the regime it
+        # caused, it left a supplier on normal that should be tightened, or the reverse
+        # (quality hunt 2 round 5, 1). The rules then run again on the corrected count.
+        _revert_tipped_switch(state, report, user, "corrected")
+        report.counted_outcome = outcome
+        report.save(update_fields=["counted_outcome"])
+        _replay(state)
+        _switch(state, outcome, supplier, report)
         return
     in_regime = bool(previous and report.counted_at and state.severity_since
                      and report.counted_at >= state.severity_since)
@@ -151,28 +162,36 @@ def withdraw_lot(report, user=None) -> None:
     report.save(update_fields=["counted_outcome", "counted_at"])
     if state is None:
         return
-    if state.switched_by_id == report.pk and state.lots_in_regime == 0 and state.previous_severity:
-        _record_revert(state, report, user)
-        state.severity = state.previous_severity
-        state.severity_since = state.previous_since
-        state.previous_severity, state.previous_since, state.switched_by = "", None, None
+    if _tipped_the_switch(state, report):
+        _revert_tipped_switch(state, report, user, "withdrawn")
         _replay(state)
     elif counted_at and state.severity_since and counted_at >= state.severity_since:
         _replay(state)
 
 
-def _record_revert(state, report, user) -> None:
+def _tipped_the_switch(state, report) -> bool:
+    """`report`'s lot tipped the state's last switch, and nothing has counted since."""
+    return bool(state.switched_by_id == report.pk and state.lots_in_regime == 0
+                and state.previous_severity)
+
+
+def _revert_tipped_switch(state, report, user, why: str) -> None:
+    """Back to the regime the switch replaced — the one path a withdrawn or corrected
+    verdict on the tipping lot takes — kept as an edit of the state's severity naming who
+    (the acting user, else the lot's inspector) and why. The caller replays the counters."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit, SamplingSeverityState
     who = user if getattr(user, "is_authenticated", False) else report.primary_detector
-    if who is None:
-        return   # nobody to name: the state's own fields still say what it was
-    RecordEdit.objects.create(
-        tenant=state.tenant, content_type=ContentType.objects.get_for_model(SamplingSeverityState),
-        object_id=state.id, field_name="severity", old_value=state.severity,
-        new_value=state.previous_severity, edited_by=who,
-        reason=(f"Lot {report.material_lot.lot_number}'s verdict was withdrawn; the switch it "
-                f"tipped to {state.get_severity_display().lower()} is reverted."))
+    if who is not None:   # nobody to name: the state's own fields still say what it was
+        RecordEdit.objects.create(
+            tenant=state.tenant, content_type=ContentType.objects.get_for_model(SamplingSeverityState),
+            object_id=state.id, field_name="severity", old_value=state.severity,
+            new_value=state.previous_severity, edited_by=who,
+            reason=(f"Lot {report.material_lot.lot_number}'s verdict was {why}; the switch it "
+                    f"tipped to {state.get_severity_display().lower()} is reverted."))
+    state.severity = state.previous_severity
+    state.severity_since = state.previous_since
+    state.previous_severity, state.previous_since, state.switched_by = "", None, None
 
 
 def _replay(state) -> None:
