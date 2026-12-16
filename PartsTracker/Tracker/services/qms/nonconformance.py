@@ -89,20 +89,22 @@ FAIL_DECISIONS = ('REWORK', 'REPAIR')
 
 
 def decided_outcome(part, step, failures=None) -> str | None:
-    """'PASS' or 'FAIL' from the part's latest decided disposition at `step` (one linked
+    """'PASS' or 'FAIL' from the part's worst decided disposition at `step` (those linked
     to a report in `failures`, when given — by the link, never by time: M1) — use as is
     / not a nonconformance pass, rework / repair fail — or None when nothing decided
-    covers it."""
+    covers it. Worst by the one rule's rank (part_decisions.RANK), the newest of equals:
+    the newest alone let a use as is carry a part past a rework beside it (quality hunt
+    1 round 6, E4)."""
     from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.part_decisions import RANK
     decided = (QuarantineDisposition.objects  # tenant-safe: FK-correlated to a scoped part
                .filter(part=part, archived=False,
-                       disposition_type__in=PASS_DECISIONS + FAIL_DECISIONS)
-               .order_by('-created_at'))
+                       disposition_type__in=PASS_DECISIONS + FAIL_DECISIONS))
     if failures is not None:
         decided = decided.filter(quality_reports__in=[r.pk for r in failures]).distinct()
     if step is not None:
         decided = decided.filter(models_q_step(step))
-    d = decided.first()
+    d = max(decided, key=lambda d: (RANK.get(d.disposition_type, 0), d.created_at), default=None)
     if d is None:
         return None
     return 'PASS' if d.disposition_type in PASS_DECISIONS else 'FAIL'

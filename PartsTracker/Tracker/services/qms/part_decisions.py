@@ -93,23 +93,18 @@ def part_decision(part, *, deciding=None) -> PartDecision:
 
 
 def carried_out(disposition, *, fresh: bool = True) -> bool:
-    """Has this decision been carried out? A lot's is at once. A part's is, unless the
-    part still waits for it — held at the step that raised it, the decision blocked by a
-    twin still undecided. A part at the customer counts as carried out: nothing here
-    changes what happened to it. ``fresh=False``: read the part as loaded (a list)."""
-    from Tracker.models import PartsStatus
-    from Tracker.models import part_status_meaning as status_meaning
+    """Has this decision been carried out? A lot's is at once. A part's is when it has an
+    effect record (disposition.effect — what carrying it out did, NO_EFFECT included),
+    never inferred from where the part is now (quality hunt 1 round 6): a decision still
+    blocked by an undecided twin has none. ``fresh``: re-read the record."""
     if not disposition.disposition_type:
         return False
     if disposition.material_lot_id:
         return True
-    part = disposition.part
-    if part is None:
+    if disposition.part_id is None:
         return False
-    if fresh:
-        part.refresh_from_db()
-    if part.part_status in status_meaning.AT_THE_CUSTOMER:
-        return True
-    waiting = (part.part_status == PartsStatus.QUARANTINED
-               and (disposition.step_id is None or part.step_id == disposition.step_id))
-    return not waiting
+    if fresh and disposition.pk:
+        from Tracker.models import QuarantineDisposition
+        return (QuarantineDisposition.objects  # tenant-safe: by pk of a scoped row
+                .filter(pk=disposition.pk, effect__isnull=False).exists())
+    return disposition.effect is not None

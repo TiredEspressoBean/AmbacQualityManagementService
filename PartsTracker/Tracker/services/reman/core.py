@@ -317,8 +317,8 @@ def stage_before(core: Core) -> str | None:
 
 
 def order_its_ending_closed(core):
-    """The core's work order when its ending closed it — the shared rule
-    (parts.order_its_ending_closed), read for the core's part. May raise ValueError."""
+    """The core's work order when it is closed, whoever closed it — the shared rule
+    (parts.order_its_ending_closed), read for the core's part."""
     from Tracker.services.mes.parts import order_its_ending_closed as for_part
     return for_part(core.part, label=core.core_number) if core.part_id else None
 
@@ -326,8 +326,8 @@ def order_its_ending_closed(core):
 def order_to_reopen(core, stage: str):
     """The work order to reopen when `core` goes back to `stage` — the one rule every
     path that puts a core back to work reads (reopen, a corrected decline, a component
-    removed from a finished unit: reman hunt round 3, 4/5). Back to a working stage: the
-    order its ending closed (order_its_ending_closed; may raise). Back to a stage that is
+    removed from a finished unit: reman hunt round 3, 4/5). Back to a working stage: its
+    order, when closed (order_its_ending_closed). Back to a stage that is
     itself an ending (REBUILT, REBUILT_TO_STOCK, DECLINED…): None — the order stays closed
     with its own completion, and nothing records it reopened."""
     from Tracker.services.reman.core_part import ENDED_STAGES
@@ -337,8 +337,8 @@ def order_to_reopen(core, stage: str):
 
 
 def reopen_order_with(core, wo, user, reason: str) -> None:
-    """Reopen `wo`, closed by `core`'s ending (order_its_ending_closed), recording who and
-    why. Reopen core and a corrected customer decline both use it (shop-floor close-out
+    """Reopen `wo`, closed (order_its_ending_closed), for `core` put back to work,
+    recording who and why. Reopen core and a corrected customer decline both use it (shop-floor close-out
     2026-12-09: the correction left the core in rebuild on a closed order). The shared
     rule: parts.reopen_order_closed_by."""
     from Tracker.services.mes.parts import reopen_order_closed_by

@@ -90,15 +90,17 @@ class CoreReopenTests(TenantTestCase):
         self.assertTrue(RecordEdit.objects.filter(object_id=self.wo.id, field_name="workorder_status",
                                                   new_value="IN_PROGRESS").exists())
 
-    def test_a_core_on_an_order_closed_otherwise_is_refused(self):
+    def test_a_core_on_an_order_closed_otherwise_reopens_it(self):
+        # Whoever closed it (user ruling 2026-12-16, B): it used to be refused.
         core = self._teardown(self._core(work_order=self.wo, number="CORE-R7"))
         other = self._core(number="CORE-R8")
         scrap_core(core, category="DAMAGED_AT_TEARDOWN")
         WorkOrder.objects.filter(pk=self.wo.pk).update(workorder_status="CANCELLED",
                                                        auto_closed_by=other.part)
         core.refresh_from_db()
-        with self.assertRaisesMessage(ValueError, "closed order"):
-            reopen_core(core, self.user_a, "mistake")
+        reopen_core(core, self.user_a, "mistake")
+        self.wo.refresh_from_db()
+        self.assertEqual(self.wo.workorder_status, "IN_PROGRESS")
 
     def test_only_a_qa_manager_reopens_through_the_api(self):
         from Tracker.presets import GROUP_PRESETS

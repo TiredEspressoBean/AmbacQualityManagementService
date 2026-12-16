@@ -692,7 +692,7 @@ class DemoQaWalkSeeder(BaseSeeder):
     def _rework(self, part, report, *, containment=None, notes=None):
         """The FAIL opened a disposition. Maria decides REWORK, which splits the part
         to the Rework step for re-inspection."""
-        from Tracker.services.qms.disposition import decide_disposition, route_part_to_rework_if_needed
+        from Tracker.services.qms.disposition import decide_disposition, route_after_decision
         from Tracker.services.qms.ncr import record_containment
         disposition = (QuarantineDisposition.objects
                        .filter(part=part, current_state__in=['OPEN', 'IN_PROGRESS'])
@@ -712,7 +712,7 @@ class DemoQaWalkSeeder(BaseSeeder):
         # Maria co-signs at Sarah's terminal: the decision is Maria's, the act Sarah's,
         # so the split (and the rework visit it assigns) is Sarah's — not left on Maria's
         # name, where Sarah's re-inspection would need a supervisor to reassign it.
-        route_part_to_rework_if_needed(disposition, self.sarah)
+        route_after_decision(disposition, self.sarah)
         part.refresh_from_db()
         return disposition
 

@@ -1202,10 +1202,22 @@ class QuarantineDisposition(SecureModel):
     # (services/qms/part_decisions; user ruling 2026-12-15).
     moot_under = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='mooted')
-    # The part's status when this decision ended it (scrap / return carried out): what a
-    # correction puts back — a finished unit back to stock or completed, untouched order;
-    # a unit in work back to held at its step (quality hunt 1 round 5, 2 and 10).
-    ended_from_status = models.CharField(max_length=50, blank=True, default='')
+    # What carrying this decision out actually did (services/qms/disposition — the effect
+    # record; quality hunt 1 round 6): for a part its kind (ENDED, ROUTED_TO_REWORK,
+    # RELEASED, NO_EFFECT), the status and step before and after, the order it closed or
+    # reopened, the rework count change; for a lot each piece of the delivery as it was.
+    # Null until carried out. A correction undoes exactly this, or refuses when the part
+    # has moved on from it. Replaces ended_from_status (0367), carried into it.
+    effect = models.JSONField(null=True, blank=True)
+
+    @property
+    def awaiting_rework(self) -> bool:
+        """A part's rework or repair not yet done: it closes itself when the reworked part
+        passes re-inspection (2e), not by hand (user ruling 2026-12-16). A rework recorded
+        on a part it couldn't act on (NO_EFFECT) closes as any record does."""
+        return bool(self.part_id and self.disposition_type in ('REWORK', 'REPAIR')
+                    and self.current_state != 'CLOSED'
+                    and (self.effect or {}).get('kind') != 'NO_EFFECT')
 
     # Rework tracking
     rework_attempt_at_step = models.IntegerField(default=1)
@@ -1340,6 +1352,8 @@ class QuarantineDisposition(SecureModel):
             return False
         if self.resolution_completed:  # Not already completed
             return False
+        if self.awaiting_rework:  # closes itself on re-inspection
+            return False
 
         # Check for pending 3D annotations
         has_pending, _ = self.has_pending_annotations()
@@ -1357,9 +1371,13 @@ class QuarantineDisposition(SecureModel):
                 and not (ncr.containment_action or '').strip()
                 and self.disposition_type != 'NOT_NONCONFORMANCE')
 
-    def get_completion_blockers(self):
-        """Get list of reasons why disposition cannot be completed"""
+    def get_completion_blockers(self, *, rework_verified: bool = False):
+        """Get list of reasons why disposition cannot be completed. ``rework_verified``:
+        the reworked part passed re-inspection (2e's close)."""
         blockers = []
+        if self.awaiting_rework and not rework_verified:
+            blockers.append("A rework or repair closes itself when the reworked part passes "
+                            "re-inspection; to change course, Correct decision")
 
         if not self.disposition_type:
             blockers.append("No disposition decision selected")

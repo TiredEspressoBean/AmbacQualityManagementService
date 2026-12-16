@@ -869,7 +869,8 @@ def todo(ncr) -> dict:
         'containment_needed': (open_ and ncr.severity in ('CRITICAL', 'MAJOR')
                                and not ncr.containment_completed_at and bool(live)),
         'capa_decision_needed': open_ and ncr.capa_decision is None and ncr.combined_into_id is None,
-        'decided_to_close': sum(1 for d in live if is_decided(d)) if open_ else 0,
+        # A rework not yet done closes itself on re-inspection: not offered (12/16).
+        'decided_to_close': sum(1 for d in live if is_decided(d) and not d.awaiting_rework) if open_ else 0,
         # A part held at MRB (a visit cap or failed check sent it there).
         'at_mrb': any(d.escalated_from_step_id for d in live),
     }
@@ -880,15 +881,22 @@ def close_decided(ncr, user) -> list:
     """Close every decision under the NCR that's decided and not yet closed, through the
     same completion check as closing one. All or nothing: if any can't close, none does,
     and the refusal names each one's blockers — the list of what's left to do, rather
-    than an NCR half closed (user go 2026-11-18)."""
+    than an NCR half closed (user go 2026-11-18). A rework or repair not yet done isn't
+    one of them: it closes itself when the reworked part passes re-inspection (user
+    ruling 2026-12-16)."""
     from Tracker.services.qms.disposition import complete_disposition_resolution
     if ncr.state != 'OPEN':
         raise ValueError(f"{ncr.ncr_number} is closed.")
-    ready = [d for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
-                         .filter(ncr=ncr, archived=False).exclude(current_state='CLOSED')
-                         .select_related('part', 'material_lot').order_by('disposition_number'))
-             if is_decided(d)]
+    decided = [d for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
+                           .filter(ncr=ncr, archived=False).exclude(current_state='CLOSED')
+                           .select_related('part', 'material_lot').order_by('disposition_number'))
+               if is_decided(d)]
+    ready = [d for d in decided if not d.awaiting_rework]
     if not ready:
+        if decided:
+            raise ValueError(f"What's decided on {ncr.ncr_number} is rework or repair, which "
+                             "closes itself when the reworked part passes re-inspection; to "
+                             "change course, Correct decision.")
         raise ValueError(f"Nothing on {ncr.ncr_number} is decided and waiting to close.")
     blocked = []
     for d in ready:

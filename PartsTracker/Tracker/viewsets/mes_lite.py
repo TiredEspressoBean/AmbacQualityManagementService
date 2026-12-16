@@ -1153,7 +1153,7 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
                     # there first. Rework that comes FROM a disposition doesn't come
                     # through here (route_part_to_rework_if_needed calls the service).
                     from Tracker.services.qms.disposition import record_operator_rework
-                    record_operator_rework(part, request.user, notes)
+                    operator_rework = record_operator_rework(part, request.user, notes)
                 result = split_part_from_lot(
                     part=part,
                     reason=reason,
@@ -1161,6 +1161,9 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
                     rework_target_step=target_step,
                     notes=notes,
                 )
+                if reason == "rework":
+                    from Tracker.services.qms.disposition import note_moved
+                    note_moved(operator_rework)   # its effect: where the split left it
         except ValidationError as e:
             msg = "; ".join(e.messages) if getattr(e, "messages", None) else str(e)
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)

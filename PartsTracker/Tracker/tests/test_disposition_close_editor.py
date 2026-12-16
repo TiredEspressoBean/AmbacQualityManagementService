@@ -47,10 +47,11 @@ class DispositionEditorCloseTests(TenantTestCase):
         self.authenticate_as(self.user, self.tenant)
 
     def _disposition(self, **overrides):
-        # Type set → save() auto-transitions OPEN -> IN_PROGRESS.
+        # Type set → save() auto-transitions OPEN -> IN_PROGRESS. Scrap, not rework: an
+        # undone rework closes itself on re-inspection, never by hand (ruling 2026-12-16).
         defaults = dict(
             tenant=self.tenant, part=self.part, step=self.step,
-            disposition_type="REWORK", severity="MAJOR",
+            disposition_type="SCRAP", severity="MAJOR",
             description="editor close test",
         )
         defaults.update(overrides)

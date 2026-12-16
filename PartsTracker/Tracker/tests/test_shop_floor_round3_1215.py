@@ -92,11 +92,12 @@ class SplitsTests(_R3):
                              part_ids=[live.pk])
 
 
-# --- 5: a short-closed order isn't "closed by this core's ending" ---------------------------
+# --- 5: a short-closed order is reopened for a unit put back to work -------------------------
+# Superseded by the 12/16 ruling (B: whoever closed it); it used to stay closed.
 
 class ShortClosedOrderTests(_R3):
 
-    def test_reopening_a_core_doesnt_reopen_a_short_closed_order(self):
+    def test_reopening_a_core_finds_its_short_closed_order(self):
         from datetime import date
         from Tracker.models import WorkOrder
         from Tracker.services.reman.core import order_its_ending_closed
@@ -110,8 +111,7 @@ class ShortClosedOrderTests(_R3):
         WorkOrder.objects.filter(pk=wo.pk).update(
             workorder_status=WorkOrderStatus.COMPLETED, short_closed=True, auto_closed_by=core.part)
         core.part.refresh_from_db()
-        with self.assertRaises(ValueError):
-            order_its_ending_closed(core)
+        self.assertEqual(order_its_ending_closed(core).pk, wo.pk)
 
 
 # --- 7: the sampling gate waits for a decided report ----------------------------------------

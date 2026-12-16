@@ -280,43 +280,74 @@ def recheck_work_order_completion(wo) -> None:
 
 
 def order_its_ending_closed(part, *, label: str | None = None):
-    """`part`'s work order when it is closed and THIS unit's ending closed it (its last
-    unit, scrapped, returned or declined by mistake): the same mistake, so putting the
-    unit back to work reopens it. None when the order is open (or there is none). The
-    one rule every "put a record back to work" path reads: a reopened core, a re-decided
-    scrap or return-to-supplier (quality round 3, 1).
-
-    Raises:
-        ValueError: the order was closed for another reason (or short-closed on purpose)
-            — a unit put back to work on it would be work nothing can pick up.
-    """
+    """`part`'s work order when it is closed (completed or cancelled), whoever closed it —
+    this unit's ending, another unit's, a short-close: a unit put back to work on a closed
+    order is work nothing can pick up, so putting it back reopens the order (user ruling
+    2026-12-16, B; it used to be refused unless this unit's ending closed it). None when
+    the order is open (or there is none). The one rule every "put a record back to work"
+    path reads: a reopened core, a corrected decision, rework of a finished unit (D)."""
     wo = part.work_order if part is not None and part.work_order_id else None
     if wo is None or wo.workorder_status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
         return None
-    # A short-closed order was closed on purpose, by a person, whatever stamped it.
-    if wo.auto_closed_by_id != part.id or wo.short_closed:
-        raise ValueError(
-            f"{label or part.ERP_id}'s work order {wo.ERP_id} is "
-            f"{wo.get_workorder_status_display().lower()}; it can't be put back to work "
-            "on a closed order.")
     return wo
 
 
-def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = None) -> None:
-    """Reopen `wo`, closed by `part`'s ending (order_its_ending_closed), recording who and
-    why as an edit of its status."""
+def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = None) -> dict:
+    """Reopen `wo` (order_its_ending_closed) for `part`, put back to work, recording who
+    and why as an edit of its status. A short-closed order is reopened the way a mistaken
+    short-close is (work_order.reopen_short_closed): the quantity the close gave back to its
+    order line is taken back, so the shortfall isn't planned twice — once on the line, once
+    on this order (shop-floor round 3, #5). Returns what the order was, for restore_order
+    to put back."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit, WorkOrder
+    was = {'id': str(wo.id), 'status': wo.workorder_status,
+           'true_completion': wo.true_completion.isoformat() if wo.true_completion else None,
+           'auto_closed_by': str(wo.auto_closed_by_id) if wo.auto_closed_by_id else None,
+           'short_closed': bool(wo.short_closed),
+           'short_close_returned_quantity': wo.short_close_returned_quantity}
+    if wo.short_closed:
+        from Tracker.services.mes.work_order import reopen_short_closed
+        reopen_short_closed(wo, user=user, reason=f"Reopened with {label or part.ERP_id}, put "
+                                                  f"back to work: {reason}")
+        WorkOrder.objects.filter(pk=wo.pk).update(auto_closed_by=None)  # tenant-safe: by pk
+        wo.refresh_from_db()
+        part.work_order = wo
+        return was
     RecordEdit.objects.create(
         tenant=wo.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
         object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
         new_value=WorkOrderStatus.IN_PROGRESS, edited_by=user,
-        reason=f"Reopened with {label or part.ERP_id}, whose ending had closed it: {reason}")
+        reason=f"Reopened with {label or part.ERP_id}, put back to work: {reason}")
     wo.workorder_status = WorkOrderStatus.IN_PROGRESS
     wo.true_completion = None
     wo.auto_closed_by = None
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
     part.work_order = wo  # the part's cached order is the reopened one
+    return was
+
+
+def restore_order(was: dict, user, reason: str) -> None:
+    """Put back an order reopen_order_closed_by reopened (`was`, what it returned) — a
+    corrected rework decision undoing its reopen. Left alone if anything has closed or
+    changed it since. Recorded as an edit of its status."""
+    from django.contrib.contenttypes.models import ContentType
+    from django.utils.dateparse import parse_date
+    from Tracker.models import RecordEdit, WorkOrder
+    wo = WorkOrder.objects.filter(pk=was['id']).first()  # tenant-safe: .objects auto-scopes
+    if wo is None or wo.workorder_status != WorkOrderStatus.IN_PROGRESS:
+        return
+    RecordEdit.objects.create(
+        tenant=wo.tenant, content_type=ContentType.objects.get_for_model(WorkOrder),
+        object_id=wo.id, field_name='workorder_status', old_value=wo.workorder_status,
+        new_value=was['status'], edited_by=user, reason=f"Closed again as it was: {reason}")
+    wo.workorder_status = was['status']
+    wo.true_completion = parse_date(was['true_completion']) if was.get('true_completion') else None
+    wo.auto_closed_by_id = was.get('auto_closed_by')
+    wo.short_closed = bool(was.get('short_closed'))
+    wo.short_close_returned_quantity = was.get('short_close_returned_quantity') or 0
+    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by', 'short_closed',
+                           'short_close_returned_quantity'])
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:
@@ -877,7 +908,7 @@ def _close_open_rework_disposition(part, operator) -> None:
     if disp is None:
         return
     try:
-        complete_disposition_resolution(disp, operator)
+        complete_disposition_resolution(disp, operator, rework_verified=True)
     except Exception:
         logger.warning(
             "Could not auto-close rework disposition %s for part %s (left open).",

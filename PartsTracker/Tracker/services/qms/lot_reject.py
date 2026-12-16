@@ -348,6 +348,11 @@ def apply_disposition_to_lot(disposition) -> None:
     if lot is None or not disposition.disposition_type:
         return
     lot.refresh_from_db()
+    if disposition.is_decided and disposition.effect is None:
+        # The effect record (quality hunt 1 round 6, E1): every piece of the delivery the
+        # decision carries, as it stands — what a correction puts back, piece by piece.
+        from Tracker.services.qms.disposition import _keep_over
+        _keep_over(disposition, {'kind': 'LOT', 'pieces': inventory.delivery_record(lot)})
     if is_whole_lot_request_open(lot):
         # Deciding a whole-lot request's disposition IS deciding the request: what
         # confirming it does, not a lot left held with its inspection open (round 3, 5).

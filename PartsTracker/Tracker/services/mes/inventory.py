@@ -83,6 +83,31 @@ def empty_delivery(lot, transition):
     return held
 
 
+def delivery_record(lot) -> list:
+    """Each piece of the delivery ``lot`` heads, as it stands — {id, qty, follows} — for
+    restore_delivery to put back (a lot decision's effect record)."""
+    return [{'id': str(p.pk), 'qty': str(p.quantity_remaining), 'follows': bool(p.follows_parent)}
+            for p in _delivery_pieces(lot)]
+
+
+def restore_delivery(pieces) -> None:
+    """empty_delivery's counterpart: a corrected lot decision puts each piece of the
+    delivery back as the decision found it (delivery_record) — REJECTED, its own quantity,
+    following its parent again — so the corrected decision carries the same delivery
+    (quality hunt 1 round 6, E1). The head alone came back before, its pieces left
+    scrapped or accepted."""
+    from Tracker.models import MaterialLot
+    with transaction.atomic():
+        for p in pieces:
+            locked = MaterialLot.objects.select_for_update().get(pk=p['id'])  # tenant-safe: .objects auto-scopes
+            if locked.status not in ("ACCEPTED", "SCRAPPED", "REJECTED"):
+                raise ValueError(f"Lot {locked.lot_number} is {locked.status}; it can't be put back.")
+            locked.status = "REJECTED"
+            locked.quantity_remaining = Decimal(p['qty'])
+            locked.follows_parent = bool(p.get('follows'))
+            locked.save(update_fields=["status", "quantity_remaining", "follows_parent", "updated_at"])
+
+
 def _transition(lot, *, allowed_from, to):
     """Lock ``lot``, assert its status is in ``allowed_from``, set it to ``to`` — and
     take every piece still following it along (``FOLLOW_FROM``)."""
