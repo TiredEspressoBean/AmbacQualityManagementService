@@ -250,8 +250,7 @@ def clone_current_documents(*, source, target):
         is_current_version=True,
     )
 
-    cloned = []
-    for doc in source_docs:
+    def _clone(doc, **overrides):
         clone_data = {
             f.name: getattr(doc, f.name)
             for f in Documents._meta.fields
@@ -263,13 +262,31 @@ def clone_current_documents(*, source, target):
             # request behind it and was stranded. The new version's copy is a draft, to
             # be submitted for it (change-control hunt round 2, K5).
             clone_data['status'] = 'DRAFT'
+        clone_data.update(overrides)
         # tenant-safe: clone_data carries the tenant FK from the source doc.
         clone = Documents.objects.create(**clone_data)
         # Carry the source doc's secondary links onto the clone so the new
         # parent version starts with the same association set as the primary
         # GFK already does.
         clone_document_links(source_document=doc, target_document=clone)
-        cloned.append(clone)
+        return clone
+
+    cloned = []
+    for doc in source_docs:
+        # A draft or in-review current revision: the revision in force (released) behind
+        # it comes too, as the clone's predecessor — cloned alone, the new process version
+        # had no released document at all (change-control round 5, 11).
+        released = None
+        if doc.status in ('DRAFT', 'UNDER_REVIEW'):
+            prior, seen = doc.previous_version, set()
+            while prior is not None and prior.pk not in seen:
+                seen.add(prior.pk)
+                if prior.status == 'RELEASED' and not prior.archived:
+                    released = _clone(prior, is_current_version=False)
+                    cloned.append(released)
+                    break
+                prior = prior.previous_version
+        cloned.append(_clone(doc, **({'previous_version': released} if released else {})))
     return cloned
 
 

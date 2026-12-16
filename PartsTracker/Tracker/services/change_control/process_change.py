@@ -527,7 +527,11 @@ def author_pco(
     Raises:
         ValueError: PCO is not in DRAFT.
     """
-    if pco.status != ProcessChangeOrder.Status.DRAFT:
+    # REGULATED: an approved order not yet implemented may be edited too — the edit sends
+    # it back for review (change-control round 5, 1). SIMPLIFIED approves at creation.
+    late_edit = (pco.status == ProcessChangeOrder.Status.APPROVED
+                 and resolve_change_control_mode(pco.tenant) == ChangeControlMode.REGULATED)
+    if pco.status != ProcessChangeOrder.Status.DRAFT and not late_edit:
         raise ValueError(
             f"Cannot author PCO with status {pco.status}. Must be DRAFT."
         )
@@ -542,6 +546,13 @@ def author_pco(
         update_fields.append('effective_date')
 
     pco.save(update_fields=update_fields)
+    # The plan is what the order's approval covers too: edited while its approval is
+    # pending, the approvals are withdrawn (REGULATED; change-control round 5, 1).
+    if pco.draft_process_version_id and (implementation_plan is not None or effective_date is not None):
+        from Tracker.services.change_control.draft_refresh import refresh_change_order
+        what = " and ".join(w for w, v in (("its implementation plan", implementation_plan),
+                                           ("its effective date", effective_date)) if v is not None)
+        refresh_change_order(pco.draft_process_version_id, user=user, plan_edited=what)
     return pco
 
 
@@ -573,10 +584,9 @@ def approve_pco(
     The PCO does not transition until the ApprovalRequest is fully
     signed; the final transition runs through `mark_pco_approved`.
 
-    Separation of duties: the PCO author cannot also be the approver.
-    The check is enforced at signature collection time on the
-    ApprovalRequest, but we also block the request creation here if
-    the same user is attempting to approve their own PCO.
+    The two-person rule (user ruling 2026-12-16, REGULATED mode): the author may sign, but
+    the order is approved only with an approval from someone else (two_person_refusal,
+    read when the request completes).
 
     Raises:
         ValueError: PCO is not in DRAFT, the PCO_APPROVAL template is
@@ -608,6 +618,12 @@ def approve_pco(
             "Please configure approval templates."
         )
 
+    # What this approval covers: the draft as it stands now (approved_diff). A later edit
+    # that moves it withdraws the approvals (draft_refresh.refresh_change_order).
+    if pco.draft_process_version_id is not None:
+        from Tracker.services.change_control.diff import compute_process_diff
+        pco.approved_diff = compute_process_diff(pco.request.target_process, pco.draft_process_version)
+        pco.save(update_fields=['approved_diff', 'updated_at'])
     return ApprovalRequest.create_from_template(
         content_object=pco,
         template=template,
@@ -624,19 +640,46 @@ def pco_author_id(pco: ProcessChangeOrder):
     return pco.authored_by_id or pcr.submitted_by_id or pcr.created_by_id
 
 
+def two_person_refusal(pco: ProcessChangeOrder, approval_request=None, user=None) -> str | None:
+    """The two-person rule for a change order (user ruling 2026-12-16): its author may be
+    an approver, but it is approved only if at least one approval comes from someone else,
+    whatever the signing order. Replaces the final-approver check, which refused an order
+    the author happened to sign first and passed one only the author had signed last.
+    ``approval_request``: the order's request (its APPROVED answers count); without one,
+    the one approving ``user``.
+
+    REGULATED mode only: in SIMPLIFIED the author may approve their own order alone, as
+    with a simplified PCR (user ruling 2026-12-16)."""
+    from Tracker.models import ApprovalDecision
+    if resolve_change_control_mode(pco.tenant) != ChangeControlMode.REGULATED:
+        return None
+    author = pco_author_id(pco)
+    if author is None:
+        return None
+    if approval_request is not None:
+        approvers = set(approval_request.responses.filter(decision=ApprovalDecision.APPROVED)
+                        .values_list('approver_id', flat=True))
+    else:
+        approvers = {getattr(user, 'id', None)} - {None}
+    if not approvers - {author}:
+        return ("Two-person rule: the order needs an approval from someone other than its "
+                "author.")
+    return None
+
+
 def mark_pco_approved(
     pco: ProcessChangeOrder,
     *,
     user,
+    approval_request=None,
 ) -> ProcessChangeOrder:
     """Transition a DRAFT PCO to APPROVED.
 
-    Called when the PCO's ApprovalRequest is fully approved
-    (REGULATED mode). Separation-of-duties: the approver `user` must
-    not be the order's author (`pco_author`).
+    Called when the PCO's ApprovalRequest is fully approved (REGULATED mode), with that
+    request: the two-person rule reads its approvals (two_person_refusal).
 
     Raises:
-        ValueError: PCO not in DRAFT, or separation-of-duties violated.
+        ValueError: PCO not in DRAFT, or the two-person rule unmet.
     """
     if pco.status != ProcessChangeOrder.Status.DRAFT:
         raise ValueError(
@@ -644,10 +687,9 @@ def mark_pco_approved(
         )
     assert_request_approved(pco)
 
-    if user is not None and pco_author_id(pco) == getattr(user, 'id', None):
-        raise ValueError(
-            "Separation of duties: the PCO author cannot also be the approver."
-        )
+    refusal = two_person_refusal(pco, approval_request, user)
+    if refusal:
+        raise ValueError(refusal)
 
     pco.status = ProcessChangeOrder.Status.APPROVED
     pco.approved_at = timezone.now()
@@ -708,6 +750,13 @@ def implement_pco(
     stale = pcr_out_of_date(pcr)
     if stale:
         raise PcrOutOfDate(stale)
+    # REGULATED: the draft must still be what the order's approval covered — edited since,
+    # it goes back for review (change-control round 5, 1).
+    if mode == ChangeControlMode.REGULATED and pco.approved_diff is not None:
+        from Tracker.services.change_control.draft_refresh import changed_since_approval
+        if changed_since_approval(pcr.target_process, pco.draft_process_version, pco.approved_diff) is not None:
+            raise ValueError(f"{pco.artifact_number}'s draft has changed since the order was "
+                             "approved; it goes back for approval on the change as it stands.")
 
     if migration_disposition not in ProcessChangeMigrationDisposition.values:
         raise ValueError(

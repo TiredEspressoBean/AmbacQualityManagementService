@@ -149,6 +149,13 @@ def pending_users(request) -> list:
     members = _members(st.group_ids)
     for gid in _unclaimed_groups(st, members):
         ids |= {u for u in members.get(gid, set()) if not _named_elsewhere(request, u, st.order)}
+    # Not the requester where they may not decide it: they were notified about their own
+    # request (change-control round 5, 5).
+    requester = request.requested_by
+    if requester is not None and requester.pk in ids:
+        from Tracker.services.core.approval import self_approval_permitted
+        if not self_approval_permitted(request, requester):
+            ids.discard(requester.pk)
     # Working staff only (tenant_membership.active_staff): a suspended member isn't
     # waited on (change-control hunt round 2, K3 sibling).
     from Tracker.services.core.tenant_membership import active_staff
@@ -289,9 +296,11 @@ def describe(request) -> list[dict]:
                          # "B — on behalf of A", with why (a delegated seat).
                          'on_behalf_of': hand.get('on_behalf_of'),
                          'delegation_reason': hand.get('reason')})
-        present = set(st.user_ids)
+        # The coverage rule open_stage reads (_unclaimed_groups, bound seats included): the
+        # card said COVERED where the stage still waited (change-control round 5, 8).
+        uncovered = set(_unclaimed_groups(st, members))
         for gid in st.group_ids:
-            covered_by = (members.get(gid, set()) & present) or gid in st.covered_ids
+            covered_by = gid not in uncovered
             rows.append({'kind': 'group', 'id': str(gid),
                          'name': groups[gid].name if gid in groups else str(gid),
                          'status': 'COVERED' if covered_by else unanswered, 'for_group': None,

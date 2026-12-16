@@ -615,7 +615,9 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                 )
 
         try:
-            mark_pco_approved(pco, user=request.user)
+            mark_pco_approved(pco, user=request.user,
+                              approval_request=_latest_approval_request_for(pco)
+                              if _resolve_mode(request) == ChangeControlMode.REGULATED else None)
         except ValueError as exc:
             return _bad_request(exc)
         pco.refresh_from_db()

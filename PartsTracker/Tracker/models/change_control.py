@@ -501,6 +501,10 @@ class ProcessChangeOrder(BaseChangeOrder):
         on_delete=models.PROTECT,
         related_name='order',
     )
+    # The draft's diff when the order was sent for approval: what its approval covers. A
+    # later edit that moves it withdraws the approvals (REGULATED; change-control round 5,
+    # 1) and implementation refuses a draft that no longer matches it.
+    approved_diff = models.JSONField(null=True, blank=True)
     # Who wrote the implementation plan (author_pco) — the order's author, whom
     # separation of duties keeps off its approval. `created_by` is whoever's approval
     # created the order, on the signature path the request's first approver

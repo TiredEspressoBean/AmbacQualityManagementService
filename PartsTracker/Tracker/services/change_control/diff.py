@@ -350,9 +350,19 @@ _SAMPLING_DIFF_FIELDS = ("aql", "inspection_level", "severity", "strategy",
                          "gate_approval_template_id")
 
 
+def _sampling_value(rs, field):
+    """A plan field as the diff compares it. The variables characteristic by its label —
+    its stable key — not its row id: a re-forked step clones its definitions, and the id
+    showed a sampling change that wasn't one (change-control round 5, 7)."""
+    if field == "variables_characteristic_id":
+        char = rs.variables_characteristic if rs.variables_characteristic_id else None
+        return char.label if char is not None else None
+    return _jsonable(getattr(rs, field))
+
+
 def _sampling_text(rs) -> str:
     rules = ", ".join(f"{r.rule_type}={r.value}" for r in rs.rules.filter(archived=False).order_by("order"))
-    plan = ", ".join(f"{f.removesuffix('_id')}={_jsonable(getattr(rs, f))}"
+    plan = ", ".join(f"{f.removesuffix('_id')}={_sampling_value(rs, f)}"
                      for f in _SAMPLING_DIFF_FIELDS if getattr(rs, f) not in (None, "", []))
     fallback = f"; fallback: {_sampling_text(rs.fallback_ruleset)}" if rs.fallback_ruleset_id else ""
     return f"rules [{rules}]" + (f"; {plan}" if plan else "") + fallback
@@ -381,7 +391,9 @@ def _diff_attached(a, b) -> Dict[str, Dict[str, Any]]:
     """What hangs off two versions of a step besides its fields: its measurement
     definitions (round 4, 3a), its training, and its times."""
     def defs(step):
-        return step.measurement_definitions.filter(archived=False)
+        # The current version only: a rename or new tolerance is one change, not an old
+        # row and a new one (change-control round 5, 10).
+        return step.measurement_definitions.filter(archived=False, is_current_version=True)
 
     def timing(step):
         # No row raises RelatedObjectDoesNotExist, an AttributeError: getattr's default.

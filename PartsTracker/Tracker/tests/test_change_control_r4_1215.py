@@ -47,12 +47,16 @@ class ExactSeatTests(r3.DelegationTests):
             self._delegate(req, self.bob, self.alice, reason="Back to you")
 
     def test_an_optional_seat_stays_optional(self):                                     # 2d
+        # Since round 5, 3: a group-only member whose group is already covered (Carol,
+        # named, is in QA) holds no live seat — nothing is added; Carol's answer decides.
+        from django.core.exceptions import PermissionDenied
         from Tracker.models import ApproverAssignment
         from Tracker.services.core.approval import submit_approval_response
         req = self._request()
         ApproverAssignment.objects.create(approval_request=req, user=self.carol, is_required=True)
-        self._delegate(req, self.alice, self.bob)   # a group-only member of a parallel request
-        self.assertFalse(ApproverAssignment.objects.get(approval_request=req, user=self.bob).is_required)
+        with self.assertRaises(PermissionDenied):
+            self._delegate(req, self.alice, self.bob)   # a group-only member of a parallel request
+        self.assertFalse(ApproverAssignment.objects.filter(approval_request=req, user=self.bob).exists())
         submit_approval_response(req, self.carol, 'APPROVED', comments="ok")
         self.assertEqual(self._status(req), 'APPROVED')
 
@@ -241,7 +245,7 @@ class EmptyChangeAndSeparationTests(cc.RegulatedModeEndToEndTestCase):
     def test_the_orders_author_is_kept_off_its_approval(self):                           # 7
         from Tracker.services.change_control.process_change import mark_pco_approved
         pco = self._order()
-        with self.assertRaisesMessage(ValueError, "Separation of duties"):
+        with self.assertRaisesMessage(ValueError, "Two-person rule"):
             mark_pco_approved(pco, user=self.user_a)
 
     def test_the_requests_approver_may_approve_the_order(self):                          # 7

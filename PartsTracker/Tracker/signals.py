@@ -189,14 +189,9 @@ def update_approval_status_on_response(sender, instance, created, **kwargs):
     if created:
         approval_request = instance.approval_request
         approval_request.update_status()
-
-        # For sequential approvals, notify the next approver if still pending
-        from .models import SequenceTypes, ApprovalDecision
-        if (approval_request.sequence_type == SequenceTypes.SEQUENTIAL and
-            instance.decision == ApprovalDecision.APPROVED and
-            approval_request.status == 'PENDING'):
-            # Notify the next approver in sequence
-            approval_request.notify_approvers()
+        # Who to tell next is submit_approval_response's: the next stage, once, when it
+        # opens. Re-notifying here told the rest of an open stage again on every approval
+        # (change-control round 5, 5).
 
 
 @receiver(post_save, sender=ApprovalRequest)
@@ -716,13 +711,19 @@ def _refresh_drafts_for_step(step_id):
 
 
 def _refresh_draft(process_id):
-    from Tracker.models import ProcessChangeRequest
-    from Tracker.services.change_control.draft_refresh import schedule_refresh
+    from Tracker.services.change_control.draft_refresh import draft_in_a_round, schedule_refresh
     from Tracker.services.core.request_user import current_user
-    if ProcessChangeRequest.objects.filter(  # tenant-safe: .objects auto-scopes
-            draft_process_version_id=process_id,
-            status__in=('SUBMITTED', 'UNDER_REVIEW')).exists():
+    if draft_in_a_round(process_id):
         schedule_refresh([process_id], user=current_user())
+
+
+@receiver(post_save, sender='Tracker.Processes')
+def refresh_draft_on_process_change(sender, instance, created, **kwargs):
+    """The draft process's own fields — name, category, scrap rate, remanufactured — are
+    change content too (change-control round 5, 1). Only a draft in a round is looked at;
+    the refresh compares the diff, so a save that moves nothing withdraws nothing."""
+    if not created and instance.status == 'DRAFT':
+        _refresh_draft(instance.id)
 
 
 @receiver([post_save, post_delete], sender='Tracker.ProcessStep')

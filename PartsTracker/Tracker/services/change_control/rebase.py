@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from django.db import transaction
 
-from Tracker.models import Processes, ProcessChangeRequest, ProcessStatus
+from Tracker.models import Processes, ProcessChangeRequest
 
 OUT_OF_DATE = "The routing changed since this was proposed — bring the change up to date."
 
@@ -68,9 +68,13 @@ def find_current_approved(baseline_process: Processes) -> Processes:
     # work orders, never the line's live spec — excluded outright rather than left to
     # the is_current preference, or a later permanent PCR could build on it and make
     # the deviation permanent.
+    # In force: approved OR deprecated (Processes.IN_FORCE_STATUSES, the rule version
+    # history reads) — a successor implemented then deprecated is still the line's last
+    # in-force version, so an older change can't silently drop its content (change-
+    # control round 5, 6).
     approved = [
         p for p in chain
-        if p.status == ProcessStatus.APPROVED and not p.archived
+        if p.status in Processes.IN_FORCE_STATUSES and not p.archived
         and not getattr(p, 'is_temporary', False)
     ]
     if not approved:

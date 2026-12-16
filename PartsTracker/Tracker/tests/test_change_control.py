@@ -847,13 +847,18 @@ class PcoLifecycleTestCase(TenantTestCase):
             approve_pco(pco, user=self.user_b)
 
     def test_mark_pco_approved_separation_of_duties(self):
+        # The two-person rule reads the tenant's mode (REGULATED only; ruling 2026-12-16).
+        from Tracker.models import Tenant
+        Tenant.objects.filter(pk=self.tenant_a.pk).update(
+            change_control_mode=Tenant.ChangeControlMode.REGULATED)
         pco = approve_pcr(
             self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
         )
-        # user_a created the PCO; cannot also approve it.
+        pco.tenant.refresh_from_db()
+        # user_a created the PCO; their approval alone doesn't approve it.
         with self.assertRaises(ValueError) as ctx:
             mark_pco_approved(pco, user=self.user_a)
-        self.assertIn('Separation of duties', str(ctx.exception))
+        self.assertIn('Two-person rule', str(ctx.exception))
 
     def test_mark_pco_approved_different_user_succeeds(self):
         pco = approve_pcr(

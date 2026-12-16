@@ -329,7 +329,8 @@ class Processes(SecureModel):
     # Which versions of a line are in force, for SecureModel.get_version_history: an
     # approved (or deprecated) routing — never an open draft, which carries
     # is_current_version beside the baseline so sibling changes can fork.
-    VERSION_IN_FORCE = models.Q(status__in=('APPROVED', 'DEPRECATED'))
+    IN_FORCE_STATUSES = ('APPROVED', 'DEPRECATED')
+    VERSION_IN_FORCE = models.Q(status__in=IN_FORCE_STATUSES)
 
     documents = GenericRelation('Tracker.Documents')
     """Optional Document related to this type of process"""

@@ -111,6 +111,11 @@ def approve_process(process: Processes, user=None, *, temporary_until=None) -> P
     """
     if process.status not in (ProcessStatus.DRAFT, ProcessStatus.PENDING_APPROVAL):
         raise ValueError("Only draft or pending processes can be approved.")
+    if process.archived:
+        # A dead draft (its change rejected, cancelled, or replaced by a bring-up):
+        # orphaned by a bring-up it escaped _refuse_change_request_draft and could be
+        # approved (change-control round 5, 9).
+        raise ValueError("This draft has been archived; it can't be approved.")
 
     if process.process_steps.count() == 0:
         raise ValueError("Cannot approve process with no steps.")
@@ -200,6 +205,19 @@ def approve_process_directly(process: Processes, user) -> Processes:
         ChangeControlMode, resolve_change_control_mode,
     )
     _refuse_change_request_draft(process)
+    if process.status == ProcessStatus.PENDING_APPROVAL:
+        # Submitted for approval: approved there, through its request's cascade —
+        # approving it directly left the request open over an approved routing
+        # (change-control round 5, 9).
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.models import ApprovalRequest
+        open_request = (ApprovalRequest.objects  # tenant-safe: keyed to one scoped process
+                        .filter(content_type=ContentType.objects.get_for_model(Processes),
+                                object_id=str(process.pk), status='PENDING', archived=False)
+                        .first())
+        if open_request is not None:
+            raise ValueError(f"This routing is awaiting approval ({open_request.approval_number}); "
+                             "it is approved there, or withdraw the request first.")
     if resolve_change_control_mode(process.tenant) == ChangeControlMode.REGULATED:
         raise ValueError(
             "Change control is Regulated: submit the routing for approval. Someone "

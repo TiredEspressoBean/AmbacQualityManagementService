@@ -119,9 +119,13 @@ LINKS = {
     'QualityReports.variables_characteristic': STAYS,
     'SPCBaseline.measurement_definition': STAYS,   # a new tolerance needs a new baseline
     'SamplingRuleSet.variables_characteristic': FOLLOWS,
-    'StepEdge.condition_measurement': MANAGED,
+    # A definition belongs to one step version: its edit (a rename, a new tolerance) is
+    # the same measurement, so the step's own requirements and decision edges follow it.
+    # Left on the old row, the step asked for — and decided on — the superseded spec
+    # (change-control round 5, 10). A step fork re-points its copies separately.
+    'StepEdge.condition_measurement': FOLLOWS,
     'StepExecutionMeasurement.measurement_definition': STAYS,
-    'StepMeasurementRequirement.measurement': MANAGED,
+    'StepMeasurementRequirement.measurement': FOLLOWS,
     'Steps.required_measurements': MANAGED,
 
     # --- MilestoneTemplate (composite) -------------------------------------------------

@@ -360,6 +360,10 @@ def _fork_with_change(version, draft, pcr, *, user):
                 pre_approved=e.pre_approved, tech_continuity=e.tech_continuity,
                 max_minutes=e.max_minutes, condition_measurement=e.condition_measurement,
                 condition_operator=e.condition_operator, condition_value=e.condition_value)
+    # Kept edges whose from-step was swapped still decided on the old step's
+    # definition (change-control round 5, 12): the one re-point a step fork uses too.
+    from Tracker.services.mes.steps import repoint_edge_measurements
+    repoint_edge_measurements(fork)
     return fork
 
 

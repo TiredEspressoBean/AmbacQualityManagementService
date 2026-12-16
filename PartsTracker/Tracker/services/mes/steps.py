@@ -333,8 +333,33 @@ def create_new_step_version(
             StepEdge.objects.filter(
                 process=process, to_step=step,
             ).update(to_step=new_version)
+            repoint_edge_measurements(process)
 
     return new_version
+
+
+def repoint_edge_measurements(process) -> int:
+    """Re-point every MEASUREMENT decision edge of `process` whose condition measurement
+    isn't its from-step's own to the from-step's current definition of the same label —
+    the one helper a step fork and a deviation fork call. Forked, the step has new
+    definitions, and the edge kept deciding on the old step's (change-control round 5,
+    12). Returns how many edges moved."""
+    from Tracker.models import StepEdge
+    from Tracker.models.mes_lite import MeasurementDefinition
+    moved = 0
+    for edge in (StepEdge.objects  # tenant-safe: edges of one in-tenant process
+                 .filter(process=process, condition_measurement__isnull=False)
+                 .select_related('condition_measurement')):
+        current = edge.condition_measurement
+        if current.step_id == edge.from_step_id:
+            continue
+        match = (MeasurementDefinition.objects  # tenant-safe: definitions of one in-tenant step
+                 .filter(step_id=edge.from_step_id, label=current.label, archived=False,
+                         is_current_version=True).first())
+        if match is not None:
+            StepEdge.objects.filter(pk=edge.pk).update(condition_measurement=match)  # tenant-safe: one edge
+            moved += 1
+    return moved
 
 
 def apply_step_sampling_rules_update(

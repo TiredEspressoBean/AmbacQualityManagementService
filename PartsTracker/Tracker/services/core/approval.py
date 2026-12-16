@@ -150,6 +150,13 @@ def claim_approval(request: ApprovalRequest, user) -> ApproverAssignment:
     if request.status != Approval_Status_Type.PENDING:
         raise ValidationError("Only pending approvals can be claimed.")
 
+    # The requester doesn't take their own request where it can't be self-approved
+    # (a life-limit extension, say) — claiming it would only stall it (training walk
+    # 2026-11-16). In a sequential request too: a stage they claimed deadlocked it
+    # (change-control round 5, 4).
+    if request.requested_by_id == user.id and not self_approval_permitted(request, user):
+        raise PermissionDenied("You asked for this approval; someone else approves it.")
+
     if request.sequence_type == SequenceTypes.SEQUENTIAL:
         # A group stage is claimed by its member when it is the open stage.
         from Tracker.services.core.approval_stages import claim_for_turn, turn
@@ -158,12 +165,6 @@ def claim_approval(request: ApprovalRequest, user) -> ApproverAssignment:
             raise ValidationError(refusal or "You're already an approver at this stage.")
         claim_for_turn(request, user, group_id)
         return request.approver_assignments.get(user=user)
-
-    # The requester doesn't take their own request where it can't be self-approved
-    # (a life-limit extension, say) — claiming it would only stall it (training walk
-    # 2026-11-16).
-    if request.requested_by_id == user.id and not self_approval_permitted(request, user):
-        raise PermissionDenied("You asked for this approval; someone else approves it.")
 
     user_groups = user.get_tenant_groups() if hasattr(user, 'get_tenant_groups') else []
     if not request.group_assignments.filter(group_id__in=[g.id for g in user_groups]).exists():
@@ -594,7 +595,7 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
         approver = request.get_primary_approver()
         if status == Approval_Status_Type.APPROVED:
             try:
-                mark_pco_approved(obj, user=approver)
+                mark_pco_approved(obj, user=approver, approval_request=request)
             except ValueError as exc:
                 # The order still DRAFT is a real refusal (separation of duties, its
                 # request not approved): say so, rather than leave the request APPROVED
@@ -1086,15 +1087,17 @@ def _delegators_seat(request, delegator):
                                                    sequence_order=mine.sequence_order).first())
             group_id = ga.group_id if ga is not None else None
         return mine, mine.sequence_order, mine.is_required, group_id
+    # No assignment: only a group seat that is still open — unclaimed and uncovered, at
+    # the OPEN stage — is theirs to hand on. A group at a finished stage, or one someone
+    # already holds, added a required seat nobody needed (change-control round 5, 3).
+    from Tracker.services.core.approval_stages import _members, _unclaimed_groups
     sequential = request.sequence_type == SequenceTypes.SEQUENTIAL
-    st = open_stage(request) if sequential else None
-    if st is not None and theirs & set(st.group_ids):
-        gid = next(g for g in st.group_ids if g in theirs)
-        return None, (None if st.order == FINAL else st.order), True, gid
-    ga = request.group_assignments.filter(group_id__in=theirs).order_by('sequence_order').first()
-    if ga is None:
-        raise PermissionDenied("You aren't an approver on this request.")
+    st = open_stage(request)
+    open_groups = _unclaimed_groups(st, _members(st.group_ids)) if st is not None else []
+    gid = next((g for g in open_groups if g in theirs), None)
+    if gid is None:
+        raise PermissionDenied("You don't hold a seat on this request.")
     # Parallel: optional beside named required approvers, whose answers decide it; required
     # when nobody else is, or ALL_REQUIRED over no one approved it on the hand-off alone.
     required = sequential or not request.approver_assignments.filter(is_required=True).exists()
-    return None, ga.sequence_order, required, ga.group_id
+    return None, (None if st.order == FINAL else st.order), required, gid
