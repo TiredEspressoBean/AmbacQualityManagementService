@@ -48,6 +48,7 @@ Notes:
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -317,6 +318,63 @@ def _chain_root(obj):
         seen.add(cur.pk)
         cur = cur.previous_version
     return cur
+
+
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _reference_models() -> list:
+    """The models a diffed `*_id` field can point at (every field list the diff reads)."""
+    from Tracker.models import (MeasurementDefinition, ProcessStep, Processes, SamplingRuleSet,
+                                StepMeasurementRequirement, Steps, SubstepResource,
+                                TrainingRequirement)
+    fields = {**{f: Steps for f in _STEP_DIFF_FIELDS}, **{f: Processes for f in _PROCESS_DIFF_FIELDS},
+              **{f: ProcessStep for f in _PROCESS_STEP_DIFF_FIELDS},
+              **{f: MeasurementDefinition for f in _MEASUREMENT_DIFF_FIELDS},
+              **{f: StepMeasurementRequirement for f in _MEASUREMENT_REQ_DIFF_FIELDS},
+              **{f: TrainingRequirement for f in _TRAINING_DIFF_FIELDS},
+              **{f: SubstepResource for f in _RESOURCE_DIFF_FIELDS},
+              **{f: SamplingRuleSet for f in _SAMPLING_DIFF_FIELDS}}
+    out = []
+    for f, model in fields.items():
+        if not f.endswith("_id"):
+            continue
+        try:
+            related = model._meta.get_field(f.removesuffix("_id")).related_model
+        except Exception:  # noqa: BLE001 - a field a model lacks isn't a reference here
+            continue
+        if related is not None and related not in out:
+            out.append(related)
+    return out
+
+
+def normalise_refs(diff, _cache=None):
+    """`diff` with every reference to a versioned row read as its version-chain root — the
+    identity _field_value compares by. A diff stored before references were (an order's
+    approved_diff, a change's proposed diff: row ids) and a fresh one then compare alike,
+    so an order approved then isn't refused as changed (change-control round 6, 5
+    follow-up). Ids of anything else (a process, a step identity) are left as they are."""
+    cache = {} if _cache is None else _cache
+    models = cache.setdefault("__models__", _reference_models())
+
+    def root(uid):
+        if uid not in cache:
+            cache[uid] = uid
+            for model in models:
+                manager = getattr(model, "all_tenants", None) or model._default_manager
+                obj = manager.filter(pk=uid).first()
+                if obj is not None:
+                    cache[uid] = str(_chain_root(obj).pk)
+                    break
+        return cache[uid]
+
+    if isinstance(diff, dict):
+        return {k: normalise_refs(v, cache) for k, v in diff.items()}
+    if isinstance(diff, list):
+        return [normalise_refs(v, cache) for v in diff]
+    if isinstance(diff, str):
+        return _UUID.sub(lambda m: root(m.group(0)), diff)
+    return diff
 
 
 def _field_value(row, field):

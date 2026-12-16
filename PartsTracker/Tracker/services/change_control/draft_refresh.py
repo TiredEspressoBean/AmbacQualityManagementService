@@ -33,9 +33,12 @@ _ORDER_ROUND = ('DRAFT', 'APPROVED')
 def changed_since_approval(target, draft, reviewed):
     """The draft's diff now, when it differs from `reviewed` (what was approved); None
     when it hasn't moved. The one answer both rounds read."""
-    from Tracker.services.change_control.diff import compute_process_diff
+    from Tracker.services.change_control.diff import compute_process_diff, normalise_refs
     new = compute_process_diff(target, draft)
-    return None if new == (reviewed or {}) else new
+    # References compared by their stable identity on both sides: a diff stored before
+    # 49 holds row ids (normalise_refs; change-control round 6, 5 follow-up).
+    cache = {}
+    return None if normalise_refs(new, cache) == normalise_refs(reviewed or {}, cache) else new
 
 
 def _drafts_in_a_round(process_ids) -> set:
