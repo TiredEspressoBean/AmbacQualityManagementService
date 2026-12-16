@@ -326,6 +326,42 @@ CAPA_DECISION_CHOICES = [
 ]
 
 
+class QualityReportsQuerySet(SecureQuerySet):
+    """Which reports count, in one home (CLAUDE.md: a "which rows count" rule lives on the
+    model). Inherits tenant scoping and the rest."""
+
+    def live(self):
+        """Results that stand: not voided (archived) and not superseded — a superseded
+        report's capture was voided and taken again, and the re-capture is the result.
+        Dashboards counted both, so a corrected FAIL stayed on the scrap Pareto and the
+        FPY (sibling sweep 12/15, 2)."""
+        return self.filter(archived=False, superseded_at__isnull=True)
+
+
+def _report_queryset(qs):
+    return QualityReportsQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class QualityReportsManager(SecureManager):
+    """SecureManager (tenant-scoped) whose querysets carry QualityReportsQuerySet's rule."""
+
+    def get_queryset(self):
+        return _report_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+
+class UnscopedQualityReportsManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants` with the rule."""
+
+    def get_queryset(self):
+        return _report_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+
 class QualityReports(SecureModel):
     """
     Records an instance of a quality issue or operational anomaly identified during part production.
@@ -352,6 +388,11 @@ class QualityReports(SecureModel):
     # services/reman/repair_routing.repair_result_refusal.
     STATUS_CHOICES = [("PASS", "Pass"), ("FAIL", "Fail"), ("PENDING", "Pending"),
                       ("REPAIR", "Needs repair")]
+
+    # The same managers as every SecureModel, carrying `.live()`.
+    objects = QualityReportsManager()
+    unscoped = UnscopedQualityReportsManager()
+    all_tenants = UnscopedQualityReportsManager()
 
     report_number = models.CharField(
         max_length=20,
@@ -565,6 +606,10 @@ class QualityReports(SecureModel):
         # admin, validation messages and audit timelines. Codenames are unchanged.
         verbose_name_plural = 'Quality Reports'
         verbose_name = 'Quality Report'
+        # SecureModel's defaults, restated: redeclaring `objects` above would otherwise
+        # make the raising scoped manager Django's default (test_manager_scoping).
+        default_manager_name = 'unscoped'
+        base_manager_name = 'unscoped'
         # No custom permissions. A quality report is not approved — there is no
         # QUALITY_REPORT approval type. The authorized act is the disposition
         # (`approve_disposition`), and self-approval is controlled per approval
@@ -953,6 +998,11 @@ class NCR(SecureModel):
     # then the description and severity follow the records as their findings land
     # (services/qms/ncr.refresh_description); after, they're the person's.
     header_by_hand = models.BooleanField(default=False)
+    # The lowest the records may take the severity: a severity a person set on an NCR
+    # combined into this one (ncr.combine_ncrs). The description still follows the
+    # records; follow_severity never goes below this. Blank: no floor.
+    severity_floor = models.CharField(max_length=10, choices=SEVERITY_CHOICES, blank=True,
+                                      default='')
 
     # Where it was found. The parts' own dispositions keep the step each part is held
     # at, which routing reads; this is the header.
@@ -3758,12 +3808,18 @@ class CurrentStepExecutionMeasurementManager(CurrentReadingUnscopedManager):
     def get_queryset(self):
         return _reading_queryset(super().get_queryset())
 
+    def counting(self):
+        return self.get_queryset().counting()
+
 
 class UnscopedStepExecutionMeasurementManager(UnscopedSecureManager):
     """`unscoped` / `all_tenants`, every version, with `.counting()`."""
 
     def get_queryset(self):
         return _reading_queryset(super().get_queryset())
+
+    def counting(self):
+        return self.get_queryset().counting()
 
 
 class StepExecutionMeasurement(SecureModel):

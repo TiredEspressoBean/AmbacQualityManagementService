@@ -602,7 +602,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         from Tracker.models import Parts
 
         # tenant-safe: explicit tenant filter
-        qs = (Parts.objects.filter(tenant=tenant, work_order=wo)
+        qs = (Parts.objects.live().filter(tenant=tenant, work_order=wo)
               .select_related("step")
               .annotate(open_ncrs=Count(
                   "quarantinedisposition",
@@ -634,7 +634,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
                 .first()
             )
         parts = list(
-            Parts.objects.filter(tenant=tenant, work_order=wo)
+            Parts.objects.live().filter(tenant=tenant, work_order=wo)
             .select_related("part_type")[:2]
         )
         return parts[0] if len(parts) == 1 else None

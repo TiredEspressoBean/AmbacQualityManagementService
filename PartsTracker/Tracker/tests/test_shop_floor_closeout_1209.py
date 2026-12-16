@@ -125,11 +125,16 @@ class LiveRowsLintTests(SimpleTestCase):
                 break
         return list(reversed(names))
 
+    # Widened from services/mes (sibling sweep 12/15, B): the same selections in other
+    # services, reports, viewsets and models read deleted rows.
+    SCANNED = ("services", "reports", "viewsets", "models")
+
     def test_unit_selections_read_live_rows(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'services', 'mes'))
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
         found, scanned = [], 0
         for dirpath, _, files in os.walk(root):
-            if '__pycache__' in dirpath:
+            rel_dir = os.path.relpath(dirpath, root).split(os.sep)
+            if '__pycache__' in dirpath or rel_dir[0] not in self.SCANNED or 'migrations' in rel_dir:
                 continue
             for fn in files:
                 if not fn.endswith('.py'):

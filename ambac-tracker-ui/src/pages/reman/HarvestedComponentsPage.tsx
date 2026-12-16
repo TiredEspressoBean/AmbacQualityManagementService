@@ -104,9 +104,9 @@ function ComponentActionsCell({ component }: { component: any }) {
                 )}
                 {!component.is_scrapped && !component.component_part && (
                     <>
-                        {/* Fitted in a unit: not free to accept to stock (the server's
-                            harvested_component.taken_refusal). */}
-                        {!component.fitted_in && (
+                        {/* Fitted in a unit, or from a unit its order requires destroyed:
+                            not acceptable to stock (the server's accept_refusal). */}
+                        {!component.accept_refusal && (
                             <DropdownMenuItem onSelect={() => setAction("accept")}>
                                 <Package className="mr-2 h-4 w-4" />
                                 Accept to Inventory

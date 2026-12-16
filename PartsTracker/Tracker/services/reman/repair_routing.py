@@ -80,7 +80,7 @@ def raised_codes(core) -> dict:
     return why
 
 
-def owed_codes(core, raised=None) -> set:
+def owed_codes(core, raised=None, slots=None) -> set:
     """The raised codes still owed a pass through their Repair node — the one "done"
     rule routing, asking, approving, correcting and the paperwork read.
 
@@ -90,7 +90,10 @@ def owed_codes(core, raised=None) -> set:
     all its passes done is neither routed nor asked about: since the position rule
     (batch 33, 13) a done repair was asked again once the unit had passed its
     pre-approving check — the customer asked about work already done, or the unit sent
-    home "unrepaired" on a decline (reman hunt round 3, 1)."""
+    home "unrepaired" on a decline (reman hunt round 3, 1).
+
+    ``slots``: the plan's resolved slots when the caller is resolving the plan itself
+    (scope._expected_repairs) — resolving them again from here would recurse."""
     from collections import Counter
     from Tracker.models import RepairCode, StepExecution
     from Tracker.services.reman.rebuild import resolve_rebuild_plan
@@ -98,7 +101,8 @@ def owed_codes(core, raised=None) -> set:
     raised = raised_codes(core) if raised is None else raised
     if not raised or not core.part_id:
         return set(raised)
-    slots = resolve_rebuild_plan(core).slots
+    if slots is None:
+        slots = resolve_rebuild_plan(core).slots
     owed = {}
     for code in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
             code__in=list(raised), is_current_version=True, archived=False):
@@ -316,8 +320,8 @@ def assert_repair_result_routed(part, step) -> None:
     ex = StepExecution.get_current_execution(part)
     if ex is None or ex.step_id != getattr(step, 'id', None):
         return
-    if QualityReports.objects.filter(  # tenant-safe: scoped by the execution FK
-            step_execution=ex, status='REPAIR', archived=False).exists():
+    if QualityReports.objects.live().filter(  # tenant-safe: scoped by the execution FK
+            step_execution=ex, status='REPAIR').exists():
         raise RepairHold(NO_REPAIR_RAISED)
 
 

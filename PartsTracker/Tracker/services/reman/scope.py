@@ -137,7 +137,7 @@ def resolve_scope(core, slots, preset=None) -> ResolvedScope:
     ):
         _raise(code, 'always')
 
-    expected = _expected_repairs(core, raised)
+    expected = _expected_repairs(core, raised, slots)
 
     if not raised:
         warnings.append(
@@ -153,7 +153,7 @@ def resolve_scope(core, slots, preset=None) -> ResolvedScope:
     )
 
 
-def _expected_repairs(core, raised: dict) -> list:
+def _expected_repairs(core, raised: dict, slots) -> list:
     """The Repair nodes in this unit's process that its raised codes send it to.
 
     One entry per Repair node, matched on the code string so a code that versions keeps
@@ -183,6 +183,12 @@ def _expected_repairs(core, raised: dict) -> list:
     # Where the unit stands: a pre-approving check it has passed approves nothing now —
     # for needs_approval too, as routing reads it (reman hunt round 3, 10).
     pre = pre_approved_codes(process, set(because_by_code), at=part.step_id)
+    # A repair already done isn't waiting on anyone's approval (repair_routing.owed_codes,
+    # the one "done" rule): the plan said "needs approval" beside finished work (sibling
+    # sweep 12/15, 5). Given the codes and the slots, so it resolves neither the scope
+    # nor the plan again (the plan resolves the scope: that recursed).
+    from Tracker.services.reman.repair_routing import owed_codes
+    owed = owed_codes(core, raised=set(because_by_code), slots=slots)
     ahead = _main_line_from(process, part.step_id) if part.step_id else None
     by_step: dict = {}
     reached_pre: set = set()   # Repair nodes with a pre-approved way in, still ahead
@@ -197,7 +203,7 @@ def _expected_repairs(core, raised: dict) -> list:
         if pre_here:
             reached_pre.add(key)
         entry = by_step.get(key)
-        ok = pre_here or code.code in approved or code.code in sold
+        ok = pre_here or code.code in approved or code.code in sold or code.code not in owed
         if entry is None:
             by_step[key] = ExpectedRepair(
                 step_id=key, step_name=step.name, code=code.code, code_name=code.name,

@@ -445,6 +445,9 @@ class HarvestedComponentSerializer(SecureModelMixin):
     # The unit it's fitted in, or null: a fitted component isn't free to accept to stock
     # (harvested_component.taken_refusal), so the page doesn't offer Accept.
     fitted_in = serializers.SerializerMethodField()
+    # Why it can't be accepted to stock (fitted, scrapped, from a unit its order requires
+    # destroyed), or null: the page offers Accept only when null.
+    accept_refusal = serializers.SerializerMethodField()
     # Declared, not left to the model: it is BLANK whenever no finding is pending —
     # nearly always — and the inferred field was typed as the bare grade enum, so the
     # generated client would reject every harvested-component response. Explicit
@@ -464,7 +467,7 @@ class HarvestedComponentSerializer(SecureModelMixin):
             'position', 'original_part_number',
             # A finding raised after teardown, waiting on a lead (services/reman/findings).
             'proposed_grade', 'proposed_finding', 'proposed_at', 'proposed_by_name',
-            'fitted_in',
+            'fitted_in', 'accept_refusal',
             'created_at', 'updated_at', 'archived'
         )
         read_only_fields = (
@@ -479,6 +482,11 @@ class HarvestedComponentSerializer(SecureModelMixin):
         from Tracker.services.reman.harvested_component import fitted_usage
         usage = fitted_usage(obj)
         return str(usage.assembly) if usage is not None else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_accept_refusal(self, obj):
+        from Tracker.services.reman.harvested_component import accept_refusal
+        return accept_refusal(obj)
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_proposed_by_name(self, obj):

@@ -381,7 +381,11 @@ def check_capa_ready_for_verification(sender, instance, **kwargs):
     transaction.on_commit(
         lambda t=tenant, p=payload: emit(
             'capa.ready_for_verification', tenant=t, payload=p,
-            idempotency_key=f"capa.ready_for_verification:capa:{capa.id}",
+            # Per round: a CAPA whose verification failed is worked and ready again,
+            # and keyed by the CAPA alone that second round never notified (sibling
+            # sweep 12/15, 11). The verifications so far count the rounds.
+            idempotency_key=(f"capa.ready_for_verification:capa:{capa.id}:"
+                             f"{capa.verifications.count()}"),
         )
     )
 

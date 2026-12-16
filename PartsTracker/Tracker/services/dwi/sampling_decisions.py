@@ -227,7 +227,7 @@ def _cohort_position(part: "Parts") -> int:
     # `objects`). Used here because the evaluator needs to count siblings
     # regardless of whether the current request's tenant context is set;
     # the explicit tenant_id filter below preserves multi-tenant safety.
-    earlier = Parts.unscoped.filter(  # tenant-safe: explicit tenant_id kwarg
+    earlier = Parts.unscoped.live().filter(  # tenant-safe: explicit tenant_id kwarg
         work_order_id=part.work_order_id,
         id__lte=part.id,
         tenant_id=part.tenant_id,

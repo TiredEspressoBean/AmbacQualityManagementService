@@ -181,7 +181,7 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
         order_no = (order.order_number or order.name) if order is not None else None
         line = wo.order_line.line_number if wo is not None and wo.order_line_id else None
         key = (order_no or "", line or 0, p.part_type.name if p.part_type_id else "—")
-        if core is not None and core.fulfilment_mode == "REPAIR_RETURN":
+        if core is not None and core.returns_to_customer:
             # Their own unit coming back: they know it by its serial, not our number.
             label = (f"{core.serial_number} ({core.core_number})"
                      if core.serial_number else core.core_number)

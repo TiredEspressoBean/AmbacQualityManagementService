@@ -15,7 +15,6 @@ from rest_framework.generics import ListAPIView
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from Tracker.services.qms.qa_status import INSPECTED_OK
 from Tracker.models import part_status_meaning as status_meaning
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 from Tracker.serializers.locations import MovePartsRequestSerializer, MovePartsResultSerializer
@@ -1418,7 +1417,8 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         # the ones captured at its substeps; a logger trace posted against the load (no
         # substep, dozens a run) is process data for SPC, not a line per reading here.
         batches = BatchExecution.objects.filter(parts=part).prefetch_related(
-            Prefetch('measurements', queryset=StepExecutionMeasurement.current.filter(
+            # Readings that stand (.counting()): a voided capture's reading is taken back.
+            Prefetch('measurements', queryset=StepExecutionMeasurement.current.counting().filter(
                 substep__isnull=False).select_related('measurement_definition')),
             'quality_reports', 'parts',
         )
@@ -2284,12 +2284,9 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         """Get QA summary for work order."""
         work_order = self.get_object()
 
+        from Tracker.services.qms.qa_status import needing_qa
         parts = work_order.parts.all()
-        # Parts needing QA = requires_sampling but no PASS report yet (mirrors Parts.needs_qa property)
-        parts_needing_qa = parts.filter(
-            requires_sampling=True,
-            part_status__in=['PENDING', 'IN_PROGRESS', 'AWAITING_QA', 'REWORK_NEEDED', 'REWORK_IN_PROGRESS']
-        ).exclude(error_reports__status__in=INSPECTED_OK)
+        parts_needing_qa = needing_qa(parts)
 
         return Response({'work_order': self.get_serializer(work_order).data,
                          'parts_summary': {'total': parts.count(), 'needing_qa': parts_needing_qa.count(),
@@ -2318,12 +2315,9 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         """Get documents relevant to QA for this work order"""
         work_order = self.get_object()
 
-        # Get parts needing QA to determine current steps
-        # Mirrors Parts.needs_qa property: requires_sampling but no PASS report yet
-        parts_needing_qa = work_order.parts.filter(
-            requires_sampling=True,
-            part_status__in=['PENDING', 'IN_PROGRESS', 'AWAITING_QA', 'REWORK_NEEDED', 'REWORK_IN_PROGRESS']
-        ).exclude(error_reports__status__in=INSPECTED_OK).select_related('step', 'part_type')
+        # Parts needing QA, to find the current step (qa_status.needing_qa, the one rule).
+        from Tracker.services.qms.qa_status import needing_qa
+        parts_needing_qa = needing_qa(work_order.parts.all()).select_related('step', 'part_type')
 
         if not parts_needing_qa.exists():
             return Response({'work_order_documents': [], 'current_step_documents': [], 'part_type_documents': [],
@@ -4386,6 +4380,19 @@ PROCESS_GRAPH_PREFETCH = (
 )
 
 
+def _destroy_process(instance):
+    """Deleting a DRAFT is a draft dying: processes.archive_draft, which also takes the
+    step versions forked only for it off the line — deleted plainly, they stayed current
+    and out-versioned the steps in force (sibling sweep 12/15, 9). Anything else is
+    archived as before (the approval lock refuses what may not go)."""
+    from Tracker.models import ProcessStatus
+    from Tracker.services.mes.processes import archive_draft
+    if instance.status == ProcessStatus.DRAFT:
+        archive_draft(instance)
+    else:
+        instance.delete()
+
+
 class ProcessViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
     queryset = Processes.unscoped.all()
     serializer_class = ProcessesSerializer
@@ -4420,6 +4427,9 @@ class ProcessViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, view
         if self.action == 'retrieve':
             return True
         return super()._include_archived()
+
+    def perform_destroy(self, instance):
+        _destroy_process(instance)
 
     @extend_schema(
         description=(
@@ -4564,7 +4574,7 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
 
         part_type = self.get_object()
 
-        all_reports = self.qs_for_user(QualityReports).filter(
+        all_reports = self.qs_for_user(QualityReports).live().filter(
             part__part_type=part_type,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         )
@@ -4736,6 +4746,9 @@ class ProcessWithStepsViewSet(TenantScopedMixin, DataExportMixin, viewsets.Model
         if self.action == 'retrieve':
             return True
         return super()._include_archived()
+
+    def perform_destroy(self, instance):
+        _destroy_process(instance)
 
     def create(self, request, *args, **kwargs):
         with transaction.atomic():

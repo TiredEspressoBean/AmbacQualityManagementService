@@ -1184,8 +1184,8 @@ class Steps(SecureModel):
         # step (scrapped, cancelled…) or one split off the lot is never "ready", and
         # counting it kept ready/total under the pass threshold for good (hunt 2026-11-05).
         from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
-        parts = (Parts.objects.filter(archived=False, work_order=work_order, step=step,
-                                      split_from_lot=False)
+        parts = (Parts.objects.live().filter(work_order=work_order, step=step,
+                                             split_from_lot=False)
                  .exclude(part_status__in=TERMINAL_PART_STATUSES))
         ready_for_next = parts.filter(part_status=PartsStatus.READY_FOR_NEXT_STEP).count()
         total = parts.count()
@@ -1260,8 +1260,8 @@ class Steps(SecureModel):
         # Import here to avoid circular import
         from .qms import QualityReports
 
-        total_parts = Parts.objects.filter(work_order=work_order, step=self).count()
-        sampled_parts = Parts.objects.filter(work_order=work_order, step=self, requires_sampling=True).count()
+        total_parts = Parts.objects.live().filter(work_order=work_order, step=self).count()
+        sampled_parts = Parts.objects.live().filter(work_order=work_order, step=self, requires_sampling=True).count()
 
         inspected_parts = QualityReports.objects.filter(part__work_order=work_order, step=self).count()
 
@@ -2612,7 +2612,7 @@ class Orders(SecureModel):
         except Steps.DoesNotExist:
             raise ValueError(f"Step with id {step_id} does not exist")
 
-        parts_to_advance = self.parts.filter(step=target_step)
+        parts_to_advance = self.parts.live().filter(step=target_step)
         advanced = 0
 
         import logging
@@ -2770,7 +2770,7 @@ class Orders(SecureModel):
         for stage in stages:
             step_id = stage['step_id']
 
-            parts_at_step = self.parts.filter(step_id=step_id)
+            parts_at_step = self.parts.live().filter(step_id=step_id)
             sampled_parts = parts_at_step.filter(requires_sampling=True)
             total_at_step = parts_at_step.count()
 
@@ -4080,8 +4080,9 @@ class Parts(SecureModel):
         return self.error_reports.filter(status='FAIL', superseded_at__isnull=True).exists()
 
     def get_latest_quality_status(self):
-        """Get the most recent quality report status"""
-        latest_report = self.error_reports.order_by('-created_at').first()
+        """The most recent live quality report's status (QualityReportsQuerySet.live): a
+        voided or superseded one isn't the part's result."""
+        latest_report = self.error_reports.live().order_by('-created_at').first()
         return latest_report.status if latest_report else None
 
     def get_sampling_display_info(self):

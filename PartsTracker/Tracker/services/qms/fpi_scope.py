@@ -209,7 +209,7 @@ def status_in(step, work_order, ctx: FpiContext) -> dict:
         return {**base, 'status': released.status, 'fpi_record_id': str(released.id),
                 'designated_part_id': str(released.designated_part_id) if released.designated_part_id else None,
                 'blocked_parts_count': 0}
-    blocked = Parts.objects.filter(work_order=work_order, step=step).count()
+    blocked = Parts.objects.live().filter(work_order=work_order, step=step).count()
     latest = records.filter(status__in=[FPIStatus.PENDING, FPIStatus.FAILED]).first()
     status = latest.status if latest is not None else FPIStatus.PENDING
     return {**base, 'status': status, 'fpi_record_id': str(latest.id) if latest else None,
@@ -224,7 +224,7 @@ def step_status(step, work_order, part=None) -> dict:
         return status_in(step, work_order, context_for(step, work_order, part=part))
     from Tracker.models import Parts
     first = None
-    for p in Parts.objects.filter(work_order=work_order, step=step, archived=False):
+    for p in Parts.objects.live().filter(work_order=work_order, step=step):
         s = status_in(step, work_order, context_for(step, work_order, part=p))
         if s['status'] not in ('PASSED', 'WAIVED'):
             return s

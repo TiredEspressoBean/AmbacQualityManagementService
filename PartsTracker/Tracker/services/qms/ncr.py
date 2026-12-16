@@ -318,6 +318,9 @@ def follow_severity(ncr) -> None:
         return
     worst = max((report_severity(r) for r in ncr.reports.filter(superseded_at__isnull=True)),
                 key=lambda s: _RANK.get(s, 0), default=ncr.severity)
+    # Never below a severity a person set on an NCR combined in (severity_floor).
+    if _RANK.get(ncr.severity_floor, 0) > _RANK.get(worst, 0):
+        worst = ncr.severity_floor
     if worst != ncr.severity:
         ncr.severity = worst
         ncr.save(update_fields=["severity", "updated_at"])
@@ -743,7 +746,7 @@ def combine_ncrs(target, others, *, user) -> NCR:
     with the link both ways, never deleted.
 
     - The target keeps its header; its severity becomes the group's highest (never lower).
-      A header a person set on any of them makes the combined one theirs (header_by_hand).
+      A severity a person set on any of them is the combined one's floor (severity_floor).
     - Containment: the target's stands; another's text is added to it, so nothing
       recorded is lost (the target takes it whole when it has none of its own).
     - CAPAs: the target is linked to every CAPA the others were; it says CAPA raised if
@@ -778,11 +781,14 @@ def combine_ncrs(target, others, *, user) -> NCR:
         CustomerReturn.unscoped.filter(ncr=other).update(ncr=target)  # tenant-safe: scoped by the NCR FK
         if _RANK.get(other.severity, 0) > _RANK.get(target.severity, 0):
             target.severity = other.severity
-        if other.header_by_hand:
-            # A person set that severity: combined in, it is a person's still, so the
-            # records' refresh (follow_severity) never takes it back down (quality
-            # round 3, 4).
-            target.header_by_hand = True
+        if other.header_by_hand or other.severity_floor:
+            # A person set that severity: combined in, it is a floor the records'
+            # refresh (follow_severity) never goes below (quality round 3, 4). Its own
+            # field, not header_by_hand: that froze the description too, so it stopped
+            # naming the records that joined.
+            hand = other.severity if other.header_by_hand else other.severity_floor
+            if _RANK.get(hand, 0) > _RANK.get(target.severity_floor, 0):
+                target.severity_floor = hand
         text = (other.containment_action or '').strip()
         if text:
             if not (target.containment_action or '').strip():

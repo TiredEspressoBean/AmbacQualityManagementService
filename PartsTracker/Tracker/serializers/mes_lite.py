@@ -2,7 +2,6 @@
 from django.db import models
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
-from Tracker.services.qms.qa_status import INSPECTED_OK
 from Tracker.models import part_status_meaning as status_meaning
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 
@@ -1360,12 +1359,9 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
     def get_parts_summary(self, obj):
         parts = obj.parts.all()
 
-        # Parts needing QA = requires_sampling but no PASS report yet (mirrors Parts.needs_qa property)
-        needs_qa_parts = parts.filter(
-            requires_sampling=True,
-            part_status__in=['PENDING', 'IN_PROGRESS', 'AWAITING_QA', 'READY_FOR_NEXT_STEP',
-                            'REWORK_NEEDED', 'REWORK_IN_PROGRESS']
-        ).exclude(error_reports__status__in=INSPECTED_OK)
+        # Parts needing QA: the one rule (qa_status.needing_qa).
+        from Tracker.services.qms.qa_status import needing_qa
+        needs_qa_parts = needing_qa(parts)
         return {'total': parts.count(), 'requiring_qa': needs_qa_parts.count(),
                 'completed': parts.filter(part_status=PartsStatus.COMPLETED).count(),
                 'in_progress': parts.filter(part_status=PartsStatus.IN_PROGRESS).count(),

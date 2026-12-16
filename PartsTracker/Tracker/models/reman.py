@@ -396,6 +396,13 @@ class Core(SecureModel):
         # Until the customer releases it: then it is ours (batch 34b).
         return self.fulfilment_mode == 'REPAIR_RETURN' and self.customer_released_at is None
 
+    @staticmethod
+    def returns_to_customer_q(prefix: str = '') -> models.Q:
+        """`returns_to_customer` as a filter, for a queryset of cores or (with `prefix`,
+        e.g. 'core_role__') of something that reaches one. Kept beside the property."""
+        return models.Q(**{f'{prefix}fulfilment_mode': 'REPAIR_RETURN',
+                           f'{prefix}customer_released_at__isnull': True})
+
     @property
     def customer_release_outcome(self) -> str | None:
         """How a unit its customer released ended, for the core record and accounting's
@@ -612,10 +619,12 @@ class HarvestedComponent(SecureModel):
         # Get life tracking records from the Core
         core_tracking = LifeTracking.objects.for_object(self.core)
 
-        # Get definitions that apply to this component type
+        # Definitions that apply to this component type: live links to unarchived
+        # definitions only, as reman_cycles.reman_definitions reads them — a removed
+        # link or a retired definition no longer limits (sibling sweep 12/15, 11).
         applicable_definitions = set(
             PartTypeLifeLimit.objects.filter(
-                part_type=self.component_type
+                part_type=self.component_type, archived=False, definition__archived=False,
             ).values_list('definition_id', flat=True)
         )
 

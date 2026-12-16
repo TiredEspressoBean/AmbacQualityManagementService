@@ -135,7 +135,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Current FPY (7-day average)
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: it is left
         # out of FPY on both sides and reported as its own rate.
-        inspected = self.qs_for_user(QualityReports).filter(
+        inspected = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=_day_start(seven_days_ago, tz),
             archived=False,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
@@ -195,7 +195,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         start_date = end_date - timedelta(days=days - 1)
 
         # Get daily counts
-        daily_stats = self.qs_for_user(QualityReports).filter(
+        daily_stats = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=_day_start(start_date, tz),
             created_at__lt=_day_start(end_date + timedelta(days=1), tz),
             archived=False,
@@ -491,7 +491,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         days = int(request.query_params.get('days', 14))
         start_date = timezone.now() - timedelta(days=days)
 
-        reports = self.qs_for_user(QualityReports).filter(
+        reports = self.qs_for_user(QualityReports).live().filter(
             status='FAIL',
             created_at__gte=start_date,
             archived=False,
@@ -656,14 +656,14 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             return qs
 
         # Total inspections in period
-        total_inspected = _scope(self.qs_for_user(QualityReports).filter(
+        total_inspected = _scope(self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             archived=False,
             customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
         )).count()
 
         # Failed inspections that led to dispositions
-        failed_qs = _scope(self.qs_for_user(QualityReports).filter(
+        failed_qs = _scope(self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
@@ -1175,7 +1175,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         start_date = timezone.now() - timedelta(days=days)
 
         # Count failed reports by step
-        step_qs = self.qs_for_user(QualityReports).filter(
+        step_qs = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
@@ -1270,6 +1270,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         repeat_errors = self.qs_for_user(QualityErrorsList).filter(
             report_instances__report__created_at__gte=start_date,
             report_instances__report__status='FAIL',
+            # Live reports only (QualityReportsQuerySet.live), through the link.
+            report_instances__report__archived=False,
+            report_instances__report__superseded_at__isnull=True,
             report_instances__is_correction=False,   # corrections aren't findings (F3)
             archived=False,
         ).annotate(
@@ -1284,7 +1287,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         for error in repeat_errors:
             # Get related part types and processes
             # Path: QualityReports -> defects (QualityReportDefect) -> error_type (QualityErrorsList)
-            related_reports = self.qs_for_user(QualityReports).filter(
+            related_reports = self.qs_for_user(QualityReports).live().filter(
                 defects__error_type=error,
                 defects__is_correction=False,
                 created_at__gte=start_date,
@@ -1418,7 +1421,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         start_date = timezone.now() - timedelta(days=days)
 
         # Base query: failed quality reports
-        queryset = self.qs_for_user(QualityReports).filter(
+        queryset = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
@@ -1591,6 +1594,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             report_instances__report__created_at__gte=start_date,
             report_instances__report__status='FAIL',
             report_instances__report__archived=False,
+            report_instances__report__superseded_at__isnull=True,   # live reports only
             report_instances__is_correction=False,   # corrections aren't findings (F3)
         )
 
@@ -1608,7 +1612,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         ]
 
         # Processes (steps) with defect counts
-        process_counts = self.qs_for_user(QualityReports).filter(
+        process_counts = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
@@ -1623,7 +1627,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         ]
 
         # Part types with defect counts
-        part_type_counts = self.qs_for_user(QualityReports).filter(
+        part_type_counts = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=start_date,
             status='FAIL',
             archived=False,
@@ -1694,7 +1698,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         start_date = end_date - timedelta(days=days - 1)
 
         # Get daily defect counts
-        trend_qs = self.qs_for_user(QualityReports).filter(
+        trend_qs = self.qs_for_user(QualityReports).live().filter(
             created_at__gte=_day_start(start_date, tz),
             created_at__lt=_day_start(end_date + timedelta(days=1), tz),
             status='FAIL',

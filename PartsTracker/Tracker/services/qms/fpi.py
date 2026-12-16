@@ -371,7 +371,7 @@ def _first_piece_in(work_order, step, ctx, prefer=None):
     for se in visits:
         if fits(se.part):
             return se.part
-    for part in Parts.objects.filter(work_order=work_order, step=step).order_by('ERP_id'):
+    for part in Parts.objects.live().filter(work_order=work_order, step=step).order_by('ERP_id'):
         if fits(part):
             return part
     return None

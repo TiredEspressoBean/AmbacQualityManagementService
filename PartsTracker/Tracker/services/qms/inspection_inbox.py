@@ -116,7 +116,7 @@ def _resume_progress(lot) -> str | None:
     from Tracker.models import MeasurementResult, QualityReports
 
     report = (QualityReports.objects  # tenant-safe: .objects auto-scopes
-              .filter(archived=False, material_lot=lot, status="PENDING")
+              .live().filter(material_lot=lot, status="PENDING")
               .order_by("-created_at").first())
     if report is None or not report.sample_size:
         return None

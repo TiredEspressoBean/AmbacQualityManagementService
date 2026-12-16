@@ -30,8 +30,6 @@ ALLOWED = {
         "the statuses an import may start a unit at — the import's own choice, not a meaning",
     ("services/qms/disposition.py", "ROUTABLE_STATUSES"):
         "a disposition routes a part still waiting on it (held, or not yet started) — its own rule",
-    ("viewsets/mes_lite.py", "part_status__in=['PENDING', 'IN_PROGRESS', 'AWAITING_QA', 'REWORK_NEEDED'"):
-        "a hand 'needs QA' filter — batch 39 D replaces it with qa_status.with_qa_passed",
 }
 
 
@@ -42,13 +40,17 @@ def _offences():
             continue
         rel = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
-        for no, line in enumerate(text.splitlines(), 1):
-            hits = [m for m in ENUM_PAIR.finditer(line) if {m.group(1), m.group(2)} <= CODES]
-            for m in STRING_LIST.finditer(line):
-                codes = set(re.findall(r"['\"]([A-Z_]+)['\"]", m.group(1)))
-                if len(codes) >= 2 and codes <= CODES:
-                    hits.append(m)
-            if hits and not any(r == rel and frag in line for (r, frag) in ALLOWED):
+        lines = text.splitlines()
+        # Over the whole text, not line by line: a list broken across lines slipped past
+        # (the shipping board's, found 12/15).
+        hits = [m for m in ENUM_PAIR.finditer(text) if {m.group(1), m.group(2)} <= CODES]
+        for m in STRING_LIST.finditer(text):
+            codes = set(re.findall(r"['\"]([A-Z_]+)['\"]", m.group(1)))
+            if len(codes) >= 2 and codes <= CODES:
+                hits.append(m)
+        for no in sorted({text.count("\n", 0, m.start()) + 1 for m in hits}):
+            line = lines[no - 1]
+            if not any(r == rel and frag in line for (r, frag) in ALLOWED):
                 out.append(f"{rel}:{no}: {line.strip()}")
     return out
 

@@ -781,8 +781,7 @@ def advance_part_step(
     # steps.
     if part.part_status not in HELD_PART_STATUSES:
         part.part_status = PartsStatus.IN_PROGRESS
-    elif leaving_rework_step and part.part_status in (PartsStatus.REWORK_NEEDED,
-                                                      PartsStatus.REWORK_IN_PROGRESS):
+    elif leaving_rework_step and part.part_status in status_meaning.IN_REWORK:
         # Leaving the rework step means the rework was re-inspected and passed (the
         # step's inspection gates the advance), so the part is no longer held for
         # rework. It kept REWORK_NEEDED and read as held at the step it re-entered.

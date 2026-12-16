@@ -63270,6 +63270,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        accept_refusal:
+          type: string
+          nullable: true
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -63281,6 +63285,7 @@ components:
         archived:
           type: boolean
       required:
+      - accept_refusal
       - component_part
       - component_part_erp_id
       - component_type

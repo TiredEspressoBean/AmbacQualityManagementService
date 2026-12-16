@@ -61,3 +61,14 @@ def with_qa_passed(qs):
     return (qs.annotate(_qa_visit_start=Coalesce(Subquery(visit), Value(_EPOCH)))
               .annotate(_qa_passed=Exists(passed)))
 
+
+def needing_qa(parts):
+    """The parts of `parts` (a Parts queryset) waiting on QA: sampled, at work on our
+    floor (part_status_meaning.ON_THE_FLOOR), and not passed here this visit. The work
+    order's QA summary, its documents and its parts summary read it — each had a hand
+    status list and "any PASS, ever" (sibling sweep 12/15, D)."""
+    from Tracker.models import part_status_meaning as status_meaning
+    return (with_qa_passed(parts.filter(requires_sampling=True,
+                                        part_status__in=status_meaning.ON_THE_FLOOR))
+            .filter(_qa_passed=False))
+

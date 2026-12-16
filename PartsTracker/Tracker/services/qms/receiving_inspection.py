@@ -355,6 +355,13 @@ def release_supplier_lots_at_dock(supplier, user=None) -> list:
     return released
 
 
+def _hold_episode(lot) -> str:
+    """Which hold a notice is about: when the lot went on hold (held_at). Keyed by the lot
+    alone, a lot released and held again never notified the second time (sibling sweep
+    12/15, 11)."""
+    return lot.held_at.isoformat() if lot.held_at else ''
+
+
 def _emit_supplier_unqualified(lot) -> None:
     from Tracker.services.core.notifications import emit
     from Tracker.services.qms.events import SupplierUnqualifiedPayload
@@ -377,7 +384,7 @@ def _emit_supplier_unqualified(lot) -> None:
         tenant=lot.tenant,
         payload=payload,
         correlation_id=f"materiallot:{lot.id}",
-        idempotency_key=f"supplier.unqualified:materiallot:{lot.id}",
+        idempotency_key=f"supplier.unqualified:materiallot:{lot.id}:{_hold_episode(lot)}",
     )
 
 
@@ -424,7 +431,7 @@ def _emit_part_unapproved(lot) -> None:
         tenant=lot.tenant,
         payload=payload,
         correlation_id=f"materiallot:{lot.id}",
-        idempotency_key=f"part.unapproved:materiallot:{lot.id}",
+        idempotency_key=f"part.unapproved:materiallot:{lot.id}:{_hold_episode(lot)}",
     )
 
 

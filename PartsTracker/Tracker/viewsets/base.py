@@ -85,7 +85,7 @@ class TenantAwareMixin:
 
         Usage in custom actions:
             capas = self.qs_for_user(CAPA).filter(status='OPEN')
-            reports = self.qs_for_user(QualityReports).filter(status='FAIL')
+            reports = self.qs_for_user(QualityReports).live().filter(status='FAIL')
         """
         qs = model.objects.all()
         if hasattr(qs, 'for_user'):

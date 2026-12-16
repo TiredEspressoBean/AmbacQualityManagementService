@@ -83,7 +83,7 @@ def affected_workorders_with_impact(
     "unaffected" and migrate trivially. The split helps the operator decide
     whether to move a WO across (`MIGRATE_*`) or hold it (`KEEP_ALL`).
     """
-    from Tracker.models import Parts, PartsStatus
+    from Tracker.models import Parts
     from Tracker.services.change_control.part_remap import classify_parts_for_migration
 
     diff = proposed_change_diff or {}
@@ -95,16 +95,14 @@ def affected_workorders_with_impact(
         if 'id' in entry:
             touched_step_ids.add(str(entry['id']))
 
-    settled_statuses = (
-        PartsStatus.COMPLETED,
-        PartsStatus.SCRAPPED,
-        PartsStatus.CANCELLED,
-    )
+    # Settled: the table's ended set. A unit shipped, in stock or fitted isn't in flight
+    # either; only completed, scrapped and cancelled were left out.
+    from Tracker.models import part_status_meaning as status_meaning
 
     rows: list[dict] = []
     for wo in list_affected_workorders(target_process):
-        in_flight_parts = Parts.objects.filter(archived=False, work_order=wo).exclude(
-            part_status__in=settled_statuses,
+        in_flight_parts = Parts.objects.live().filter(work_order=wo).exclude(
+            part_status__in=status_meaning.ENDED,
         )
         total_parts = in_flight_parts.count()
         if touched_step_ids:

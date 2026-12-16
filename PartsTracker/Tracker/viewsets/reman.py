@@ -913,7 +913,8 @@ class HarvestedComponentViewSet(TenantScopedMixin, ListMetadataMixin, DataExport
     - scrap -> Marks as scrapped
     """
     queryset = HarvestedComponent.unscoped.select_related(
-        'core', 'component_type', 'component_part', 'disassembled_by', 'scrapped_by'
+        'core', 'component_type', 'component_part', 'disassembled_by', 'scrapped_by',
+        'core__part__order',   # accept_refusal reads the order's destroy rule per row
     )
     serializer_class = HarvestedComponentSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]

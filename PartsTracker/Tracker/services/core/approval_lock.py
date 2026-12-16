@@ -60,6 +60,7 @@ DECISION_FIELDS = {
             "its decisions, and the CAPA decision"),
     'CapaVerification': ({'effectiveness_result', 'verified_by'}, "Verify"),
     'TimeEntry': ({'approved'}, "a supervisor's approval"),
+    'SupplierQualification': ({'status', 'qualified_by'}, "Grant / Suspend / Disqualify"),
 }
 
 # model name -> (predicate "decided", {fields the decision rests on},
@@ -86,7 +87,19 @@ DECIDED_FIELDS = {
         {'severity'},
         {'severity': ('MINOR', 'MAJOR', 'CRITICAL')},
         "decided"),
+    # What a grant covers — who, for what, until when — once granted (directly, without
+    # an approval request to freeze it): a PATCH widened an approved supplier's scope or
+    # pushed its expiry with no new grant (sibling sweep 12/15, 8). Notes stay editable.
+    'SupplierQualification': (
+        lambda o: o.status != 'PENDING',
+        {'supplier', 'scope_type', 'scope_label', 'part_type', 'effective_date', 'expiry_date'},
+        {},
+        "granted"),
 }
+
+# Models whose record, once DECIDED_FIELDS says decided, isn't deleted either: it ends
+# through its own actions.
+DELETE_WHEN_DECIDED = {'SupplierQualification': "suspend or disqualify it instead"}
 
 
 # Fields whose blank on an edit means "keep it" (the serializer drops it), not "clear it".
@@ -106,7 +119,8 @@ GO_AHEAD_APPROVALS = {'CAPA'}
 
 def _label(instance) -> str:
     for attr in ('artifact_number', 'approval_number', 'capa_number', 'report_number',
-                 'disposition_number', 'ncr_number', 'document_number', 'name', 'file_name'):
+                 'disposition_number', 'ncr_number', 'document_number', 'qualification_number',
+                 'name', 'file_name'):
         v = getattr(instance, attr, None)
         if v:
             return str(v)
@@ -185,4 +199,11 @@ def edit_refusal(instance, data) -> str | None:
 
 def delete_refusal(instance) -> str | None:
     """Why a client may not delete ``instance``, or None when it may."""
-    return _frozen_reason(instance)
+    reason = _frozen_reason(instance)
+    if reason:
+        return reason
+    name = type(instance).__name__
+    if name in DELETE_WHEN_DECIDED and DECIDED_FIELDS[name][0](instance):
+        return (f"{_label(instance)} is {DECIDED_FIELDS[name][3]}; it can't be deleted — "
+                f"{DELETE_WHEN_DECIDED[name]}.")
+    return None

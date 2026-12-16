@@ -212,6 +212,17 @@ def must_destroy(core: Core) -> bool:
     return bool(order is not None and order.destroy_unreturned_units)
 
 
+def destroy_refusal(core: Core) -> str | None:
+    """Why `core` can't feed stock, whole or a component at a time: its order requires
+    units not returned to be destroyed. The one rule releasing the core to inventory and
+    accepting one of its components read (sibling sweep 12/15, 1: a component accepted
+    one by one slipped past the core's refusal)."""
+    if must_destroy(core):
+        return (f"{core.core_number}'s order requires units not returned to the customer to be "
+                "destroyed; it can't be harvested. Scrap it — destroy.")
+    return None
+
+
 def record_destruction(core: Core, destruction: dict | None, user, *, save: bool = True) -> None:
     """The destruction record for a unit its order requires destroyed — the one rule every
     scrap path reads (scrap_core; a disposition decision records it before its cascade
@@ -257,7 +268,9 @@ REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
 # core_part.scrap_if_core). The one rule — the core's serializer exposes it
 # (`scrappable`) so the page offers Scrap where the server takes it (reman hunt round
 # 3, 12: a returned, shipped or harvested core was scrapped through the API).
-GONE_STAGES = ('RETURNED', 'SHIPPED', 'RETURNED_UNREPAIRED', 'HARVESTED', 'SCRAPPED')
+# Left the building: what comes back only on an RMA (a component isn't taken out of it).
+LEFT_STAGES = ('RETURNED', 'SHIPPED', 'RETURNED_UNREPAIRED')
+GONE_STAGES = LEFT_STAGES + ('HARVESTED', 'SCRAPPED')
 # Finished units are scrapped only through a nonconformance with a SCRAP disposition,
 # never directly (user ruling 2026-12-15, batch 34b).
 NONCONFORMANCE_ONLY_STAGES = ('REBUILT', 'REBUILT_TO_STOCK')

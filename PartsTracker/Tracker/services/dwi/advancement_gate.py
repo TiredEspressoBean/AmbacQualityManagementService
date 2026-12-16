@@ -49,8 +49,8 @@ def _accepted_return_completions(step_execution, substep_ids) -> dict:
     shipment = getattr(step_execution, 'outside_process_shipment', None)
     if shipment is None:
         return {}
-    accepted = QualityReports.objects.filter(  # tenant-safe: scoped by the shipment FK
-        osp_shipment=shipment, step=step_execution.step, archived=False, status='PASS',
+    accepted = QualityReports.objects.live().filter(  # tenant-safe: scoped by the shipment FK
+        osp_shipment=shipment, step=step_execution.step, status='PASS',
     ).exists()
     if not accepted:
         return {}

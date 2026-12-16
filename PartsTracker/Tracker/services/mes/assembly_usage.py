@@ -128,8 +128,9 @@ def remove_assembly_usage(
     from django.db import transaction
     from Tracker.services.reman.core_steps import core_of
 
+    from Tracker.services.reman.core import LEFT_STAGES
     core = core_of(usage.assembly) if usage.assembly_id else None
-    if core is not None and core.status in ('RETURNED', 'RETURNED_UNREPAIRED', 'SHIPPED'):
+    if core is not None and core.status in LEFT_STAGES:
         raise ValidationError(
             f"{core.core_number} has already gone ({core.get_status_display()}) — its as-built "
             "record stands; raise an RMA to bring it back.")

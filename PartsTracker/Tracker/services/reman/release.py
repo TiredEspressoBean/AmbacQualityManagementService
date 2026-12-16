@@ -90,7 +90,7 @@ def release_core_to_inventory(core, user=None):
 
     Returns `(core, accepted_parts)`.
     """
-    from Tracker.services.reman.core import must_destroy
+    from Tracker.services.reman.core import destroy_refusal
     from Tracker.services.reman.harvested_component import accept_component_to_inventory
 
     # A declined unit its customer released is ours to harvest (batch 34b).
@@ -100,10 +100,9 @@ def release_core_to_inventory(core, user=None):
             f"{core.core_number} is {core.get_status_display()} — only a disassembled "
             "core, or a declined one its customer released, can be released to inventory."
         )
-    if must_destroy(core):
-        raise ValidationError(
-            f"{core.core_number}'s order requires units not returned to the customer to be "
-            "destroyed; it can't be harvested. Scrap it — destroy.")
+    refusal = destroy_refusal(core)
+    if refusal:
+        raise ValidationError(refusal)
     if core.returns_to_customer:
         raise ValidationError(
             f"{core.core_number} goes back to its customer, so its components are that "
@@ -155,12 +154,12 @@ def record_customer_release(core, user=None, *, contact: str = '', reference: st
     from Tracker.services.reman.core import must_destroy
     from Tracker.services.reman.reservation import release_reservation
 
-    if core.status != 'DECLINED' or core.fulfilment_mode != 'REPAIR_RETURN':
+    if core.customer_released_at is not None:
+        raise ValidationError(f"{core.core_number}'s customer already released it.")
+    if core.status != 'DECLINED' or not core.returns_to_customer:
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — only a customer's unit "
             "whose scope they declined can be released by them.")
-    if core.customer_released_at is not None:
-        raise ValidationError(f"{core.core_number}'s customer already released it.")
     contact, reference = (contact or '').strip(), (reference or '').strip()
     if not contact or not reference:
         raise ValidationError(
@@ -517,6 +516,12 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     if core.status not in ('IN_REBUILD', 'DECLINED'):
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — its answer can no longer be corrected.")
+    # Released by its customer, it is ours: there's no customer answer left to correct —
+    # a "correction" to approved put a unit we own back into the customer's rebuild
+    # (sibling sweep 12/15, 10).
+    if core.customer_released_at is not None:
+        raise ValidationError(
+            f"{core.core_number}'s customer released it; its answer can no longer be corrected.")
 
     # What the recorded answer was about: the repairs it approved and the ones IT
     # declined — or, after a whole-unit decline, what is still waiting. Not every round's
@@ -603,6 +608,18 @@ def core_shippable(core) -> str | None:
     if core.status in ('REBUILT', 'DECLINED') and not core.returns_to_customer:
         return "an exchange unit — rebuild it to stock before it ships"
     return None
+
+
+def shippable_core_q(prefix: str = 'core_role__'):
+    """core_shippable as a filter (for a parts queryset by default): finished, not
+    released by its customer, and a rebuilt or declined unit only when it goes back to its
+    customer. The shipping board reads it, so the board and the ship refusal can't
+    disagree (sibling sweep 12/15, 6: the board's hand test offered a released unit)."""
+    from django.db.models import Q
+    from Tracker.models import Core
+    p = prefix
+    return (Q(**{f'{p}status__in': tuple(DISPATCH_STAGE), f'{p}customer_released_at__isnull': True})
+            & (Q(**{f'{p}status': 'REBUILT_TO_STOCK'}) | Core.returns_to_customer_q(p)))
 
 
 def dispatch_core(core, shipment, user=None):

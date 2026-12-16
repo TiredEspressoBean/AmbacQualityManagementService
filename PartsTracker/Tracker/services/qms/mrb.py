@@ -88,7 +88,7 @@ def _hold(part, from_step, description, *, supersede_rework=False):
     # the loop that ran out. A disposition is about a finding, and the edit form
     # rightly refuses one with none (MRB walk 2026-10-22).
     last_fail = (QualityReports.objects  # tenant-safe: scoped by the part FK
-                 .filter(part=part, status='FAIL').order_by('-created_at').first())
+                 .live().filter(part=part, status='FAIL').order_by('-created_at').first())
     # The same nonconformance, still open: the escalation is one more decision on it.
     ncr = open_ncr_for_part(part) or raise_ncr(
         tenant=part.tenant, description=description, step=from_step, work_order=part.work_order,

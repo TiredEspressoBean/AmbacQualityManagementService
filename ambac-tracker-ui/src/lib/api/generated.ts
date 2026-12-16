@@ -60,6 +60,7 @@ export type HarvestedComponent = {
   proposed_at: string | null;
   proposed_by_name: string | null;
   fitted_in: string | null;
+  accept_refusal: string | null;
   created_at: string;
   updated_at: string;
   archived?: boolean | undefined;
@@ -21731,6 +21732,7 @@ const HarvestedComponent = z.object({
   proposed_at: z.string().datetime({ offset: true }).nullable(),
   proposed_by_name: z.string().nullable(),
   fitted_in: z.string().nullable(),
+  accept_refusal: z.string().nullable(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
   archived: z.boolean().optional(),

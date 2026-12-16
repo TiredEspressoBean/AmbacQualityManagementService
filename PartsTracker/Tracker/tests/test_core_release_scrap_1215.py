@@ -25,10 +25,13 @@ class _Fixture(RepairRoutingTests):
         not), with its nozzle already accepted to stock — reserved to it."""
         from Tracker.models import Core, Orders, Parts
         from Tracker.services.reman.harvested_component import accept_component_to_inventory
+        # Accepted before the unit went on its order: a component of a unit its order
+        # requires destroyed isn't accepted at all (accept_refusal, batch 39).
+        self.accepted = accept_component_to_inventory(self.hc, self.user_a, transfer_life=False)
         order = Orders.objects.create(tenant=self.tenant_a, name='Repair order',
                                       destroy_unreturned_units=destroy)
         Parts.objects.filter(pk=self.core.part_id).update(order=order)
-        self.accepted = accept_component_to_inventory(self.hc, self.user_a, transfer_life=False)
+        self.core.part.refresh_from_db()
         self.assertEqual(self.accepted.reserved_for_core_id, self.core.id)
         Core.objects.filter(pk=self.core.pk).update(status='DECLINED')
         self.core.refresh_from_db()

@@ -64,7 +64,7 @@ def my_day(tenant, user) -> dict:
                                         exited_at__isnull=False)
     completed = mine.filter(exited_at__gte=start, exited_at__lt=end).count()
     from Tracker.services.qms.quality_report import detected_by_q
-    flagged = (QualityReports.objects.filter(detected_by_q(user), tenant=tenant, archived=False,  # tenant-safe: explicit tenant filter
+    flagged = (QualityReports.objects.live().filter(detected_by_q(user), tenant=tenant,  # tenant-safe: explicit tenant filter
                                              status__in=('FAIL', 'REPAIR'),
                                              created_at__gte=start, created_at__lt=end)
                .distinct().count())

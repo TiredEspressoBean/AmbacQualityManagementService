@@ -131,6 +131,11 @@ def _name(user) -> Optional[str]:
 from Tracker.reports.adapters.base import quantity_text as _num  # the one formatter
 
 
+def _lot_tally(report):
+    from Tracker.services.qms.receiving_inspection import lot_tally
+    return lot_tally(report)
+
+
 def _spec(defn) -> str:
     if defn is None or defn.nominal is None:
         return ""
@@ -326,7 +331,10 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
         accept_number=report.accept_number if report is not None else None,
         reject_number=report.reject_number if report is not None else None,
         k=report.acceptability_constant_k if report is not None else None,
-        defectives_found=report.defectives_found if report is not None else None,
+        # The count the verdict read (receiving_inspection.lot_tally): readings, the
+        # review's bulk tally and a recorded finding. The bulk tally alone printed 0 or
+        # blank beside a REJECT decided on readings (sibling sweep 12/15, 3).
+        defectives_found=_lot_tally(report)[0] if report is not None else None,
         verdict=verdict,
         # The detector, which on a receiving inspection is the inspector who opened it.
         inspected_by=_name(report.primary_detector) if report is not None else None,

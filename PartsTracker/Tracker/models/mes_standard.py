@@ -2129,6 +2129,16 @@ class MaterialLot(SecureModel):
         """The location's name ('' for none) — what lists and reports print."""
         return self.location.name if self.location_id else ""
 
+    @property
+    def is_at_dock(self) -> bool:
+        """MaterialLotQuerySet.AT_DOCK for one lot already loaded: still waiting at the
+        dock for a receiving decision. Stock held after it was accepted isn't — the ERP
+        receipts sheet read every QUARANTINE as "Awaiting decision" (sibling sweep 12/15,
+        4). Keep the two in step."""
+        return (self.status in ("RECEIVED", "AWAITING_INSPECTION")
+                or (self.status == "QUARANTINE" and bool(self.hold_reason)
+                    and self.held_from not in LOT_ON_HAND_STATUSES))
+
     def __str__(self):
         return f"Lot {self.lot_number} - {self.item_name}"
 

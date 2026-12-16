@@ -27146,6 +27146,7 @@ export interface components {
             readonly proposed_at: string | null;
             readonly proposed_by_name: string | null;
             readonly fitted_in: string | null;
+            readonly accept_refusal: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */

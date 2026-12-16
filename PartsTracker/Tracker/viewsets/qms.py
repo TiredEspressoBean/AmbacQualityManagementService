@@ -2458,7 +2458,7 @@ class FPIRecordViewSet(TenantScopedMixin, ListMetadataMixin, SecondPersonMixin,
         if se is not None and se.part_id:
             return se.part
         return (
-            Parts.objects.filter(tenant=tenant, work_order=work_order, step=step)
+            Parts.objects.live().filter(tenant=tenant, work_order=work_order, step=step)
             .order_by('ERP_id')
             .first()
         )
@@ -2555,7 +2555,7 @@ class FPIRecordViewSet(TenantScopedMixin, ListMetadataMixin, SecondPersonMixin,
         # Link the first piece's QualityReport (latest finalized one for this
         # part at this step) so the buy-off references real inspection data.
         qr = (
-            QualityReports.objects.filter(tenant=self.tenant, part=designated, step=fpi.step)
+            QualityReports.objects.live().filter(tenant=self.tenant, part=designated, step=fpi.step)
             .exclude(status="PENDING")
             .order_by('-created_at')
             .first()
@@ -3037,6 +3037,7 @@ class StepExecutionMeasurementViewSet(TenantScopedMixin, ListMetadataMixin, view
     and can block step advancement if out of spec.
     """
     from Tracker.models import StepExecutionMeasurement
+    # counting-ok: the readings' own record endpoint lists every row; reports count.
     queryset = StepExecutionMeasurement.unscoped.all()
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['step_execution', 'batch_execution', 'measurement_definition',

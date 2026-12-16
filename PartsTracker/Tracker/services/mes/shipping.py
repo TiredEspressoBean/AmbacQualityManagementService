@@ -101,6 +101,7 @@ def shippable(part) -> str | None:
 def _ready_parts(tenant):
     from django.db.models import Exists, OuterRef, Q
     from Tracker.models import Parts, QuarantineDisposition, Steps
+    from Tracker.services.reman.release import shippable_core_q
     open_decision = (QuarantineDisposition.unscoped  # tenant-safe: correlated to a tenant-filtered part
                      .filter(part=OuterRef("pk"), archived=False).exclude(current_state="CLOSED"))
     ship_steps = list(Steps.objects.filter(  # tenant-safe: explicit tenant filter
@@ -119,15 +120,12 @@ def _ready_parts(tenant):
                         | (Q(part_status="COMPLETED", returned_from__isnull=False)
                            & ~Exists(open_decision))
                         | (Q(step_id__in=ship_steps)
-                           & ~Q(part_status__in=[
-                               "COMPLETED", "SCRAPPED", "CANCELLED", "SHIPPED", "IN_STOCK",
-                               "AWAITING_PICKUP", "CORE_BANKED", "RMA_CLOSED", "DISMANTLED",
-                               "INSTALLED"]))))
-                    # A customer's own reman unit, finished: always someone's.
-                    | Q(core_role__fulfilment_mode="REPAIR_RETURN",
-                        core_role__status__in=("REBUILT", "DECLINED"))
-                    # Exchange stock, on the same terms as any other stock.
-                    | (Q(core_role__status="REBUILT_TO_STOCK") & on_order))
+                           & ~Q(part_status__in=status_meaning.ENDED))))
+                    # A reman unit the ship refusal lets go (release.shippable_core_q, the
+                    # same rule): a customer's own, finished, always someone's; exchange
+                    # stock on the same terms as any other stock — on an order.
+                    | (shippable_core_q()
+                       & (~Q(core_role__status="REBUILT_TO_STOCK") | on_order)))
             .select_related("part_type", "step", "order__company", "core_role__customer",
                             "work_order__related_order__company", "work_order__order_line",
                             "customer_return__customer"))

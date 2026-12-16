@@ -31,6 +31,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 from rest_framework import serializers
 
+from Tracker.models import part_status_meaning as status_meaning
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.services.core.clock import tenant_today
 
@@ -162,14 +163,7 @@ class DispatchListAdapter(ReportAdapter):
             .filter(work_order__archived=False)
             .filter(
                 tenant=tenant,
-                part_status__in=[
-                    "IN_PROGRESS",
-                    "AWAITING_QA",
-                    "READY_FOR_NEXT_STEP",
-                    "REWORK_IN_PROGRESS",
-                    "REWORK_NEEDED",
-                    "PENDING",
-                ],
+                part_status__in=status_meaning.ON_THE_FLOOR,
                 work_order__isnull=False,
                 step__isnull=False,
                 work_order__workorder_status__in=_OPEN_STATUSES,

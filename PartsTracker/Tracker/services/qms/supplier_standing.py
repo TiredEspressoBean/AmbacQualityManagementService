@@ -86,6 +86,16 @@ def review_and_notify(supplier) -> StandingRecommendation:
     return rec
 
 
+def _standing_episode(supplier) -> str:
+    """When the supplier's qualifications last changed: the standing a recommendation is
+    about."""
+    from django.db.models import Max
+    from Tracker.models import SupplierQualification
+    last = (SupplierQualification.objects.filter(archived=False, supplier=supplier)  # tenant-safe: .objects auto-scopes
+            .aggregate(m=Max('updated_at'))['m'])
+    return last.isoformat() if last else ''
+
+
 def _emit_standing_review(supplier, rec: StandingRecommendation) -> None:
     from Tracker.services.core.notifications import emit
     from Tracker.services.qms.events import SupplierStandingReviewPayload
@@ -105,6 +115,9 @@ def _emit_standing_review(supplier, rec: StandingRecommendation) -> None:
         payload=payload,
         correlation_id=f"supplier:{supplier.id}",
         # Keyed by action so a *changed* recommendation re-notifies, but a repeat
-        # of the same recommendation doesn't spam.
-        idempotency_key=f"supplier.standing_review:{supplier.id}:{rec.recommended_action}",
+        # of the same recommendation doesn't spam — within one standing: once the
+        # qualifications change (suspended, restored), the same recommendation is news
+        # again (sibling sweep 12/15, 11: a second breach after a restore never notified).
+        idempotency_key=(f"supplier.standing_review:{supplier.id}:{rec.recommended_action}:"
+                         f"{_standing_episode(supplier)}"),
     )

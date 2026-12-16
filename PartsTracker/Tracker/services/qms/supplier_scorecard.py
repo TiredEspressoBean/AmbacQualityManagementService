@@ -74,7 +74,7 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
     is_rejected = (Q(status__in=("REJECTED", "RETURNED"))
                    | Exists(reject_decision.filter(material_lot=OuterRef("pk")))
                    | Exists(reject_decision.filter(material_lot__parent_lot=OuterRef("pk"))))
-    passed = QualityReports.objects.filter(  # tenant-safe: correlated to scoped lots
+    passed = QualityReports.objects.live().filter(  # tenant-safe: correlated to scoped lots
         material_lot=OuterRef("pk"), status="PASS")
     rejected = lots.filter(is_rejected).count()
     accepted = (lots.exclude(is_rejected)

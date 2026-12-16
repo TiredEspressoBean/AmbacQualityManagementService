@@ -37,6 +37,14 @@ def taken_refusal(component) -> str | None:
     return None
 
 
+def accept_refusal(component) -> str | None:
+    """Why a harvested component can't be accepted to stock, or None: taken
+    (taken_refusal), or from a core its order requires destroyed (core.destroy_refusal,
+    the rule releasing the whole core reads). The page reads it to offer Accept."""
+    from Tracker.services.reman.core import destroy_refusal
+    return taken_refusal(component) or destroy_refusal(component.core)
+
+
 def scrap_component(
     component: HarvestedComponent,
     user,
@@ -113,8 +121,9 @@ def accept_component_to_inventory(
         raise ValueError("Cannot accept scrapped component to inventory")
     if component.component_part:
         raise ValueError("Component already accepted to inventory")
-    # Fitted in a unit: not free (taken_refusal, the rule install reads too).
-    refusal = taken_refusal(component)
+    # Fitted in a unit: not free (taken_refusal, the rule install reads too). From a unit
+    # its order requires destroyed: not ours to stock (destroy_refusal, as for the core).
+    refusal = accept_refusal(component)
     if refusal:
         raise ValueError(refusal)
 

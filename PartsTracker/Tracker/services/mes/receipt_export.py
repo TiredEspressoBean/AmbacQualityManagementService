@@ -32,7 +32,8 @@ READY, NOT_READY, POSTED, CHANGED = "Ready to post", "Awaiting decision", "Poste
 
 # Where a lot's pieces stand, for the counts.
 _REJECTED = ("REJECTED", "RETURNED", "SCRAPPED")
-_PENDING = ("RECEIVED", "AWAITING_INSPECTION", "QUARANTINE")
+# Awaiting a decision: still at the dock (MaterialLot.is_at_dock). A lot held after it
+# was accepted reads as accepted — its receipt was decided.
 _SHORT = {"BACKORDERED": "More coming", "CLOSED": "That's all"}
 
 
@@ -90,7 +91,7 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
                                          Decimal("0"))
             if piece.status in _REJECTED:
                 rejected += share
-            elif piece.status in _PENDING:
+            elif piece.is_at_dock:
                 pending += share
             else:
                 accepted += share

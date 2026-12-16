@@ -258,8 +258,8 @@ def _hold(ruleset, *, work_order, material_lot):
     from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
     # One save per part, not a queryset .update(): a quarantine is a quality record,
     # and only a save writes each part's audit entry. The window is one WO at one step.
-    for part in (Parts.objects
-                 .filter(work_order=work_order, step=ruleset.step, archived=False)
+    for part in (Parts.objects.live()
+                 .filter(work_order=work_order, step=ruleset.step)
                  .exclude(part_status__in=(*NOT_QUARANTINED_ON_FAIL, PartsStatus.QUARANTINED))):
         from Tracker.services.mes.part_status import quarantine
         quarantine(part)

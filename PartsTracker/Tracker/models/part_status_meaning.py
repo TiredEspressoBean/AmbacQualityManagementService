@@ -103,9 +103,11 @@ NOT_QUARANTINED_ON_FAIL = having("no_fail_hold")
 # Named derivations — genuinely different questions, said once.
 # In rework, sent or being done: a step transition keeps it, a rework split reads it.
 IN_REWORK = frozenset({REWORK_NEEDED, REWORK_IN_PROGRESS})
+# At work on our floor: schedulable, and not out at a vendor. A dispatch list's units.
+ON_THE_FLOOR = having("schedulable") - {AT_OUTSIDE_PROCESS}
 # What a QA view counts as a work order's active units: at work here, or finished — not
 # out at a vendor, held, discarded or gone.
-QA_ACTIVE = having("schedulable") - {AT_OUTSIDE_PROCESS} | {COMPLETED}
+QA_ACTIVE = ON_THE_FLOOR | {COMPLETED}
 # Held for a decision, not in rework: a quality hold or a person's.
 UNDER_A_HOLD = HELD - IN_REWORK
 # A work order's "completed" count: what it delivered, and a customer's return closed out.
