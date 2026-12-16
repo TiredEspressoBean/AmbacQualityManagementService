@@ -263,10 +263,16 @@ def _end_part(part, governing, user) -> None:
     _close_moot(part, governing, user)
 
 
+def _ending_verb(kind: str) -> str:
+    """What an ending did to the part, in words (the moot note, the reopen refusal)."""
+    return {'SCRAP': 'scrapped', 'RETURN_TO_CUSTOMER': 'returned to the customer'}.get(
+        kind, 'returned to the supplier')
+
+
 def _close_moot(part, governing, user) -> None:
     """Close the part's other open decisions as moot under ``governing`` (no decision
     type; why, and what each said, in its notes). Correcting the ending reopens them."""
-    verb = 'scrapped' if governing.disposition_type == 'SCRAP' else 'returned to the supplier'
+    verb = _ending_verb(governing.disposition_type)
     under = governing.disposition_number + (f" ({governing.ncr.ncr_number})" if governing.ncr_id else "")
     for d in (QuarantineDisposition.objects  # tenant-safe: part FK
               .filter(part_id=part.pk, archived=False).exclude(current_state='CLOSED')
@@ -630,20 +636,22 @@ def part_correction_refusal(disposition) -> str | None:
     (user ruling 2026-12-15); the decision was carried out before effects were kept; or
     the part is no longer where the decision left it, or has been worked on since —
     something else has happened to it (quality hunt 1 round 6). A NO_EFFECT decision
-    corrects as a change of record."""
+    corrects as a change of record — but never on a part at the customer or destroyed,
+    which are checked first (quality hunt 1 round 8, 2c: a reopened decision on a unit
+    returned to its customer was corrected as a record)."""
     from Tracker.models import Steps, StepExecution
     from Tracker.services.reman.core_steps import core_of
     part = disposition.part
     part.refresh_from_db()
     disposition.refresh_from_db(fields=['effect'])
     effect = disposition.effect
-    if effect is not None and effect.get('kind') in (NO_EFFECT, WAITING):
-        return None
     if part.part_status in status_meaning.AT_THE_CUSTOMER:
         return f"{part.ERP_id} has left; it comes back on an RMA, not by correcting the decision."
     core = core_of(part)
     if core is not None and core.destruction_method:
         return f"{core.core_number} was destroyed per contract; its decision can't be corrected."
+    if effect is not None and effect.get('kind') in (NO_EFFECT, WAITING):
+        return None
     if effect is None:
         return None   # not carried out: nothing to undo
     if effect.get('kind') == LEGACY:
@@ -928,7 +936,7 @@ def reopen_disposition(disposition: QuarantineDisposition, user, reason: str) ->
             ending = locked.moot_under
             what = locked.part.ERP_id if locked.part_id else "the part"
             under = ending.ncr.ncr_number if ending.ncr_id else ending.disposition_number
-            verb = 'scrapped' if ending.disposition_type == 'SCRAP' else 'returned to the supplier'
+            verb = _ending_verb(ending.disposition_type)
             raise ValueError(f"{locked.disposition_number} closed because {what} was {verb} "
                              f"under {under}; correct that decision instead.")
         from Tracker.services.qms.lot_reject import DECLINED_NOTE

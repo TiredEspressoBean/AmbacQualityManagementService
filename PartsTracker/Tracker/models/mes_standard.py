@@ -873,6 +873,9 @@ class StepGateFiring(SecureModel):
     metric_value = models.DecimalField(max_digits=10, decimal_places=3)
     threshold = models.DecimalField(max_digits=7, decimal_places=3, null=True, blank=True)
     actions_taken = models.JSONField(default=list, blank=True)
+    # Units the hold left alone, and why: [{part, ERP_id, reason}] — one already under a
+    # decided disposition (quality hunt 1 round 8, 4).
+    hold_skipped = models.JSONField(default=list, blank=True)
 
     triggered_by_report = models.ForeignKey(
         'Tracker.QualityReports', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')

@@ -243,11 +243,17 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
                              f"{customer_return.ncr.ncr_number}.")
         decision = returning[-1]
         # Anything else still open on it — undecided, or decided otherwise and not carried
-        # out — goes first.
-        other = next((d for d in open_decisions if d.disposition_type != 'RETURN_TO_CUSTOMER'), None)
+        # out — goes first. One carried out (a rework begun, its re-inspection failed)
+        # doesn't block: the return ends the part and it closes as moot (quality hunt 1
+        # round 8, 2b).
+        from Tracker.services.qms.part_decisions import carried_out
+        other = next((d for d in open_decisions if d.disposition_type != 'RETURN_TO_CUSTOMER'
+                      and not (d.disposition_type and carried_out(d, fresh=False))), None)
         if other is not None:
             raise ValueError(f"{part.ERP_id} has another decision still open "
                              f"({other.disposition_number}); settle it first.")
+        from Tracker.services.qms.disposition import ENDED, _close_moot, _effect, _keep, _landed
+        ending = _effect(part, ENDED)   # what the return did, from where the part stood
         shipment = CustomerShipment.objects.create(
             tenant=part.tenant, customer=customer_return.customer,
             shipped_by=user if getattr(user, 'is_authenticated', False) else None,
@@ -265,6 +271,10 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
                    f"({customer_return.return_number}, {decision.disposition_number})",
             edited_by=user)
         end_open_executions(part)
+        # An ending once carried out (round 8, 2a): the decision records what it did, and
+        # the part's other open decisions close as moot, as a scrap's do.
+        _keep(decision, _landed(ending, part))
+        _close_moot(part, decision, user)
         # The decision is carried out: closed, so the NCR can close. When something it
         # needs first isn't done (an NCR's containment on a Major finding), it stays for QA
         # to close as any decision is — the dock isn't held up on QA's paperwork, and a unit
@@ -314,6 +324,16 @@ def undo_return_unrepaired(part, *, user, reason: str) -> str:
             tenant=part.tenant, part=part, step=part.step, status='PENDING',
             visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1)
     ncr_ids = set()
+    # The return didn't happen: its decisions aren't carried out any more (their effect
+    # clears), and what the return closed as moot reopens (round 8, 2a's counterpart).
+    from Tracker.services.qms.disposition import _keep_over, _reopen_moot
+    who = (user.get_full_name() or user.get_username()) if user else 'system'
+    for decision in (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                     .filter(part=part, archived=False, disposition_type='RETURN_TO_CUSTOMER',
+                             effect__isnull=False)):
+        _keep_over(decision, None)
+        _reopen_moot(decision, who)
+        ncr_ids.add(decision.ncr_id)
     for decision in (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
                      .filter(part=part, archived=False, disposition_type='RETURN_TO_CUSTOMER',
                              current_state='CLOSED')):

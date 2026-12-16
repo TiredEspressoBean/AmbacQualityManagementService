@@ -46,12 +46,11 @@ def _at_mrb(part) -> bool:
 
 
 def _rework_carried_round(part, d) -> bool:
-    """A rework or repair already carried out: the part has moved since it was decided
-    (it went round its rework loop and waits on re-inspection there)."""
-    from Tracker.models import StepTransitionLog
-    since = d.decision_authorized_at or d.updated_at
-    return StepTransitionLog.objects.filter(  # tenant-safe: part FK
-        part_id=d.part_id, timestamp__gt=since).exists()
+    """A rework or repair carried round its loop: the part has LEFT its rework step since
+    — rework_done, the one fact (quality hunt 1 round 8, 3). Any move since the decision
+    counted, the routing's own included, so a twin use as is released a part still in
+    its rework loop."""
+    return rework_done(d)
 
 
 def part_decision(part, *, deciding=None) -> PartDecision:
@@ -103,19 +102,24 @@ def rework_done(disposition) -> bool:
     if disposition.part_id is None or disposition.disposition_type not in REWORKING:
         return False
     effect = disposition.effect or {}
-    routed = (effect.get('kind') == 'ROUTED_TO_REWORK' and effect.get('to_step')
-              and effect.get('to_step') != effect.get('from_step'))
+    if effect.get('kind') == 'WAITING':
+        return False   # not carried out yet
     visits = StepExecution.objects.filter(  # tenant-safe: keyed to an in-tenant part
         part_id=disposition.part_id, status='COMPLETED', exited_at__isnull=False)
     if disposition.decision_authorized_at:
         visits = visits.filter(exited_at__gt=disposition.decision_authorized_at)
-    if routed:
-        rework_step = effect['to_step']
-        visits = visits.filter(step_id=rework_step)
-    elif effect.get('kind') in (None, 'LEGACY'):
-        visits = visits.filter(step__step_type='REWORK')
+    # The rework step: where the effect left the part — the decision's own step when it
+    # was decided there, a second loop at the rework step (from == to; quality hunt 1
+    # round 8, 1) — else the decision's step. Decided before effects were kept: any
+    # REWORK step, or its own.
+    if effect.get('kind') in (None, 'LEGACY'):
+        from django.db.models import Q
+        visits = visits.filter(Q(step__step_type='REWORK') | Q(step_id=disposition.step_id))
     else:
-        return False   # never sent anywhere: nothing on record says it was reworked
+        rework_step = effect.get('to_step') or (str(disposition.step_id) if disposition.step_id else None)
+        if rework_step is None:
+            return False
+        visits = visits.filter(step_id=rework_step)
     left = [v.step_id for v in visits.only('step_id')]
     if not left:
         return False

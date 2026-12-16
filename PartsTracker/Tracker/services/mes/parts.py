@@ -895,8 +895,12 @@ def is_at_rework_destination(part) -> bool:
             .filter(archived=False, part=part, disposition_type__in=('REWORK', 'REPAIR'),
                     current_state__in=('OPEN', 'IN_PROGRESS'), step__isnull=False)
             .order_by('-created_at').first())
-    if disp is None or disp.step_id == part.step_id:
+    if disp is None:
         return False
+    if disp.step_id == part.step_id:
+        # Decided at the rework step itself — a second loop there (quality hunt 1 round 8,
+        # 1): in rework at it, it is at its destination.
+        return True
     dest = fail_destination_from(disp.step_id, part.work_order.process)
     return dest is not None and dest.pk == part.step_id
 

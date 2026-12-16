@@ -91,7 +91,7 @@ def evaluate_step_gate(*, ruleset, work_order=None, material_lot=None,
                 logger.exception("Quality gate action %s failed (ruleset=%s)", action, ruleset.pk)
 
         firing.actions_taken = taken
-        firing.save(update_fields=["actions_taken", "created_capa", "approval_request"])
+        firing.save(update_fields=["actions_taken", "created_capa", "approval_request", "hold_skipped"])
 
     return firing
 
@@ -223,7 +223,8 @@ def _dispatch_action(action, *, ruleset, firing, work_order, material_lot,
         return
 
     if action == GateAction.HOLD_LOT:
-        _hold(ruleset, work_order=work_order, material_lot=material_lot, user=user, trigger=trigger)
+        _hold(ruleset, work_order=work_order, material_lot=material_lot, user=user, trigger=trigger,
+              firing=firing)
         return
 
     if action == GateAction.RAISE_CAPA_SCAR:
@@ -237,7 +238,7 @@ def _dispatch_action(action, *, ruleset, firing, work_order, material_lot,
     logger.warning("Unknown quality gate action: %s", action)
 
 
-def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None):
+def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None, firing=None):
     from Tracker.services.scheduling.staleness import mark_active_schedule_stale
 
     if material_lot is not None:
@@ -263,11 +264,26 @@ def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None):
     from Tracker.models import part_status_meaning as status_meaning
     from Tracker.services.mes.part_status import StatusChangeRefused, hold_part, quarantine
     from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
+    from Tracker.models import QuarantineDisposition
     who = user if getattr(user, "is_authenticated", False) else getattr(trigger, "primary_detector", None)
     reason = f"Quality gate '{getattr(ruleset, 'name', '') or 'gate'}' tripped at {ruleset.step.name}"
     for part in (Parts.objects.live()
                  .filter(work_order=work_order, step=ruleset.step)
                  .exclude(part_status__in=NOT_QUARANTINED_ON_FAIL | status_meaning.UNDER_A_HOLD)):
+        # Already under a decided disposition (in its rework loop, say): a hold here was a
+        # dead end nothing released — its decision moves it. Skipped, and the firing
+        # says so (quality hunt 1 round 8, 4).
+        decided = (QuarantineDisposition.objects  # tenant-safe: part FK
+                   .filter(part=part, archived=False).exclude(current_state='CLOSED')
+                   .exclude(disposition_type='').exclude(disposition_type__isnull=True)
+                   .order_by('created_at').first())
+        if decided is not None:
+            if firing is not None:
+                firing.hold_skipped = list(firing.hold_skipped or []) + [{
+                    'part': str(part.pk), 'ERP_id': part.ERP_id,
+                    'reason': f"under {decided.disposition_number} "
+                              f"({decided.get_disposition_type_display().lower()})"}]
+            continue
         try:
             if who is None:
                 raise StatusChangeRefused("no one to name")
