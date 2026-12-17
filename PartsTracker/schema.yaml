@@ -57293,6 +57293,11 @@ components:
           items:
             type: string
           readOnly: true
+        authorisation_covers_later:
+          type: array
+          items:
+            type: string
+          readOnly: true
         awaiting_authorisation:
           type: array
           items:
@@ -57395,6 +57400,7 @@ components:
       - approved_repair_codes
       - authorisation_answered_at
       - authorisation_codes
+      - authorisation_covers_later
       - authorisation_needed
       - awaiting_authorisation
       - condition_grade
@@ -57497,6 +57503,12 @@ components:
             type: string
             minLength: 1
           description: The repairs they actually declined, item by item.
+        covers_later_codes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Approved repairs the customer approved for any further finding.
         reason:
           type: string
           minLength: 1
@@ -57516,6 +57528,11 @@ components:
         approved:
           type: boolean
         declined_codes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        covers_later_codes:
           type: array
           items:
             type: string
@@ -57548,6 +57565,13 @@ components:
         approved:
           type: boolean
         declined_by_core:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              minLength: 1
+        covers_later_by_core:
           type: object
           additionalProperties:
             type: array

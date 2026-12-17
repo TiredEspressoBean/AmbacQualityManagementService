@@ -81,11 +81,15 @@ def fallout_rate(core_type_id, component_type_id) -> float | None:
     return float(line.expected_fallout_rate) if line is not None else None
 
 
-def work_order_line_demand(work_order, lines) -> dict:
+def work_order_line_demand(work_order, lines, *, pool_taken=None) -> dict:
     """`{bom_line_id: LineDemand}` for a reman work order's BOM `lines`.
 
     Lines with no demand are omitted. Call only for a work order that carries cores;
     a new build's demand is its BOM times its quantity, as it always was.
+
+    `pool_taken`: the recovered pool parts already claimed — shared by a caller summing
+    demand across work orders, so one part fills one slot shop-wide (reman round 6, 4).
+    Updated in place.
     """
     from Tracker.services.mes.bom import buy_line_item, line_allows_recovery
     from Tracker.services.mes.consumption import drawn_by_part, net_of_drawn
@@ -104,8 +108,9 @@ def work_order_line_demand(work_order, lines) -> dict:
     # stock as INSTALLED, and its slot reads filled (Slot.filled_by), so it asks for
     # nothing here (reman round 4, 2).
     drawn = drawn_by_part(work_order.tenant, [c.part_id for c in cores])
-    # One recovered pool part fills one slot across every core read here (round 4, 1).
-    pool_taken: set = set()
+    # One recovered pool part fills one slot across every core read here (round 4, 1) —
+    # and across every work order a shop-wide caller reads (round 6, 4).
+    pool_taken = pool_taken if pool_taken is not None else set()
     buys = {line.id: buy_line_item(line) for line in lines}
 
     def add(bucket, line_id, qty):
@@ -118,13 +123,19 @@ def work_order_line_demand(work_order, lines) -> dict:
     for core in cores:
         if _uses_plan(core):
             by_line: dict = {}
-            for slot in resolve_rebuild_plan(core, pool_taken=pool_taken).slots:
+            plan = resolve_rebuild_plan(core, pool_taken=pool_taken)
+            for slot in plan.slots:
                 if slot.bom_line_id and not slot.filled_by:   # fitted: nothing needed
                     by_line.setdefault(slot.bom_line_id, []).append(slot.resolution)
             for line in lines:
                 if line.component_type_id is None:
                     # Raw material carries no slot and no identity: a unit being
-                    # rebuilt needs the line whole.
+                    # rebuilt needs the line whole — unless it's consumed at a repair
+                    # this unit isn't expected to need, which the kit leaves out too
+                    # (RebuildPlan.unexpected_repair_steps; reman round 6, 7).
+                    if (line.consumed_at_step_id
+                            and str(line.consumed_at_step_id) in plan.unexpected_repair_steps):
+                        continue
                     add(firm, line.id, float(line.quantity or 0))
                     continue
                 resolutions = by_line.get(str(line.id), [])

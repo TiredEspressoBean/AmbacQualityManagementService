@@ -130,12 +130,55 @@ def sold_codes(core) -> set:
     return {c.code for c in preset.codes.filter(archived=False)} if preset else set()
 
 
+def finding_count(core, code: str) -> int:
+    """How many findings on this unit raise `code` now — one at most for a whole-unit
+    code (no component type), owed once per unit (user ruling 2026-12-16)."""
+    from Tracker.models import RepairCode
+    from Tracker.services.reman.rebuild import resolve_rebuild_plan
+    from Tracker.services.reman.scope import raised_by
+    rc = (RepairCode.objects  # tenant-safe: .objects auto-scopes
+          .filter(code=code, is_current_version=True, archived=False).first())
+    if rc is None:
+        return 0
+    n = sum(1 for s in resolve_rebuild_plan(core).raising_slots
+            if s.resolution == rc.trigger and raised_by(rc, s))
+    return min(n, 1) if rc.component_type_id is None else n
+
+
+def approved_findings_for(core, codes) -> dict:
+    """`core.approved_findings` with each of `codes` set to its findings now — what an
+    approval of them covers (user ruling 2026-12-17)."""
+    counts = dict(core.approved_findings or {})
+    for code in codes:
+        counts[code] = finding_count(core, code)
+    return counts
+
+
+def approval_covers(core, code: str, findings: int | None = None) -> bool:
+    """Whether an approval given on this unit covers `code` now — the one rule (user
+    ruling 2026-12-17): approved, for the findings that approval covered; a later finding
+    of the same code needs its own approval, unless the answer said it covers later
+    findings (`authorisation_covers_later`). An approval given before counts were kept
+    covers every finding, as it did. `findings`: the count now, when the caller has the
+    slots (the scope, which the plan resolves — counting here would recurse)."""
+    if code not in (core.approved_repair_codes or []):
+        return False
+    if code in (core.authorisation_covers_later or []):
+        return True
+    counts = core.approved_findings
+    if counts is None or code not in counts:
+        return True
+    if findings is None:
+        findings = finding_count(core, code)
+    return findings <= int(counts[code] or 0)
+
+
 def is_approved(core, code: str, edge=None, *, sold=None) -> bool:
     """Whether a repair may go ahead on this unit: pre-approved where it's offered, sold
-    with the rebuild level, or approved for this unit since."""
+    with the rebuild level, or approved for this unit since (approval_covers)."""
     if edge is not None and edge.pre_approved:
         return True
-    if code in (core.approved_repair_codes or []):
+    if approval_covers(core, code):
         return True
     return code in (sold if sold is not None else sold_codes(core))
 
@@ -408,6 +451,9 @@ def approve_repair(core, code: str, *, user, note: str = ''):
     if (note or '').strip():
         line += f" {note.strip()}"
     core.approved_repair_codes = sorted(set(core.approved_repair_codes or []) | {code})
+    # The findings it covers now; a later finding is approved again (12/17 ruling).
+    core.approved_findings = approved_findings_for(core, [code])
     core.condition_notes = f"{core.condition_notes}\n{line}".strip()
-    core.save(update_fields=['approved_repair_codes', 'condition_notes', 'updated_at'])
+    core.save(update_fields=['approved_repair_codes', 'approved_findings', 'condition_notes',
+                             'updated_at'])
     return core

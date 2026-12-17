@@ -700,11 +700,12 @@ function CustomerAnswerActions({ core }: { core: { id: string; core_number?: str
                     approved={answering}
                     pending={lifecycle.isPending}
                     onCancel={() => setAnswering(null)}
-                    onConfirm={async ({ declinedByCore, ...fields }) => {
+                    onConfirm={async ({ declinedByCore, coversLaterByCore, ...fields }) => {
                         try {
                             await lifecycle.mutateAsync({ id: String(core.id), action: "record_authorisation",
                                                           approved: answering,
                                                           declinedCodes: declinedByCore[String(core.id)] ?? [],
+                                                          coversLaterCodes: coversLaterByCore[String(core.id)] ?? [],
                                                           ...fields });
                             toast.success(`${core.core_number ?? "Core"} — ${answering ? "answer recorded" : "declined"}`);
                             setAnswering(null);

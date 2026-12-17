@@ -77,31 +77,47 @@ def open_request(tracking):
             .order_by('-requested_at').first())
 
 
+def _item_trackings(tracking) -> list:
+    """The same item's trackings against every version of `tracking`'s definition — a
+    version is the same limit (user ruling 2026-12-09) — `tracking` included. A request
+    made on one version's row survived a reset of another's (reman round 6, 2)."""
+    from Tracker.models import LifeTracking
+    versions = {v.pk for v in tracking.definition.get_version_history()} | {tracking.definition_id}
+    return list(LifeTracking.objects.filter(  # tenant-safe: .objects auto-scopes
+        content_type_id=tracking.content_type_id, object_id=tracking.object_id,
+        definition_id__in=versions))
+
+
 def _reset_since(tracking, request) -> bool:
-    """`tracking` was reset after `request` was made (its reset history)."""
+    """The item was reset after `request` was made — on any version's tracking of it
+    (_item_trackings: its reset history)."""
     from django.utils.dateparse import parse_datetime
     asked = getattr(request, 'requested_at', None)
     if asked is None:
         return False
-    for entry in tracking.reset_history or []:
-        at = parse_datetime(entry.get('at') or '')
-        if at is not None and asked is not None and at > asked:
-            return True
+    for row in _item_trackings(tracking):
+        for entry in row.reset_history or []:
+            at = parse_datetime(entry.get('at') or '')
+            if at is not None and at > asked:
+                return True
     return False
 
 
 def lapse_on_reset(tracking, user) -> None:
     """A reset starts a fresh life (user ruling 2026-12-16): an extension still waiting
-    lapses — its request closed as lapsed, recorded, the asked-for limit cleared."""
-    request = open_request(tracking)
-    if request is not None:
-        request.status = 'CANCELLED'
-        request.notes = (f"{request.notes}\n" if request.notes else "") + (
-            "Lapsed: the tool was reset; request again for the new life.")
-        request.save(update_fields=['status', 'notes'])
-    if tracking.pending_hard_limit is not None:
-        tracking.pending_hard_limit = None
-        tracking.save(update_fields=['pending_hard_limit', 'updated_at'])
+    lapses — its request closed as lapsed, recorded, the asked-for limit cleared — on any
+    version's tracking of the item (_item_trackings; reman round 6, 2)."""
+    for row in _item_trackings(tracking):
+        request = open_request(row)
+        if request is not None:
+            request.status = 'CANCELLED'
+            request.notes = (f"{request.notes}\n" if request.notes else "") + (
+                "Lapsed: the tool was reset; request again for the new life.")
+            request.save(update_fields=['status', 'notes'])
+        if row.pending_hard_limit is not None:
+            row.pending_hard_limit = None
+            row.save(update_fields=['pending_hard_limit', 'updated_at'])
+    tracking.refresh_from_db(fields=['pending_hard_limit'])
 
 
 def request_extension(tracking, user, *, hard_limit, reason: str):

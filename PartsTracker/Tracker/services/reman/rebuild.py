@@ -107,6 +107,9 @@ class RebuildPlan:
     # finding on a slot consumed at a Repair node not yet expected still raises its code
     # (reman round 4, 4); the kit (`slots`) is what goes in.
     raising_slots: list = field(default_factory=list)
+    # Repair nodes (step ids) this unit isn't expected to reach: lines consumed there are
+    # out of the kit and out of demand until the repair is routed (reman round 6, 7).
+    unexpected_repair_steps: list = field(default_factory=list)
 
 
 def _positions_for(core_type, component_type, quantity: int, bom_line=None, used=None) -> list:
@@ -368,6 +371,20 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
     candidates += _pool_candidates(component_type, core, bom_line, pool_taken)
     candidates += _purchased_candidates(component_type)
 
+    # A line that takes no recovered part buys new every time, whatever the old part's
+    # grade — its own included (mes/bom.line_allows_recovery; reman round 6, 8).
+    from Tracker.services.mes.bom import line_allows_recovery
+    if mine is not None and bom_line is not None and not line_allows_recovery(bom_line):
+        return Slot(
+            position=position, component_type_id=ct_id,
+            component_type_name=component_type.name,
+            bom_line_id=str(bom_line.id),
+            finding=_with_note(f"Grade {mine.condition_grade}, from this unit", mine),
+            resolution=REPLACE_BUY,
+            reason='this line takes a new part every time',
+            candidates=candidates,
+        )
+
     if mine is not None and mine.condition_grade in SERVICEABLE_GRADES:
         return Slot(
             position=position, component_type_id=ct_id,
@@ -456,6 +473,22 @@ def _resolve_slot(core, component_type, position, bom_line, own, loose, warnings
                 if not torn_down else 'nothing serviceable available'),
         candidates=candidates,
     )
+
+
+def override_refusal(core, bom_line, resolution) -> str | None:
+    """Why a planner can't set this slot to `resolution`, or None. Recovered stock stays
+    closed where it is closed to the plan (user ruling 2026-12-15; reman round 6, 5): on
+    a customer's own unit, and on a line that takes no recovered part
+    (mes/bom.line_allows_recovery)."""
+    if resolution != REPLACE_POOL:
+        return None
+    from Tracker.services.mes.bom import line_allows_recovery
+    if core is not None and not core.allows_pooled_harvest:
+        return (f"{core.core_number} goes back to its customer and is rebuilt with its own "
+                "parts; recovered stock from other units isn't offered.")
+    if bom_line is not None and not line_allows_recovery(bom_line):
+        return "This line takes a new part every time; recovered stock isn't offered."
+    return None
 
 
 def _overrides_by_slot(core) -> dict:
@@ -577,10 +610,22 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
                 unpositioned += 1
                 slot = replace(slot, slot=unpositioned)
             # Overridden away from the pool: its claim goes back before the next slot (or
-            # the next core read in demand) resolves (reman round 5, 2).
+            # the next core read in demand) resolves (reman round 5, 2). Overridden onto
+            # it: it claims a part the same way a proposed one does (round 6, 5).
             o = overrides.get((str(line.id), slot.position or '', slot.slot))
             if o is not None and o.resolution != REPLACE_POOL and slot.claimed:
                 pool_taken.discard(slot.claimed)
+            elif (o is not None and o.resolution == REPLACE_POOL and not slot.claimed
+                  and not slot.filled_by):
+                free = _pool_candidates(line.component_type, core, line, pool_taken)
+                if free:
+                    pool_taken.add(free[0].id)
+                    slot = replace(slot, claimed=free[0].id)
+                else:
+                    warnings.append(
+                        f"{line.component_type.name} at {slot.position or 'unpositioned'}: "
+                        "planned from recovered stock, but none is free yet — it waits on "
+                        "a part being recovered.")
             slots.append(slot)
             slot_lines.append(line)
 
@@ -601,15 +646,19 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
     # only when that repair is expected — its code raised (repair_routing). A line with
     # no consuming step can't be placed, so it stays.
     raising_slots = list(slots)
-    expected = scope.step_ids
-    repair_step_ids = _repair_step_ids(core)
+    # Repair nodes this unit isn't expected to reach: what they consume isn't in the kit,
+    # nor demand (the one set demand reads too; reman round 6, 7).
+    unexpected = _repair_step_ids(core) - set(scope.step_ids)
     in_kit, dropped = [], 0
     for slot, line in zip(slots, slot_lines):
         step_id = str(line.consumed_at_step_id) if line.consumed_at_step_id else None
-        if step_id is None or step_id not in repair_step_ids or step_id in expected:
+        if step_id is None or step_id not in unexpected:
             in_kit.append(slot)
         else:
             dropped += 1
+            # Out of the kit: its pool claim goes back for the next slot or core (6).
+            if slot.claimed:
+                pool_taken.discard(slot.claimed)
     slots = in_kit
     if dropped:
         warnings.append(
@@ -622,5 +671,5 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
         fulfilment_mode=core.fulfilment_mode,
         bom_revision=bom.revision, entry_scope=scope.entry_scope,
         slots=slots, expected_repairs=scope.expected_repairs, warnings=warnings,
-        raising_slots=raising_slots,
+        raising_slots=raising_slots, unexpected_repair_steps=sorted(unexpected),
     )

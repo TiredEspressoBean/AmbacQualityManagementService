@@ -441,11 +441,12 @@ export function WorkOrderCoresCard(
                     approved={answering.approved}
                     pending={lifecycle.isPending}
                     onCancel={() => setAnswering(null)}
-                    onConfirm={({ declinedByCore, ...fields }) => {
+                    onConfirm={({ declinedByCore, coversLaterByCore, ...fields }) => {
                         const id = String(answering.core.id);
                         act(answering.core,
                             { id, action: "record_authorisation", approved: answering.approved,
-                              declinedCodes: declinedByCore[id] ?? [], ...fields },
+                              declinedCodes: declinedByCore[id] ?? [],
+                              coversLaterCodes: coversLaterByCore[id] ?? [], ...fields },
                             answering.approved ? "answer recorded" : "declined");
                         setAnswering(null);
                     }}
@@ -458,10 +459,10 @@ export function WorkOrderCoresCard(
                     approved={bulkAnswer}
                     pending={bulk.isPending}
                     onCancel={() => setBulkAnswer(null)}
-                    onConfirm={({ declinedByCore, ...fields }) => {
+                    onConfirm={({ declinedByCore, coversLaterByCore, ...fields }) => {
                         const n = picked.length;
                         bulk.mutate({ action: "record", coreIds: pickedIds, approved: bulkAnswer,
-                                      declinedByCore, ...fields }, {
+                                      declinedByCore, coversLaterByCore, ...fields }, {
                             onSuccess: () => onBulkDone(
                                 `${n} units — ${bulkAnswer ? "answer recorded" : "declined"}`),
                             onError,
@@ -502,6 +503,8 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
         contact: string; method: string; reference: string; note: string;
         /** Core id → the repairs declined on that unit. */
         declinedByCore: Record<string, string[]>;
+        /** Core id → approved repairs the customer approved for any further finding. */
+        coversLaterByCore: Record<string, string[]>;
     }) => void;
 }) {
     const [contact, setContact] = useState("");
@@ -511,6 +514,15 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
     // Core id → codes the customer declined. Everything starts approved: most answers are
     // "yes", so the common case is one click.
     const [declined, setDeclined] = useState<Record<string, string[]>>({});
+    // Core id → approved codes the customer approved for ANY further finding on the unit.
+    // Off by default: an approval covers the findings on the request (ruling 2026-12-17).
+    const [coversLater, setCoversLater] = useState<Record<string, string[]>>({});
+    const isCoveringLater = (id: string, code: string) => (coversLater[id] ?? []).includes(code);
+    const setCovering = (id: string, code: string, on: boolean) => setCoversLater((d) => {
+        const now = new Set(d[id] ?? []);
+        if (on) now.add(code); else now.delete(code);
+        return { ...d, [id]: [...now] };
+    });
     // What each unit is waiting on: each code, its name, the finding behind it, and
     // whether the shop marked it required — so whoever records it sees what's agreed.
     const units = useQueries({
@@ -583,6 +595,16 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
                                                     ? "Required for the rebuild: declining it returns the unit unrepaired."
                                                     : "Declined: the unit is rebuilt without it."}
                                             </p>
+                                        )}
+                                        {!off && (
+                                            <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                <Checkbox
+                                                    aria-label={`${item.code} covers later findings`}
+                                                    checked={isCoveringLater(id, item.code)}
+                                                    onCheckedChange={(v) => setCovering(id, item.code, v === true)}
+                                                />
+                                                Approved for any further finding of this on the unit
+                                            </label>
                                         )}
                                     </div>
                                 </li>
@@ -679,7 +701,8 @@ export function CustomerAnswerDialog({ coreIds, title, approved, pending, onCanc
                     <Button variant="outline" onClick={onCancel}>Cancel</Button>
                     <Button disabled={pending || !contact.trim()}
                         variant={!approved || allBack ? "destructive" : "default"}
-                        onClick={() => onConfirm({ contact, method, reference, note, declinedByCore: declined })}>
+                        onClick={() => onConfirm({ contact, method, reference, note, declinedByCore: declined,
+                                                   coversLaterByCore: coversLater })}>
                         {!approved || allBack ? "Record decline" : "Record answer"}
                     </Button>
                 </DialogFooter>

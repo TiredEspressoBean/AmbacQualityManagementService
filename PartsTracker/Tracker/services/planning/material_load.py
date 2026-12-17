@@ -113,8 +113,12 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     reman_wos = set(Core.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, part__work_order_id__in=list(wo_starts))
         .values_list('part__work_order_id', flat=True))
+    # One recovered pool part fills one slot shop-wide, the soonest start first (reman
+    # round 6, 4).
+    shop_pool: set = set()
     # tenant-safe: explicit tenant filter
-    for wo in WorkOrder.objects.filter(tenant=tenant, id__in=list(wo_starts)):
+    for wo in sorted(WorkOrder.objects.filter(tenant=tenant, id__in=list(wo_starts)),
+                     key=lambda w: wo_starts.get(w.id, 0)):
         idx = wo_starts.get(wo.id)
         if idx is None or not (0 <= idx < n):
             continue
@@ -127,7 +131,7 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
         is_reman = wo.id in reman_wos
         lines = [line for line in _lines(pt)
                  if not line.is_optional or (not is_reman and planned_share(line) is not None)]
-        per_core = work_order_line_demand(wo, lines) if is_reman else None
+        per_core = work_order_line_demand(wo, lines, pool_taken=shop_pool) if is_reman else None
         for line in lines:
             buy = buy_line_item(line)
             if buy is None:

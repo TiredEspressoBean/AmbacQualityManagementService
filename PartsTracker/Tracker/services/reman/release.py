@@ -52,22 +52,40 @@ def teardown_segment(process) -> list:
     return segment
 
 
-def _first_rebuild_step(core):
-    """Where the rebuild picks up: the next step on the main line after where teardown
-    left the unit. Returns `(step, plan)`; step is None when there's nowhere to go.
-
-    Every unit walks the whole main line (services/reman/repair_routing). A unit that
-    has physically been torn down stands on its last teardown step, so the rebuild
-    starts at the step after it.
-    """
+def rebuild_start(process, at=None):
+    """The step a rebuild starts at on `process` — the one answer to "where does rebuild
+    start" (reman round 6, 1): the main line's next step after the teardown segment's
+    end, where the route marks it (a terminal step ends teardown_segment). A route that
+    marks no end can't say where teardown ends, so the rebuild picks up after `at`, where
+    the unit stands. None when the route doesn't continue."""
+    from Tracker.models import StepEdge
     from Tracker.models.mes_lite import EdgeType
+    segment = teardown_segment(process) if process is not None else []
+    end = segment[-1] if segment and segment[-1].is_terminal else at
+    if end is None:
+        return None
+    edge = (StepEdge.objects  # tenant-safe: scoped by the process FK
+            .filter(process=process, from_step=end, edge_type=EdgeType.DEFAULT)
+            .select_related('to_step').first())
+    return edge.to_step if edge is not None else None
+
+
+def _first_rebuild_step(core):
+    """Where the rebuild picks up: the step after the teardown segment (rebuild_start).
+    Returns `(step, plan)`; step is None when there's nowhere to go.
+
+    Read off the route, not where the unit stands: a teardown closed by hand mid-route
+    started the rebuild at the next teardown step, walking the unit through the rest of
+    its teardown as IN_REBUILD and finishing it REBUILT with no rebuild step (reman
+    round 6, 1).
+    """
     from Tracker.services.reman.rebuild import resolve_rebuild_plan
 
     plan = resolve_rebuild_plan(core)
     part = core.part
     if part is None or part.step_id is None or not part.work_order_id:
         return None, plan
-    return part._get_edge(part.step, EdgeType.DEFAULT), plan
+    return rebuild_start(part.work_order.process, at=part.step), plan
 
 
 @transaction.atomic
@@ -320,6 +338,9 @@ class ScopeLine:
     parts: list = field(default_factory=list)     # [ScopePart]
     # The shop's setting: declining a required repair returns the unit unrepaired.
     required: bool = True
+    # Raised after the request went out: not what it asked, so its answer doesn't cover
+    # it — the sheet says "ask again" (user ruling 2026-12-16; reman round 6, 3).
+    added_since: bool = False
 
 
 @dataclass(frozen=True)
@@ -374,7 +395,8 @@ def over_and_above_scope(core) -> OverAndAboveScope | None:
                  for s in replaced if code is not None and raised_by(code, s)]
         lines.append(ScopeLine(code=a['code'], name=a['name'], work=work,
                                findings=list(a['why']), parts=parts,
-                               required=a.get('required', True)))
+                               required=a.get('required', True),
+                               added_since=a.get('added_since', False)))
     return OverAndAboveScope(awaiting=awaiting, entry_scope=plan.entry_scope, lines=lines)
 
 
@@ -405,7 +427,7 @@ def _split_answer(core, waiting: list, declined_codes) -> tuple[list, list, list
 @transaction.atomic
 def record_authorisation(core, approved: bool, user=None, note: str = '', *,
                          contact: str = '', method: str = '', reference: str = '',
-                         declined_codes=()):
+                         declined_codes=(), covers_later_codes=()):
     """Record what the customer said. The decision was made elsewhere; this is the
     production record of it, and the thing that unblocks or ends the job.
 
@@ -456,6 +478,11 @@ def record_authorisation(core, approved: bool, user=None, note: str = '', *,
 
     core.status = 'IN_REBUILD' if approved else 'DECLINED'
     core.approved_repair_codes = sorted(set(core.approved_repair_codes or []) | set(codes))
+    # What the approval covers: the findings on the request (user ruling 2026-12-17) —
+    # and, ticked on the answer, any later finding of a code ("covers later findings").
+    from Tracker.services.reman.repair_routing import approved_findings_for
+    core.approved_findings = approved_findings_for(core, codes)
+    core.authorisation_covers_later = sorted(set(covers_later_codes or ()) & set(codes))
     core.declined_repair_codes = sorted(set(core.declined_repair_codes or []) | set(declined))
     core.condition_notes = f"{core.condition_notes}\n{line}".strip()
     core.authorisation_answered_at = timezone.now()
@@ -466,7 +493,7 @@ def record_authorisation(core, approved: bool, user=None, note: str = '', *,
     # This answer's own declines: a correction rewrites them, not earlier rounds'.
     core.authorisation_declined_codes = list(declined)
     core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
-                             'condition_notes',
+                             'condition_notes', 'approved_findings', 'authorisation_covers_later',
                              'authorisation_answered_at', 'authorisation_contact',
                              'authorisation_method', 'authorisation_reference',
                              'authorisation_codes', 'authorisation_declined_codes',
@@ -509,36 +536,44 @@ def request_authorisation_for(cores, user=None) -> list:
 @transaction.atomic
 def record_authorisation_for(cores, approved: bool, user=None, note: str = '', *,
                              contact: str = '', method: str = '', reference: str = '',
-                             declined_by_core=None) -> list:
+                             declined_by_core=None, covers_later_by_core=None) -> list:
     """Record the customer's answer for several of their units waiting on it — the
     customer answered the lot. Each unit gets its own record, as `record_authorisation`
     writes it; any refusal refuses the batch, so a lot is never half-answered.
 
     `declined_by_core`: `{core id: [codes]}`, the repairs declined on each unit (the
-    lot grid's unticked cells)."""
+    lot grid's unticked cells). `covers_later_by_core`: `{core id: [codes]}`, approved
+    for any later finding too (user ruling 2026-12-17)."""
     cores = list(cores)
     _one_customers_units(cores, 'AWAITING_AUTHORISATION', 'answer for')
     declined_by_core = {str(k): v for k, v in (declined_by_core or {}).items()}
+    covers_later_by_core = {str(k): v for k, v in (covers_later_by_core or {}).items()}
     return [record_authorisation(c, approved, user, note, contact=contact, method=method,
                                  reference=reference,
-                                 declined_codes=declined_by_core.get(str(c.id), ()))
+                                 declined_codes=declined_by_core.get(str(c.id), ()),
+                                 covers_later_codes=covers_later_by_core.get(str(c.id), ()))
             for c in cores]
 
 
 def _authorised_repair_started(core, codes=None) -> bool:
     """Whether work has begun on a repair the customer's answer authorised: a repair
-    step for one of its codes (or of `codes`, when given) started on this unit."""
+    step for one of its codes (or of `codes`, when given) started on this unit SINCE
+    that answer. A pass made before it — an earlier finding's, pre-approved — isn't
+    work the answer authorised, and blocked its correction (reman round 6, 9)."""
     from Tracker.models import StepExecution
     codes = list(codes if codes is not None else (core.authorisation_codes or []))
     if not codes or not core.part_id:
         return False
+    since = ({'entered_at__gt': core.authorisation_answered_at}
+             if core.authorisation_answered_at else {})
     return StepExecution.objects.filter(  # tenant-safe: FK-correlated to a scoped core
         part_id=core.part_id, step__repair_code__code__in=codes,
-        status__in=('IN_PROGRESS', 'COMPLETED')).exists()
+        status__in=('IN_PROGRESS', 'COMPLETED'), **since).exists()
 
 
 @transaction.atomic
-def correct_authorisation(core, approved: bool, user, reason: str, *, declined_codes=()):
+def correct_authorisation(core, approved: bool, user, reason: str, *, declined_codes=(),
+                          covers_later_codes=()):
     """The customer's answer was recorded wrong: put the right one on record (user
     decision 2026-10-26, Corrections #22). Allowed until a repair it would take back has
     started — or, for a decline, until the unit has gone back. Both answers stay in the
@@ -606,6 +641,13 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     who = (user.get_full_name() or user.get_username()) if user else 'system'
     core.approved_repair_codes = sorted(
         (set(core.approved_repair_codes or []) - old_approved) | set(new_approved))
+    # The corrected answer's cover: its findings, and "covers later findings" as now
+    # recorded — rewritten, not carried from the answer it corrects (12/17 ruling).
+    from Tracker.services.reman.repair_routing import approved_findings_for
+    counts = {c: n for c, n in (core.approved_findings or {}).items() if c not in taken_back}
+    fresh = approved_findings_for(core, new_approved)
+    core.approved_findings = {**counts, **{c: fresh[c] for c in new_approved}}
+    core.authorisation_covers_later = sorted(set(covers_later_codes or ()) & set(new_approved))
     # Earlier rounds' declines stand; this answer's are replaced by the corrected ones.
     core.declined_repair_codes = sorted(
         (set(core.declined_repair_codes or []) - old_declined) | set(new_declined))
@@ -627,6 +669,7 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
             reopen_order_with(core, reopen, user, reason)
         core.save(update_fields=['status', 'approved_repair_codes', 'declined_repair_codes',
                                  'authorisation_codes', 'authorisation_declined_codes',
+                                 'approved_findings', 'authorisation_covers_later',
                                  'condition_notes', 'updated_at'])
         sync_part_status(core)
         if not approved:

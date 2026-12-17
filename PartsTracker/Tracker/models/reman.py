@@ -207,6 +207,14 @@ class Core(SecureModel):
     # "approved" approves — exactly those (user ruling 2026-12-16; reman round 5, 8). A
     # code raised after it went out needs its own ask. Null on a request sent before.
     authorisation_asked_codes = models.JSONField(null=True, blank=True)
+    # How many findings of each approved code its approval covered ({code: n}): a later
+    # finding of the same code needs its own approval (user ruling 2026-12-17). Null on
+    # approvals given before — those cover every finding, as they did.
+    approved_findings = models.JSONField(null=True, blank=True)
+    # Codes the latest answer approved for any further finding on this unit
+    # ("covers later findings"): that answer's only — a correction rewrites it, a reopen
+    # doesn't carry it (user ruling 2026-12-17).
+    authorisation_covers_later = models.JSONField(default=list, blank=True)
     # The optional repairs THAT answer declined — what a correction of it rewrites. The
     # cumulative list below holds every round's; a correction computed from it erased
     # earlier rounds' declines (user ruling 2026-12-15: keep each answer's declines).

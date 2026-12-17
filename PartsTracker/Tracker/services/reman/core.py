@@ -411,6 +411,11 @@ def reopen_core(core: Core, user, reason: str) -> Core:
         if wo is not None:
             reopen_order_with(core, wo, user, reason)
         core.status = earlier
+        # "Covers later findings" was that answer's alone; a reopened unit doesn't carry
+        # it (user ruling 2026-12-17).
+        if core.authorisation_covers_later:
+            core.authorisation_covers_later = []
+            fields.append('authorisation_covers_later')
         core.save(update_fields=fields)
         sync_part_status(core)
     return core

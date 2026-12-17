@@ -360,6 +360,10 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
             # rebuild; declining a required one declines the unit.
             "declined_codes": serializers.ListField(
                 child=serializers.CharField(), required=False),
+            # Approved for any further finding of the code on this unit, not just the
+            # findings on the request (user ruling 2026-12-17).
+            "covers_later_codes": serializers.ListField(
+                child=serializers.CharField(), required=False),
             "note": serializers.CharField(required=False, allow_blank=True),
             # Who at the customer answered, how, and the reference to trace it — the
             # customer needs no login for their answer to be on record.
@@ -385,7 +389,8 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
                 contact=request.data.get('contact', ''),
                 method=request.data.get('method', ''),
                 reference=request.data.get('reference', ''),
-                declined_codes=request.data.get('declined_codes') or ())
+                declined_codes=request.data.get('declined_codes') or (),
+                covers_later_codes=request.data.get('covers_later_codes') or ())
         except DjangoValidationError as e:
             return Response({'detail': '; '.join(e.messages)},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -439,6 +444,9 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
             "declined_codes": serializers.ListField(
                 child=serializers.CharField(), required=False,
                 help_text="The repairs they actually declined, item by item."),
+            "covers_later_codes": serializers.ListField(
+                child=serializers.CharField(), required=False,
+                help_text="Approved repairs the customer approved for any further finding."),
             "reason": serializers.CharField(),
         }),
         responses={200: CoreSerializer, 400: inline_serializer(
@@ -454,7 +462,8 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         try:
             core = correct_authorisation(self.get_object(), bool(request.data.get('approved')),
                                          request.user, request.data.get('reason', ''),
-                                         declined_codes=request.data.get('declined_codes') or ())
+                                         declined_codes=request.data.get('declined_codes') or (),
+                                         covers_later_codes=request.data.get('covers_later_codes') or ())
         except DjangoValidationError as e:
             return Response({'detail': '; '.join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CoreSerializer(core, context={'request': request}).data)
@@ -526,6 +535,9 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
             # {core id: [codes]} — the repairs declined on each unit.
             "declined_by_core": serializers.DictField(
                 child=serializers.ListField(child=serializers.CharField()), required=False),
+            # {core id: [codes]} — approved for any further finding (12/17 ruling).
+            "covers_later_by_core": serializers.DictField(
+                child=serializers.ListField(child=serializers.CharField()), required=False),
             "note": serializers.CharField(required=False, allow_blank=True),
             "contact": serializers.CharField(required=False, allow_blank=True),
             "method": serializers.CharField(required=False, allow_blank=True),
@@ -553,7 +565,8 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
                 contact=request.data.get('contact', ''),
                 method=request.data.get('method', ''),
                 reference=request.data.get('reference', ''),
-                declined_by_core=request.data.get('declined_by_core') or {})
+                declined_by_core=request.data.get('declined_by_core') or {},
+                covers_later_by_core=request.data.get('covers_later_by_core') or {})
         except DjangoValidationError as e:
             return Response({'detail': '; '.join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CoreSerializer(cores, many=True, context={'request': request}).data)

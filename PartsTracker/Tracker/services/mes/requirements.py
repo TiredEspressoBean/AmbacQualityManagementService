@@ -336,6 +336,10 @@ def sourcing_requirements(tenant) -> dict:
     # What each job's units have already drawn: gone from on-hand, so gone from demand.
     from Tracker.services.mes.consumption import drawn_by_work_order, net_of_drawn
     drawn = drawn_by_work_order(tenant, [wo.id for wo in open_wos])
+    # One recovered pool part fills one slot shop-wide: the claims are shared, the work
+    # orders read soonest need first so the earliest gets the part (reman round 6, 4).
+    shop_pool: set = set()
+    open_wos.sort(key=lambda w: (sched.get((w.id, None)) or w.expected_start or h_date))
     for wo in open_wos:
         wo_customer = wo.related_order.company_id if wo.related_order_id else None
         pt_id = wo.process.part_type_id
@@ -351,7 +355,7 @@ def sourcing_requirements(tenant) -> dict:
         # from its process BOM times its quantity: that asked for a full rebuild kit
         # per core, for exchange cores only being harvested and for a unit's own
         # nozzles that go back into it.
-        reman = work_order_line_demand(wo, lines) if is_reman else None
+        reman = work_order_line_demand(wo, lines, pool_taken=shop_pool) if is_reman else None
         for line in lines:
             if reman is None:
                 firm = float(line.quantity * planned_share(line)) * wo.quantity

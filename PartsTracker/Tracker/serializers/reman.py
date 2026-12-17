@@ -69,6 +69,9 @@ class CoreSerializer(SecureModelMixin):
     # Optional repairs the customer declined; the unit is rebuilt without them.
     declined_repair_codes = serializers.ListField(
         child=serializers.CharField(), read_only=True)
+    # Approved repairs the last answer approved for any further finding (12/17 ruling).
+    authorisation_covers_later = serializers.ListField(
+        child=serializers.CharField(), read_only=True)
     # The repairs the customer's last answer approved — what a correction can change.
     authorisation_codes = serializers.ListField(
         child=serializers.CharField(), read_only=True)
@@ -131,6 +134,7 @@ class CoreSerializer(SecureModelMixin):
             'work_order', 'part', 'order', 'order_number',
             'harvested_component_count', 'usable_component_count', 'pending_finding_count',
             'approved_repair_codes', 'declined_repair_codes', 'authorisation_codes',
+            'authorisation_covers_later',
             'awaiting_authorisation', 'authorisation_needed',
             # When the customer's answer was recorded — there is one to correct.
             'authorisation_answered_at',
@@ -797,3 +801,16 @@ class RebuildSlotOverrideSerializer(SecureModelMixin):
             'created_at', 'updated_at', 'archived',
         )
         read_only_fields = ('created_at', 'updated_at', 'overridden_by')
+
+    def validate(self, attrs):
+        # Where recovered stock is closed to the plan, it is closed to an override too
+        # (rebuild.override_refusal; reman round 6, 5).
+        from Tracker.services.reman.rebuild import override_refusal
+        attrs = super().validate(attrs)
+        inst = self.instance
+        why = override_refusal(attrs.get('core', getattr(inst, 'core', None)),
+                               attrs.get('bom_line', getattr(inst, 'bom_line', None)),
+                               attrs.get('resolution', getattr(inst, 'resolution', None)))
+        if why:
+            raise serializers.ValidationError({'resolution': why})
+        return attrs

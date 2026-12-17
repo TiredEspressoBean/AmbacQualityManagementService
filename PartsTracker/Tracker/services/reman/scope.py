@@ -176,7 +176,9 @@ def _expected_repairs(core, raised: dict, slots) -> list:
     if preset is not None:
         sold = {c.code for c in preset.codes.filter(archived=False)}
 
-    from Tracker.services.reman.repair_routing import _main_line_from, pre_approved_codes
+    from Tracker.services.reman.repair_routing import (
+        _main_line_from, approval_covers, pre_approved_codes,
+    )
     # The one approval rule (repair_routing.pre_approved_codes, R5): a code pre-approved
     # at any check offering it goes ahead there, so routing passes a Repair node reached
     # only through checks where it isn't pre-approved — that node isn't expected.
@@ -203,7 +205,13 @@ def _expected_repairs(core, raised: dict, slots) -> list:
         if pre_here:
             reached_pre.add(key)
         entry = by_step.get(key)
-        ok = pre_here or code.code in approved or code.code in sold or code.code not in owed
+        # Approved — for the findings its approval covered (repair_routing.approval_covers,
+        # the one rule; user ruling 2026-12-17), counted from the slots in hand.
+        findings = sum(1 for s in slots if raised_by(code, s))
+        if code.component_type_id is None:
+            findings = min(findings, 1)
+        covered = code.code in approved and approval_covers(core, code.code, findings=findings)
+        ok = pre_here or covered or code.code in sold or code.code not in owed
         if entry is None:
             by_step[key] = ExpectedRepair(
                 step_id=key, step_name=step.name, code=code.code, code_name=code.name,

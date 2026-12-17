@@ -24335,6 +24335,7 @@ export interface components {
             readonly approved_repair_codes: string[];
             readonly declined_repair_codes: string[];
             readonly authorisation_codes: string[];
+            readonly authorisation_covers_later: string[];
             /** @description While the unit awaits the customer: each code they're asked about, its name and the findings behind it. Empty otherwise. */
             readonly awaiting_authorisation: components["schemas"]["AuthorisationScopeItem"][];
             /** @description While a repair-and-return unit is in rebuild: what a request for the customer's authorisation would ask about (code, name, findings). Empty otherwise. */
@@ -24394,6 +24395,8 @@ export interface components {
             approved: boolean;
             /** @description The repairs they actually declined, item by item. */
             declined_codes?: string[];
+            /** @description Approved repairs the customer approved for any further finding. */
+            covers_later_codes?: string[];
             reason: string;
         };
         CoreAuthorisationError: {
@@ -24402,6 +24405,7 @@ export interface components {
         CoreAuthorisationInputRequest: {
             approved: boolean;
             declined_codes?: string[];
+            covers_later_codes?: string[];
             note?: string;
             contact?: string;
             method?: string;
@@ -24414,6 +24418,9 @@ export interface components {
             core_ids: string[];
             approved: boolean;
             declined_by_core?: {
+                [key: string]: string[];
+            };
+            covers_later_by_core?: {
                 [key: string]: string[];
             };
             note?: string;

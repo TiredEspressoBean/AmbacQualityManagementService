@@ -44,6 +44,8 @@ class ScopeLineRow(BaseModel):
     parts: list[ScopePartRow] = []
     # Declining a required repair returns the unit unrepaired; the sheet says so.
     required: bool = True
+    # Raised after the request went out: printed "ask again", not answerable (12/16).
+    added_since: bool = False
 
 
 class OverAndAboveScopeContext(BaseModel):
@@ -117,7 +119,7 @@ def build_over_and_above_scope_context(core, tenant, user=None) -> OverAndAboveS
             parts=[ScopePartRow(component=p.component, part_number=p.part_number or None,
                                 position=p.position or None, finding=p.finding,
                                 source=p.source) for p in line.parts],
-            required=line.required,
+            required=line.required, added_since=line.added_since,
         ) for line in scope.lines],
         issued_by=_name(user),
         issued_date=tenant_today(tenant),

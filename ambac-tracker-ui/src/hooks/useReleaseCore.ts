@@ -65,6 +65,8 @@ export function useCoreLifecycleAction() {
             contact?: string; method?: string; reference?: string;
             /** Repairs declined while approving the rest (a required one declines the unit). */
             declinedCodes?: string[];
+            /** Approved repairs the customer approved for any further finding (12/17). */
+            coversLaterCodes?: string[];
         }
         | { id: string; action: "approve_repair"; code: string; note?: string }
         /** The customer's answer was recorded wrong — until the authorised repair starts. */
@@ -91,6 +93,7 @@ export function useCoreLifecycleAction() {
                         approved: v.approved, note: v.note ?? "",
                         contact: v.contact ?? "", method: v.method ?? "", reference: v.reference ?? "",
                         declined_codes: v.declinedCodes ?? [],
+                        covers_later_codes: v.coversLaterCodes ?? [],
                     },
                     { params: { id: v.id }, headers },
                 );
@@ -136,6 +139,8 @@ export function useBulkCoreAuthorisation() {
             contact?: string; method?: string; reference?: string;
             /** Core id → the repairs declined on that unit (the lot grid's unticked cells). */
             declinedByCore?: Record<string, string[]>;
+            /** Core id → approved repairs that cover any further finding (12/17). */
+            coversLaterByCore?: Record<string, string[]>;
         }
     >({
         mutationFn: (v) => {
@@ -148,6 +153,7 @@ export function useBulkCoreAuthorisation() {
                     core_ids: v.coreIds, approved: v.approved, note: v.note ?? "",
                     contact: v.contact ?? "", method: v.method ?? "", reference: v.reference ?? "",
                     declined_by_core: v.declinedByCore ?? {},
+                    covers_later_by_core: v.coversLaterByCore ?? {},
                 },
                 { headers },
             );

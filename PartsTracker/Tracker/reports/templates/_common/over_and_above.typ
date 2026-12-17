@@ -7,7 +7,12 @@
 
 // The customer answers each item. A required one says what declining it means, so
 // nobody declines it thinking the rest of the rebuild goes ahead.
-#let item-answer(l) = block(inset: (top: 6pt, bottom: 2pt))[
+#let item-answer(l) = if l.at("added_since", default: false) [
+  // Raised after this request went out: not part of what it asked (ruling 12/16).
+  #block(inset: (top: 6pt, bottom: 2pt))[
+    #text(size: 8.5pt, fill: muted)[Added since this request went out — not covered by its answer; ask again.]
+  ]
+] else [ #block(inset: (top: 6pt, bottom: 2pt))[
   #grid(
     columns: (auto, auto, auto, auto, 1fr), column-gutter: 6pt, align: horizon,
     tick(), [Authorise], h(10pt), tick(), [Decline],
@@ -16,7 +21,7 @@
     #v(2pt)
     #text(size: 8.5pt, fill: muted)[Required for the rebuild: declining it returns the unit unrepaired.]
   ]
-]
+] ]
 
 #let part-line(p) = [
   #text(weight: "semibold")[#p.component]

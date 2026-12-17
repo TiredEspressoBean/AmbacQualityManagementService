@@ -2128,6 +2128,7 @@ export type Core = {
   approved_repair_codes: Array<string>;
   declined_repair_codes: Array<string>;
   authorisation_codes: Array<string>;
+  authorisation_covers_later: Array<string>;
   /**
    * While the unit awaits the customer: each code they're asked about, its name and the findings behind it. Empty otherwise.
    */
@@ -21689,6 +21690,7 @@ const Core = z.object({
   approved_repair_codes: z.array(z.string()),
   declined_repair_codes: z.array(z.string()),
   authorisation_codes: z.array(z.string()),
+  authorisation_covers_later: z.array(z.string()),
   awaiting_authorisation: z.array(AuthorisationScopeItem),
   authorisation_needed: z.array(AuthorisationScopeItem),
   authorisation_answered_at: z.string().datetime({ offset: true }).nullable(),
@@ -21781,6 +21783,7 @@ const PaginatedHarvestedComponentList = z.object({
 const CoreAuthorisationCorrectionInputRequest = z.object({
   approved: z.boolean(),
   declined_codes: z.array(z.string().min(1)).optional(),
+  covers_later_codes: z.array(z.string().min(1)).optional(),
   reason: z.string().min(1),
 });
 const CoreAuthorisationCorrectionError = z.object({ detail: z.string() });
@@ -21837,6 +21840,7 @@ const RebuildPlan = z.object({
 const CoreAuthorisationInputRequest = z.object({
   approved: z.boolean(),
   declined_codes: z.array(z.string().min(1)).optional(),
+  covers_later_codes: z.array(z.string().min(1)).optional(),
   note: z.string().optional(),
   contact: z.string().optional(),
   method: z.string().optional(),
@@ -21911,6 +21915,7 @@ const CoreBulkAuthorisationInputRequest = z.object({
   core_ids: z.array(z.string().uuid()),
   approved: z.boolean(),
   declined_by_core: z.record(z.array(z.string().min(1))).optional(),
+  covers_later_by_core: z.record(z.array(z.string().min(1))).optional(),
   note: z.string().optional(),
   contact: z.string().optional(),
   method: z.string().optional(),
