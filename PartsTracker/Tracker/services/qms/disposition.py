@@ -746,8 +746,9 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
             StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
                 part=part, step=part.step, exited_at__isnull=True).update(
                     status='ROLLED_BACK', exited_at=timezone.now())
-            part.step = Steps.objects.get(pk=effect['from_step'])  # tenant-safe: .objects auto-scopes
-            fields.append('step')
+            from Tracker.services.mes.parts import arrive_at_step
+            fields += arrive_at_step(part, Steps.objects.get(pk=effect['from_step']),  # tenant-safe: .objects auto-scopes
+                                     save=False)
         part.part_status = effect['from_status']
         if part.part_status == PartsStatus.QUARANTINED:
             part.status_before_quarantine = effect.get('before_failure') or ''

@@ -218,7 +218,7 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
     from Tracker.models import CustomerShipment, MaterialLot, Parts, PartsStatus, RecordEdit
     from Tracker.services.mes import inventory
     from Tracker.services.mes.material_lot import split_material_lot
-    from Tracker.services.mes.parts import _cascade_work_order_completion, advance_part_step
+    from Tracker.services.mes.parts import advance_part_step
     from Tracker.services.reman.core_steps import core_of
     from Tracker.services.reman.release import dispatch_core
 
@@ -289,7 +289,9 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
                 p.part_status = PartsStatus.SHIPPED
                 p.customer_shipment = shipment
                 p.save(update_fields=["part_status", "customer_shipment"])
-                _cascade_work_order_completion(p)
+                # Out of its cohort: the one path (part_status.leave_cohort).
+                from Tracker.services.mes.part_status import leave_cohort
+                leave_cohort(p, p.step_id, user)
                 continue
             p.customer_shipment = shipment
             p.save(update_fields=["customer_shipment"])

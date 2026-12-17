@@ -155,7 +155,13 @@ def rework_done(disposition) -> bool:
     if not left:
         return False
     step_now = Parts.objects.filter(pk=disposition.part_id).values_list('step_id', flat=True).first()  # tenant-safe: by FK
-    return any(s != step_now for s in left)
+    if any(s != step_now for s in left):
+        return True
+    # A rework routed to the route's LAST step: completing it is the rework done — the
+    # part never leaves a terminal step (shop floor round 4, 2), still a recorded fact
+    # (the completed visit there).
+    from Tracker.models import Steps
+    return Steps.objects.filter(pk__in=set(left), is_terminal=True).exists()  # tenant-safe: ids from the part's own visits
 
 
 def rework_outstanding(disposition) -> bool:

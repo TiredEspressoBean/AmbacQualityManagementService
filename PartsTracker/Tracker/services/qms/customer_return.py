@@ -214,8 +214,7 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import CustomerShipment, Parts, QuarantineDisposition, RecordEdit
     from Tracker.services.mes.parts import (
-        TERMINAL_PART_STATUSES, _cascade_work_order_completion, end_open_executions,
-        is_held_by_hand, on_hold_refusal,
+        TERMINAL_PART_STATUSES, end_open_executions, is_held_by_hand, on_hold_refusal,
     )
     from Tracker.services.qms.disposition import complete_disposition_resolution
 
@@ -288,7 +287,9 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
             except ValueError:
                 pass
         follow(part)
-        _cascade_work_order_completion(part)
+        # Out of its cohort: the one path (part_status.leave_cohort; shop floor round 4, 1).
+        from Tracker.services.mes.part_status import leave_cohort
+        leave_cohort(part, part.step_id, user)
     return shipment
 
 

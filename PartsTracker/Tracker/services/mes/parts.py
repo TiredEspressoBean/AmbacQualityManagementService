@@ -635,11 +635,12 @@ def advance_part_step(
         # silently marked COMPLETED/SHIPPED; the terminal marking should
         # happen only after the hold is resolved (by an explicit
         # disposition — SCRAP for terminal, REWORK back into flow).
+        reworked = finishes_rework(part, leaving_rework_step)
         if reman.finish_route(part, operator):
             # A core ended its teardown or rebuild; its part status was derived from
             # the new stage and must not be overwritten by the step's terminal status.
             pass
-        elif part.part_status not in HELD_PART_STATUSES:
+        elif part.part_status not in HELD_PART_STATUSES or reworked:
             if part.step.is_terminal:
                 # Keyed as Steps.TERMINAL_STATUS_CHOICES stores them (upper case). The
                 # map was lower-case, so every terminal step fell through to COMPLETED
@@ -667,6 +668,11 @@ def advance_part_step(
         part.save()
 
         StepTransitionLog.objects.create(part=part, step=part.step, operator=operator)
+
+        if reworked:
+            # The rework routed to the route's last step is done: its disposition closes,
+            # as on the other two paths (rework_done counts the completed visit there).
+            _close_open_rework_disposition(part, operator)
 
         _cascade_work_order_completion(part)
 
@@ -705,8 +711,7 @@ def advance_part_step(
         # though, the rework is done (the step's inspection gated it), as on the per-part
         # path below: kept REWORK_*, the units never read ready and the lot never moved
         # (P).
-        finished_rework = leaving_rework_step and part.part_status in status_meaning.IN_REWORK
-        if part.part_status not in HELD_PART_STATUSES or finished_rework:
+        if part.part_status not in HELD_PART_STATUSES or finishes_rework(part, leaving_rework_step):
             part.part_status = PartsStatus.READY_FOR_NEXT_STEP
         part.save()
 
@@ -763,18 +768,15 @@ def advance_part_step(
         # the cohort out of the count: every-Nth never fired on a lot advance.
         before = {p.pk: (p.step_id, p.part_status) for p in ready_parts}
         for p in ready_parts:
+            # arrive-ok: the cohort moves first and each is judged for sampling below
+            # (apply_arrival_sampling — arrive_at_step's other half).
             p.step = dest[p.pk]
             p.part_status = PartsStatus.IN_PROGRESS
         Parts.objects.bulk_update(ready_parts, ["step", "part_status"])
         _log_bulk_part_moves(ready_parts, before, operator)
 
         for p in ready_parts:
-            evaluator = SamplingFallbackApplier(part=p)
-            result = evaluator.evaluate()
-            p.requires_sampling = result.get("requires_sampling", False)
-            p.sampling_rule = result.get("rule")
-            p.sampling_ruleset = result.get("ruleset")
-            p.sampling_context = result.get("context", {})
+            apply_arrival_sampling(p)
 
             to = dest[p.pk]
             transition_logs.append(StepTransitionLog(part=p, step=to, operator=operator, authorized_by=authorizer))
@@ -843,7 +845,7 @@ def advance_part_step(
     # advances into the same step can't mint duplicate visit numbers.
     arrival_visit(part, next_step)
 
-    part.step = next_step
+    arrive_at_step(part, next_step, save=False)   # saved with the status below
     # Preserve HELD statuses through the step transition. A QUARANTINED
     # or REWORK-in-flight part physically routed to a rework staging area
     # / next-step position still carries its hold; only an explicit
@@ -853,18 +855,12 @@ def advance_part_step(
     # steps.
     if part.part_status not in HELD_PART_STATUSES:
         part.part_status = PartsStatus.IN_PROGRESS
-    elif leaving_rework_step and part.part_status in status_meaning.IN_REWORK:
+    elif finishes_rework(part, leaving_rework_step):
         # Leaving the rework step means the rework was re-inspected and passed (the
         # step's inspection gates the advance), so the part is no longer held for
         # rework. It kept REWORK_NEEDED and read as held at the step it re-entered.
         part.part_status = PartsStatus.IN_PROGRESS
 
-    evaluator = SamplingFallbackApplier(part=part)
-    result = evaluator.evaluate()
-    part.requires_sampling = result.get("requires_sampling", False)
-    part.sampling_rule = result.get("rule")
-    part.sampling_ruleset = result.get("ruleset")
-    part.sampling_context = result.get("context", {})
     part.save()
 
     StepTransitionLog.objects.create(part=part, step=next_step, operator=operator, authorized_by=authorizer)
@@ -930,6 +926,16 @@ def is_at_rework_destination(part) -> bool:
         return True
     dest = fail_destination_from(disp.step_id, part.work_order.process)
     return dest is not None and dest.pk == part.step_id
+
+
+def finishes_rework(part, leaving_rework_step: bool) -> bool:
+    """Finishing this step ends the rework routed here (shop floor round 4, 2): the part
+    is in rework and leaving its rework step — the step's inspection gated the move, so
+    the rework passed. The one answer the staged-lot, per-part and route-end paths of
+    advance_part_step read; each then closes the rework (_close_open_rework_disposition).
+    The route-end path kept REWORK_NEEDED and the disposition open, and a part reworked
+    at the last step was stranded with its order."""
+    return leaving_rework_step and part.part_status in status_meaning.IN_REWORK
 
 
 def _close_open_rework_disposition(part, operator) -> None:
@@ -1155,15 +1161,8 @@ def rollback_part_step(
     from Tracker.services.mes.locations import HELD_PART_STATUSES
     if part.part_status in HELD_PART_STATUSES:
         _settle_dispositions_on_rollback(part, operator, old_step, previous_step, rollback_reason)
-    part.step = previous_step
+    arrive_at_step(part, previous_step, save=False)
     part.part_status = PartsStatus.IN_PROGRESS
-
-    evaluator = SamplingFallbackApplier(part=part)
-    result = evaluator.evaluate()
-    part.requires_sampling = result.get("requires_sampling", False)
-    part.sampling_rule = result.get("rule")
-    part.sampling_ruleset = result.get("ruleset")
-    part.sampling_context = result.get("context", {})
 
     part.save()
 
@@ -1266,6 +1265,34 @@ def _load_parts_scoped(tenant_id, part_ids: list, *, lock: bool = False) -> dict
     return {str(p.id): p for p in qs}
 
 
+def apply_arrival_sampling(part) -> list[str]:
+    """A part arriving at its step is judged for sampling there — requires_sampling and
+    the rule / ruleset / context it was judged on. Returns the fields set (the caller
+    saves). Half of arrive_at_step; a lot advance moves its cohort first (sampling counts
+    the parts at the step) and then judges each one with this."""
+    result = SamplingFallbackApplier(part=part).evaluate()
+    part.requires_sampling = result.get("requires_sampling", False)
+    part.sampling_rule = result.get("rule")
+    part.sampling_ruleset = result.get("ruleset")
+    part.sampling_context = result.get("context", {})
+    return ['requires_sampling', 'sampling_rule', 'sampling_ruleset', 'sampling_context']
+
+
+def arrive_at_step(part, step, *, save: bool = True) -> list[str]:
+    """`part` arrives at `step`: the step is set and the part judged for sampling there —
+    the one way every path puts a part at a step (shop floor round 4, 6): placing, a
+    split and its undo, advancing, a rollback, a rework routing, MRB, a correction. Some
+    set the step and kept the sampling judged at the step before. The visit it opens
+    there records why (open_visit / StepExecution.opened_by_cause). Returns the fields
+    changed; `save=False` leaves saving to a caller writing others too.
+    `test_arrive_at_step_lint` fails on a step written any other way."""
+    part.step = step   # arrive-ok: the one place
+    fields = ['step'] + apply_arrival_sampling(part)
+    if save:
+        part.save(update_fields=fields + ['updated_at'])
+    return fields
+
+
 def place_part_at_step(part, step, *, user=None, reason: str, restart: bool = False) -> bool:
     """Put `part` at `step` without running the steps between — loading in-flight work
     (the Parts import's `step` column). Recorded as a move: any open visit is closed as
@@ -1284,8 +1311,7 @@ def place_part_at_step(part, step, *, user=None, reason: str, restart: bool = Fa
         now = timezone.now()
         StepExecution.objects.filter(  # tenant-safe: by the part FK
             part=part, exited_at__isnull=True).update(status='CANCELLED', exited_at=now)
-        part.step = step
-        part.save(update_fields=['step'])
+        arrive_at_step(part, step)
         StepTransitionLog.objects.create(tenant=part.tenant, part=part, step=step,
                                          operator=user, reason=reason)
     return True

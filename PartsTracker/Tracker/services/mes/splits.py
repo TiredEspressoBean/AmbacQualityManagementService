@@ -74,8 +74,8 @@ def move_split_part_to_rework(part, target, user, *, why: str):
                 status='ROLLED_BACK', exited_at=timezone.now())
         from Tracker.services.mes.optional_usage import note_skipped_draw
         note_skipped_draw(part, part.step, why)
-        part.step = dest
-        part.save(update_fields=['step'])
+        from Tracker.services.mes.parts import arrive_at_step
+        arrive_at_step(part, dest)   # judged for sampling at the rework step too (round 4, 6)
         visit = StepExecution.get_visit_count_for_update(part, dest) + 1
         # Not the decider's: the rework waits for whoever the step's revisit rule names
         # (usually nobody — anyone can pick it up). The decider is on the transition log.

@@ -123,8 +123,9 @@ def remap_workorder_parts(wo, new_process, resolutions: dict | None, *, user=Non
         target = by_identity.get(part.step.identity_id)
         if target is not None:
             if part.step_id != target.id:  # modified step → real move
-                part.step = target
-                part.save(update_fields=["step", "updated_at"])
+                # Onto the step's new version: judged for sampling there (round 4, 6).
+                from Tracker.services.mes.parts import arrive_at_step
+                arrive_at_step(part, target)
             continue
         # Stranded at a step removed in the new version.
         res = resolutions.get(str(part.id))

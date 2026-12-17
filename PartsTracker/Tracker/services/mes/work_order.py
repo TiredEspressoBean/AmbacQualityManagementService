@@ -1367,6 +1367,12 @@ def split_work_order(
                     p.step = None
                     p.save(update_fields=['step'])
 
+        # The moved units are the child's to make now: the parent's count of units
+        # started drops by them, or the planner loaded them twice, once unstarted on
+        # each order (shop floor round 4, 3). undo_split gives them back.
+        parent_wo.quantity = max(0, (parent_wo.quantity or 0) - len(parts))
+        parent_wo.save(update_fields=['quantity', 'updated_at'])
+
         # Units changed hands: either order may now hold nothing but ended units.
         from Tracker.services.mes.parts import recheck_work_order_completion
         recheck_work_order_completion(parent_wo)
@@ -1415,6 +1421,29 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
     ).first()
     if parent_wo is None:
         raise ValueError("Parent work order not found")
+    # Back onto a deleted order (an undone split of its own) the units would be lost; and
+    # a child split again keeps units on its own children that the undo wouldn't bring
+    # (shop floor round 4, 4).
+    if parent_wo.archived:
+        raise ValueError(f"Cannot undo split: {parent_wo.ERP_id} has been deleted.")
+    grandchildren = list(WorkOrder.unscoped.filter(  # tenant-safe: explicit tenant filter
+        tenant_id=child_wo.tenant_id, parent_workorder=child_wo, archived=False)
+        .values_list('ERP_id', flat=True))
+    if grandchildren:
+        raise ValueError(f"Cannot undo split: {child_wo.ERP_id} was split again "
+                         f"({', '.join(grandchildren)}) — undo that first.")
+    # An ended child, or one whose units have left the work, isn't undone: the units
+    # would come back onto the parent shipped or scrapped (round 4, 5) — the split's own
+    # rule (_select_parts_for_split: LEFT_THE_WORK).
+    if child_wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+        raise ValueError(f"Cannot undo split: {child_wo.ERP_id} is "
+                         f"{child_wo.get_workorder_status_display().lower()}.")
+    from Tracker.services.mes.parts import LEFT_THE_WORK, left_the_work_refusal
+    gone = [p for p in Parts.unscoped.live().filter(tenant_id=child_wo.tenant_id, work_order=child_wo)
+            if p.part_status in LEFT_THE_WORK]
+    if gone:
+        raise ValueError("Cannot undo split: " + " ".join(
+            left_the_work_refusal(p, "returned to the parent") for p in gone))
     # Back onto an order that has ended, the units would sit on a closed job nothing picks
     # up; off a held child they'd escape its hold (shop-floor round 3, 4). start_refusal is
     # the one rule for both.
@@ -1486,6 +1515,9 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
 
         child_wo.archived = True
         child_wo.save(update_fields=['archived', 'updated_at'])
+        # Its units are the parent's to make again (round 4, 3).
+        parent_wo.quantity = (parent_wo.quantity or 0) + (child_wo.quantity or 0)
+        parent_wo.save(update_fields=['quantity', 'updated_at'])
         # The parent's units changed hands (round 3, 3), and a lot staged on the child may
         # now be whole on the parent (round 3, 2).
         from Tracker.services.mes.parts import recheck_work_order_completion

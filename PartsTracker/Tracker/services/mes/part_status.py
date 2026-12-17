@@ -134,9 +134,7 @@ def end_unit(part, new_status, *, user=None, reason: str = "", by_disposition=No
     `record` writes the change and its reason on the part (a disposition is its own
     record). `reoffer=False` for a caller ending the whole order (short-close), whose
     other units it disposes of itself."""
-    from Tracker.services.mes.parts import (
-        _cascade_work_order_completion, end_open_executions, status_set_refusal,
-    )
+    from Tracker.services.mes.parts import status_set_refusal
     if new_status not in UNIT_ENDS:
         raise ValueError(f"{new_status} doesn't take a unit out of the work.")
     if by_disposition is None:
@@ -148,6 +146,18 @@ def end_unit(part, new_status, *, user=None, reason: str = "", by_disposition=No
     part.save(update_fields=['part_status', 'updated_at'])
     if record and user is not None:   # a record names who; a system change has no one
         _record(part, old, new_status, reason, user)
+    leave_cohort(part, step_id, user, reoffer=reoffer)
+
+
+def leave_cohort(part, step_id, user, *, reoffer: bool = True) -> None:
+    """A unit has just left its live cohort — ended, or out of the work into stock,
+    shipped, installed, returned unrepaired (part_status_meaning TERMINAL / LEAVES_WORK):
+    its open visit ends, its order completes if this was its last live unit, and its lot
+    is offered the move it was waiting on (lot-mates staged READY for it). The one path
+    every such write takes (shop floor round 4, 1): a correction into stock ended the
+    visit but never re-offered the lot, and its mates waited with nothing to move them.
+    `step_id`: the step it left, read before the write."""
+    from Tracker.services.mes.parts import _cascade_work_order_completion, end_open_executions
     end_open_executions(part)
     _cascade_work_order_completion(part)   # follows a customer return too
     if reoffer:
@@ -177,20 +187,16 @@ def _reoffer_lot(part, step_id, user) -> None:
 
 
 def _write(part, new, reason, user) -> None:
-    from Tracker.services.mes.parts import (
-        TERMINAL_PART_STATUSES, _cascade_work_order_completion, end_open_executions,
-    )
+    from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
     if new in UNIT_ENDS:
         end_unit(part, new, user=user, reason=reason)
         return
-    old = part.part_status
+    old, step_id = part.part_status, part.step_id
     part.part_status = new
     part.save(update_fields=['part_status', 'updated_at'])
     _record(part, old, new, reason, user)
-    if ends_visit(new):
-        end_open_executions(part)
-    if new in TERMINAL_PART_STATUSES:
-        _cascade_work_order_completion(part)   # follows a customer return too
+    if ends_visit(new) or new in TERMINAL_PART_STATUSES:
+        leave_cohort(part, step_id, user)
     else:
         # A customer's returned unit: its return follows it (back at work: open; a hold:
         # unchanged) — services/qms/customer_return.follow.
@@ -330,38 +336,52 @@ def hold_record(part):
     return None if changed_since else edit
 
 
-def _visit_finished_while_held(part, hold):
-    """The visit completed after the hold, with nothing open since: the work is done and
-    Release should carry the part on from it. Not keyed to the part's step — a process
-    change may have re-pointed a held unit from the step it finished to its successor
-    (review 2026-11-30)."""
-    from Tracker.models import StepExecution
+def finished_visit_here(part):
+    """The visit `part` finished at the step it stands at, still to be carried on from,
+    or None — the one answer to "did this unit finish its work here?" that Release, the
+    lot engine and its split path read (shop floor round 4, 7). It counts only when:
+    nothing is open; it is the unit's newest visit; it is at the unit's current step (by
+    step identity: a process change may re-point a held unit to its step's new version;
+    review 2026-11-30); and the unit hasn't moved since it finished. Unbounded, a
+    rework-split unit advanced off its rework step on the visit it finished at its old
+    step, gates skipped."""
+    from Tracker.models import StepExecution, StepTransitionLog
     if part.step_id is None or StepExecution.get_current_execution(part) is not None:
         return None
-    return (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(part=part, status='COMPLETED', archived=False,
-                    exited_at__gte=hold.edited_at)
-            .order_by('-exited_at').first())
+    newest = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+              .filter(part=part, archived=False).select_related('step')
+              .order_by('-entered_at').first())
+    if newest is None or newest.status != 'COMPLETED' or newest.exited_at is None:
+        return None
+    here = part.step
+    if newest.step_id != here.pk and (newest.step.identity_id is None
+                                      or newest.step.identity_id != here.identity_id):
+        return None
+    moved = (StepTransitionLog.objects  # tenant-safe: keyed to an in-tenant part
+             .filter(part=part, timestamp__gt=newest.exited_at).exists())
+    return None if moved else newest
+
+
+def _visit_finished_while_held(part, hold):
+    """The visit completed after the hold, with nothing open since: the work is done and
+    Release should carry the part on from it (finished_visit_here, the one rule — not
+    only against this hold: a unit re-held and released again still re-offers)."""
+    return finished_visit_here(part)
 
 
 def released_finished_visit(part):
     """For the lot engine: the visit a released part finished while it was held, or None.
     Such a part has done its work at the step and has no open visit; on a lock-step step
-    it moves with its lot, from that visit, when the lot clears."""
+    it moves with its lot, from that visit, when the lot clears (finished_visit_here)."""
     from django.contrib.contenttypes.models import ContentType
-    from Tracker.models import RecordEdit, StepExecution
-    if StepExecution.get_current_execution(part) is not None:
-        return None
+    from Tracker.models import RecordEdit
     last = (RecordEdit.objects  # tenant-safe: keyed to an in-tenant part
             .filter(content_type=ContentType.objects.get_for_model(type(part)),
                     object_id=part.id, field_name='part_status')
             .order_by('-edited_at').first())
     if last is None or last.old_value != S.ON_HOLD:
         return None
-    visit = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-             .filter(part=part, archived=False).exclude(exited_at__isnull=True)
-             .order_by('-exited_at').first())
-    return visit if visit is not None and visit.status == 'COMPLETED' else None
+    return finished_visit_here(part)
 
 
 def release_part(part, *, reason: str, user) -> None:

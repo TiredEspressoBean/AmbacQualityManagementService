@@ -23,6 +23,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 
 from Tracker.utils.tenant_context import tenant_context
@@ -385,8 +386,10 @@ def _evaluate_and_advance(
                     with transaction.atomic():
                         advance_part_step(p, operator=operator, skip_gate_check=True,
                                           finish_held=True)
-                except ValueError as exc:
-                    per_part_blockers[str(p.id)] = [str(exc)]
+                except (ValueError, DjangoValidationError) as exc:   # round 4, 8's sibling
+                    per_part_blockers[str(p.id)] = (list(exc.messages)
+                                                    if isinstance(exc, DjangoValidationError)
+                                                    else [str(exc)])
                     continue
                 held.append(p)
 
@@ -432,9 +435,14 @@ def _evaluate_and_advance(
                         else:
                             advance_part_step(p, operator=operator, skip_gate_check=True)
                         advanced.append(str(p.id))
-            except ValueError as exc:
+            except (ValueError, DjangoValidationError) as exc:
+                # A core parked awaiting authorisation refuses with a ValidationError
+                # (reman.assert_workable): caught as the per-part and split branches catch
+                # it, or every lot trigger raised and rolled back unrelated actions (shop
+                # floor round 4, 8).
                 result.status = 'blocked'
-                result.blockers_by_part = {str(current.id): [str(exc)]}
+                result.blockers_by_part = {str(current.id): (
+                    list(exc.messages) if isinstance(exc, DjangoValidationError) else [str(exc)])}
             else:
                 # Every member staged READY and none pending (the one it waited for left
                 # another way): nobody finished last, so the lot moves now (round 3, 2).
@@ -448,6 +456,22 @@ def _evaluate_and_advance(
     for p in split_parts:
         se = StepExecution.get_current_execution(p)
         if se is None:
+            # Released after finishing its visit here while held: on from that visit, as
+            # the cohort path does (part_status.finished_visit_here, the one rule; shop
+            # floor round 4, 7). The split path never asked, and read it as not started.
+            from Tracker.services.mes.part_status import released_finished_visit
+            finished = None if is_held_by_hand(p) else released_finished_visit(p)
+            if finished is not None:
+                try:
+                    with transaction.atomic():
+                        advance_part_step(p, operator=operator, skip_gate_check=True,
+                                          decision_result=finished.decision_result or None,
+                                          _resume_after_hold=True)
+                    result.split_parts_advanced.append(str(p.id))
+                except (ValueError, DjangoValidationError) as exc:
+                    result.split_parts_blocked[str(p.id)] = (
+                        list(exc.messages) if isinstance(exc, DjangoValidationError) else [str(exc)])
+                continue
             result.split_parts_blocked[str(p.id)] = (
                 [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
             continue
