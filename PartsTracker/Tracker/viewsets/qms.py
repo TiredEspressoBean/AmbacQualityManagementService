@@ -2478,8 +2478,8 @@ class FPIRecordViewSet(TenantScopedMixin, ListMetadataMixin, SecondPersonMixin,
         # Only parts CURRENTLY at this step are candidates — a part that entered
         # in the past and already advanced is not the first piece of this run.
         se = (
-            StepExecution.objects.filter(
-                tenant=tenant, step=step, exited_at__isnull=True,
+            StepExecution.objects.open().filter(
+                tenant=tenant, step=step,
                 part__work_order=work_order, part__step=step,
             )
             .select_related('part')

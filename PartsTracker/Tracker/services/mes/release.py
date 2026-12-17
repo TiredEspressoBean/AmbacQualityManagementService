@@ -243,9 +243,7 @@ def bulk_release(tenant, work_order_ids, user, override_reason: str = "") -> lis
 
 def releasable_work_orders(tenant):
     """Open work orders awaiting release — the planning workbench's inbox."""
-    return (WorkOrder.objects.live().filter(tenant=tenant, released_at__isnull=True)
-            .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED,
-                                           WorkOrderStatus.CANCELLED])
+    return (WorkOrder.objects.open().filter(tenant=tenant, released_at__isnull=True)
             .select_related('process', 'process__part_type')
             .prefetch_related('parts__core_role')
             .order_by('priority', 'expected_completion', 'ERP_id'))

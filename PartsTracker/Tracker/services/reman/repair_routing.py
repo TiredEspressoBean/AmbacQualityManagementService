@@ -107,8 +107,8 @@ def owed_codes(core, raised=None, slots=None) -> set:
     if slots is None:
         slots = resolve_rebuild_plan(core).raising_slots   # the same set raised_codes reads
     owed = {}
-    for code in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
-            code__in=list(raised), is_current_version=True, archived=False):
+    for code in RepairCode.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+            code__in=list(raised)):
         # A whole-unit code (no component type) is owed one pass in all, however many
         # findings raise it (user ruling 2026-12-16; reman round 5, 7); a component code
         # one per finding.
@@ -136,8 +136,8 @@ def finding_count(core, code: str) -> int:
     from Tracker.models import RepairCode
     from Tracker.services.reman.rebuild import resolve_rebuild_plan
     from Tracker.services.reman.scope import raised_by
-    rc = (RepairCode.objects  # tenant-safe: .objects auto-scopes
-          .filter(code=code, is_current_version=True, archived=False).first())
+    rc = (RepairCode.objects.active_current()  # tenant-safe: .objects auto-scopes
+          .filter(code=code).first())
     if rc is None:
         return 0
     n = sum(1 for s in resolve_rebuild_plan(core).raising_slots

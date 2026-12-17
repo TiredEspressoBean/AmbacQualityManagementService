@@ -68,9 +68,8 @@ def move_split_part_to_rework(part, target, user, *, why: str):
                     "manual routing (%s)", part.id, why)
         return None
     with transaction.atomic():
-        StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-            part=part, exited_at__isnull=True,
-            status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
+        StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
+            part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
                 status='ROLLED_BACK', exited_at=timezone.now())
         from Tracker.services.mes.optional_usage import note_skipped_draw
         note_skipped_draw(part, part.step, why)

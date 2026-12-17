@@ -64,14 +64,14 @@ def definitions_for(equipment_type_id) -> list:
     from Tracker.models import LifeLimitDefinition
     if equipment_type_id is None:
         return []
-    return list(LifeLimitDefinition.objects.filter(  # tenant-safe: .objects auto-scopes
-        equipment_type_id=equipment_type_id, is_current_version=True, archived=False))
+    return list(LifeLimitDefinition.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        equipment_type_id=equipment_type_id))
 
 
 def life_limited_type_ids() -> set:
     from Tracker.models import LifeLimitDefinition
-    return set(LifeLimitDefinition.objects.filter(  # tenant-safe: .objects auto-scopes
-        equipment_type__isnull=False, is_current_version=True, archived=False,
+    return set(LifeLimitDefinition.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        equipment_type__isnull=False,
     ).values_list('equipment_type_id', flat=True))
 
 
@@ -191,8 +191,8 @@ def pool_items(fixture) -> list:
     from Tracker.models import Equipments
     if fixture.equipment_type_id is None:
         return []
-    return list(Equipments.objects.filter(  # tenant-safe: .objects auto-scopes
-        equipment_type_id=fixture.equipment_type_id, archived=False, is_current_version=True)
+    return list(Equipments.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        equipment_type_id=fixture.equipment_type_id)
         .order_by('name'))
 
 
@@ -419,6 +419,6 @@ def fixture_capacity(fixture) -> int:
     from Tracker.models import Equipments
     if fixture.equipment_type_id is None:
         return fixture.quantity
-    items = Equipments.objects.filter(  # tenant-safe: .objects auto-scopes
-        equipment_type_id=fixture.equipment_type_id, archived=False, is_current_version=True)
+    items = Equipments.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        equipment_type_id=fixture.equipment_type_id)
     return sum(1 for e in items if can_run(e))

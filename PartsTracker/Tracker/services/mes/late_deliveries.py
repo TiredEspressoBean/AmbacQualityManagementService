@@ -47,8 +47,8 @@ def late_deliveries(tenant, today=None) -> list[dict]:
     today = today or tenant_today(tenant)
     lots = list(
         MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-            tenant=tenant, archived=False, status="ON_ORDER", promised_date__isnull=False,
-            promised_date__lte=today + timedelta(days=DUE_SOON_DAYS))
+            tenant=tenant, archived=False).awaited()
+        .filter(promised_date__lte=today + timedelta(days=DUE_SOON_DAYS))
         .select_related("material", "material_type", "supplier")
         .order_by("promised_date", "lot_number"))
     if not lots:

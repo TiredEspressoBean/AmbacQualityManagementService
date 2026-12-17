@@ -24,8 +24,8 @@ _EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 
 def _visit_start(part):
     from Tracker.models import StepExecution
-    ex = (StepExecution.unscoped  # tenant-safe: FK-correlated to a scoped part
-          .filter(part=part, step_id=part.step_id, exited_at__isnull=True)
+    ex = (StepExecution.unscoped.open()  # tenant-safe: FK-correlated to a scoped part
+          .filter(part=part, step_id=part.step_id)
           .order_by('-visit_number').values_list('entered_at', flat=True).first())
     return ex or _EPOCH
 
@@ -44,20 +44,19 @@ def part_passed_qa_here(part) -> bool:
     # A superseded report (its capture voided, to be taken again) is no pass: the
     # re-capture is (hunt 2026-11-10, N15).
     return part.error_reports.filter(  # tenant-safe: reverse FK from a scoped part
-        archived=False, status__in=INSPECTED_OK, step_id=part.step_id,
-        created_at__gte=_visit_start(part), superseded_at__isnull=True,
-    ).exists()
+        status__in=INSPECTED_OK, step_id=part.step_id, created_at__gte=_visit_start(part),
+    ).live().exists()
 
 
 def with_qa_passed(qs):
     """`qs` (Parts) annotated with `_qa_passed`: the same rule as `part_passed_qa_here`."""
     from Tracker.models import QualityReports, StepExecution
-    visit = (StepExecution.unscoped  # tenant-safe: correlated to the outer scoped part
-             .filter(part=OuterRef('pk'), step=OuterRef('step'), exited_at__isnull=True)
+    visit = (StepExecution.unscoped.open()  # tenant-safe: correlated to the outer scoped part
+             .filter(part=OuterRef('pk'), step=OuterRef('step'))
              .order_by('-visit_number').values('entered_at')[:1])
     passed = QualityReports.unscoped.filter(  # tenant-safe: correlated to the outer scoped part
-        part=OuterRef('pk'), step=OuterRef('step'), status__in=INSPECTED_OK, archived=False,
-        superseded_at__isnull=True, created_at__gte=OuterRef('_qa_visit_start'))
+        part=OuterRef('pk'), step=OuterRef('step'), status__in=INSPECTED_OK,
+        created_at__gte=OuterRef('_qa_visit_start')).live()
     return (qs.annotate(_qa_visit_start=Coalesce(Subquery(visit), Value(_EPOCH)))
               .annotate(_qa_passed=Exists(passed)))
 

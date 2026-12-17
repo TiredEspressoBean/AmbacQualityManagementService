@@ -147,9 +147,8 @@ def _held_by_an_ncr(part) -> bool:
     ncr = open_ncr_for_part(part)
     if ncr is None:
         return False
-    return not (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-                .filter(part=part, ncr=ncr, archived=False).exclude(current_state='CLOSED')
-                .exclude(disposition_type='').exists())
+    return not (QuarantineDisposition.objects.open()  # tenant-safe: keyed to an in-tenant part
+                .filter(part=part, ncr=ncr).decided().exists())
 
 
 def _apply_resolution(part, res: dict, by_identity: dict, *, user=None,

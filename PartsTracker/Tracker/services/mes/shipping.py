@@ -102,8 +102,8 @@ def _ready_parts(tenant):
     from django.db.models import Exists, OuterRef, Q
     from Tracker.models import Parts, QuarantineDisposition, Steps
     from Tracker.services.reman.release import shippable_core_q
-    open_decision = (QuarantineDisposition.unscoped  # tenant-safe: correlated to a tenant-filtered part
-                     .filter(part=OuterRef("pk"), archived=False).exclude(current_state="CLOSED"))
+    open_decision = (QuarantineDisposition.unscoped.open()  # tenant-safe: correlated to a tenant-filtered part
+                     .filter(part=OuterRef("pk")))
     ship_steps = list(Steps.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, is_terminal=True, terminal_status__iexact=SHIP_TERMINAL)
         .values_list("id", flat=True))

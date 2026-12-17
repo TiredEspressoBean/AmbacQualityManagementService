@@ -473,7 +473,7 @@ def _diff_attached(a, b) -> Dict[str, Dict[str, Any]]:
     def defs(step):
         # The current version only: a rename or new tolerance is one change, not an old
         # row and a new one (change-control round 5, 10).
-        return step.measurement_definitions.filter(archived=False, is_current_version=True)
+        return step.measurement_definitions.all().active_current()
 
     def timing(step):
         # No row raises RelatedObjectDoesNotExist, an AttributeError: getattr's default.

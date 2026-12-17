@@ -208,8 +208,7 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
 
 
 def _open_report(lot):
-    return (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
-            .order_by("-created_at").first())
+    return lot.quality_reports.all().live().order_by("-created_at").first()
 
 
 def is_whole_lot_request_open(lot) -> bool:
@@ -221,9 +220,9 @@ def _open_request(lot):
     """The open whole-lot request's disposition on ``lot`` (its decision not made yet),
     or None — the one confirm_whole_lot_reject decides."""
     from Tracker.models import QuarantineDisposition
-    return (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
-            .filter(material_lot=lot, archived=False, decision_authorized_by__isnull=True)
-            .exclude(current_state="CLOSED").order_by("-created_at").first())
+    return (QuarantineDisposition.objects.open()  # tenant-safe: .objects auto-scopes
+            .filter(material_lot=lot, decision_authorized_by__isnull=True)
+            .order_by("-created_at").first())
 
 
 def _reject_requested_lot(lot, user) -> None:
@@ -382,9 +381,9 @@ def ship_back(lot, user, *, note: str = "", rma_number: str = "", replacement_pr
     pointing back at this lot, so planning sees it coming and the buyer can chase it."""
     from django.utils import timezone
     from Tracker.models import QuarantineDisposition
-    disposition = (QuarantineDisposition.objects  # tenant-safe: .objects auto-scopes
+    disposition = (QuarantineDisposition.objects.open()  # tenant-safe: .objects auto-scopes
                    .filter(material_lot=lot, disposition_type="RETURN_TO_SUPPLIER")
-                   .exclude(current_state="CLOSED").order_by("-created_at").first())
+                   .order_by("-created_at").first())
     if lot.status != "REJECTED" or disposition is None:
         raise ValueError(f"Lot {lot.lot_number} is not waiting to go back to the supplier.")
     # Shipping it back completes the decision, so it meets what any completion does

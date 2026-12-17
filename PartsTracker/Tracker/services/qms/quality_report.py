@@ -99,8 +99,8 @@ def visit_reports(part, step, step_execution=None):
     and an old PASS sent an uninspected one on (batch 16, 10b/10d)."""
     from django.db.models import Q
     from Tracker.models import QualityReports
-    reports = QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-        part=part, step=step, archived=False, superseded_at__isnull=True)
+    reports = QualityReports.objects.live().filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, step=step)
     if step_execution is not None:
         began = step_execution.entered_at or step_execution.started_at
         unlinked = Q(step_execution__isnull=True) & (Q(created_at__gte=began) if began else Q())

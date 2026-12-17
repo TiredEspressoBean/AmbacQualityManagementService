@@ -107,9 +107,9 @@ def open_ncr_for_part(part):
     decision on it yet. An NCR the part is done with (its decision closed, its load
     siblings still open) isn't its. The latest, when a person put it on a second one."""
     from django.db.models import Exists, OuterRef
-    its = QuarantineDisposition.unscoped.filter(  # tenant-safe: correlated to a tenant-filtered NCR
-        ncr=OuterRef('pk'), part=part, archived=False)
-    open_decision = Exists(its.exclude(current_state='CLOSED'))
+    its = QuarantineDisposition.unscoped.live().filter(  # tenant-safe: correlated to a tenant-filtered NCR
+        ncr=OuterRef('pk'), part=part)
+    open_decision = Exists(its.open())
     record_only = (Exists(QualityReports.unscoped.filter(ncr=OuterRef('pk'), part=part))  # tenant-safe: correlated
                    & ~Exists(its))
     return (NCR.unscoped  # tenant-safe: the part's own tenant
@@ -198,11 +198,7 @@ def anything_decided(ncr) -> bool:
     one test — the PATCH lock (approval_lock) asks it too. A whole-lot reject request
     nobody has confirmed carries the outcome asked for, not a decision
     (QuarantineDisposition.is_decided; pattern search 12/17)."""
-    from django.db.models import Q
-    return (ncr.dispositions.filter(archived=False)
-            .exclude(Q(disposition_type='') | Q(disposition_type__isnull=True))
-            .exclude(material_lot__isnull=False, decision_authorized_by__isnull=True)
-            .exists())
+    return ncr.dispositions.live().decided().exists()
 
 
 def _still_being_raised(ncr) -> bool:
@@ -364,9 +360,9 @@ def sync_state(ncr_id) -> None:
     ncr = NCR.unscoped.filter(pk=ncr_id).first()  # tenant-safe: by the disposition's FK
     if ncr is None:
         return
-    decisions = ncr.dispositions.filter(archived=False)
+    decisions = ncr.dispositions.live()
     if decisions.exists():
-        closed = not decisions.exclude(current_state='CLOSED').exists()
+        closed = not decisions.open().exists()
     elif ncr.dispositions.exists():
         # It had decisions and every one was removed: nothing is left to decide.
         closed = True
@@ -788,9 +784,8 @@ def close_done_reworks(ncr, user) -> list:
     from Tracker.services.qms.disposition import complete_disposition_resolution
     from Tracker.services.qms.part_decisions import REWORKING, rework_done
     closed = []
-    for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
-              .filter(ncr=ncr, archived=False, disposition_type__in=REWORKING,
-                      part__isnull=False).exclude(current_state='CLOSED')):
+    for d in (QuarantineDisposition.objects.open()  # tenant-safe: scoped by the NCR FK
+              .filter(ncr=ncr, disposition_type__in=REWORKING, part__isnull=False)):
         if not rework_done(d):
             continue
         try:
@@ -1006,10 +1001,9 @@ def close_decided(ncr, user) -> list:
     from Tracker.services.qms.disposition import complete_disposition_resolution
     if ncr.state != 'OPEN':
         raise ValueError(f"{ncr.ncr_number} is closed.")
-    decided = [d for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
-                           .filter(ncr=ncr, archived=False).exclude(current_state='CLOSED')
-                           .select_related('part', 'material_lot').order_by('disposition_number'))
-               if is_decided(d)]
+    decided = list(QuarantineDisposition.objects.open()  # tenant-safe: scoped by the NCR FK
+                   .filter(ncr=ncr).decided()
+                   .select_related('part', 'material_lot').order_by('disposition_number'))
     ready = [d for d in decided if not d.awaiting_rework]
     if not ready:
         if decided:
@@ -1040,9 +1034,8 @@ def is_decided(d) -> bool:
 
 def _assign_open(ncr, user_id) -> int:
     """Its decisions not yet closed go with the NCR."""
-    return (QuarantineDisposition.objects  # tenant-safe: scoped by the NCR FK
-            .filter(ncr=ncr, archived=False).exclude(current_state='CLOSED')
-            .update(assigned_to_id=user_id))
+    return (QuarantineDisposition.objects.open()  # tenant-safe: scoped by the NCR FK
+            .filter(ncr=ncr).update(assigned_to_id=user_id))
 
 
 @transaction.atomic
@@ -1081,8 +1074,7 @@ def adopt_owner(ncr) -> None:
     taken on its own (the disposition form) takes its NCR."""
     if ncr is None or ncr.assigned_to_id is not None or ncr.state != 'OPEN':
         return
-    owners = set(QuarantineDisposition.unscoped  # tenant-safe: scoped by the NCR FK
-                 .filter(ncr=ncr, archived=False, assigned_to__isnull=False)
-                 .exclude(current_state='CLOSED').values_list('assigned_to_id', flat=True))
+    owners = set(QuarantineDisposition.unscoped.open()  # tenant-safe: scoped by the NCR FK
+                 .filter(ncr=ncr, assigned_to__isnull=False).values_list('assigned_to_id', flat=True))
     if len(owners) == 1:
         NCR.unscoped.filter(pk=ncr.pk).update(assigned_to_id=owners.pop())  # tenant-safe: own pk

@@ -87,9 +87,9 @@ def carry_running_actuals(schedule) -> None:
                  .values('actual_start', 'planned_start_at_start', 'planned_end_at_start')
                  .first())
         if prior is None:
-            started = (StepExecution.all_tenants  # tenant-safe: explicit tenant_id filter
+            started = (StepExecution.all_tenants.open()  # tenant-safe: explicit tenant_id filter
                        .filter(tenant_id=task.tenant_id, part_id=task.part_id, step_id=task.step_id,
-                               exited_at__isnull=True, started_at__isnull=False)
+                               started_at__isnull=False)
                        .order_by('-started_at').values_list('started_at', flat=True).first())
             if started is not None:
                 ScheduledTask.all_tenants.filter(pk=task.pk).update(  # tenant-safe: by pk of a scoped row

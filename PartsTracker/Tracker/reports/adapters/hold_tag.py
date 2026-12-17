@@ -142,7 +142,7 @@ def _open_disposition(tenant, *, settled: bool = False, **target):
     from Tracker.models import QuarantineDisposition
     qs = QuarantineDisposition.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, archived=False, **target).order_by("-created_at")
-    current = qs.filter(current_state__in=["OPEN", "IN_PROGRESS"]).first()
+    current = qs.open().first()
     if current is None and settled:
         current = qs.first()
     return current
@@ -153,7 +153,7 @@ def _disposition_bits(disposition):
         return None, "", []
     # The evidence that stands: a superseded report (its capture voided) is no reason to
     # hold anything (reports hunt r1 round 3, 7).
-    reports = sorted(disposition.quality_reports.filter(status="FAIL", superseded_at__isnull=True)
+    reports = sorted(disposition.quality_reports.filter(status="FAIL").live()
                      .values_list("report_number", flat=True))
     # The nonconformance it is held under: the NCR's number and what is wrong.
     ncr = disposition.ncr

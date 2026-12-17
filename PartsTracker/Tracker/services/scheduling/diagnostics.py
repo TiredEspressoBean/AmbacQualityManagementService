@@ -98,8 +98,7 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
     # Everything still owed: finished/cancelled WOs are out, held ones stay in (being
     # held is the very thing we want to report).
     wos = list(
-        WorkOrder.objects.filter(archived=False, tenant=tenant)
-        .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED])
+        WorkOrder.objects.open().filter(tenant=tenant)
         .select_related('process', 'process__part_type')
         .prefetch_related('parts__core_role', 'parts__step')
         .order_by('priority', 'expected_completion', 'ERP_id')

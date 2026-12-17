@@ -165,8 +165,7 @@ def _finalize_execution(lot, user):
         # not whoever pressed Accept / Reject (they're on the report's decision).
         # The standing report: not a deleted one, nor one whose capture was voided
         # (reports hunt r1 round 3, 11's sibling).
-        report = (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
-                  .order_by("-created_at").first())
+        report = lot.quality_reports.all().live().order_by("-created_at").first()
         who = ex.assigned_to or (report.primary_detector if report else None)
         if who is None and user is not None and user.is_authenticated:
             who = user
@@ -575,8 +574,7 @@ def remainder_decided_by_partial_reject(lot):
     pieces split off into a rejected lot under a disposition on this report — or None.
     Read off the records, so the remainder's acceptance needs no flag of its own."""
     from Tracker.models import QuarantineDisposition
-    report = (lot.quality_reports.filter(archived=False, superseded_at__isnull=True)
-              .order_by("-created_at").first())
+    report = lot.quality_reports.all().live().order_by("-created_at").first()
     if report is None:
         return None
     decided = QuarantineDisposition.objects.filter(  # tenant-safe: .objects auto-scopes

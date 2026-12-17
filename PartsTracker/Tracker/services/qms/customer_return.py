@@ -243,9 +243,8 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         # A person's hold stops every mover until Release (ruling 2026-11-30).
         if is_held_by_hand(part):
             raise ValueError(on_hold_refusal(part))
-        open_decisions = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-                              .filter(part=part, archived=False).exclude(current_state='CLOSED')
-                              .order_by('created_at'))
+        open_decisions = list(QuarantineDisposition.objects.open()  # tenant-safe: keyed to an in-tenant part
+                              .filter(part=part).order_by('created_at'))
         # This return's Return-to-customer decision, open or already closed: QA may close
         # it before the dock ships (user ruling 2026-12-09, P2) — refused then, the unit
         # sat quarantined under a closed NCR. Another return's closed one doesn't count.

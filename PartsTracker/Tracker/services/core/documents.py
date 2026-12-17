@@ -245,10 +245,9 @@ def clone_current_documents(*, source, target):
 
     ct = ContentType.objects.get_for_model(type(source))
     # tenant-safe: scoped via the source content_type/object_id GFK
-    source_docs = Documents.objects.filter(archived=False,
+    source_docs = Documents.objects.active_current().filter(
         content_type=ct,
         object_id=source.pk,
-        is_current_version=True,
     )
 
     def _clone(doc, **overrides):

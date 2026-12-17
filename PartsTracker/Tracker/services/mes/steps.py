@@ -354,8 +354,8 @@ def repoint_edge_measurements(process) -> int:
         if current.step_id == edge.from_step_id:
             continue
         match = (MeasurementDefinition.objects  # tenant-safe: definitions of one in-tenant step
-                 .filter(step_id=edge.from_step_id, label=current.label, archived=False,
-                         is_current_version=True).first())
+                 .active_current()
+                 .filter(step_id=edge.from_step_id, label=current.label).first())
         if match is not None:
             StepEdge.objects.filter(pk=edge.pk).update(condition_measurement=match)  # tenant-safe: one edge
             moved += 1

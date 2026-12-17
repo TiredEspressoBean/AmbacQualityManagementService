@@ -205,8 +205,8 @@ def _facts(user, orders) -> _Facts:
     if not wo_ids:
         return f
 
-    f.held_wo = set(WorkOrderHold.objects  # tenant-safe: .objects auto-scopes; keyed to scoped WOs
-                    .filter(work_order_id__in=wo_ids, cleared_at__isnull=True, is_voided=False)
+    f.held_wo = set(WorkOrderHold.objects.open()  # tenant-safe: .objects auto-scopes; keyed to scoped WOs
+                    .filter(work_order_id__in=wo_ids)
                     .values_list('work_order_id', flat=True))
     for core in (Core.objects  # tenant-safe: .objects auto-scopes; keyed to scoped WOs
                  .filter(archived=False, part__work_order_id__in=wo_ids)

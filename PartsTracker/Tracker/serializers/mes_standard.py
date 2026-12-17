@@ -595,8 +595,7 @@ class MaterialLotSerializer(SecureModelMixin):
         annotated = getattr(obj, '_awaiting_return', None)
         if annotated is not None:
             return bool(annotated)
-        return obj.dispositions.filter(
-            disposition_type='RETURN_TO_SUPPLIER').exclude(current_state='CLOSED').exists()
+        return obj.dispositions.open().filter(disposition_type='RETURN_TO_SUPPLIER').exists()
 
     @extend_schema_field(serializers.BooleanField())
     def get_item_requires_coc(self, obj):

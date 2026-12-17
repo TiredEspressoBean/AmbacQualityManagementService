@@ -44,9 +44,8 @@ def released_owner(step):
     from Tracker.models import ProcessStep, ProcessStatus, WorkOrder, WorkOrderStatus
     if step is None or not getattr(step, 'pk', None):
         return None
-    running = Exists(WorkOrder.objects.filter(  # tenant-safe: FK-correlated to a scoped process
-        process=OuterRef('process'), archived=False)
-        .exclude(workorder_status__in=(WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED)))
+    running = Exists(WorkOrder.objects.open().filter(  # tenant-safe: FK-correlated to a scoped process
+        process=OuterRef('process')))
     link = (ProcessStep.objects  # tenant-safe: FK-correlated to a scoped step
             .filter(step=step)
             .exclude(process__status=ProcessStatus.DRAFT)

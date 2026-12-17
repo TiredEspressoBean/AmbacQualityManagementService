@@ -51,7 +51,7 @@ def open_disposition_for_failed_report(report) -> QuarantineDisposition:
                             .filter(archived=False, part=part, step=step, ncr=ncr,
                                     current_state='OPEN',
                                     created_at__gte=visit.entered_at)
-                            .filter(Q(disposition_type='') | Q(disposition_type__isnull=True))
+                            .undecided()
                             .order_by('created_at').first())
             if same_finding is not None:
                 same_finding.quality_reports.add(report)
@@ -100,8 +100,7 @@ def record_operator_rework(part, user, reason: str):
         # this is. Any other decision (a routed rework, a release, a record) keeps its own
         # record, and the split's note_moved would have rewritten its effect (round 7, 3).
         existing = next((d for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
-                                     .filter(part=part, archived=False,
-                                             current_state__in=["OPEN", "IN_PROGRESS"])
+                                     .open().filter(part=part)
                                      .order_by("created_at"))
                          if _joinable_by_operator_rework(d)), None)
         ncr = (existing.ncr if existing is not None and existing.ncr_id else None) or open_ncr_for_part(part)
@@ -274,9 +273,8 @@ def _close_moot(part, governing, user) -> None:
     type; why, and what each said, in its notes). Correcting the ending reopens them."""
     verb = _ending_verb(governing.disposition_type)
     under = governing.disposition_number + (f" ({governing.ncr.ncr_number})" if governing.ncr_id else "")
-    for d in (QuarantineDisposition.objects  # tenant-safe: part FK
-              .filter(part_id=part.pk, archived=False).exclude(current_state='CLOSED')
-              .exclude(pk=governing.pk)):
+    for d in (QuarantineDisposition.objects.open()  # tenant-safe: part FK
+              .filter(part_id=part.pk).exclude(pk=governing.pk)):
         said = d.get_disposition_type_display() if d.disposition_type else 'undecided'
         note = f"Moot: the part was {verb} under {under}; this decision was {said.lower()}."
         if d.effect:
@@ -385,10 +383,8 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         # decided earlier that waited on a twin, now superseded by the governing one, never
         # stays without a record once the part has moved — NO_EFFECT, governed by it.
         governed_by = _sid(governing.pk) if governing is not None else None
-        waiting = list(QuarantineDisposition.objects  # tenant-safe: part FK
-                       .filter(part_id=part.pk, archived=False)
-                       .exclude(disposition_type='').exclude(disposition_type__isnull=True)
-                       .exclude(current_state='CLOSED').exclude(pk=disposition.pk))
+        waiting = list(QuarantineDisposition.objects.open()  # tenant-safe: part FK
+                       .filter(part_id=part.pk).decided().exclude(pk=disposition.pk))
         for d in [disposition] + waiting:
             if not pd.carried_out(d):
                 by = None if governing is not None and d.pk == governing.pk else governed_by
@@ -749,8 +745,8 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
     else:
         fields = ['part_status', 'status_before_quarantine', 'total_rework_count', 'updated_at']
         if effect['kind'] != ENDED and effect.get('from_step') and _sid(part.step_id) != effect['from_step']:
-            StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-                part=part, step=part.step, exited_at__isnull=True).update(
+            StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
+                part=part, step=part.step).update(
                     status='ROLLED_BACK', exited_at=timezone.now())
             from Tracker.services.mes.parts import arrive_at_step
             fields += arrive_at_step(part, Steps.objects.get(pk=effect['from_step']),  # tenant-safe: .objects auto-scopes

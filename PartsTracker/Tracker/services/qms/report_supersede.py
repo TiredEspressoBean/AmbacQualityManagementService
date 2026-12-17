@@ -46,8 +46,11 @@ def void_completion(completion, user, reason: str):
         gate.deleted_at = timezone.now()
         gate.archived = True
         gate.save(update_fields=['deleted_at', 'archived', 'updated_at'])  # audited, as an undo is
+    # Every report of the capture not yet superseded, a retired (archived) one too — the
+    # record of what the void took back.
     for report in (QualityReports.objects  # tenant-safe: scoped by the execution FK
                    .select_for_update()
+                   # live-report-ok: archived ones too, as above.
                    .filter(superseded_at__isnull=True, **_pair_filter(completion))):
         if _empty_placeholder(report):
             continue   # nothing recorded on it: the re-capture fills it

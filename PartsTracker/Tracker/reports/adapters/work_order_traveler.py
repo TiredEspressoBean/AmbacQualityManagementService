@@ -728,9 +728,9 @@ class WorkOrderTravelerAdapter(ReportAdapter):
             # two live reports on one shipment (reports hunt r1 round 2, R4).
             from Tracker.services.qms.quality_report import VERDICT_ORDER
             live = list(
-                QualityReports.objects  # tenant-safe: explicit tenant filter
+                QualityReports.objects.live()  # tenant-safe: explicit tenant filter
                 .filter(tenant=tenant, osp_shipment_id=ex.outside_process_shipment_id,
-                        step_id=step_id, archived=False, superseded_at__isnull=True)
+                        step_id=step_id)
                 .select_related("detected_by", "verified_by")
                 .prefetch_related("personnel_links__user")
                 .order_by("-created_at"))

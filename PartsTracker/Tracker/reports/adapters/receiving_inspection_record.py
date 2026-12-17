@@ -260,7 +260,7 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
     # The inspection that stands: not a deleted report, nor one whose capture was voided
     # and re-recorded (reports hunt r1 round 3, 11).
     def standing(lot_):
-        return lot_.quality_reports.filter(archived=False, superseded_at__isnull=True)
+        return lot_.quality_reports.all().live()
 
     source, cutoff = lot, None
     report = standing(lot).select_related("step", "detected_by").order_by("-created_at").first()

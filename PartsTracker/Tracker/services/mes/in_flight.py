@@ -100,8 +100,8 @@ def _lot_holds(execution, work_order) -> bool:
              .filter(work_order=work_order, step=step, split_from_lot=False)
              .exclude(pk=part.pk).exclude(part_status__in=TERMINAL_PART_STATUSES))
     for mate in mates:
-        visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-                 .filter(part=mate, step=step, exited_at__isnull=True)
+        visit = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped part
+                 .filter(part=mate, step=step)
                  .order_by('-visit_number').first())
         if visit is None or clear_bypassed(visit, release_blockers(step, visit, work_order)):
             return True
@@ -121,9 +121,8 @@ def in_flight(tenant, *, user, everyone=False, work_order_id=None,
     )
 
     # Started and still at the step; never a terminal (Ship) step.
-    execs = (StepExecution.objects
-             .filter(tenant=tenant, archived=False, status='IN_PROGRESS',
-                     started_at__isnull=False, exited_at__isnull=True,
+    execs = (StepExecution.objects.open()
+             .filter(tenant=tenant, status='IN_PROGRESS', started_at__isnull=False,
                      assigned_to__isnull=False)
              .exclude(step__is_terminal=True).exclude(step__step_type='TERMINAL')
              .select_related('step', 'part', 'part__work_order', 'assigned_to'))
@@ -145,9 +144,8 @@ def in_flight(tenant, *, user, everyone=False, work_order_id=None,
         members[b_id].append(part_id)
     member_visit = {
         (v.part_id, v.step_id): v
-        for v in (StepExecution.objects
-                  .filter(tenant=tenant, archived=False, exited_at__isnull=True,
-                          part_id__in={p for ps in members.values() for p in ps})
+        for v in (StepExecution.objects.open()
+                  .filter(tenant=tenant, part_id__in={p for ps in members.values() for p in ps})
                   .select_related('assigned_to'))
     }
     load_holder, load_holder_ids = {}, {}
@@ -211,8 +209,8 @@ def in_flight(tenant, *, user, everyone=False, work_order_id=None,
 
     # Done on the holder's side: every required per-part substep confirmed (a step
     # with none has nothing to wait behind). What it then waits on, roughly.
-    held_wos = set(WorkOrderHold.objects
-                   .filter(tenant=tenant, is_voided=False, cleared_at__isnull=True,
+    held_wos = set(WorkOrderHold.objects.open()
+                   .filter(tenant=tenant,
                            work_order_id__in={e.part.work_order_id for e in execs if e.part_id})
                    .values_list('work_order_id', flat=True))
     # What it waits on is what the release decision says — the same reasons the

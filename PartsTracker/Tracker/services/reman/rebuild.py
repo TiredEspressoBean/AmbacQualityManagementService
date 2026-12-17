@@ -130,9 +130,8 @@ def _positions_for(core_type, component_type, quantity: int, bom_line=None, used
 
     used = used if used is not None else {}
     taken = used.setdefault(str(component_type.id), set())
-    line = DisassemblyBOMLine.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-        core_type=core_type, component_type=component_type, is_current_version=True,
-        archived=False,
+    line = DisassemblyBOMLine.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+        core_type=core_type, component_type=component_type,
     ).first()
     free = [p for p in (line.positions or []) if p not in taken] if line else []
     if len(free) >= quantity:

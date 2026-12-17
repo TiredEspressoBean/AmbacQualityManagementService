@@ -935,8 +935,8 @@ def is_at_rework_destination(part) -> bool:
     from Tracker.models import QuarantineDisposition
     from Tracker.services.qms.nonconformance import fail_destination_from
     disp = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(archived=False, part=part, disposition_type__in=('REWORK', 'REPAIR'),
-                    current_state__in=('OPEN', 'IN_PROGRESS'), step__isnull=False)
+            .open().filter(part=part, disposition_type__in=('REWORK', 'REPAIR'),
+                           step__isnull=False)
             .order_by('-created_at').first())
     if disp is None:
         return False
@@ -973,10 +973,9 @@ def _close_open_rework_disposition(part, operator) -> None:
     from Tracker.services.qms.part_decisions import rework_done
 
     open_reworks = list(
-        QuarantineDisposition.objects.filter(archived=False,  # tenant-safe: part FK
+        QuarantineDisposition.objects.open().filter(  # tenant-safe: part FK
             part=part,
             disposition_type__in=('REWORK', 'REPAIR'),
-            current_state__in=('OPEN', 'IN_PROGRESS'),
         )
         .order_by('-created_at')
     )
@@ -1024,9 +1023,8 @@ def _settle_dispositions_on_rollback(part, operator, from_step, to_step, reason:
     note = (f"{ROLLBACK_SETTLED} from {from_step.name} to {to_step.name} by {who}"
             + (f": {reason.strip()}" if (reason or '').strip() else "."))
     from django.db.models import Q
-    for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
-              .filter(part=part, archived=False).exclude(current_state='CLOSED')
-              .filter(Q(disposition_type='') | Q(disposition_type__isnull=True))):
+    for d in (QuarantineDisposition.objects.open()  # tenant-safe: scoped by the part FK
+              .filter(part=part).undecided()):
         d.disposition_type = ''
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip() if d.resolution_notes else note
         d.resolution_completed = True
@@ -1213,9 +1211,8 @@ def end_open_executions(part) -> int:
     with it (pattern search 12/17), rather than waiting in a supervisor's queue."""
     from Tracker.models import StepExecution
     from Tracker.models.qms import OverrideStatus, StepOverride
-    open_visits = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-                   .filter(part=part, archived=False, exited_at__isnull=True,
-                           status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']))
+    open_visits = (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
+                   .filter(part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']))
     ids = list(open_visits.values_list('pk', flat=True))
     if not ids:
         return 0
@@ -1252,9 +1249,8 @@ def status_set_refusal(part, new_status) -> str | None:
     from Tracker.models import QuarantineDisposition
     if new_status == part.part_status:
         return None
-    open_disposition = (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-                        .filter(part=part, archived=False).exclude(current_state='CLOSED')
-                        .order_by('created_at').first())
+    open_disposition = (QuarantineDisposition.objects.open()  # tenant-safe: keyed to an in-tenant part
+                        .filter(part=part).order_by('created_at').first())
     if open_disposition is None:
         return None
     return (f"{part.ERP_id} has an open disposition ({open_disposition.disposition_number}); "
@@ -1339,8 +1335,8 @@ def place_part_at_step(part, step, *, user=None, reason: str, restart: bool = Fa
         return False
     with transaction.atomic():
         now = timezone.now()
-        StepExecution.objects.filter(  # tenant-safe: by the part FK
-            part=part, exited_at__isnull=True).update(status='CANCELLED', exited_at=now)
+        StepExecution.objects.open().filter(  # tenant-safe: by the part FK
+            part=part).update(status='CANCELLED', exited_at=now)
         arrive_at_step(part, step)
         StepTransitionLog.objects.create(tenant=part.tenant, part=part, step=step,
                                          operator=user, reason=reason)

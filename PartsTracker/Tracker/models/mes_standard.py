@@ -1748,6 +1748,13 @@ SHORT_RECEIPT_CHOICES = [("BACKORDERED", "More coming"), ("CLOSED", "That's all"
 # Stock that is here and usable: accepted, or accepted and partly drawn. What
 # consumption draws, planning nets, a count can adjust and a sheet can pick — one set.
 LOT_ON_HAND_STATUSES = ("ACCEPTED", "IN_USE")
+# Gone: neither stock nor on its way. RETURNED is back at the supplier, CANCELLED an
+# expected receipt that won't come, SHIPPED sent to a customer.
+LOT_TERMINAL_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
+# Not incoming supply: on hand already (counted there, so the two stay disjoint), gone,
+# or held — held stock may never clear (a whole-lot reject requested, an unqualified
+# supplier), so it isn't counted as supply.
+LOT_NOT_INCOMING_STATUSES = LOT_ON_HAND_STATUSES + LOT_TERMINAL_STATUSES + ('QUARANTINE',)
 
 
 class MaterialLotQuerySet(SecureQuerySet):
@@ -1786,6 +1793,20 @@ class MaterialLotQuerySet(SecureQuerySet):
     def customer_property(self):
         """Customers' free-issue lots — stock only for their owner's jobs."""
         return self.filter(owner__isnull=False)
+
+    def incoming(self):
+        """Supply still to come: a dated receipt with quantity left, not yet on hand,
+        gone or held. Disjoint from `on_hand()` — an accepted lot keeps its promised
+        date, and counted in both it read as a delivery to come that had already come.
+        What sourcing, the material outlook and the scheduler's receipt gates count."""
+        return (self.filter(promised_date__isnull=False, quantity_remaining__gt=0)
+                .exclude(status__in=LOT_NOT_INCOMING_STATUSES))
+
+    def awaited(self):
+        """Ordered and not yet at the dock, with a promised date — what can be late and
+        is chased with the supplier (late deliveries, the attention feed, the lot list's
+        delivery filter). Narrower than `incoming()`: a received lot is no longer late."""
+        return self.filter(status='ON_ORDER', promised_date__isnull=False)
 
     # Lots still waiting at the dock for a receiving decision: received, under inspection,
     # or held at receiving. Not stock held after it was accepted — by hand or by the

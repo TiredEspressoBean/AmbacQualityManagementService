@@ -152,10 +152,9 @@ def submit_substep(
     # nothing is re-attributed (user ruling 2026-12-09; R1, R2).
     replayed = _committed_replay(substep, step_execution, batch_execution, captures, sample_number)
     if replayed is not None:
-        report = (QualityReports.objects  # tenant-safe: keyed to a scoped visit
+        report = (QualityReports.objects.live()  # tenant-safe: keyed to a scoped visit
                   .filter(substep=substep, step_execution=step_execution,
-                          batch_execution=batch_execution, archived=False,
-                          superseded_at__isnull=True).first()
+                          batch_execution=batch_execution).first()
                   if substep.is_inspection_point else None)
         return SubmitResult(completion_id=str(replayed.id), response_count=0,
                             quality_report_id=str(report.id) if report else None,
@@ -631,8 +630,8 @@ def _strict_harvest_reason(cap, step_execution) -> Optional[str]:
         return None if rows else "No components recorded"
 
     expected: Counter = Counter()
-    for line in DisassemblyBOMLine.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-            core_type_id=core.core_type_id, is_current_version=True, archived=False):
+    for line in DisassemblyBOMLine.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            core_type_id=core.core_type_id):
         positions = line.positions if isinstance(line.positions, list) else []
         for i in range(max(1, line.expected_qty or 1)):
             expected[(str(line.component_type_id), str(positions[i]) if i < len(positions) else '')] += 1
@@ -759,11 +758,10 @@ def ensure_quality_report(substep, step_execution=None, user=None, *, batch_exec
         # BATCH-scope inspection — one report per (batch_execution, substep).
         # A superseded report (its capture voided) stays as recorded; the re-capture
         # gets a new one (services/qms/report_supersede.py).
-        report, created = QualityReports.objects.get_or_create(
+        # The same live report inline_capture finds (P5); a new one is created live.
+        report, created = QualityReports.objects.live().get_or_create(
             batch_execution=batch_execution,
             substep=substep,
-            superseded_at__isnull=True,
-            archived=False,   # the same live report inline_capture finds (P5)
             defaults={
                 "step": batch_execution.step,
                 "detected_by": user,
@@ -783,11 +781,9 @@ def ensure_quality_report(substep, step_execution=None, user=None, *, batch_exec
 
     if step_execution.part_id is not None:
         # Part DWI — one report per (step_execution, substep).
-        report, created = QualityReports.objects.get_or_create(
+        report, created = QualityReports.objects.live().get_or_create(   # live, as above
             step_execution=step_execution,
             substep=substep,
-            superseded_at__isnull=True,
-            archived=False,   # the same live report inline_capture finds (P5)
             defaults={
                 "step": step_execution.step,
                 "part": step_execution.part,

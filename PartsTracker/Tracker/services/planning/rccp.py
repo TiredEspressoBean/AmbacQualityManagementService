@@ -253,7 +253,7 @@ def _load_reference(tenant) -> _RefData:
     wc_with_machines: set = set()
     wc_names: dict = {}
     wc_critical: set = set()
-    for wc in WorkCenter.objects.filter(archived=False, tenant=tenant, is_current_version=True).prefetch_related('equipment'):
+    for wc in WorkCenter.objects.active_current().filter(tenant=tenant).prefetch_related('equipment'):
         wc_names[wc.id] = wc.name
         if wc.is_critical:
             wc_critical.add(wc.id)

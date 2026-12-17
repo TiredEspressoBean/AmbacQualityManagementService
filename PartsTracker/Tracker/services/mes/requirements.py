@@ -20,16 +20,12 @@ from Tracker.services.reman.demand import (
     LineDemand, takes_pooled_parts, work_order_line_demand,
 )
 
-# On-hand = usable stock. Incoming = inbound, not-yet-usable receipts. The two must be
-# disjoint or accepted stock double-counts (it's both "on hand" and "promised"): incoming
-# therefore excludes the on-hand statuses as well as the terminal ones.
-from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as _ON_HAND_LOT_STATUSES  # noqa: E402
-# RETURNED: shipped back to the supplier — neither stock nor on its way.
-# CANCELLED: an expected receipt that won't come.
-_TERMINAL_LOT_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
-# Held stock is neither on hand nor coming: it may never clear (a whole-lot reject
-# requested, an unqualified supplier), so it isn't counted as supply.
-_NOT_INCOMING_LOT_STATUSES = _ON_HAND_LOT_STATUSES + _TERMINAL_LOT_STATUSES + ('QUARANTINE',)
+# On-hand = usable stock; incoming = MaterialLot.objects.incoming(), disjoint from it.
+# The status sets live on the model; these names stay for older readers.
+from Tracker.models.mes_standard import (  # noqa: E402
+    LOT_NOT_INCOMING_STATUSES as _NOT_INCOMING_LOT_STATUSES,
+    LOT_TERMINAL_STATUSES as _TERMINAL_LOT_STATUSES,
+)
 
 # A work order sourcing reads as demand and supply: open, held ones included (user
 # ruling 2026-12-17). A held order's material is still owed and a held child is still
@@ -45,8 +41,8 @@ def hold_note(work_order) -> dict:
     from Tracker.models import WorkOrderHold
     if work_order.workorder_status != 'ON_HOLD':
         return {'held': False, 'hold_reason': None, 'hold_kind': None}
-    hold = (WorkOrderHold.objects  # tenant-safe: keyed to an in-tenant work order
-            .filter(work_order=work_order, cleared_at__isnull=True, is_voided=False)
+    hold = (WorkOrderHold.objects.open()  # tenant-safe: keyed to an in-tenant work order
+            .filter(work_order=work_order)
             .order_by('-placed_at').first())
     return {'held': True,
             'hold_reason': (hold.notes or hold.get_reason_display()) if hold else None,
@@ -169,10 +165,7 @@ def work_order_material_requirements(work_order) -> dict:
                 .aggregate(s=Sum('quantity_remaining'))['s'] or 0)
             need_by = sched.get((work_order.id, line.consumed_at_step_id)) or wo_need
             incoming_qs = (MaterialLot.objects.filter(archived=False,
-                tenant=tenant, **item_q,
-                promised_date__isnull=False, quantity_remaining__gt=0)
-                .our_stock(customer_id)
-                .exclude(status__in=_NOT_INCOMING_LOT_STATUSES))  # not already on-hand or terminal
+                tenant=tenant, **item_q).incoming().our_stock(customer_id))
             incoming = float(incoming_qs.aggregate(s=Sum('quantity_remaining'))['s'] or 0)
             # Only a delivery due by the need date covers it; one due after leaves the
             # job short on the day, however much is on its way.
@@ -306,9 +299,7 @@ def sourcing_requirements(tenant) -> dict:
     incoming: dict = {}
     incoming_date: dict = {}
     incoming_lots: dict = {}    # (kind, id) -> [(promised_date, qty)]
-    for lot in (MaterialLot.objects.filter(archived=False, tenant=tenant, promised_date__isnull=False,
-                                           quantity_remaining__gt=0).our_stock()
-                .exclude(status__in=_NOT_INCOMING_LOT_STATUSES)  # not already on-hand or terminal
+    for lot in (MaterialLot.objects.filter(archived=False, tenant=tenant).incoming().our_stock()
                 .values('material_id', 'material_type_id', 'promised_date',
                         'quantity_remaining')):
         k = _lot_key(lot)

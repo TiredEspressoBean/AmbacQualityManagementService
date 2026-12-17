@@ -483,9 +483,8 @@ def pending_refusal(part, new_status) -> str | None:
     if ended:
         return ended
     from Tracker.models import StepExecution
-    started = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-               .filter(part=part, archived=False, exited_at__isnull=True,
-                       status='IN_PROGRESS').exists())
+    started = (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
+               .filter(part=part, status='IN_PROGRESS').exists())
     if started:
         return (f"{part.ERP_id} has started its step; finish it or roll it back rather "
                 f"than set it to Pending.")

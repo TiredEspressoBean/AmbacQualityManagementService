@@ -207,9 +207,8 @@ class ScheduledTaskSerializer(serializers.ModelSerializer):
         u = obj.assigned_operator
         if u is None and obj.in_progress and obj.part_id:
             from Tracker.models import StepExecution
-            visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped task's part
-                     .filter(part_id=obj.part_id, step_id=obj.step_id, status='IN_PROGRESS',
-                             exited_at__isnull=True)
+            visit = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped task's part
+                     .filter(part_id=obj.part_id, step_id=obj.step_id, status='IN_PROGRESS')
                      .select_related('assigned_to').first())
             u = visit.assigned_to if visit is not None else None
         return u

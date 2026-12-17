@@ -69,8 +69,8 @@ def resolve_item(tenant, text: str):
     if not text:
         raise ValueError("No item given")
     mats = Material.objects.filter(tenant=tenant, is_active=True)  # tenant-safe: explicit tenant filter
-    pts = PartTypes.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, is_current_version=True, can_buy=True)
+    pts = PartTypes.objects.active_current().filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, can_buy=True)
     mat = list(mats.filter(part_number__iexact=text)[:2]) or list(mats.filter(name__iexact=text)[:2])
     pt = list(pts.filter(ERP_id__iexact=text)[:2]) or list(pts.filter(name__iexact=text)[:2])
     if len(mat) + len(pt) == 0:

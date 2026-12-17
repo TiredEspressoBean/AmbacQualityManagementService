@@ -367,8 +367,8 @@ def _first_piece_in(work_order, step, ctx, prefer=None):
 
     if fits(prefer):
         return prefer
-    visits = (StepExecution.objects.filter(  # tenant-safe: .objects auto-scopes
-        step=step, exited_at__isnull=True, part__work_order=work_order, part__step=step)
+    visits = (StepExecution.objects.open().filter(  # tenant-safe: .objects auto-scopes
+        step=step, part__work_order=work_order, part__step=step)
         .select_related('part').order_by('entered_at'))
     for se in visits:
         if fits(se.part):

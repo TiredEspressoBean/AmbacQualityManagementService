@@ -62,9 +62,8 @@ def open_for_failure(part, *, failed_step):
     # routing never ran for the new decision and the part sat at MRB.
     from django.db.models import Q
     open_ncr = (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
-                .filter(part=part, archived=False, current_state__in=['OPEN', 'IN_PROGRESS'],
-                        escalated_from_step__isnull=True)
-                .filter(Q(disposition_type='') | Q(disposition_type__isnull=True))
+                .open().filter(part=part, escalated_from_step__isnull=True)
+                .undecided()
                 .order_by('-created_at').first())
     if open_ncr is not None:
         open_ncr.escalated_from_step = failed_step
@@ -161,8 +160,8 @@ def _move(part, step, user, *, rework: bool = False) -> None:
 
     from Tracker.services.mes.optional_usage import note_skipped_draw
     with transaction.atomic():
-        StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-            part=part, step=part.step, exited_at__isnull=True).update(
+        StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
+            part=part, step=part.step).update(
                 status='COMPLETED', exited_at=timezone.now())
         note_skipped_draw(part, part.step, "MRB routing")
         from Tracker.services.mes.parts import arrive_at_step, open_visit

@@ -1082,6 +1082,57 @@ class NCR(SecureModel):
         super().save(*args, **kwargs)
 
 
+class QuarantineDispositionQuerySet(SecureQuerySet):
+    """Row selection on a disposition's own fields (pattern search 12/17, batch 58)."""
+
+    def live(self):
+        """Not deleted."""
+        return self.filter(archived=False)
+
+    def open(self):
+        """Live and not closed — still to decide or carry out."""
+        return self.live().exclude(current_state='CLOSED')
+
+    def undecided(self):
+        """No decision type chosen."""
+        return self.filter(models.Q(disposition_type='') | models.Q(disposition_type__isnull=True))
+
+    def decided(self):
+        """A decision someone made (is_decided): a type, and not a whole-lot reject
+        request nobody has confirmed — a request carries the outcome asked for."""
+        return (self.exclude(models.Q(disposition_type='') | models.Q(disposition_type__isnull=True))
+                .exclude(material_lot__isnull=False, decision_authorized_by__isnull=True))
+
+
+def _disposition_queryset(qs):
+    return QuarantineDispositionQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class QuarantineDispositionManager(SecureManager):
+    def get_queryset(self):
+        return _disposition_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+    def open(self):
+        return self.get_queryset().open()
+
+
+class UnscopedQuarantineDispositionManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants`, and the reverse-relation base (`part.quarantinedisposition_set`,
+    `ncr.dispositions`) — with the same rules."""
+
+    def get_queryset(self):
+        return _disposition_queryset(super().get_queryset())
+
+    def live(self):
+        return self.get_queryset().live()
+
+    def open(self):
+        return self.get_queryset().open()
+
+
 class QuarantineDisposition(SecureModel):
     """
     The decision on one thing an NCR covers: a part, or a quantity of a rejected lot.
@@ -1108,6 +1159,10 @@ class QuarantineDisposition(SecureModel):
         # desk then ships it back (services/qms/customer_return.return_unrepaired).
         ('RETURN_TO_CUSTOMER', 'Return to customer unrepaired'),
     ]
+
+    objects = QuarantineDispositionManager()
+    unscoped = UnscopedQuarantineDispositionManager()
+    all_tenants = UnscopedQuarantineDispositionManager()
 
     # Basic fields
     disposition_number = models.CharField(max_length=20, editable=False)
@@ -1226,6 +1281,9 @@ class QuarantineDisposition(SecureModel):
         ordering = ['-created_at']
         verbose_name = 'Disposition'
         verbose_name_plural = 'Dispositions'
+        # Its own managers above: SecureModel's manager names restated (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         permissions = [
             ("approve_disposition", "Can approve disposition decisions"),
             ("close_disposition", "Can close dispositions"),

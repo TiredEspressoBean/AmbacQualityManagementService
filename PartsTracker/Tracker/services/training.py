@@ -528,8 +528,7 @@ def build_training_matrix(tenant=None):
 
     # One column per training type — its CURRENT version. Records and role
     # requirements on any version of the chain fold into that column.
-    types = list(TrainingType.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-        archived=False, is_current_version=True).order_by('name'))
+    types = list(TrainingType.objects.active_current().order_by('name'))  # tenant-safe: .objects auto-scopes to the request tenant
     tenant_id = getattr(tenant, 'pk', tenant)
     lineage = training_type_lineage(tenant_id) if tenant_id else {}
     column_for_root = {lineage.get(t.id, t.id): t.id for t in types}
@@ -760,8 +759,8 @@ def training_due(tenant, *, training_type_ids=None, include_missing=True,
     tenant_id = getattr(tenant, 'pk', tenant)
     today = tenant_today(tenant_id)
     tz = plant_tz(tenant_id)
-    types = {t.id: t for t in TrainingType.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant_id=tenant_id, archived=False, is_current_version=True)}
+    types = {t.id: t for t in TrainingType.objects.active_current().filter(  # tenant-safe: explicit tenant filter
+        tenant_id=tenant_id)}
     lineage = training_type_lineage(tenant_id)
     column_for_root = {lineage.get(tid, tid): tid for tid in types}
 

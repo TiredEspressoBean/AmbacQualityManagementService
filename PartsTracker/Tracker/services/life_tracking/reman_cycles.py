@@ -32,8 +32,8 @@ def reman_definitions(core):
     ids = (PartTypeLifeLimit.objects  # tenant-safe: .objects auto-scopes
            .filter(part_type_id=core.core_type_id, archived=False)
            .values_list('definition_id', flat=True))
-    return list(LifeLimitDefinition.objects.filter(  # tenant-safe: .objects auto-scopes
-        id__in=ids, unit__iexact=REMAN_UNIT, is_current_version=True, archived=False))
+    return list(LifeLimitDefinition.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        id__in=ids, unit__iexact=REMAN_UNIT))
 
 
 def _serial(value) -> str:

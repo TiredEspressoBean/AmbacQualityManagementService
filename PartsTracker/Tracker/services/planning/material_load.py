@@ -26,10 +26,7 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal
 
-# On-hand is usable stock; incoming is inbound and not yet usable. They must stay
-# disjoint or accepted stock is counted twice — once as held, once as promised.
-from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as _ON_HAND_STATUSES  # noqa: E402
-_TERMINAL_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
+# On-hand is usable stock; incoming is MaterialLot.objects.incoming(), disjoint from it.
 
 
 def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None = None,
@@ -218,9 +215,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
         today = tenant_today(tenant)
     # Our supply only, as on hand is: a customer's lot is theirs, drawn for their job.
     for lot in (MaterialLot.objects.filter(archived=False,
-            tenant=tenant, promised_date__isnull=False, quantity_remaining__gt=0).our_stock()
+            tenant=tenant).incoming().our_stock()
             .filter(lot_scope)
-            .exclude(status__in=_ON_HAND_STATUSES + _TERMINAL_STATUSES + ('QUARANTINE',))  # held: not supply
             .values('material_id', 'material_type_id', 'promised_date',
                     'quantity_remaining')):
         qty = float(lot['quantity_remaining'] or 0)

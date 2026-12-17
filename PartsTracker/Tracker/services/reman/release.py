@@ -339,8 +339,8 @@ def pending_authorisation_scope(core, *, asking: bool = False) -> list[dict]:
         added = {c for c in codes if c not in asked}
         codes = asked + [c for c in codes if c in added]
     why = raised_codes(core)
-    rows = (RepairCode.objects  # tenant-safe: .objects auto-scopes
-            .filter(code__in=codes, archived=False, is_current_version=True)
+    rows = (RepairCode.objects.active_current()  # tenant-safe: .objects auto-scopes
+            .filter(code__in=codes)
             .values_list('code', 'name', 'required'))
     names = {c: n for c, n, _ in rows}
     # The shop's setting on each code; a code with no current row reads as required,
@@ -407,8 +407,8 @@ def over_and_above_scope(core) -> OverAndAboveScope | None:
     if not asked:
         return None
     plan = resolve_rebuild_plan(core)
-    codes = {c.code: c for c in RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes
-        code__in=[a['code'] for a in asked], is_current_version=True, archived=False)}
+    codes = {c.code: c for c in RepairCode.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+        code__in=[a['code'] for a in asked])}
     # Every slot that raises a code, as routing reads them (raising_slots; round 4, 4).
     replaced = [s for s in plan.raising_slots if s.resolution in _PART_SOURCE]
     numbers = dict(PartTypes.objects.filter(  # tenant-safe: .objects auto-scopes
@@ -447,12 +447,11 @@ def _split_answer(core, waiting: list, declined_codes) -> tuple[list, list, list
         raise ValidationError(
             f"{', '.join(stray)} {'is' if len(stray) == 1 else 'are'} not waiting on the "
             f"customer for {core.core_number}.")
-    required = set(RepairCode.objects  # tenant-safe: .objects auto-scopes
-                   .filter(code__in=declined, archived=False, is_current_version=True,
-                           required=True).values_list('code', flat=True))
+    required = set(RepairCode.objects.active_current()  # tenant-safe: .objects auto-scopes
+                   .filter(code__in=declined, required=True).values_list('code', flat=True))
     # A code with no current row reads as required, the safe default.
-    known = set(RepairCode.objects  # tenant-safe: .objects auto-scopes
-                .filter(code__in=declined, archived=False, is_current_version=True)
+    known = set(RepairCode.objects.active_current()  # tenant-safe: .objects auto-scopes
+                .filter(code__in=declined)
                 .values_list('code', flat=True))
     required |= set(declined) - known
     return ([c for c in waiting if c not in declined], declined, sorted(required))

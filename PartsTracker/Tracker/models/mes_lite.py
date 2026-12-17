@@ -1589,6 +1589,41 @@ class StepEdge(models.Model):
         return f"{self.process.name}: {self.from_step.name} --[{self.edge_type}]--> {self.to_step.name}"
 
 
+class StepExecutionQuerySet(SecureQuerySet):
+    """Row selection on a visit's own fields (pattern search 12/17, batch 58)."""
+
+    def open(self):
+        """Visits still open: not exited, not deleted — the one reading of "the unit is
+        at this step now" (get_current_execution is built on it). ~45 hand copies in
+        three shapes read it, some forgetting `archived`."""
+        return self.filter(exited_at__isnull=True, archived=False)
+
+
+def _step_execution_queryset(qs):
+    return StepExecutionQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class StepExecutionManager(SecureManager):
+    """SecureManager (tenant-scoped) whose querysets carry StepExecutionQuerySet's rules."""
+
+    def get_queryset(self):
+        return _step_execution_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
+class UnscopedStepExecutionManager(UnscopedSecureManager):
+    """`unscoped` / `all_tenants` with the same rules (cross-tenant reads). Also the
+    reverse-relation manager's base (`part.step_executions.open()`)."""
+
+    def get_queryset(self):
+        return _step_execution_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
 class StepExecution(SecureModel):
     """
     Tracks a part's visit to a step - from entry to exit.
@@ -1605,6 +1640,10 @@ class StepExecution(SecureModel):
     - Operator assignment (same/different/role rules)
     - Step duration analytics
     """
+
+    objects = StepExecutionManager()
+    unscoped = UnscopedStepExecutionManager()
+    all_tenants = UnscopedStepExecutionManager()
 
     part = models.ForeignKey(
         'Parts', on_delete=models.CASCADE,
@@ -1775,6 +1814,9 @@ class StepExecution(SecureModel):
         ordering = ['entered_at']
         verbose_name = 'Step Execution'
         verbose_name_plural = 'Step Executions'
+        # Its own managers above: SecureModel's manager names restated (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         permissions = [
             (
                 'override_training_gate',
@@ -1888,11 +1930,8 @@ class StepExecution(SecureModel):
 
     @classmethod
     def get_current_execution(cls, part):
-        """Get the current (active) execution for a part."""
-        return cls.objects.filter(
-            part=part,
-            exited_at__isnull=True
-        ).first()
+        """The part's open visit (StepExecutionQuerySet.open — not exited, not deleted)."""
+        return cls.objects.open().filter(part=part).first()
 
     @classmethod
     def get_wip_at_step(cls, step):
@@ -3082,6 +3121,47 @@ class UnscopedLiveRowsManager(UnscopedSecureManager):
         return self.get_queryset().live()
 
 
+_WO_ENDED = ('COMPLETED', 'CANCELLED')
+
+
+class WorkOrderQuerySet(LiveRowsQuerySet):
+    """A work order's row rules (pattern search 12/17, batch 58): live (above), and
+    whether it's ended — COMPLETED / CANCELLED — or still open (ON_HOLD included)."""
+
+    def open(self):
+        """Live and not ended (an order on hold is open)."""
+        return self.live().exclude(workorder_status__in=_WO_ENDED)
+
+    def ended(self):
+        return self.filter(workorder_status__in=_WO_ENDED)
+
+
+def _work_order_queryset(qs):
+    return WorkOrderQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class WorkOrderManager(LiveRowsManager):
+    def get_queryset(self):
+        return _work_order_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+    def ended(self):
+        return self.get_queryset().ended()
+
+
+class UnscopedWorkOrderManager(UnscopedLiveRowsManager):
+    def get_queryset(self):
+        return _work_order_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+    def ended(self):
+        return self.get_queryset().ended()
+
+
 class WorkOrder(SecureModel):
     """
     Represents a production Work Order derived from a customer Order.
@@ -3093,10 +3173,11 @@ class WorkOrder(SecureModel):
     This model supports lifecycle management via statuses and soft notes fields.
     """
 
-    # The same managers as every SecureModel, carrying LiveRowsQuerySet's rule (`.live()`).
-    objects = LiveRowsManager()
-    unscoped = UnscopedLiveRowsManager()
-    all_tenants = UnscopedLiveRowsManager()
+    # The same managers as every SecureModel, carrying WorkOrderQuerySet's rules
+    # (`.live()`, `.open()`, `.ended()`).
+    objects = WorkOrderManager()
+    unscoped = UnscopedWorkOrderManager()
+    all_tenants = UnscopedWorkOrderManager()
 
     workorder_status = models.CharField(max_length=50, choices=WorkOrderStatus.choices, default=WorkOrderStatus.PENDING)
     """Current status of the work order (e.g., in progress, completed)."""
@@ -3518,8 +3599,38 @@ class WorkOrderHoldReason(models.TextChoices):
     OTHER = 'OTHER', 'Other'
 
 
+class WorkOrderHoldQuerySet(SecureQuerySet):
+    def open(self):
+        """Holds in force: not cleared, not voided (pattern search 12/17, batch 58)."""
+        return self.filter(cleared_at__isnull=True, is_voided=False)
+
+
+def _hold_queryset(qs):
+    return WorkOrderHoldQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class WorkOrderHoldManager(SecureManager):
+    def get_queryset(self):
+        return _hold_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
+class UnscopedWorkOrderHoldManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _hold_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
 class WorkOrderHold(SecureModel, VoidableModel):
     """Tracks a hold placed on a WorkOrder. At most one active (cleared_at IS NULL) per WO."""
+
+    objects = WorkOrderHoldManager()
+    unscoped = UnscopedWorkOrderHoldManager()
+    all_tenants = UnscopedWorkOrderHoldManager()
 
     work_order = models.ForeignKey(
         WorkOrder,
@@ -3570,6 +3681,9 @@ class WorkOrderHold(SecureModel, VoidableModel):
                 name='workorderhold_one_open_per_wo',
             ),
         ]
+        # Its own managers above: SecureModel's manager names restated (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
 
     def __str__(self):
         return f"Hold({self.work_order_id}, {self.reason})"
@@ -4101,7 +4215,7 @@ class Parts(SecureModel):
     def has_quality_errors(self):
         """Check if part has any quality errors"""
         # A superseded FAIL was withdrawn (its capture voided); it isn't a standing error.
-        return self.error_reports.filter(status='FAIL', superseded_at__isnull=True).exists()
+        return self.error_reports.live().filter(status='FAIL').exists()
 
     def get_latest_quality_status(self):
         """The most recent live quality report's status (QualityReportsQuerySet.live): a

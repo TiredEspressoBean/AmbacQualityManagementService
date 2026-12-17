@@ -230,8 +230,8 @@ def import_bom_rows(rows, *, tenant, user, context=None) -> dict:
                 vals.setdefault('line_number', n)
                 line_vals.append((i, vals))
 
-            current = (BOM.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-                part_type=parent, bom_type=bom_type, archived=False, is_current_version=True)
+            current = (BOM.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+                part_type=parent, bom_type=bom_type)
                 .order_by('-version').first())
             wanted = _signature(_as_compared(v, v['line_number']) for _, v in line_vals)
             if current is not None and current.status != 'DRAFT':

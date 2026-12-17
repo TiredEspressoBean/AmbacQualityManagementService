@@ -68,9 +68,9 @@ def _write(entry: dict) -> None:
     its arrival would have made when it has none and the part is AT that step."""
     from Tracker.models import Parts, StepExecution
     # tenant-safe: explicit tenant filter (also runs after the request's context)
-    visit = (StepExecution.unscoped
+    visit = (StepExecution.unscoped.open()
              .filter(tenant_id=entry['tenant_id'], part_id=entry['part_id'],
-                     step_id=entry['step_id'], exited_at__isnull=True)
+                     step_id=entry['step_id'])
              .order_by('-visit_number').first())
     if visit is None:
         part = Parts.unscoped.filter(tenant_id=entry['tenant_id'], pk=entry['part_id']).first()  # tenant-safe: explicit tenant filter

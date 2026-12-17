@@ -70,8 +70,8 @@ def part_decision(part, *, deciding=None) -> PartDecision:
     nonconformance)."""
     from Tracker.models import QuarantineDisposition
     at_mrb = _at_mrb(part)
-    rows = list(QuarantineDisposition.objects  # tenant-safe: part FK
-                .filter(part_id=part.pk, archived=False).order_by('created_at'))
+    rows = list(QuarantineDisposition.objects.live()  # tenant-safe: part FK
+                .filter(part_id=part.pk).order_by('created_at'))
     standing, held, escalation, holding = [], False, None, None
     for d in rows:
         if d.current_state == 'CLOSED' and (deciding is None or d.pk != deciding.pk):
@@ -115,11 +115,10 @@ def concessions(part) -> list:
     moot, not corrected to something else. Read off the unit's own dispositions as
     part_decision reads them. Oldest first."""
     from Tracker.models import QuarantineDisposition
-    return [d for d in (QuarantineDisposition.objects  # tenant-safe: part FK
-                        .filter(part_id=part.pk, archived=False, disposition_type__in=CONCESSIONS,
-                                moot_under__isnull=True)
-                        .select_related('ncr', 'decision_authorized_by').order_by('created_at'))
-            if d.is_decided]
+    return list(QuarantineDisposition.objects.live()  # tenant-safe: part FK
+                .filter(part_id=part.pk, disposition_type__in=CONCESSIONS, moot_under__isnull=True)
+                .decided()
+                .select_related('ncr', 'decision_authorized_by').order_by('created_at'))
 
 
 def rework_done(disposition) -> bool:

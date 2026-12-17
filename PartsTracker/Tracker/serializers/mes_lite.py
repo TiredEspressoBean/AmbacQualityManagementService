@@ -670,8 +670,8 @@ class PartsSerializer(SecureModelMixin, BulkOperationsMixin):
         if hasattr(obj, '_operator_username'):
             full = f"{obj._operator_first or ''} {obj._operator_last or ''}".strip()
             return full or obj._operator_username or None
-        ex = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-              .filter(part=obj, exited_at__isnull=True, assigned_to__isnull=False)
+        ex = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped part
+              .filter(part=obj, assigned_to__isnull=False)
               .select_related('assigned_to').order_by('-visit_number').first())
         if ex is None:
             return None
@@ -947,9 +947,8 @@ def _serialize_current_hold(wo):
     holds = getattr(wo, '_open_holds_cache', None)
     if holds is None:
         from Tracker.models import WorkOrderHold
-        holds = list(WorkOrderHold.objects.filter(
-            work_order=wo, cleared_at__isnull=True, is_voided=False,
-        ).select_related('placed_by')[:1])
+        holds = list(WorkOrderHold.objects.open().filter(
+            work_order=wo).select_related('placed_by')[:1])
     if not holds:
         return None
     h = holds[0]

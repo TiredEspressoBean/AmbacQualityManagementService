@@ -114,8 +114,8 @@ def _late_deliveries(tenant, user) -> Iterable[AttentionItem]:
     from Tracker.models import MaterialLot
     today = tenant_today(tenant)
     lots = (MaterialLot.objects  # tenant-safe: explicit tenant filter
-            .filter(tenant=tenant, archived=False, status='ON_ORDER',
-                    promised_date__isnull=False, promised_date__lte=today)
+            .filter(tenant=tenant, archived=False).awaited()
+            .filter(promised_date__lte=today)
             .select_related('material', 'material_type', 'supplier')
             .order_by('promised_date', 'lot_number')[:SOURCE_CAP])
     for lot in lots:
@@ -180,7 +180,7 @@ def _approvals(tenant, user) -> Iterable[AttentionItem]:
 def _disposition_rows(tenant, user, *, assigned_to):
     from Tracker.models import QuarantineDisposition
     qs = (QuarantineDisposition.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
-          .exclude(current_state='CLOSED').select_related('ncr'))
+          .open().select_related('ncr'))
     qs = qs.filter(assigned_to__isnull=True) if assigned_to is None else qs.filter(assigned_to=assigned_to)
     for d in qs.order_by('due_date')[:SOURCE_CAP]:
         yield AttentionItem(

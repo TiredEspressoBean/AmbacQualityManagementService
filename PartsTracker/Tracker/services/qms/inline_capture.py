@@ -224,9 +224,8 @@ def _promote_to_inspection_record(
             'substep': substep,
         }
         report = (
-            QualityReports.objects
-            .filter(archived=False, batch_execution=batch_execution, substep=substep,
-                    superseded_at__isnull=True)  # a superseded report stays as recorded
+            QualityReports.objects.live()   # a superseded report stays as recorded
+            .filter(batch_execution=batch_execution, substep=substep)
             .first()
         )
     elif step_execution is not None and step_execution.part_id is not None:
@@ -239,9 +238,8 @@ def _promote_to_inspection_record(
             'substep': substep,
         }
         report = (
-            QualityReports.objects
-            .filter(archived=False, step_execution=step_execution, substep=substep,
-                    superseded_at__isnull=True)  # a superseded report stays as recorded
+            QualityReports.objects.live()   # a superseded report stays as recorded
+            .filter(step_execution=step_execution, substep=substep)
             .first()
         )
     else:

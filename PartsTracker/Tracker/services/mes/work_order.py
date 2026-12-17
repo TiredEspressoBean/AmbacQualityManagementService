@@ -136,8 +136,7 @@ def start_refusal(work_order) -> str | None:
         return None
     status_ = work_order.workorder_status
     if status_ == WorkOrderStatus.ON_HOLD:
-        hold = (WorkOrderHold.objects.filter(work_order=work_order, cleared_at__isnull=True,
-                                             is_voided=False).first())
+        hold = WorkOrderHold.objects.open().filter(work_order=work_order).first()
         why = ''
         if hold is not None:
             why = f" ({hold.get_reason_display()}" + (f": {hold.notes}" if hold.notes else '') + ")"
@@ -472,9 +471,7 @@ def cascade_order_status(work_order: WorkOrder) -> None:
 
     # Its live work orders: a deleted one (an undone split's child, an API delete) held
     # the order open for good (shop-floor close-out, 2026-12-09).
-    incomplete_wos = order.related_orders.live().exclude(
-        workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED]
-    )
+    incomplete_wos = order.related_orders.open()
     if incomplete_wos.exists():
         return
 
@@ -655,11 +652,9 @@ def place_on_hold(
         raise ValueError(f"{work_order.ERP_id} is {work_order.get_workorder_status_display().lower()}"
                          " — there's nothing to hold.")
 
-    if WorkOrderHold.unscoped.filter(
+    if WorkOrderHold.unscoped.open().filter(
         tenant_id=work_order.tenant_id,
         work_order=work_order,
-        cleared_at__isnull=True,
-        is_voided=False,
     ).exists():
         raise ValueError("Work order already has an open hold")
 
@@ -702,11 +697,9 @@ def clear_hold(work_order: WorkOrder, cleared_by, notes: str = "",
     Raises:
         ValueError: a Quality or Tooling hold cleared without a resolution note.
     """
-    hold = WorkOrderHold.unscoped.filter(
+    hold = WorkOrderHold.unscoped.open().filter(
         tenant_id=work_order.tenant_id,
         work_order=work_order,
-        cleared_at__isnull=True,
-        is_voided=False,
     ).first()
     if hold is None:
         return None
@@ -763,9 +756,8 @@ def end_work_order(work_order: WorkOrder, status: str, user=None, reason: str = 
     from Tracker.services.mes.consumption import release_job_picks
     release_job_picks(work_order)
     now = timezone.now()
-    for hold in WorkOrderHold.unscoped.filter(  # tenant-safe: explicit tenant filter
-            tenant_id=work_order.tenant_id, work_order=work_order,
-            cleared_at__isnull=True, is_voided=False):
+    for hold in WorkOrderHold.unscoped.open().filter(  # tenant-safe: explicit tenant filter
+            tenant_id=work_order.tenant_id, work_order=work_order):
         hold.cleared_at = now
         hold.cleared_by = user if getattr(user, 'is_authenticated', False) else None
         hold.clear_notes = f"ended: {work_order.get_workorder_status_display().lower()}" + (
@@ -882,9 +874,8 @@ def short_close_targets(work_order) -> dict:
     orders on the same process, narrowed per unit by `move_refusal`."""
     from Tracker.services.mes.parts import _part_has_ended
     targets = list(
-        WorkOrder.objects.live().filter(process_id=work_order.process_id, tenant=work_order.tenant)
+        WorkOrder.objects.open().filter(process_id=work_order.process_id, tenant=work_order.tenant)
         .exclude(pk=work_order.pk)
-        .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED])
         .select_related('related_order', 'related_order__company', 'related_order__customer')
         .order_by('ERP_id')
     ) if work_order.process_id else []

@@ -562,11 +562,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         limit = int(request.query_params.get('limit', 10))
 
-        dispositions = self.qs_for_user(QuarantineDisposition).filter(
-            archived=False,
-        ).exclude(
-            current_state='CLOSED'
-        ).select_related(
+        dispositions = self.qs_for_user(QuarantineDisposition).open().select_related(
             'part',
             'material_lot',
             'assigned_to',
@@ -1024,12 +1020,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
 
         # 3. Dispositions awaiting decision
         # Undecided is a blank type (the column isn't null), so null alone counted none.
-        pending_dispositions = self.qs_for_user(QuarantineDisposition).filter(
-            Q(disposition_type__isnull=True) | Q(disposition_type=''),
-            archived=False,
-        ).exclude(
-            current_state='CLOSED'
-        ).count()
+        pending_dispositions = self.qs_for_user(QuarantineDisposition).open().undecided().count()
 
         if pending_dispositions > 0:
             data.append({

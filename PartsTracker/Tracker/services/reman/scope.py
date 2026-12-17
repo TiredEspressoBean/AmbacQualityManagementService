@@ -61,9 +61,8 @@ def default_preset_for(core_type):
         # `archived=False` everywhere in this module: `.objects` scopes by TENANT
         # only — it does not exclude soft-deleted rows — so a retired code or level
         # would go on raising repairs on every job it once matched.
-        RebuildScopePreset.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-            core_type=core_type, is_default=True, is_current_version=True,
-            archived=False,
+        RebuildScopePreset.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            core_type=core_type, is_default=True,
         )
         .prefetch_related('codes')
         .first()
@@ -113,8 +112,8 @@ def resolve_scope(core, slots, preset=None) -> ResolvedScope:
     # Codes raised by findings (`raised_by`).
     resolutions = {s.resolution for s in slots}
     candidates = (
-        RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-            is_current_version=True, archived=False, trigger__in=resolutions)
+        RepairCode.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            trigger__in=resolutions)
         .select_related('component_type')
     )
     by_trigger: dict = {}
@@ -132,8 +131,8 @@ def resolve_scope(core, slots, preset=None) -> ResolvedScope:
     # every unit of this type. They are raised even when no preset names them, since
     # "always" is a property of the code rather than of a sales level.
     for code in (
-        RepairCode.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-            is_current_version=True, archived=False, trigger='ALWAYS')
+        RepairCode.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            trigger='ALWAYS')
     ):
         _raise(code, 'always')
 

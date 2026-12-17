@@ -23,6 +23,13 @@ PHYSICAL_ON_HAND = {
     "tasks.py": "hold_expired_stock looks for expired lots still on the shelf",
 }
 
+# Readers of promised dates that aren't asking "what is still coming" -> why.
+PROMISED_HISTORY = {
+    "services/qms/supplier_scorecard.py": "on-time delivery scores every promised lot, received or not",
+}
+PROMISED = re.compile(r"(?<![_\w`])promised_date__isnull\s*=\s*False")   # not ``…`` in a docstring
+NOT_INCOMING = re.compile(r"status__in\s*=\s*_?(?:LOT_)?NOT_INCOMING")
+
 OUR_STOCK = re.compile(r"(?<![_\w])owner__isnull\s*=\s*True|[\"']owner__isnull[\"']\s*:\s*True")
 ON_HAND = re.compile(
     r"status__in\s*=\s*[\(\[]\s*['\"]ACCEPTED['\"]\s*,\s*['\"]IN_USE['\"]\s*,?\s*[\)\]]")
@@ -71,6 +78,18 @@ class StockRuleLintTests(SimpleTestCase):
             "On-hand stock read for use. Use MaterialLot.objects…usable(tenant) — or, if "
             "the shelf as it physically is is meant, add the file to PHYSICAL_ON_HAND with "
             "why:\n  " + "\n  ".join(found)))
+
+    def test_incoming_is_read_through_the_model(self):
+        """Supply still to come is `.incoming()` (sourcing, the material outlook, the
+        scheduler's receipt gates); a receipt that can be late is `.awaited()` (late
+        deliveries, the attention feed). Batch 58: the incoming rule had three copies —
+        requirements, material_load, scheduling data — one with its own status list."""
+        found = [h for h in self._hits(PROMISED) + self._hits(NOT_INCOMING)
+                 if h.split(":", 1)[0] not in PROMISED_HISTORY]
+        self.assertFalse(found, (
+            "Incoming supply written by hand. Use MaterialLot.objects…incoming() or "
+            ".awaited() — or, for a history of promises, add the file to PROMISED_HISTORY "
+            "with why:\n  " + "\n  ".join(found)))
 
     def test_on_hand_is_read_through_the_model(self):
         found = self._hits(ON_HAND)

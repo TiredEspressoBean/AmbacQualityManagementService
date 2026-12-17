@@ -61,7 +61,7 @@ def contain_failed_batch(report) -> None:
     # after they closed and re-contained the load (round-3 #8).
     ncr, raised = ncr_for_failed_report(report)
     if not raised:
-        for d in ncr.dispositions.filter(archived=False).exclude(current_state='CLOSED'):
+        for d in ncr.dispositions.open():
             d.quality_reports.add(report)
         return
 

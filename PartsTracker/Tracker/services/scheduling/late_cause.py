@@ -40,8 +40,8 @@ def attribute_late_causes(schedule) -> int:
     from Tracker.models import StepExecution
     from Tracker.services.mes.start_refusals import as_cause
     refused = {(r['part_id'], r['step_id']): as_cause(r['last_refused_at'], r['last_refusal_message'])
-               for r in StepExecution.objects  # tenant-safe: parts from this schedule's tasks
-               .filter(exited_at__isnull=True, status='PENDING', last_refused_at__isnull=False,
+               for r in StepExecution.objects.open()  # tenant-safe: parts from this schedule's tasks
+               .filter(status='PENDING', last_refused_at__isnull=False,
                        part_id__in={t.part_id for t in tasks if t.part_id})
                .values('part_id', 'step_id', 'last_refused_at', 'last_refusal_message')}
 

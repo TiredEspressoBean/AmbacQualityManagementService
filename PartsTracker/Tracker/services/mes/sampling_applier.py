@@ -27,9 +27,8 @@ def _last_rework(part):
     )
 
     def found_before(when):
-        fail = (QualityReports.objects  # tenant-safe: FK-correlated to a scoped part
-                .filter(part=part, status='FAIL', archived=False, superseded_at__isnull=True,
-                        created_at__lte=when)
+        fail = (QualityReports.objects.live()  # tenant-safe: FK-correlated to a scoped part
+                .filter(part=part, status='FAIL', created_at__lte=when)
                 .order_by('-created_at').first())
         return fail.step_id if fail else None
 
@@ -80,9 +79,8 @@ def owes_reverification(part, step) -> bool:
     if at_finding and step.pk != finding.pk:
         return False
     # Verified once already: a decided report since the rework, where it was owed.
-    verified = QualityReports.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-        part=part, archived=False, superseded_at__isnull=True,
-        status__in=('PASS', 'FAIL', 'REPAIR'), created_at__gt=when)
+    verified = QualityReports.objects.live().filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, status__in=('PASS', 'FAIL', 'REPAIR'), created_at__gt=when)
     if at_finding:
         verified = verified.filter(step=finding)
     else:

@@ -1662,7 +1662,7 @@ class VolumeForecastViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                     # stale row can always be removed.
                     pts = PartTypes.objects.filter(id=c.get('part_type'))
                     if qty:
-                        pts = pts.filter(archived=False, is_current_version=True)
+                        pts = pts.active_current()
                     pt = pts.first()
                     if pt is None:
                         raise ValueError(f"No current part type {c.get('part_type')}")

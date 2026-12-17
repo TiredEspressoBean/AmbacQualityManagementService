@@ -346,8 +346,8 @@ def get_machine_batch_capacities(tenant) -> dict:
     from Tracker.models import Equipments
     concurrent: dict = {}
     cycle: dict = {}
-    for e in Equipments.objects.filter(archived=False, is_current_version=True, tenant=tenant,
-                                       is_schedulable=True, batch_capacity__gt=1):
+    for e in Equipments.objects.active_current().filter(tenant=tenant,
+                                                        is_schedulable=True, batch_capacity__gt=1):
         (cycle if e.batch_mode == Equipments.BatchMode.CYCLE else concurrent)[e.id] = e.batch_capacity
     return {'concurrent': concurrent, 'cycle': cycle}
 
@@ -390,10 +390,9 @@ def get_step_secondary_resources(tenant) -> dict[UUID, frozenset]:
 
     result: dict[UUID, set] = {}
     for md in (
-        MeasurementDefinition.objects
         # The current version only: a superseded one still reserved its old gauge.
-        .filter(archived=False, tenant=tenant, is_current_version=True,
-                default_equipment__is_schedulable=True)
+        MeasurementDefinition.objects.active_current()
+        .filter(tenant=tenant, default_equipment__is_schedulable=True)
         .values('step_id', 'default_equipment_id')
     ):
         result.setdefault(md['step_id'], set()).add(md['default_equipment_id'])
@@ -602,8 +601,8 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
     # part at "now" on one machine made the model infeasible (walk 2026-10-26).
     # tenant-safe: .objects auto-scopes to the request tenant.
     now = timezone.now()
-    open_rows = list(StepExecution.objects.filter(
-        archived=False, tenant=tenant, exited_at__isnull=True, part__isnull=False,
+    open_rows = list(StepExecution.objects.open().filter(
+        tenant=tenant, part__isnull=False,
     ).values('part_id', 'step_id', 'started_at'))
     at_step = {(se['part_id'], se['step_id']) for se in open_rows}
     open_execs = {(se['part_id'], se['step_id']): se['started_at']
@@ -658,7 +657,7 @@ def get_machine_availability(tenant, horizon: HorizonData) -> dict[UUID, list[Ma
     are applied separately by the solver, which blocks every machine.)"""
     from Tracker.models import Equipments, Shift
 
-    tenant_shifts = list(Shift.objects.filter(archived=False, tenant=tenant, is_active=True, is_current_version=True))
+    tenant_shifts = list(Shift.objects.active_current().filter(tenant=tenant, is_active=True))
     tz = plant_tz(tenant)
     tenant_base = _expand_shifts(tenant_shifts, horizon.start, horizon.end, tz)
     base_cache: dict[tuple, list] = {}
@@ -675,7 +674,7 @@ def get_machine_availability(tenant, horizon: HorizonData) -> dict[UUID, list[Ma
 
     downtime = get_machine_downtime(tenant, horizon)
     result: dict[UUID, list[MachineWindow]] = {}
-    for eq in (Equipments.objects.filter(archived=False, is_current_version=True, tenant=tenant)
+    for eq in (Equipments.objects.active_current().filter(tenant=tenant)
                .select_related('equipment_type').prefetch_related('operating_shifts')):
         free = _subtract_intervals(_base_for(eq), downtime.get(eq.id, []))
         # Calibration-as-time-window: a machine calibrated now but whose calibration
@@ -718,7 +717,7 @@ def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]
 
     out: dict = {}
     tz = plant_tz(tenant)
-    for eq in Equipments.objects.filter(archived=False, is_current_version=True, tenant=tenant):
+    for eq in Equipments.objects.active_current().filter(tenant=tenant):
         if eq.requires_calibration:
             expiry = _calibration_expiry(eq, horizon, tz)
             if expiry < horizon.end:
@@ -966,8 +965,8 @@ def get_attended_only_machines(tenant) -> frozenset:
     cfg = OptimizationConfig.objects.filter(tenant=tenant).first()
     default_unattended = bool(cfg.default_machine_unattended) if cfg else False
     attended = set()
-    for eid, ru in Equipments.objects.filter(archived=False, is_current_version=True,
-                                             tenant=tenant).values_list('id', 'runs_unattended'):
+    for eid, ru in Equipments.objects.active_current().filter(
+            tenant=tenant).values_list('id', 'runs_unattended'):
         effective_unattended = ru if ru is not None else default_unattended
         if not effective_unattended:
             attended.add(eid)
@@ -1039,17 +1038,10 @@ def get_material_gates(tenant, horizon: HorizonData):
 
     receipts: dict = defaultdict(list)
     for lot in (
-        # Our supply only, as on hand is: a customer's lot is theirs, for their job.
-        MaterialLot.objects.filter(archived=False, tenant=tenant, promised_date__isnull=False,
-                                   quantity_remaining__gt=0).our_stock()
-        # Not held stock either: a lot under a hold (a whole-lot reject requested, an
-        # unqualified supplier) isn't supply anyone can count on, and planning on it
-        # over-promised. Nor stock already received: an accepted lot keeps its promised
-        # date, and counted as on hand AND as a delivery to come it gated the op on a
-        # delivery that had happened and hid the shortage. The two sets stay disjoint,
-        # as the material outlook keeps them (material_load).
-        .exclude(status__in=('ACCEPTED', 'IN_USE', 'CONSUMED', 'SCRAPPED', 'REJECTED',
-                             'RETURNED', 'QUARANTINE', 'CANCELLED', 'SHIPPED'))
+        # Our supply only, as on hand is: a customer's lot is theirs, for their job. Not
+        # held or already-received stock (`incoming()`): counted as a delivery to come,
+        # an accepted lot gated the op on a delivery that had happened.
+        MaterialLot.objects.filter(archived=False, tenant=tenant).incoming().our_stock()
         .values('material_id', 'material_type_id', 'promised_date')
     ):
         k = _lot_key(lot)

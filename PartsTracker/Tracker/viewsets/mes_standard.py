@@ -273,7 +273,7 @@ class WorkCenterSelectViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
     old version. Archived ones are excluded outright, not left to `?include_archived`
     — a dropdown offers what can be chosen now."""
     # Tenant-scoped per request by TenantScopedMixin.get_queryset.
-    queryset = WorkCenter.unscoped.filter(is_current_version=True, archived=False)
+    queryset = WorkCenter.unscoped.all().active_current()
     serializer_class = WorkCenterSelectSerializer
     pagination_class = None
 
@@ -764,9 +764,9 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         from django.db.models import Exists, OuterRef
         from Tracker.models import QuarantineDisposition
         qs = super().get_queryset().select_related('location').annotate(_awaiting_return=Exists(
-            QuarantineDisposition.objects.filter(  # tenant-safe: correlated to the scoped outer lot
+            QuarantineDisposition.objects.open().filter(  # tenant-safe: correlated to the scoped outer lot
                 material_lot=OuterRef('pk'), disposition_type='RETURN_TO_SUPPLIER',
-            ).exclude(current_state='CLOSED')))
+            )))
         # Receiving-inspection queue: lots still needing a disposition — RECEIVED,
         # AWAITING_INSPECTION, plus lots soft-held at receiving (QUARANTINE with a
         # hold_reason, e.g. an unqualified supplier) so they surface and get resolved.
@@ -785,7 +785,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
             from datetime import timedelta
             from Tracker.services.mes.material_lot import DUE_SOON_DAYS
             today = tenant_today(getattr(self.request, 'tenant', None))
-            qs = qs.filter(status='ON_ORDER', promised_date__isnull=False)
+            qs = qs.awaited()
             if delivery == 'overdue':
                 qs = qs.filter(promised_date__lt=today)
             elif delivery == 'due_soon':

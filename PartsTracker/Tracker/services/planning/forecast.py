@@ -80,8 +80,8 @@ def resolve_part_type(tenant, text: str):
     text = (text or "").strip()
     if not text:
         raise ValueError("No item given")
-    pts = PartTypes.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, is_current_version=True)
+    pts = PartTypes.objects.active_current().filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant)
     found = list(pts.filter(ERP_id__iexact=text)[:2]) or list(pts.filter(name__iexact=text)[:2])
     if not found:
         raise ValueError(f"No part type '{text}'")

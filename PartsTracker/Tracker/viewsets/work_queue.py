@@ -112,8 +112,8 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         if not mine:
             return
         me = getattr(self.request.user, "pk", None)
-        visits = list(StepExecution.unscoped.filter(  # tenant-safe: explicit tenant filter
-            tenant=self.tenant, status="IN_PROGRESS", assigned_to_id=me, exited_at__isnull=True,
+        visits = list(StepExecution.unscoped.open().filter(  # tenant-safe: explicit tenant filter
+            tenant=self.tenant, status="IN_PROGRESS", assigned_to_id=me,
             part__isnull=False, part__work_order_id__in={r["work_order"] for r in mine},
             step_id__in={r["step"] for r in mine},
         ).select_related("part"))
@@ -238,11 +238,9 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
 
         # Active-hold subquery: hold row exists, not cleared, not voided (matches
         # WorkOrderHold's unique-open-per-WO constraint condition).
-        active_holds = WorkOrderHold.unscoped.filter(
+        active_holds = WorkOrderHold.unscoped.open().filter(
             tenant=tenant,
             work_order=OuterRef("part__work_order_id"),
-            cleared_at__isnull=True,
-            is_voided=False,
         )
 
         # Whose work is it (user decision 2026-11-04): an operator finishes their own work
@@ -261,9 +259,8 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             tenant=tenant, step_id=OuterRef("step_id"), parts=OuterRef("part_id"),
             completed_at__isnull=True))
         rows_qs = (
-            StepExecution.unscoped.filter(
+            StepExecution.unscoped.open().filter(
                 tenant=tenant,
-                exited_at__isnull=True,
                 status__in=["PENDING", "IN_PROGRESS"],
                 # Null-part rows are receiving / OSP-return inspections — not
                 # part of the operator's work queue.
@@ -348,11 +345,10 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         # what "unstarted" means — reduce_work_order_quantity cancels exactly these),
         # so a freshly released order was in nobody's queue and new work could only
         # be started from the WO page (Operator walk 2026-10-20). Counted as ready.
-        open_here = StepExecution.unscoped.filter(  # tenant-safe: correlated to the scoped outer part
-            part=OuterRef("pk"), step=OuterRef("step_id"), exited_at__isnull=True)
-        active_holds_part = WorkOrderHold.unscoped.filter(
-            tenant=tenant, work_order=OuterRef("work_order_id"),
-            cleared_at__isnull=True, is_voided=False)
+        open_here = StepExecution.unscoped.open().filter(  # tenant-safe: correlated to the scoped outer part
+            part=OuterRef("pk"), step=OuterRef("step_id"))
+        active_holds_part = WorkOrderHold.unscoped.open().filter(
+            tenant=tenant, work_order=OuterRef("work_order_id"))
         unstarted_qs = _scoped(
             Parts.unscoped.filter(  # tenant-safe: tenant=tenant explicitly
                 tenant=tenant, archived=False, part_status="PENDING", step__isnull=False,

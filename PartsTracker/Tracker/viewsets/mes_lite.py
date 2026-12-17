@@ -373,8 +373,8 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         # Who is working the part now: its open execution's operator, in one query
         # rather than one per row (WO Control's Operator column read "—").
         from django.db.models import OuterRef, Subquery
-        open_ex = (StepExecution.unscoped  # tenant-safe: correlated to the outer scoped part
-                   .filter(part=OuterRef('pk'), exited_at__isnull=True, assigned_to__isnull=False)
+        open_ex = (StepExecution.unscoped.open()  # tenant-safe: correlated to the outer scoped part
+                   .filter(part=OuterRef('pk'), assigned_to__isnull=False)
                    .order_by('-visit_number'))
         qs = qs.annotate(
             _operator_first=Subquery(open_ex.values('assigned_to__first_name')[:1]),
@@ -2231,9 +2231,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             from Tracker.models import WorkOrderHold
             completed_statuses = status_meaning.COUNTS_COMPLETED
             # tenant-safe: used as a Prefetch on a tenant-scoped parent (WorkOrder)
-            open_holds = WorkOrderHold.objects.filter(
-                cleared_at__isnull=True, is_voided=False,
-            ).select_related('placed_by')
+            open_holds = WorkOrderHold.objects.open().select_related('placed_by')
             qs = qs.select_related(
                 'related_order',
                 'related_order__customer',
@@ -2492,14 +2490,12 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                 operator_by_step[te.step_id] = te.user.get_full_name() or te.user.username
 
         # Get quality reports aggregated by step
-        qr_stats = QualityReports.objects.filter(
+        # Live reports: a voided capture's (superseded) or an archived one isn't a result
+        # any more (reports hunt 2a, O1 sibling).
+        qr_stats = QualityReports.objects.live().filter(
             part__work_order=work_order,
             step_id__in=step_ids,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
-            # Live reports: a voided capture's (superseded) or an archived one isn't
-            # a result any more (reports hunt 2a, O1 sibling).
-            archived=False,
-            superseded_at__isnull=True,
         ).values('step_id').annotate(
             total=Count('id'),
             passed=Count('id', filter=Q(status='PASS')),
@@ -2512,18 +2508,17 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         measurement_counts = MeasurementResult.objects.filter(
             report__part__work_order=work_order,
             report__step_id__in=step_ids,
+            # live-report-ok: QualityReports.live's rule, across the FK.
             report__archived=False,
             report__superseded_at__isnull=True,
         ).values('report__step_id').annotate(count=Count('id'))
         measurement_map = {m['report__step_id']: m['count'] for m in measurement_counts}
 
         # Get defect counts (from quality reports with FAIL status)
-        defect_counts = QualityReports.objects.filter(
+        defect_counts = QualityReports.objects.live().filter(
             part__work_order=work_order,
             step_id__in=step_ids,
             status='FAIL',
-            archived=False,
-            superseded_at__isnull=True,
         ).values('step_id').annotate(
             # Findings only: a rework's corrections aren't defects again (F3).
             count=Count('defects', filter=Q(defects__is_correction=False)))
@@ -3823,8 +3818,8 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         part_id, step_id = request.data.get('part'), request.data.get('step')
         if not part_id or not step_id:
             return None
-        return (StepExecution.objects  # tenant-safe: .objects auto-scopes
-                .filter(part_id=part_id, step_id=step_id, exited_at__isnull=True, archived=False,
+        return (StepExecution.objects.open()  # tenant-safe: .objects auto-scopes
+                .filter(part_id=part_id, step_id=step_id,
                         status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS'])
                 .order_by('-entered_at').first())
 
@@ -3898,13 +3893,16 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         process_steps = ProcessStep.objects.filter(
             process_id=process_id
         ).select_related('step').annotate(
+            # Through the relation: open-visit-ok — StepExecution.open's rule across the FK.
             pending_count=Count(
                 'step__executions',
-                filter=Q(step__executions__status='PENDING', step__executions__exited_at__isnull=True)
+                filter=Q(step__executions__status='PENDING', step__executions__exited_at__isnull=True,
+                         step__executions__archived=False)
             ),
-            in_progress_count=Count(
+            in_progress_count=Count(   # open-visit-ok: across the FK, as above
                 'step__executions',
-                filter=Q(step__executions__status='IN_PROGRESS', step__executions__exited_at__isnull=True)
+                filter=Q(step__executions__status='IN_PROGRESS', step__executions__exited_at__isnull=True,
+                         step__executions__archived=False)
             ),
         ).order_by('order')
 
@@ -3942,9 +3940,8 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        queryset = self.get_queryset().filter(
+        queryset = self.get_queryset().open().filter(
             step_id=step_id,
-            exited_at__isnull=True,
             status__in=['PENDING', 'IN_PROGRESS']
         )
 
@@ -4058,9 +4055,8 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         (spectacular paginates list actions on a paginated viewset) and the rest
         of the list endpoints — the FE client expects the {results: [...]} shape.
         """
-        queryset = self.get_queryset().filter(
+        queryset = self.get_queryset().open().filter(
             assigned_to=request.user,
-            exited_at__isnull=True,
             status__in=['PENDING', 'IN_PROGRESS']
         ).order_by('entered_at')
         # Run the viewset's filter backends so callers can narrow the surface —
@@ -4612,9 +4608,9 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
 
         parts_total = self.qs_for_user(Parts).filter(part_type=part_type).count()
 
-        open_dispositions = self.qs_for_user(QuarantineDisposition).filter(
+        open_dispositions = self.qs_for_user(QuarantineDisposition).open().filter(
             part__part_type=part_type,
-        ).exclude(current_state='CLOSED').count()
+        ).count()
 
         open_capas = self.qs_for_user(CAPA).filter(
             part__part_type=part_type,
@@ -4802,10 +4798,8 @@ class ProcessWithStepsViewSet(TenantScopedMixin, DataExportMixin, viewsets.Model
         not appear in the new-WO process picker — otherwise every
         process line shows N duplicate "Injector Reman" entries.
         """
-        queryset = self.get_queryset().filter(
+        queryset = self.get_queryset().active_current().filter(
             status=ProcessStatus.APPROVED,
-            is_current_version=True,
-            archived=False,
         )
 
         # Optional filter by part_type

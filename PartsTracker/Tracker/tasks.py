@@ -1663,9 +1663,7 @@ def scan_work_order_holds_and_overdue():
     # tenant-safe: deliberate cross-tenant sweep; per-row processing
     # below wraps each hold in tenant_context(h['tenant_id']) before
     # touching that tenant's data.
-    stale_holds = WorkOrderHold.all_tenants.filter(
-        cleared_at__isnull=True,
-        is_voided=False,
+    stale_holds = WorkOrderHold.all_tenants.open().filter(
         placed_at__lte=hold_cutoff,
     ).exclude(
         # An ended order's hold isn't stale work (end_work_order clears it; rows left
@@ -1699,10 +1697,8 @@ def scan_work_order_holds_and_overdue():
             ))
             held_emitted += 1
 
-    overdue = WorkOrder.all_tenants.filter(
+    overdue = WorkOrder.all_tenants.open().filter(
         expected_completion__lte=overdue_cutoff.date(),
-    ).exclude(
-        workorder_status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED],
     ).values('id', 'tenant_id', 'expected_completion')
 
     overdue_emitted = 0

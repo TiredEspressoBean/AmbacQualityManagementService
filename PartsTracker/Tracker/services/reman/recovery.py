@@ -74,8 +74,8 @@ def recoverable_supply(component_type, tenant=None) -> RecoverableSupply:
     # Which core types yield this component, and how much of it survives teardown.
     yields = {
         line.core_type_id: line
-        for line in _scope(DisassemblyBOMLine.objects.filter(  # tenant-safe: .objects auto-scopes; `tenant` narrows further when passed
-            component_type=component_type, is_current_version=True, archived=False,
+        for line in _scope(DisassemblyBOMLine.objects.active_current().filter(  # tenant-safe: .objects auto-scopes; `tenant` narrows further when passed
+            component_type=component_type,
         )).select_related('core_type')
     }
     if not yields:
@@ -229,9 +229,8 @@ def teardown_banks(tenant) -> dict:
         return {}
 
     yields: dict = {}
-    for line in (DisassemblyBOMLine.objects  # tenant-safe: explicit tenant filter
-                 .filter(tenant=tenant, core_type_id__in=list(by_type),
-                         is_current_version=True, archived=False)):
+    for line in (DisassemblyBOMLine.objects.active_current()  # tenant-safe: explicit tenant filter
+                 .filter(tenant=tenant, core_type_id__in=list(by_type))):
         per_core = float(line.expected_usable_qty)
         if per_core > 0:
             yields.setdefault(line.core_type_id, {})[line.component_type_id] = per_core

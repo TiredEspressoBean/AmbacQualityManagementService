@@ -74,9 +74,8 @@ def fallout_rate(core_type_id, component_type_id) -> float | None:
     or None when nobody has authored one."""
     from Tracker.models import DisassemblyBOMLine
 
-    line = (DisassemblyBOMLine.objects  # tenant-safe: .objects auto-scopes to the request tenant
-            .filter(core_type_id=core_type_id, component_type_id=component_type_id,
-                    is_current_version=True, archived=False)
+    line = (DisassemblyBOMLine.objects.active_current()  # tenant-safe: .objects auto-scopes to the request tenant
+            .filter(core_type_id=core_type_id, component_type_id=component_type_id)
             .only('expected_fallout_rate').first())
     return float(line.expected_fallout_rate) if line is not None else None
 

@@ -212,8 +212,8 @@ def start_load(*, work_order, step, parts, user, authorizer=None, reason=None,
         from Tracker.services.mes.parts import _stamp_production_equipment
         visits = []
         for p in locked:
-            visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-                     .filter(part=p, step=step, exited_at__isnull=True, archived=False)
+            visit = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped part
+                     .filter(part=p, step=step)
                      .order_by('-entered_at').first())
             if visit is None:
                 from Tracker.services.mes.parts import open_visit
@@ -443,9 +443,8 @@ def add_parts_to_batch(*, batch: "BatchExecution", parts, user: "User", reason: 
             raise ValidationError("A selected part is already in another open load at this step.")
 
         # The load's holder: whoever holds most of its visits, else who started it.
-        held = list(StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
-                    .filter(step_id=batch.step_id, part_id__in=current, exited_at__isnull=True,
-                            archived=False, assigned_to__isnull=False))
+        held = list(StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped load's parts
+                    .filter(step_id=batch.step_id, part_id__in=current, assigned_to__isnull=False))
         if held:
             from collections import Counter
             top = Counter(v.assigned_to_id for v in held).most_common(1)[0][0]
@@ -459,9 +458,8 @@ def add_parts_to_batch(*, batch: "BatchExecution", parts, user: "User", reason: 
         from Tracker.services.mes.parts import open_visit
         visits = []
         for p in new:
-            visit = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-                     .filter(part=p, step_id=batch.step_id, exited_at__isnull=True,
-                             archived=False).order_by('-entered_at').first())
+            visit = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped part
+                     .filter(part=p, step_id=batch.step_id).order_by('-entered_at').first())
             if visit is None:
                 visit = open_visit(
                     tenant=p.tenant, part=p, step_id=batch.step_id, status='PENDING',
@@ -471,9 +469,8 @@ def add_parts_to_batch(*, batch: "BatchExecution", parts, user: "User", reason: 
         # The same checks as starting the load (the docstring's promise): a Per Equipment
         # first piece needs the whole load on one known machine — the newcomers checked
         # with the parts already in it (DWI hunt 2026-12-09, O3).
-        members = list(StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
-                       .filter(step_id=batch.step_id, part_id__in=current, exited_at__isnull=True,
-                               archived=False).select_related('part'))
+        members = list(StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped load's parts
+                       .filter(step_id=batch.step_id, part_id__in=current).select_related('part'))
         _assert_one_machine_for_first_piece(batch.step, members + visits)
         with one_cycle_per_load(cycle_counted=True):
             for visit in visits:
@@ -501,8 +498,8 @@ def remove_part_from_batch(*, batch: "BatchExecution", part, user: "User", reaso
     Returns REMOVED or ROLLBACK_PENDING. Raises ValidationError naming why not.
     """
     from Tracker.models import BatchExecution, StepExecution
-    visit_open = StepExecution.objects.filter(  # tenant-safe: FK-correlated to a scoped part
-        part=part, step_id=batch.step_id, exited_at__isnull=True, archived=False).exists()
+    visit_open = StepExecution.objects.open().filter(  # tenant-safe: FK-correlated to a scoped part
+        part=part, step_id=batch.step_id).exists()
     if not visit_open:
         return remove_part_from_sealed_batch(batch=batch, part=part, user=user, reason=reason)
     with transaction.atomic():
@@ -594,9 +591,9 @@ def _release_visits(batch, user) -> int:
     from Tracker.models import RecordEdit, StepExecution
     ct = ContentType.objects.get_for_model(StepExecution)
     released = 0
-    for v in (StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
-              .filter(step_id=batch.step_id, part__in=batch.parts.all(), exited_at__isnull=True,
-                      archived=False, status__in=('PENDING', 'CLAIMED', 'IN_PROGRESS'))
+    for v in (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped load's parts
+              .filter(step_id=batch.step_id, part__in=batch.parts.all(),
+                      status__in=('PENDING', 'CLAIMED', 'IN_PROGRESS'))
               .select_related('assigned_to')):
         holder = v.assigned_to
         v.assigned_to = None

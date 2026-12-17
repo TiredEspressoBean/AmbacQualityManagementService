@@ -103,8 +103,8 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
     # on its open visit (services/mes/start_refusals.py; scheduling review item 11).
     from Tracker.services.mes.start_refusals import as_cause
     refused = {(r['part_id'], r['step_id']): as_cause(r['last_refused_at'], r['last_refusal_message'])
-               for r in StepExecution.objects  # tenant-safe: explicit tenant filter
-               .filter(tenant=tenant, exited_at__isnull=True, status='PENDING',
+               for r in StepExecution.objects.open()  # tenant-safe: explicit tenant filter
+               .filter(tenant=tenant, status='PENDING',
                        part_id__in={k[0] for k in missed}, last_refused_at__isnull=False)
                .values('part_id', 'step_id', 'last_refused_at', 'last_refusal_message')}
     for key, t in missed.items():

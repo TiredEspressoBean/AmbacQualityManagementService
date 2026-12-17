@@ -263,8 +263,8 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
     if declined:
         from Tracker.models import RepairCode
         names = dict(RepairCode.objects  # tenant-safe: .objects auto-scopes
-                     .filter(code__in={c for _, c in declined}, archived=False,
-                             is_current_version=True).values_list('code', 'name'))
+                     .active_current().filter(code__in={c for _, c in declined})
+                     .values_list('code', 'name'))
     customer = shipment.customer
     return ShipmentDocumentContext(
         our_org=tenant.name,

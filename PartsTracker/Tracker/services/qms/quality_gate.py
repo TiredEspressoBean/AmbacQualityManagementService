@@ -115,7 +115,7 @@ def _window_results(ruleset, work_order, material_lot):
     from Tracker.models.qms import QualityReports
     from Tracker.services.qms.quality_report import VERDICT_ORDER, report_visit_id
 
-    qs = QualityReports.objects.filter(archived=False, superseded_at__isnull=True)
+    qs = QualityReports.objects.live()
     if material_lot is not None:
         results = [(r.status, [r]) for r in
                    qs.filter(material_lot=material_lot, status__in=["PASS", "FAIL"])
@@ -273,10 +273,8 @@ def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None, firing=
         # Already under a decided disposition (in its rework loop, say): a hold here was a
         # dead end nothing released — its decision moves it. Skipped, and the firing
         # says so (quality hunt 1 round 8, 4).
-        decided = (QuarantineDisposition.objects  # tenant-safe: part FK
-                   .filter(part=part, archived=False).exclude(current_state='CLOSED')
-                   .exclude(disposition_type='').exclude(disposition_type__isnull=True)
-                   .order_by('created_at').first())
+        decided = (QuarantineDisposition.objects.open()  # tenant-safe: part FK
+                   .filter(part=part).decided().order_by('created_at').first())
         if decided is not None:
             if firing is not None:
                 firing.hold_skipped = list(firing.hold_skipped or []) + [{

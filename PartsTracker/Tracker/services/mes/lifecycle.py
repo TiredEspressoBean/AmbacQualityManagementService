@@ -375,9 +375,8 @@ def carry_to_load(execution, *, to, snapshot) -> int:
             .first())
     if load is None:
         return 0
-    others = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
+    others = (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped load's parts
               .filter(step_id=execution.step_id, part__in=load.parts.all(),
-                      exited_at__isnull=True, archived=False,
                       status__in=REASSIGNABLE_STATUSES)
               .exclude(pk=execution.pk).exclude(assigned_to=to)
               .select_related('assigned_to'))
@@ -469,9 +468,8 @@ def _load_has_others(execution, to) -> bool:
     load = (BatchExecution.objects
             .filter(step_id=execution.step_id, parts=execution.part_id,
                     completed_at__isnull=True, archived=False).first())
-    return bool(load) and (StepExecution.objects  # tenant-safe: FK-correlated to a scoped load's parts
+    return bool(load) and (StepExecution.objects.open()  # tenant-safe: FK-correlated to a scoped load's parts
                            .filter(step_id=execution.step_id, part__in=load.parts.all(),
-                                   exited_at__isnull=True, archived=False,
                                    status__in=REASSIGNABLE_STATUSES)
                            .exclude(assigned_to=to).exists())
 

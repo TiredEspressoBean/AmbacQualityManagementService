@@ -45,9 +45,8 @@ def pending_signoffs(work_order=None, user=None) -> list[dict]:
     fpi_gate = StepRequirement.objects.filter(  # tenant-safe: correlated to a scoped step
         step=OuterRef("step"), gate="first_piece", archived=False)
     from Tracker.services.qms.incoming_inspection import visible
-    qs = (visible(StepExecution, user)
-          .filter(exited_at__isnull=True,
-                  part__isnull=False, part__archived=False, part__work_order__isnull=False)
+    qs = (visible(StepExecution, user).open()
+          .filter(part__isnull=False, part__archived=False, part__work_order__isnull=False)
           .annotate(_qa=Exists(qa_gate), _fpi=Exists(fpi_gate),
                     _assurance=Subquery(qa_gate.values("qa_assurance")[:1]))
           .filter(_qa=True)
@@ -102,12 +101,15 @@ def sign_off_step(work_order, step, user, *, password: str = '', ip_address=None
     # substeps on this work order can't also sign it off — nor whoever ran the step
     # (an open visit assigned to or completed by them), substeps or not (user
     # decision 2026-10-29).
-    ran_it = StepExecution.objects.filter(  # tenant-safe: scoped FKs
-        part__work_order=work_order, step=step, exited_at__isnull=True,
+    ran_it = StepExecution.objects.open().filter(  # tenant-safe: scoped FKs
+        part__work_order=work_order, step=step,
     ).filter(Q(assigned_to=user) | Q(completed_by=user)).exists()
+    # Through the relation: open-visit-ok — the visit's open rule (StepExecution.open),
+    # read across the FK.
     if ran_it or SubstepCompletion.objects.filter(  # tenant-safe: scoped FKs
             step_execution__part__work_order=work_order, step_execution__step=step,
-            step_execution__exited_at__isnull=True, completed_by=user, is_voided=False).exists():
+            step_execution__exited_at__isnull=True, step_execution__archived=False,
+            completed_by=user, is_voided=False).exists():
         raise ValueError("Segregation of duties: you completed work on this step — a different "
                          "qualified inspector has to sign it off.")
     # The author's choice, read from the step rather than from the request: a client

@@ -164,7 +164,7 @@ def get_working_windows(tenant, start: datetime, end: datetime) -> list[tuple]:
     from Tracker.models import Shift
     from Tracker.services.scheduling.data import HorizonData
 
-    shifts = list(Shift.objects.filter(archived=False, tenant=tenant, is_active=True, is_current_version=True))
+    shifts = list(Shift.objects.active_current().filter(tenant=tenant, is_active=True))
     horizon = HorizonData(start=start, end=end, frozen_end=start, slushy_end=start)
     base = _merge_intervals(
         _expand_shifts(shifts, start, end, plant_tz(tenant))
@@ -312,7 +312,7 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
     closures = get_calendar_closures(tenant, horizon)
     by_shift = {
         s.id: _expand_shifts([s], horizon.start, horizon.end, plant_tz(tenant))
-        for s in Shift.objects.filter(archived=False, tenant=tenant, id__in=shift_ids, is_active=True, is_current_version=True)
+        for s in Shift.objects.active_current().filter(tenant=tenant, id__in=shift_ids, is_active=True)
     }
     overtime_by_shift = get_overtime_windows(tenant, horizon)  # {shift_id: [(s,e)]}
     company_blocks, user_blocks = get_labor_calendar_blocks(tenant, horizon)
@@ -363,8 +363,8 @@ def get_shift_changes(tenant, horizon) -> list[datetime]:
     shifts. For per-shift first pieces (scheduling review item 7)."""
     from Tracker.models import Shift
     tz = plant_tz(tenant)
-    shifts = list(Shift.objects.filter(  # tenant-safe: explicit tenant filter
-        archived=False, tenant=tenant, is_active=True, is_current_version=True))
+    shifts = list(Shift.objects.active_current().filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, is_active=True))
     if not shifts:
         return []
     starts = set()
@@ -395,8 +395,8 @@ def shift_at(tenant, at: datetime | None = None):
     tz = plant_tz(tenant)
     lo = at - timedelta(days=8)
     hi = at + timedelta(microseconds=1)  # a run starting exactly now has started
-    shifts = {s.id: s for s in Shift.objects.filter(
-        archived=False, tenant=tenant, is_active=True, is_current_version=True)}
+    shifts = {s.id: s for s in Shift.objects.active_current().filter(
+        tenant=tenant, is_active=True)}
     if not shifts:
         return None
     overtime = get_overtime_windows(tenant, HorizonData(start=lo, end=hi, frozen_end=lo, slushy_end=lo))

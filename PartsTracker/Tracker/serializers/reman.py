@@ -729,9 +729,8 @@ class RebuildScopePresetSerializer(SecureModelMixin):
         if not is_default or core_type is None:
             return attrs
 
-        clash = RebuildScopePreset.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
+        clash = RebuildScopePreset.objects.active_current().filter(  # tenant-safe: .objects auto-scopes to the request tenant
             core_type=core_type, is_default=True,
-            is_current_version=True, archived=False,
         )
         if self.instance is not None:
             clash = clash.exclude(pk=self.instance.pk)
