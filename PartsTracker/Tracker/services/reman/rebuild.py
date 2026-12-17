@@ -260,7 +260,8 @@ def _pool_candidates(component_type, core, bom_line=None, pool_taken=()):
         usable_stock_parts(component_type.id, tenant=core.tenant, for_reman=True)
         .exclude(harvested_from__isnull=True)
         .exclude(id__in=[pk for pk in pool_taken])
-        .select_related('harvested_from')[:5]
+        .select_related('harvested_from')
+        .order_by('created_at', 'pk')[:5]   # oldest stock first, ties fixed (12/17)
     )
     return [
         Candidate(

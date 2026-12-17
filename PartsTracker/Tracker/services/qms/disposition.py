@@ -329,6 +329,7 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         part = Parts.objects.select_for_update().get(pk=disposition.part_id)
         state = pd.part_decision(part, deciding=disposition)
         governing, effect = state.governing, None
+        old_status = part.part_status
         if part.part_status in status_meaning.AT_THE_CUSTOMER:
             pass   # a record: decide_disposition refuses; this is the save cascade's backstop
         elif part.part_status in status_meaning.ENDED and (
@@ -353,6 +354,8 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
                     part.part_status = PartsStatus.REWORK_NEEDED
                     part.save(update_fields=['part_status'])
                     _keep_over(governing, _landed(done, part))
+                    from Tracker.services.mes.part_status import after_status_change
+                    after_status_change(part, old_status, part.part_status, user)
             elif ((part.part_status in status_meaning.AWAITING_DECISION or still_there)
                     and part.part_status != PartsStatus.REWORK_NEEDED):
                 effect = _effect(part, ROUTED_TO_REWORK, rework_delta=1)
@@ -373,8 +376,11 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
         if effect is not None:
             part.save(update_fields=['part_status', 'total_rework_count'])
             _keep(governing, _landed(effect, part))
-            from Tracker.services.qms.customer_return import follow
-            follow(part)
+            # Everything the status implies (part_status.after_status_change): released
+            # back to stock, the order completes; back to READY_FOR_NEXT_STEP, the staged
+            # lot moves; and the customer return follows (pattern search 12/17, 1).
+            from Tracker.services.mes.part_status import after_status_change
+            after_status_change(part, old_status, part.part_status, user)
         # Every other decision carried out with this one gets its record (round 7, 1): one
         # decided earlier that waited on a twin, now superseded by the governing one, never
         # stays without a record once the part has moved — NO_EFFECT, governed by it.
@@ -760,15 +766,14 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
             # the order again, D).
             restore_order(effect['reopened_order'], user, why)
             part.refresh_from_db()
-        elif not finished:
-            wo = order_its_ending_closed(part)
-            if wo is not None:
-                reopened = reopen_order_closed_by(part, wo, user, why)
-    if not finished and part.step_id and StepExecution.get_current_execution(part) is None:
-        from Tracker.services.mes.parts import open_visit
-        open_visit(part=part, step=part.step, status='PENDING',
-                   visit_number=StepExecution.get_visit_count(part, part.step) + 1,
-                   opened_by_cause=StepExecution.OpenedBy.CORRECTION)
+    if not finished:
+        # Back to work (parts.put_back_to_work, the one way): the order its ending closed
+        # reopens — unless the decision's record restored that itself, or a core's reopen
+        # did — and a visit opens at its step.
+        from Tracker.services.mes.parts import put_back_to_work
+        reopened = put_back_to_work(
+            part, user, why,
+            reopen=core is None and not effect.get('reopened_order')) or reopened
     from Tracker.services.qms.customer_return import follow
     follow(part)
     return reopened

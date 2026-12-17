@@ -2293,7 +2293,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
 
         return Response({'work_order': self.get_serializer(work_order).data,
                          'parts_summary': {'total': parts.count(), 'needing_qa': parts_needing_qa.count(),
-                                           'completed': parts.filter(part_status='COMPLETED').count(),
+                                           # The table's, as parts_completed reads it (pattern search 12/17, 6).
+                                           'completed': parts.filter(part_status__in=status_meaning.COUNTS_COMPLETED).count(),
                                            'quarantined': parts.filter(part_status='QUARANTINED').count(),
                                            'in_progress': parts.filter(part_status='IN_PROGRESS').count()},
                          'parts_needing_qa': PartsSerializer(parts_needing_qa, many=True,
@@ -2436,11 +2437,18 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         # step. Accumulated in this same O(parts) pass — no per-step query.
         at_supplier_by_step = {}
         for part in parts:
-            if part.step_id:
+            # Through the route (the status table's PROGRESS_DONE): it reached every step.
+            # Any other ended unit (scrapped, cancelled…) isn't at a step any more
+            # (pattern search 12/17, 6: only COMPLETED was finished; the rest counted as
+            # "at" the step they ended on).
+            done = part.part_status in status_meaning.PROGRESS_DONE
+            if part.part_status in status_meaning.ENDED and not done:
+                continue
+            if part.step_id and not done:
                 parts_by_step[part.step_id] = parts_by_step.get(part.step_id, 0) + 1
                 if part.part_status == 'AT_OUTSIDE_PROCESS':
                     at_supplier_by_step[part.step_id] = at_supplier_by_step.get(part.step_id, 0) + 1
-            if part.part_status == 'COMPLETED':
+            if done:
                 # Completed parts count toward all steps they passed
                 completed_by_step['__completed__'] = completed_by_step.get('__completed__', 0) + 1
                 completed_parts_count += 1
@@ -2528,9 +2536,9 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         # Determine max step order reached by any part
         max_order_reached = -1
         for part in parts:
-            if part.part_status == 'COMPLETED':
+            if part.part_status in status_meaning.PROGRESS_DONE:   # through the route (6)
                 max_order_reached = max(max_order_reached, len(ordered_steps))
-            elif part.step_id:
+            elif part.step_id and part.part_status not in status_meaning.ENDED:
                 for step, order in ordered_steps:
                     if step.id == part.step_id:
                         max_order_reached = max(max_order_reached, order)
@@ -3050,7 +3058,11 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                 "lead_time_days": serializers.IntegerField(allow_null=True),
                 "need_by": serializers.DateField(allow_null=True),
                 "order_by": serializers.DateField(allow_null=True),
-            }))})})
+            })),
+        # The order is held: its material still counts, the hold shown (ruling 12/17).
+        "held": serializers.BooleanField(),
+        "hold_reason": serializers.CharField(allow_null=True),
+        "hold_kind": serializers.CharField(allow_null=True)})})
     @action(detail=True, methods=["get"], url_path="material_requirements")
     def material_requirements(self, request, pk=None):
         """The 'what this job needs' readout — top-level BOM components × WO quantity,

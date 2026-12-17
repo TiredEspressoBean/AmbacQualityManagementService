@@ -196,6 +196,24 @@ def receive_return(part, *, user, process, complaint: str, customer_reference: s
     return customer_return
 
 
+def returning_decision_q(part_id, ncr_id):
+    """The Return-to-customer decisions a return can carry out — the one rule (user
+    ruling 2026-12-09, P2): open, or already closed by QA under this return's NCR (QA may
+    close it before the dock ships). Another return's closed one doesn't count. Takes
+    values or OuterRefs, so the list annotation, the serializer and return_unrepaired
+    read the same thing (pattern search 12/17, 5: the button needed an open one)."""
+    from django.db.models import Q
+    return (Q(part_id=part_id, archived=False, disposition_type='RETURN_TO_CUSTOMER')
+            & (~Q(current_state='CLOSED') | Q(ncr_id=ncr_id)))
+
+
+def can_return_unrepaired(customer_return) -> bool:
+    """The return is open and QA has decided to send the unit back (returning_decision_q)."""
+    from Tracker.models import QuarantineDisposition
+    return (customer_return.status == 'OPEN' and QuarantineDisposition.objects.filter(  # tenant-safe: keyed to an in-tenant part
+        returning_decision_q(customer_return.returned_part_id, customer_return.ncr_id)).exists())
+
+
 def _decided_to_return(customer_return):
     from Tracker.models import QuarantineDisposition
     return (QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
@@ -231,12 +249,11 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
         # This return's Return-to-customer decision, open or already closed: QA may close
         # it before the dock ships (user ruling 2026-12-09, P2) — refused then, the unit
         # sat quarantined under a closed NCR. Another return's closed one doesn't count.
-        returning = [d for d in open_decisions if d.disposition_type == 'RETURN_TO_CUSTOMER']
-        if not returning:
-            returning = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
-                             .filter(part=part, archived=False, ncr_id=customer_return.ncr_id,
-                                     disposition_type='RETURN_TO_CUSTOMER', current_state='CLOSED')
-                             .order_by('created_at'))
+        candidates = list(QuarantineDisposition.objects  # tenant-safe: keyed to an in-tenant part
+                          .filter(returning_decision_q(part.pk, customer_return.ncr_id))
+                          .order_by('created_at'))
+        returning = ([d for d in candidates if d.current_state != 'CLOSED']
+                     or [d for d in candidates if d.current_state == 'CLOSED'])
         if not returning:
             raise ValueError(f"QA decides it first: Return to customer unrepaired on "
                              f"{customer_return.ncr.ncr_number}.")
@@ -287,9 +304,8 @@ def return_unrepaired(customer_return, *, user, carrier: str = '', tracking_numb
             except ValueError:
                 pass
         follow(part)
-        # Out of its cohort: the one path (part_status.leave_cohort; shop floor round 4, 1).
-        from Tracker.services.mes.part_status import leave_cohort
-        leave_cohort(part, part.step_id, user)
+        from Tracker.services.mes.part_status import after_status_change
+        after_status_change(part, old, S.RMA_CLOSED, user)
     return shipment
 
 
@@ -319,12 +335,10 @@ def undo_return_unrepaired(part, *, user, reason: str) -> str:
         tenant=part.tenant, content_type=ContentType.objects.get_for_model(Parts),
         object_id=part.pk, field_name='part_status', old_value=part.part_status, new_value=prior,
         reason=f"Shipment voided — not returned unrepaired after all: {reason}", edited_by=user)
-    if part.step_id and StepExecution.get_current_execution(part) is None:
-        from Tracker.services.mes.parts import open_visit
-        open_visit(
-            tenant=part.tenant, part=part, step=part.step, status='PENDING',
-            visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1,
-            opened_by_cause=StepExecution.OpenedBy.CORRECTION)
+    # Back to work at its step (parts.put_back_to_work, the one way). The return ended
+    # the unit's order with it, if anything closed it — reopened with it.
+    from Tracker.services.mes.parts import put_back_to_work
+    put_back_to_work(part, user, f"Shipment voided — not returned unrepaired after all: {reason}")
     ncr_ids = set()
     # The return didn't happen: its decisions aren't carried out any more (their effect
     # clears), and what the return closed as moot reopens (round 8, 2a's counterpart).

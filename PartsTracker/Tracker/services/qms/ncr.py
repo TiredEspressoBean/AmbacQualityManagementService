@@ -195,8 +195,14 @@ def _may_edit_header(user, tenant=None) -> bool:
 def anything_decided(ncr) -> bool:
     """Something under the NCR has a decision. From then on its severity only rises
     (user ruling 2026-11-18): before it, the nonconformance is still being judged. The
-    one test — the PATCH lock (approval_lock) asks it too."""
-    return ncr.dispositions.filter(archived=False).exclude(disposition_type='').exists()
+    one test — the PATCH lock (approval_lock) asks it too. A whole-lot reject request
+    nobody has confirmed carries the outcome asked for, not a decision
+    (QuarantineDisposition.is_decided; pattern search 12/17)."""
+    from django.db.models import Q
+    return (ncr.dispositions.filter(archived=False)
+            .exclude(Q(disposition_type='') | Q(disposition_type__isnull=True))
+            .exclude(material_lot__isnull=False, decision_authorized_by__isnull=True)
+            .exists())
 
 
 def _still_being_raised(ncr) -> bool:
@@ -333,9 +339,9 @@ def follow_severity(ncr) -> None:
     default, and a MINOR-only finding then brings it down (user ruling 2026-11-17). Once
     decided, or once a person has set the header, it's theirs."""
     from Tracker.services.qms.quality_report import report_severity
-    if ncr.header_by_hand or ncr.dispositions.filter(archived=False).exclude(disposition_type='').exists():
+    if ncr.header_by_hand or anything_decided(ncr):
         return
-    worst = max((report_severity(r) for r in ncr.reports.filter(superseded_at__isnull=True)),
+    worst = max((report_severity(r) for r in ncr.reports.live()),
                 key=lambda s: _RANK.get(s, 0), default=ncr.severity)
     # Never below a severity a person set on an NCR combined in (severity_floor).
     if _RANK.get(ncr.severity_floor, 0) > _RANK.get(worst, 0):
@@ -368,7 +374,8 @@ def sync_state(ncr_id) -> None:
         # Nothing decided yet: open while any of its records still fails — a withdrawn
         # (superseded) one doesn't. A receiving sample re-recorded within its accept
         # number leaves nothing to decide.
-        live = ncr.reports.filter(superseded_at__isnull=True)
+        # The results that stand (QualityReports.live(): not superseded, not deleted).
+        live = ncr.reports.live()
         closed = ncr.reports.exists() and not live.filter(status='FAIL').exists()
     state = 'CLOSED' if closed else 'OPEN'
     if state == ncr.state:

@@ -37,8 +37,11 @@ def install_assembly_usage(*, tenant, assembly, user, component=None, component_
             component_harvested=component_harvested, bom_line=bom_line, step=step,
             installed_by=user, **fields)
         if component is not None and component.part_status == PartsStatus.IN_STOCK:
+            was = component.part_status
             component.part_status = PartsStatus.INSTALLED
             component.save(update_fields=['part_status', 'updated_at'])
+            from Tracker.services.mes.part_status import after_status_change
+            after_status_change(component, was, component.part_status, user)
         # The component changed hands: its own order may be complete now (round 3, 3).
         if component is not None and component.work_order_id:
             from Tracker.services.mes.parts import recheck_work_order_completion
@@ -183,8 +186,11 @@ def remove_assembly_usage(
         from Tracker.models import PartsStatus
         part = usage.component
         if part is not None and part.part_status == PartsStatus.INSTALLED:
+            was = part.part_status
             part.part_status = PartsStatus.IN_STOCK
             part.save(update_fields=['part_status', 'updated_at'])
+            from Tracker.services.mes.part_status import after_status_change
+            after_status_change(part, was, part.part_status, user)
         if part is not None and part.work_order_id:
             from Tracker.services.mes.parts import recheck_work_order_completion
             recheck_work_order_completion(part.work_order)

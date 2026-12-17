@@ -463,9 +463,18 @@ export type SourceRow = {
   recoverable?: number;
   recoverable_cores?: number;
   recoverable_sources?: RecoverableSource[];
+  /** Demand from held work orders — still counted (ruling 12/17); the buyer may defer it. */
+  held?: boolean;
+  held_qty?: number;
+  held_from?: HeldDemand[];
+};
+export type HeldDemand = {
+  work_order: string; qty: number; hold_reason: string | null; hold_kind: string | null;
 };
 export type ProduceRow = {
   work_order: string; component: string; qty: number; need_by: string; status: string;
+  /** A held child: still supply, its hold shown. */
+  held?: boolean; hold_reason?: string | null; hold_kind?: string | null;
 };
 export type ToolingRow = {
   fixture: string; kind: string; need_by: string; lead_time_days: number | null;

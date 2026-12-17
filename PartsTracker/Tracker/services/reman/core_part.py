@@ -83,8 +83,13 @@ def sync_part_status(core) -> None:
     held = (part.part_status in HELD_PART_STATUSES
             and status not in status_meaning.DISCARDED)
     if not held and part.part_status != status:
+        old = part.part_status
         part.part_status = status
         part.save(update_fields=['part_status', 'updated_at'])
+        # Everything the status implies — its visit ends on a scrap, harvest or decline,
+        # its lot is re-offered (part_status.after_status_change, the one path).
+        from Tracker.services.mes.part_status import after_status_change
+        after_status_change(part, old, status, None)
 
     # A core's ending comes from a reman transition, not from the step engine, so the
     # completion cascade has to be offered it here — or an order whose units have all

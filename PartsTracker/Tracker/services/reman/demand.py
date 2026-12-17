@@ -100,7 +100,11 @@ def work_order_line_demand(work_order, lines, *, pool_taken=None) -> dict:
     pool: dict = {}
 
     lines = list(lines)
-    cores = list(work_order.cores.filter(archived=False).select_related('core_type'))
+    # In a fixed order: which unit claims a shared pool part first must not depend on how
+    # the rows come back (Core has no default ordering; a sweep read both slots covered
+    # by one part — 12/17).
+    cores = list(work_order.cores.filter(archived=False).select_related('core_type')
+                 .order_by('core_number', 'pk'))
     # What each unit has already drawn from stock: gone from on-hand, so gone from its
     # demand — the same rule as a new build's (services/mes/consumption), read per unit
     # because a reman order's demand is read per core. A component fitted from the

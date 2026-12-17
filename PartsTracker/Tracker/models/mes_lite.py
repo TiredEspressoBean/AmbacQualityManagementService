@@ -2703,9 +2703,10 @@ class Orders(SecureModel):
         # Build step_id -> order mapping for this process
         step_order_map = {step.id: order for step, order in ordered_steps}
 
-        # Get all parts for this order (exclude completed/scrapped/cancelled)
+        # The order's units still at a step: any ended one isn't (status table — shipped,
+        # stocked and installed units read as "at" their last step; pattern search 12/17, 6).
         active_parts = self.parts.select_related('step').exclude(
-            part_status__in=status_meaning.DISCARDED | {PartsStatus.COMPLETED}
+            part_status__in=status_meaning.ENDED
         )
         total_active = active_parts.count()
 
@@ -2721,7 +2722,7 @@ class Orders(SecureModel):
                     max_part_order = step_order
 
         # Also check completed parts to see how far the order has progressed
-        completed_count = self.parts.filter(part_status=PartsStatus.COMPLETED).count()
+        completed_count = self.parts.filter(part_status__in=status_meaning.PROGRESS_DONE).count()
         if completed_count > 0:
             # Some parts completed the entire workflow
             max_part_order = max(max_part_order, len(ordered_steps))

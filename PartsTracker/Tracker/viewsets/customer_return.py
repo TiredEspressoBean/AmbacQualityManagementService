@@ -29,10 +29,9 @@ class CustomerReturnViewSet(TenantScopedMixin, mixins.ListModelMixin, mixins.Ret
         # per row instead of a query each (can_return_unrepaired).
         from django.db.models import Exists, OuterRef
         from Tracker.models import QuarantineDisposition
+        from Tracker.services.qms.customer_return import returning_decision_q
         decided = (QuarantineDisposition.unscoped  # tenant-safe: correlated to a scoped return
-                   .filter(part_id=OuterRef('returned_part_id'), archived=False,
-                           disposition_type='RETURN_TO_CUSTOMER')
-                   .exclude(current_state='CLOSED'))
+                   .filter(returning_decision_q(OuterRef('returned_part_id'), OuterRef('ncr_id'))))
         return super().get_queryset().annotate(_return_decided=Exists(decided))
     serializer_class = CustomerReturnSerializer
     http_method_names = ['get', 'post', 'head', 'options']

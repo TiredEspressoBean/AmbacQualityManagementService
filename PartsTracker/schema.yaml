@@ -63699,6 +63699,25 @@ components:
       - defect_types
       - severities
       - total_count
+    HeldDemand:
+      type: object
+      properties:
+        work_order:
+          type: string
+        qty:
+          type: number
+          format: double
+        hold_reason:
+          type: string
+          nullable: true
+        hold_kind:
+          type: string
+          nullable: true
+      required:
+      - hold_kind
+      - hold_reason
+      - qty
+      - work_order
     HubSpotPipelineStage:
       type: object
       description: Pipeline stages for a HubSpot integration.
@@ -80485,8 +80504,19 @@ components:
           nullable: true
         status:
           type: string
+        held:
+          type: boolean
+        hold_reason:
+          type: string
+          nullable: true
+        hold_kind:
+          type: string
+          nullable: true
       required:
       - component
+      - held
+      - hold_kind
+      - hold_reason
       - need_by
       - qty
       - status
@@ -86346,9 +86376,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecoverableSource'
+        held:
+          type: boolean
+        held_qty:
+          type: number
+          format: double
+        held_from:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldDemand'
       required:
       - buy_kind
       - forecast_short
+      - held
+      - held_from
+      - held_qty
       - incoming_date
       - item_id
       - lead_time_days
@@ -95496,7 +95538,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkOrderMaterialRequirementRow'
+        held:
+          type: boolean
+        hold_reason:
+          type: string
+          nullable: true
+        hold_kind:
+          type: string
+          nullable: true
       required:
+      - held
+      - hold_kind
+      - hold_reason
       - rows
     WorkOrderPlaceOnHoldInputRequest:
       type: object

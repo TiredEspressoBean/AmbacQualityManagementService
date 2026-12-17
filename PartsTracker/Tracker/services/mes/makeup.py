@@ -40,7 +40,9 @@ def work_order_shortfall(work_order) -> dict:
     return {
         'target_good': target,
         'alive': alive,
-        'good': parts.filter(part_status=PartsStatus.COMPLETED).count(),
+        # Built and good, by the table (pattern search 12/17, 6): shipped, stocked and
+        # installed units are good ones too.
+        'good': parts.filter(part_status__in=status_meaning.COUNTS_COMPLETED).count(),
         'scrapped': parts.filter(part_status=PartsStatus.SCRAPPED).count(),
         'shortfall': 0 if no_makeup else max(0, target - alive),
     }

@@ -31,6 +31,27 @@ _TERMINAL_LOT_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCE
 # requested, an unqualified supplier), so it isn't counted as supply.
 _NOT_INCOMING_LOT_STATUSES = _ON_HAND_LOT_STATUSES + _TERMINAL_LOT_STATUSES + ('QUARANTINE',)
 
+# A work order sourcing reads as demand and supply: open, held ones included (user
+# ruling 2026-12-17). A held order's material is still owed and a held child is still
+# coming; the buyer sees the hold on the line (hold_note) and may defer. The one set
+# both the per-order and the shop-wide readers use — one dropped held orders, the other
+# counted a held child as supply. The scheduler keeps excluding held jobs.
+SOURCING_WO_STATUSES = ('PENDING', 'IN_PROGRESS', 'ON_HOLD')
+
+
+def hold_note(work_order) -> dict:
+    """{'held', 'hold_reason', 'hold_kind'} for a line that comes from `work_order`:
+    held, why (its open hold's notes) and what kind of hold (customer, engineering…)."""
+    from Tracker.models import WorkOrderHold
+    if work_order.workorder_status != 'ON_HOLD':
+        return {'held': False, 'hold_reason': None, 'hold_kind': None}
+    hold = (WorkOrderHold.objects  # tenant-safe: keyed to an in-tenant work order
+            .filter(work_order=work_order, cleared_at__isnull=True, is_voided=False)
+            .order_by('-placed_at').first())
+    return {'held': True,
+            'hold_reason': (hold.notes or hold.get_reason_display()) if hold else None,
+            'hold_kind': hold.reason if hold else None}
+
 
 def _recoverable_for(line, tenant=None) -> float:
     """What the core bank could yield of this line's component, or 0.
@@ -84,7 +105,7 @@ def work_order_material_requirements(work_order) -> dict:
     sched = _active_schedule_starts(tenant)
     wo_need = sched.get((work_order.id, None)) or work_order.expected_start or h_date
 
-    live_wo = ('PENDING', 'IN_PROGRESS', 'ON_HOLD')
+    live_wo = SOURCING_WO_STATUSES   # held children are supply (ruling 12/17)
     # Recovered stock may only go into units that take pooled parts — exchange
     # rebuilds. See `usable_stock_parts` and services/reman/demand.py.
     takes_pool = takes_pooled_parts(work_order)
@@ -216,7 +237,8 @@ def work_order_material_requirements(work_order) -> dict:
                         'lead_time_days': None, 'need_by': None, 'order_by': None})
         rows.append(row)
 
-    return {'rows': rows}
+    # Held, its material is still owed: said, so the buyer may defer (ruling 12/17).
+    return {'rows': rows, **hold_note(work_order)}
 
 
 def _active_schedule_starts(tenant):
@@ -253,7 +275,6 @@ def sourcing_requirements(tenant) -> dict:
     horizon = get_schedule_horizon(tenant)
     h_date = horizon.start.date()
     sched = _active_schedule_starts(tenant)
-    excluded = [WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED, WorkOrderStatus.ON_HOLD]
 
     def order_by(need_by, lead_days):
         return (need_by - timedelta(days=lead_days)) if lead_days else need_by
@@ -330,17 +351,23 @@ def sourcing_requirements(tenant) -> dict:
     need_by: dict = {}      # (kind, id) -> earliest need-by date
     buy_obj: dict = {}      # (kind, id) -> BuyItem
     demand_by_customer: dict = {}   # (item key, customer company id) -> firm qty
-    open_wos = list(WorkOrder.objects.live().filter(tenant=tenant, process__isnull=False)
-                    .exclude(workorder_status__in=excluded).select_related('process', 'related_order')
+    # Held orders included (SOURCING_WO_STATUSES): their material is still demand.
+    open_wos = list(WorkOrder.objects.live().filter(tenant=tenant, process__isnull=False,
+                                                    workorder_status__in=SOURCING_WO_STATUSES)
+                    .select_related('process', 'related_order')
                     .prefetch_related('parts__core_role'))
+    held_from: dict = {}    # (kind, id) -> [{work_order, qty, hold_reason, hold_kind}]
     # What each job's units have already drawn: gone from on-hand, so gone from demand.
     from Tracker.services.mes.consumption import drawn_by_work_order, net_of_drawn
     drawn = drawn_by_work_order(tenant, [wo.id for wo in open_wos])
     # One recovered pool part fills one slot shop-wide: the claims are shared, the work
     # orders read soonest need first so the earliest gets the part (reman round 6, 4).
     shop_pool: set = set()
-    open_wos.sort(key=lambda w: (sched.get((w.id, None)) or w.expected_start or h_date))
+    # Soonest need first; equal dates in a fixed order, so the same order claims the
+    # same pool part every read (12/17).
+    open_wos.sort(key=lambda w: (sched.get((w.id, None)) or w.expected_start or h_date, str(w.pk)))
     for wo in open_wos:
+        held = hold_note(wo)
         wo_customer = wo.related_order.company_id if wo.related_order_id else None
         pt_id = wo.process.part_type_id
         if pt_id is None:
@@ -386,6 +413,10 @@ def sourcing_requirements(tenant) -> dict:
             if firm:
                 demand[k] = demand.get(k, 0.0) + firm
                 demand_dates.setdefault(k, []).append((nb, firm))
+                if held['held']:
+                    held_from.setdefault(k, []).append(
+                        {'work_order': wo.ERP_id, 'qty': firm,
+                         'hold_reason': held['hold_reason'], 'hold_kind': held['hold_kind']})
                 if wo_customer is not None:
                     dk = (k, wo_customer)
                     demand_by_customer[dk] = demand_by_customer.get(dk, 0.0) + firm
@@ -466,6 +497,11 @@ def sourcing_requirements(tenant) -> dict:
             # forecast cannot judge whether to trust it, and an untrusted number is
             # just noise on the sheet.
             'recoverable_sources': recoverable[k].sources if k in recoverable else [],
+            # How much of the demand comes from held orders, and which (ruling 12/17):
+            # the buyer may defer it — a customer or engineering hold, say.
+            'held': bool(held_from.get(k)),
+            'held_qty': round(sum(h['qty'] for h in held_from.get(k, [])), 2),
+            'held_from': held_from.get(k, []),
         })
     source.sort(key=lambda r: (r['order_by'] or r['need_by']))
     # Supplier names in one query rather than a join per BOM line.
@@ -481,8 +517,8 @@ def sourcing_requirements(tenant) -> dict:
 
     # --- produce: open pegged child work orders (MAKE) -----------------------
     produce = []
-    for cwo in (WorkOrder.objects.live().filter(tenant=tenant, pegged_to_bom_line__isnull=False)
-                .exclude(workorder_status__in=excluded)
+    for cwo in (WorkOrder.objects.live().filter(tenant=tenant, pegged_to_bom_line__isnull=False,
+                                                workorder_status__in=SOURCING_WO_STATUSES)
                 .select_related('process__part_type', 'pegged_to_workorder')):
         comp = cwo.process.part_type.name if (cwo.process_id and cwo.process.part_type_id) else cwo.ERP_id
         parent = cwo.pegged_to_workorder
@@ -493,6 +529,7 @@ def sourcing_requirements(tenant) -> dict:
             'qty': cwo.quantity,
             'need_by': nb,
             'status': cwo.workorder_status,
+            **hold_note(cwo),   # a held child is still supply; the hold shows (ruling 12/17)
         })
     produce.sort(key=lambda r: r['need_by'])
 

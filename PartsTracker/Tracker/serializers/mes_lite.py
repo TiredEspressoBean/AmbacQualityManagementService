@@ -1363,7 +1363,8 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
         from Tracker.services.qms.qa_status import needing_qa
         needs_qa_parts = needing_qa(parts)
         return {'total': parts.count(), 'requiring_qa': needs_qa_parts.count(),
-                'completed': parts.filter(part_status=PartsStatus.COMPLETED).count(),
+                # The table's, as parts_completed reads it (pattern search 12/17, 6).
+                'completed': parts.filter(part_status__in=status_meaning.COUNTS_COMPLETED).count(),
                 'in_progress': parts.filter(part_status=PartsStatus.IN_PROGRESS).count(),
                 'pending': parts.filter(part_status=PartsStatus.PENDING).count()}
 

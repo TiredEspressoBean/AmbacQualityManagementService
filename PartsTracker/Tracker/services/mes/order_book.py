@@ -20,10 +20,11 @@ from datetime import date
 from django.utils import timezone
 
 OPEN_ORDER_EXCLUDED = ("COMPLETED", "CANCELLED")
-IN_WORK_STATUSES = frozenset({
-    "IN_PROGRESS", "AT_OUTSIDE_PROCESS", "AWAITING_QA", "READY_FOR_NEXT_STEP",
-    "QUARANTINED", "REWORK_NEEDED", "REWORK_IN_PROGRESS", "ON_HOLD"})
-DONE_STATUSES = frozenset({"COMPLETED", "IN_STOCK", "AWAITING_PICKUP"})
+# The status table's (pattern search 12/17): hand-kept copies counted INSTALLED and
+# CORE_BANKED nowhere. In work: started and not ended. Done: built and still here
+# (delivered, not yet at the customer — shipped is its own column).
+IN_WORK_STATUSES = frozenset(status_meaning.STATUS_PROPERTIES) - status_meaning.ENDED - {"PENDING"}
+DONE_STATUSES = status_meaning.DELIVERED - status_meaning.AT_THE_CUSTOMER
 MAX_CHIPS = 3
 
 

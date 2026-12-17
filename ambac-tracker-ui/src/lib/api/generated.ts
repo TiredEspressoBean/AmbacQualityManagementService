@@ -18538,6 +18538,9 @@ export type SourceRequirement = {
   recoverable: number;
   recoverable_cores: number;
   recoverable_sources: Array<RecoverableSource>;
+  held: boolean;
+  held_qty: number;
+  held_from: Array<HeldDemand>;
 };
 export type RecoverableSource = {
   core_type: string;
@@ -18545,6 +18548,12 @@ export type RecoverableSource = {
   cores: number;
   per_core: number;
   quantity: number;
+};
+export type HeldDemand = {
+  work_order: string;
+  qty: number;
+  hold_reason: string | null;
+  hold_kind: string | null;
 };
 export type SourcingRequirements = {
   source: Array<SourceRequirement>;
@@ -18559,6 +18568,9 @@ export type ProduceRequirement = {
   qty: number;
   need_by: string | null;
   status: string;
+  held: boolean;
+  hold_reason: string | null;
+  hold_kind: string | null;
 };
 export type ToolingRequirement = {
   fixture: string;
@@ -20202,6 +20214,9 @@ export type WorkOrderLaborRow = {
 };
 export type WorkOrderMaterialRequirements = {
   rows: Array<WorkOrderMaterialRequirementRow>;
+  held: boolean;
+  hold_reason: string | null;
+  hold_kind: string | null;
 };
 export type WorkOrderMaterialRequirementRow = {
   component: string;
@@ -27444,6 +27459,12 @@ const RecoverableSource = z.object({
   per_core: z.number(),
   quantity: z.number(),
 });
+const HeldDemand = z.object({
+  work_order: z.string(),
+  qty: z.number(),
+  hold_reason: z.string().nullable(),
+  hold_kind: z.string().nullable(),
+});
 const SourceRequirement = z.object({
   material: z.string(),
   buy_kind: z.string(),
@@ -27462,6 +27483,9 @@ const SourceRequirement = z.object({
   recoverable: z.number(),
   recoverable_cores: z.number().int(),
   recoverable_sources: z.array(RecoverableSource),
+  held: z.boolean(),
+  held_qty: z.number(),
+  held_from: z.array(HeldDemand),
 });
 const ProduceRequirement = z.object({
   work_order: z.string(),
@@ -27469,6 +27493,9 @@ const ProduceRequirement = z.object({
   qty: z.number().int(),
   need_by: z.string().nullable(),
   status: z.string(),
+  held: z.boolean(),
+  hold_reason: z.string().nullable(),
+  hold_kind: z.string().nullable(),
 });
 const RecoverCandidateCore = z.object({
   id: z.string(),
@@ -30382,6 +30409,9 @@ const WorkOrderMaterialRequirementRow = z.object({
 });
 const WorkOrderMaterialRequirements = z.object({
   rows: z.array(WorkOrderMaterialRequirementRow),
+  held: z.boolean(),
+  hold_reason: z.string().nullable(),
+  hold_kind: z.string().nullable(),
 });
 const WorkOrderPlaceOnHoldInputRequest = z.object({
   reason: z.string().min(1),
@@ -32966,6 +32996,7 @@ export const schemas = {
   OperatorHoursReport,
   PlanWorkOrderInputRequest,
   RecoverableSource,
+  HeldDemand,
   SourceRequirement,
   ProduceRequirement,
   RecoverCandidateCore,

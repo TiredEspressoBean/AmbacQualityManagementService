@@ -93,6 +93,12 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
         if locked.status not in ("RECEIVED", "AWAITING_INSPECTION", "QUARANTINE",
                                  "ACCEPTED", "IN_USE"):
             raise ValueError(f"Cannot split a {locked.status} lot")
+        # All of it, while in receiving or held: an empty parent left waiting on a
+        # decision it no longer carries. Such a lot is dispositioned whole, as
+        # adjust_quantity refuses counting it to nothing (pattern search 12/17).
+        if quantity == locked.quantity_remaining and locked.status not in ("ACCEPTED", "IN_USE"):
+            raise ValueError(f"Lot {locked.lot_number} is {locked.status}; reject or scrap it "
+                             f"whole rather than splitting all of it off.")
         # The pieces are what the lot is: accepted stock splits into accepted stock
         # (consumption draws ACCEPTED/IN_USE only, so a RECEIVED child of good stock
         # could never be used), a held lot's pieces stay held, and a lot still awaiting

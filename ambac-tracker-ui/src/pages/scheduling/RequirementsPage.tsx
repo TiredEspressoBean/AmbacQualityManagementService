@@ -299,6 +299,18 @@ export function RequirementsPage() {
                     +{r.forecast_short} forecast
                   </div>
                 )}
+                {/* Demand from held orders still counts (ruling 12/17); said, so the
+                    buyer can choose to defer it. */}
+                {r.held && (
+                  <div
+                    className="text-xs text-warning"
+                    title={(r.held_from ?? [])
+                      .map((h) => `${h.work_order}: ${h.qty} — ${h.hold_reason ?? "on hold"}`)
+                      .join("\n")}
+                  >
+                    {r.held_qty} on held orders
+                  </div>
+                )}
               </td>
               <td className="p-3 text-right tabular-nums">
                 {(r.recoverable ?? 0) > 0 ? (
@@ -438,7 +450,13 @@ export function RequirementsPage() {
               <td className="p-3">{r.component}</td>
               <td className="p-3 text-right tabular-nums">{r.qty}</td>
               <td className="p-3">{fmt(r.need_by)}</td>
-              <td className="p-3"><Badge variant="secondary">{r.status}</Badge></td>
+              <td className="p-3">
+                <Badge variant="secondary">{r.status}</Badge>
+                {/* A held child is still supply; its hold shows (ruling 12/17). */}
+                {r.held && r.hold_reason && (
+                  <div className="mt-1 text-xs text-muted-foreground">{r.hold_reason}</div>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

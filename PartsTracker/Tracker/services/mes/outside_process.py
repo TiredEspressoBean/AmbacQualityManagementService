@@ -233,6 +233,24 @@ def send_parts_out(*, step, parts, supplier=None, reference="", user=None):
 
 # ── Inbound leg + return inspection ──────────────────────────────────────────
 
+def _shipped_parts(shipment, expected):
+    """The shipment's parts split into those still in the outside-process flow (status
+    `expected`: AT_OUTSIDE_PROCESS on the way back, AWAITING_QA at the return inspection)
+    and the rest — scrapped, quarantined or otherwise decided while at the vendor, which
+    the return leaves as they are (pattern search 12/17, 7: a unit scrapped at the vendor
+    came back alive, a held one lost its hold). Returns (parts, skipped notes)."""
+    parts, skipped = [], []
+    for ex in shipment.step_executions.select_related("part"):
+        part = ex.part
+        if part is None:
+            continue
+        if part.part_status == expected:
+            parts.append((ex, part))
+        else:
+            skipped.append(f"{part.ERP_id}: {part.get_part_status_display()} — left as it is")
+    return parts, skipped
+
+
 def receive_parts_back(shipment, user=None):
     """Receive a subcontract shipment back and open its return inspection.
 
@@ -258,11 +276,15 @@ def receive_parts_back(shipment, user=None):
             shipment.returned_by = user
         shipment.save(update_fields=["returned_at", "status", "returned_by", "updated_at"])
 
-        # Parts are back, pending the return inspection.
-        for ex in shipment.step_executions.select_related("part"):
-            if ex.part_id:
-                ex.part.part_status = PartsStatus.AWAITING_QA
-                ex.part.save(update_fields=["part_status"])
+        # Parts are back, pending the return inspection — those still out with the
+        # vendor; one decided while there is left as it is, and reported.
+        back, skipped = _shipped_parts(shipment, PartsStatus.AT_OUTSIDE_PROCESS)
+        for _ex, part in back:
+            part.part_status = PartsStatus.AWAITING_QA
+            part.save(update_fields=["part_status"])
+        if skipped:
+            logger.warning("OSP return %s: not returned to inspection: %s",
+                           shipment.pk, "; ".join(skipped))
 
         # Shipment-subject execution: the DWI carrier for the batch return inspection.
         from Tracker.services.mes.parts import open_visit
@@ -293,6 +315,7 @@ def receive_parts_back(shipment, user=None):
                                         lot_size=int(shipment.quantity or 0)),
         )
 
+    report.not_returned = skipped   # the caller may say which were left as they were
     return report
 
 
@@ -373,9 +396,11 @@ def accept_return(report, user=None):
             report.status = "PASS"
             report.save(update_fields=["status"])
         _finalize_return_execution(shipment, user)
-        for ex in shipment.step_executions.select_related("part"):
-            part = ex.part
-            if part is None or ex.exited_at is not None:
+        # Only the parts at the return inspection; one decided meanwhile is left as it is.
+        back, skipped = _shipped_parts(shipment, PartsStatus.AWAITING_QA)
+        held.extend(skipped)
+        for ex, part in back:
+            if ex.exited_at is not None:
                 continue
             from Tracker.services.mes.parts import is_held_by_hand, on_hold_refusal
             if is_held_by_hand(part):
@@ -413,10 +438,15 @@ def reject_return(report, user=None):
     from Tracker.services.qms.quality_report import claim_inspection
     with transaction.atomic():
         claim_inspection(report, user)
-        for ex in shipment.step_executions.select_related("part"):
-            if ex.part_id:
-                from Tracker.services.mes.part_status import quarantine
-                quarantine(ex.part)
+        # Only the parts at the return inspection: a unit scrapped while away was
+        # quarantined back to life (pattern search 12/17, 7).
+        back, skipped = _shipped_parts(shipment, PartsStatus.AWAITING_QA)
+        from Tracker.services.mes.part_status import quarantine
+        for _ex, part in back:
+            quarantine(part)
+        if skipped:
+            logger.warning("OSP return %s rejected; left as they were: %s",
+                           shipment.pk, "; ".join(skipped))
         _finalize_return_execution(shipment, user)
         # The reject is the inspector's explicit FAIL, and the worst verdict wins
         # (resolve_report_status). Set only from PENDING, a report the DWI rollup had

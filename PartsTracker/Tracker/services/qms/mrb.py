@@ -167,9 +167,13 @@ def _move(part, step, user, *, rework: bool = False) -> None:
         note_skipped_draw(part, part.step, "MRB routing")
         from Tracker.services.mes.parts import arrive_at_step, open_visit
         fields = arrive_at_step(part, step, save=False)   # judged for sampling there (round 4, 6)
+        old_status = part.part_status
         if part.part_status == PartsStatus.QUARANTINED:
             part.part_status = PartsStatus.IN_PROGRESS
         part.save(update_fields=fields + ['part_status'])
+        if part.part_status != old_status:
+            from Tracker.services.mes.part_status import after_status_change
+            after_status_change(part, old_status, part.part_status, user)
         visit = StepExecution.get_visit_count_for_update(part, step) + 1
         execution = open_visit(
             part=part, step=step, visit_number=visit, status='PENDING',

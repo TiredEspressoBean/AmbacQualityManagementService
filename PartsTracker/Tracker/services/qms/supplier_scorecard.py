@@ -69,8 +69,12 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
     # used or sent back (hunt 2026-11-05). Rejected = a reject decision on the lot or a
     # piece split off it (a declined whole-lot request decides nothing), or still
     # REJECTED / RETURNED. Accepted = the rest that got past inspection.
+    # Confirmed and live: a whole-lot request nobody confirmed asks for an outcome, it
+    # isn't a reject (is_decided: an authoriser), and a deleted row isn't one either
+    # (pattern search 12/17).
     reject_decision = QuarantineDisposition.objects.filter(  # tenant-safe: correlated to scoped lots
-        disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"))
+        disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
+        archived=False, decision_authorized_by__isnull=False)
     is_rejected = (Q(status__in=("REJECTED", "RETURNED"))
                    | Exists(reject_decision.filter(material_lot=OuterRef("pk")))
                    | Exists(reject_decision.filter(material_lot__parent_lot=OuterRef("pk"))))

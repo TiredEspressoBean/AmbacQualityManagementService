@@ -27317,6 +27317,13 @@ export interface components {
             severities: components["schemas"]["SeverityFacet"][];
             total_count: number;
         };
+        HeldDemand: {
+            work_order: string;
+            /** Format: double */
+            qty: number;
+            hold_reason: string | null;
+            hold_kind: string | null;
+        };
         /** @description Pipeline stages for a HubSpot integration. */
         HubSpotPipelineStage: {
             /** Format: uuid */
@@ -36168,6 +36175,9 @@ export interface components {
             /** Format: date */
             need_by: string | null;
             status: string;
+            held: boolean;
+            hold_reason: string | null;
+            hold_kind: string | null;
         };
         ProposeProcessChangeRequestRequest: {
             /** Format: uuid */
@@ -38926,6 +38936,10 @@ export interface components {
             recoverable: number;
             recoverable_cores: number;
             recoverable_sources: components["schemas"]["RecoverableSource"][];
+            held: boolean;
+            /** Format: double */
+            held_qty: number;
+            held_from: components["schemas"]["HeldDemand"][];
         };
         /**
          * @description * `CUSTOMER_RETURN` - Customer Return
@@ -43318,6 +43332,9 @@ export interface components {
         };
         WorkOrderMaterialRequirements: {
             rows: components["schemas"]["WorkOrderMaterialRequirementRow"][];
+            held: boolean;
+            hold_reason: string | null;
+            hold_kind: string | null;
         };
         WorkOrderPlaceOnHoldInputRequest: {
             reason: string;

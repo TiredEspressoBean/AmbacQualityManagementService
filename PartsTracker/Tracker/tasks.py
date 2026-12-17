@@ -1662,7 +1662,11 @@ def scan_work_order_holds_and_overdue():
         cleared_at__isnull=True,
         is_voided=False,
         placed_at__lte=hold_cutoff,
-    ).select_related('work_order').values(
+    ).exclude(
+        # An ended order's hold isn't stale work (end_work_order clears it; rows left
+        # open before that read as held for good — pattern search 12/17, 3).
+        work_order__workorder_status__in=('COMPLETED', 'CANCELLED'),
+    ).exclude(work_order__archived=True).select_related('work_order').values(
         'id', 'tenant_id', 'work_order_id', 'reason', 'placed_at',
     )
 

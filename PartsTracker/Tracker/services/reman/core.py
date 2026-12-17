@@ -418,6 +418,13 @@ def reopen_core(core: Core, user, reason: str) -> Core:
             fields.append('authorisation_covers_later')
         core.save(update_fields=fields)
         sync_part_status(core)
+        # Back to work at its step (parts.put_back_to_work): no visit opened, the core
+        # dropped out of the queue and a rollback refused it (pattern search 12/17, 2).
+        # Its order was reopened above, the core's way.
+        if core.part_id:
+            from Tracker.services.mes.parts import put_back_to_work
+            core.part.refresh_from_db()
+            put_back_to_work(core.part, user, reason, reopen=False)
     return core
 
 

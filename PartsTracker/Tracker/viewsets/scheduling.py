@@ -615,6 +615,16 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                         "per_core": serializers.FloatField(),
                         "quantity": serializers.FloatField(),
                     }),
+                # Demand from held work orders, still counted (user ruling 2026-12-17):
+                # how much, and from which order and hold, so the buyer may defer it.
+                "held": serializers.BooleanField(),
+                "held_qty": serializers.FloatField(),
+                "held_from": inline_serializer(name="HeldDemand", many=True, fields={
+                    "work_order": serializers.CharField(),
+                    "qty": serializers.FloatField(),
+                    "hold_reason": serializers.CharField(allow_null=True),
+                    "hold_kind": serializers.CharField(allow_null=True),
+                }),
             }),
             "produce": inline_serializer(name="ProduceRequirement", many=True, fields={
                 "work_order": serializers.CharField(),
@@ -622,6 +632,10 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                 "qty": serializers.IntegerField(),
                 "need_by": serializers.DateField(allow_null=True),
                 "status": serializers.CharField(),
+                # A held child is still supply; its hold shows (ruling 12/17).
+                "held": serializers.BooleanField(),
+                "hold_reason": serializers.CharField(allow_null=True),
+                "hold_kind": serializers.CharField(allow_null=True),
             }),
             # The forecast turned into a schedulable action: tear down N cores of
             # which type, starting by when. It PROPOSES — creating the teardown work

@@ -286,12 +286,12 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
                     tenant=tenant, content_type=part_ct, object_id=p.id, field_name="part_status",
                     old_value=p.part_status, new_value=PartsStatus.SHIPPED,
                     reason=f"Shipped on {shipment.shipment_number}", edited_by=user)
+                old_status = p.part_status
                 p.part_status = PartsStatus.SHIPPED
                 p.customer_shipment = shipment
                 p.save(update_fields=["part_status", "customer_shipment"])
-                # Out of its cohort: the one path (part_status.leave_cohort).
-                from Tracker.services.mes.part_status import leave_cohort
-                leave_cohort(p, p.step_id, user)
+                from Tracker.services.mes.part_status import after_status_change
+                after_status_change(p, old_status, PartsStatus.SHIPPED, user)
                 continue
             p.customer_shipment = shipment
             p.save(update_fields=["customer_shipment"])
@@ -391,12 +391,7 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                 # decision and its return reopened — not put into stock.
                 p.part_status = returns.undo_return_unrepaired(p, user=user, reason=reason.strip())
             elif is_ship_step(p.step):
-                p.part_status = PartsStatus.IN_PROGRESS
-                from Tracker.services.mes.parts import open_visit
-                open_visit(
-                    tenant=p.tenant, part=p, step=p.step, status="PENDING",
-                    visit_number=StepExecution.get_visit_count_for_update(p, p.step) + 1,
-                    opened_by_cause=StepExecution.OpenedBy.CORRECTION)
+                p.part_status = PartsStatus.IN_PROGRESS   # back to work: put_back_to_work below
             else:
                 # Back to what it was before it went (the record ship wrote), else stock.
                 before = (RecordEdit.objects  # tenant-safe: explicit tenant filter
@@ -414,17 +409,14 @@ def void_shipment(shipment, *, user, reason: str) -> None:
             p.customer_shipment = None
             p.save(update_fields=["part_status", "customer_shipment"])
             returns.follow(p)   # a returned unit: its return follows it back
-            wo = p.work_order
-            # A unit that was finished (COMPLETED) before it shipped leaves its order complete.
-            if (wo is not None and wo.workorder_status == WorkOrderStatus.COMPLETED
-                    and p.part_status != PartsStatus.COMPLETED):
-                wo.workorder_status = WorkOrderStatus.IN_PROGRESS
-                wo.true_completion = None
-                wo.save(update_fields=["workorder_status", "true_completion"])
-                order = wo.related_order
-                if order is not None and order.order_status == OrdersStatus.COMPLETED:
-                    order.order_status = OrdersStatus.IN_PROGRESS
-                    order.save(update_fields=["order_status"])
+            if p.part_status == PartsStatus.IN_PROGRESS:
+                # Back to work at its ship step: the order its shipping closed reopens
+                # (short-closed too) and a visit opens (parts.put_back_to_work). A unit
+                # back in stock or awaiting pickup was finished before it went — its
+                # order wasn't closed by the shipment and stays as it is (pattern search
+                # 12/17, 8: it reopened orders the shipment never closed).
+                from Tracker.services.mes.parts import put_back_to_work
+                put_back_to_work(p, user, f"Shipment {shipment.shipment_number} voided: {reason.strip()}")
         lot_ct = ContentType.objects.get_for_model(MaterialLot)
         for lot in shipment.material_lots.select_for_update(of=("self",)):  # tenant-safe: reverse FK from a scoped shipment
             shipped = (RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter

@@ -533,7 +533,14 @@ def apply_calibration_result_to_equipment(calibration_record) -> None:
     equipment = next((v for v in reversed(versions) if v.is_current_version),
                      calibration_record.equipment)
     latest = equipment.get_latest_calibration()
-    if latest is None or latest.pk != calibration_record.pk:
+    if calibration_record.archived:
+        # Deleted: the record that now stands decides, as a new one would (pattern search
+        # 12/17, 4) — archiving a failed latest left the gauge out of service on a record
+        # that no longer counts.
+        if latest is None:
+            return
+        calibration_record = latest
+    elif latest is None or latest.pk != calibration_record.pk:
         return
 
     if calibration_record.result == 'FAIL':
@@ -739,6 +746,36 @@ def _work_started(work_order: WorkOrder) -> bool:
     return bool(_started_part_ids(work_order))
 
 
+def end_work_order(work_order: WorkOrder, status: str, user=None, reason: str = "", *,
+                   fields=(), cascade_order: bool = True) -> WorkOrder:
+    """The one way a work order becomes COMPLETED or CANCELLED (pattern search 12/17):
+    the status written (with the caller's `fields`), what's picked for it and never drawn
+    released (E4), an open hold cleared — "ended: <status>" — and its customer order
+    completed if this was its last open job (cascade_order_status; `cascade_order=False`
+    for a caller ending its units first, which runs it after). A cancelled order, or one
+    completed by its last unit, kept an open hold: the hourly scan kept raising
+    workorder.held and its badge read On hold. Short-close refuses a held order before
+    it gets here."""
+    if status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+        raise ValueError(f"{status} doesn't end a work order.")
+    work_order.workorder_status = status
+    work_order.save(update_fields=['workorder_status', 'updated_at', *fields])
+    from Tracker.services.mes.consumption import release_job_picks
+    release_job_picks(work_order)
+    now = timezone.now()
+    for hold in WorkOrderHold.unscoped.filter(  # tenant-safe: explicit tenant filter
+            tenant_id=work_order.tenant_id, work_order=work_order,
+            cleared_at__isnull=True, is_voided=False):
+        hold.cleared_at = now
+        hold.cleared_by = user if getattr(user, 'is_authenticated', False) else None
+        hold.clear_notes = f"ended: {work_order.get_workorder_status_display().lower()}" + (
+            f" — {reason}" if reason else "")
+        hold.save(update_fields=['cleared_at', 'cleared_by', 'clear_notes', 'updated_at'])
+    if cascade_order:
+        cascade_order_status(work_order)
+    return work_order
+
+
 def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
     """Cancel a work order — it drops out of scheduling.
 
@@ -770,11 +807,10 @@ def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
     with transaction.atomic():
         # The order first: ending its units then neither re-offers their lots nor
         # completes it over the cancel.
-        work_order.workorder_status = WorkOrderStatus.CANCELLED
-        work_order.save(update_fields=['workorder_status', 'updated_at'])
-        # Cancelled: what's picked for it is released back to stock (E4).
-        from Tracker.services.mes.consumption import release_job_picks
-        release_job_picks(work_order)
+        # Ended the one way (end_work_order): picks released, an open hold cleared; its
+        # customer order after its units, below.
+        end_work_order(work_order, WorkOrderStatus.CANCELLED, user, "cancelled",
+                       cascade_order=False)
         started = _started_part_ids(work_order)
         in_work = []
         for p in (Parts.objects.live().filter(work_order=work_order)  # tenant-safe: FK-scoped
@@ -1033,7 +1069,6 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
                     old_value=work_order.ERP_id, new_value=target.ERP_id,
                     reason=f"Short-close of {work_order.ERP_id}: {reason}", edited_by=user)
 
-        work_order.workorder_status = WorkOrderStatus.COMPLETED
         work_order.short_closed = True
         work_order.short_close_reason = reason
         work_order.short_closed_by = user
@@ -1045,14 +1080,12 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         # above let the completion cascade stamp it as the closer, and reopening that core
         # then reopened a short-closed order (shop-floor round 3, 5).
         work_order.auto_closed_by = None
-        work_order.save(update_fields=[
-            'workorder_status', 'short_closed', 'short_close_reason', 'short_closed_by',
-            'short_closed_at', 'short_close_returned_quantity', 'true_completion',
-            'auto_closed_by', 'updated_at'])
-        # Short-closed: what's picked for the units it won't build is released (E4).
-        from Tracker.services.mes.consumption import release_job_picks
-        release_job_picks(work_order)
-        cascade_order_status(work_order)
+        # Ended the one way (end_work_order): what's picked for the units it won't build
+        # released (E4), its customer order completed if this was its last job.
+        end_work_order(work_order, WorkOrderStatus.COMPLETED, user, f"short-closed: {reason}",
+                       fields=['short_closed', 'short_close_reason', 'short_closed_by',
+                               'short_closed_at', 'short_close_returned_quantity',
+                               'true_completion', 'auto_closed_by'])
         # The orders units moved onto changed hands too (round 3, 3).
         from Tracker.services.mes.parts import recheck_work_order_completion
         for target in targets.values():

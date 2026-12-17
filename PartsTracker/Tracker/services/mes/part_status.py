@@ -146,21 +146,36 @@ def end_unit(part, new_status, *, user=None, reason: str = "", by_disposition=No
     part.save(update_fields=['part_status', 'updated_at'])
     if record and user is not None:   # a record names who; a system change has no one
         _record(part, old, new_status, reason, user)
-    leave_cohort(part, step_id, user, reoffer=reoffer)
+    after_status_change(part, old, new_status, user, step_id=step_id, reoffer=reoffer)
 
 
-def leave_cohort(part, step_id, user, *, reoffer: bool = True) -> None:
-    """A unit has just left its live cohort — ended, or out of the work into stock,
-    shipped, installed, returned unrepaired (part_status_meaning TERMINAL / LEAVES_WORK):
-    its open visit ends, its order completes if this was its last live unit, and its lot
-    is offered the move it was waiting on (lot-mates staged READY for it). The one path
-    every such write takes (shop floor round 4, 1): a correction into stock ended the
-    visit but never re-offered the lot, and its mates waited with nothing to move them.
-    `step_id`: the step it left, read before the write."""
+def after_status_change(part, old, new, user, *, step_id=None, reoffer: bool = True) -> None:
+    """Everything entering `new` implies, read off part_status_meaning — the one function
+    every part-status writer calls after it saves (pattern search 12/17; it absorbs shop
+    floor round 4, 1's leave_cohort):
+
+    - leaving the live cohort (TERMINAL, or out of the work: LEAVES_WORK) ends the open
+      visit (and expires an override pending on it);
+    - an ENDED status runs the order completion cascade (which follows a customer
+      return); any other follows the return (customer_return.follow);
+    - leaving the cohort, or staging READY_FOR_NEXT_STEP, offers the lot the move it was
+      waiting on.
+
+    `step_id`: the step the unit was at, read before the write (default: where it is).
+    `reoffer=False` is a deliberate opt-out — a caller ending the whole order (short-close,
+    cancel) disposes of the other units itself."""
     from Tracker.services.mes.parts import _cascade_work_order_completion, end_open_executions
-    end_open_executions(part)
-    _cascade_work_order_completion(part)   # follows a customer return too
-    if reoffer:
+    if step_id is None:
+        step_id = part.step_id
+    left = new in status_meaning.TERMINAL or ends_visit(new)
+    if left:
+        end_open_executions(part)
+    if new in status_meaning.ENDED:
+        _cascade_work_order_completion(part)   # follows a customer return too
+    else:
+        from Tracker.services.qms.customer_return import follow
+        follow(part)
+    if reoffer and (left or (new == S.READY_FOR_NEXT_STEP and old != new)):
         _reoffer_lot(part, step_id, user)
 
 
@@ -187,7 +202,6 @@ def _reoffer_lot(part, step_id, user) -> None:
 
 
 def _write(part, new, reason, user) -> None:
-    from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
     if new in UNIT_ENDS:
         end_unit(part, new, user=user, reason=reason)
         return
@@ -195,13 +209,7 @@ def _write(part, new, reason, user) -> None:
     part.part_status = new
     part.save(update_fields=['part_status', 'updated_at'])
     _record(part, old, new, reason, user)
-    if ends_visit(new) or new in TERMINAL_PART_STATUSES:
-        leave_cohort(part, step_id, user)
-    else:
-        # A customer's returned unit: its return follows it (back at work: open; a hold:
-        # unchanged) — services/qms/customer_return.follow.
-        from Tracker.services.qms.customer_return import follow
-        follow(part)
+    after_status_change(part, old, new, user, step_id=step_id)
 
 
 # Gone already: nothing left to scrap. A unit on the shelf or awaiting pickup can still
@@ -258,9 +266,11 @@ def quarantine(part, *, save: bool = True) -> list[str]:
     if part.part_status not in status_meaning.DISCARDED:
         part.status_before_quarantine = part.part_status
         fields.append('status_before_quarantine')
+    old = part.part_status
     part.part_status = S.QUARANTINED
     if save:
         part.save(update_fields=fields)
+        after_status_change(part, old, S.QUARANTINED, None)
     return fields
 
 

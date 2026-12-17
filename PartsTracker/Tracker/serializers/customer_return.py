@@ -61,9 +61,8 @@ class CustomerReturnSerializer(serializers.ModelSerializer):
             return False
         decided = getattr(obj, '_return_decided', None)
         if decided is None:
-            from Tracker.services.qms.customer_return import _decided_to_return
-            d = _decided_to_return(obj)
-            decided = d is not None and d.current_state != 'CLOSED'
+            from Tracker.services.qms.customer_return import can_return_unrepaired
+            return can_return_unrepaired(obj)
         return bool(decided)
 
 

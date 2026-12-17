@@ -281,19 +281,17 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     if not all(_part_has_ended(p) for p in parts):
         return
 
-    if all(p.part_status in status_meaning.DISCARDED for p in parts):
-        wo.workorder_status = WorkOrderStatus.CANCELLED
-    else:
-        wo.workorder_status = WorkOrderStatus.COMPLETED
-
+    ending = (WorkOrderStatus.CANCELLED if all(p.part_status in status_meaning.DISCARDED for p in parts)
+              else WorkOrderStatus.COMPLETED)
     wo.true_completion = tenant_today(wo.tenant)
     # Which unit's ending closed it: in the order's history (the save is audited), and
     # how reopening that unit knows to reopen the order (services/reman/core.reopen_core).
     wo.auto_closed_by = by_part
-    wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
-    # Ended: what's still picked for it and never drawn is released (E4).
-    from Tracker.services.mes.consumption import release_job_picks
-    release_job_picks(wo)
+    # Ended the one way (work_order.end_work_order): what's still picked and never drawn
+    # released (E4), an open hold cleared, its customer order completed if last.
+    from Tracker.services.mes.work_order import end_work_order
+    end_work_order(wo, ending, None, "its last unit ended",
+                   fields=['true_completion', 'auto_closed_by'])
 
 
 def recheck_work_order_completion(wo) -> None:
@@ -316,6 +314,28 @@ def order_its_ending_closed(part, *, label: str | None = None):
     if wo is None or wo.workorder_status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
         return None
     return wo
+
+
+def put_back_to_work(part, user, reason: str, *, reopen: bool = True,
+                     cause: str = StepExecution.OpenedBy.CORRECTION) -> dict | None:
+    """`part` goes back to work at its step — the one way every "put a record back"
+    path does it (pattern search 12/17): a corrected decision, an undone return, a voided
+    shipment, a reopened core. The order it stands on reopens if closed
+    (order_its_ending_closed / reopen_order_closed_by; `reopen=False` when the caller
+    restores that itself), and a PENDING visit opens at its step unless one is open —
+    without it the unit dropped out of the queue and a rollback refused it (a reopened
+    core). The visit records why it opened (`cause`). Returns what the reopened order was
+    (restore_order's record), or None."""
+    reopened = None
+    if reopen:
+        wo = order_its_ending_closed(part)
+        if wo is not None:
+            reopened = reopen_order_closed_by(part, wo, user, reason)
+    if part.step_id and StepExecution.get_current_execution(part) is None:
+        open_visit(part=part, step=part.step, status='PENDING',
+                   visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1,
+                   opened_by_cause=cause)
+    return reopened
 
 
 def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = None) -> dict:
@@ -1187,12 +1207,22 @@ def end_open_executions(part) -> int:
     """Close the visit a part was on when it left the flow without finishing it —
     scrapped, or returned to its supplier. Marked CANCELLED, not COMPLETED: the step's
     work wasn't done. Left open, the traveler reads the step "In Progress" forever and
-    the unit still counts in that step's queue. Returns how many were closed."""
+    the unit still counts in that step's queue. Returns how many were closed.
+
+    An override still pending on a visit that ends can't be used any more: it expires
+    with it (pattern search 12/17), rather than waiting in a supervisor's queue."""
     from Tracker.models import StepExecution
-    return (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-            .filter(part=part, archived=False, exited_at__isnull=True,
-                    status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS'])
-            .update(status='CANCELLED', exited_at=timezone.now()))
+    from Tracker.models.qms import OverrideStatus, StepOverride
+    open_visits = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
+                   .filter(part=part, archived=False, exited_at__isnull=True,
+                           status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']))
+    ids = list(open_visits.values_list('pk', flat=True))
+    if not ids:
+        return 0
+    StepOverride.objects.filter(  # tenant-safe: keyed to the part's own visits
+        step_execution_id__in=ids, status=OverrideStatus.PENDING).update(status=OverrideStatus.EXPIRED)
+    return (StepExecution.objects  # tenant-safe: ids of the part's own visits
+            .filter(pk__in=ids).update(status='CANCELLED', exited_at=timezone.now()))
 
 
 # Statuses that must survive a step transition intact. `advance_part_step`

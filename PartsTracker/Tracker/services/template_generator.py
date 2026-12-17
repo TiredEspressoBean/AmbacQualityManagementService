@@ -624,6 +624,12 @@ def get_part_types_template() -> TemplateGenerator:
     )
 
 
+def _importable_part_statuses() -> list[str]:
+    from Tracker.models import PartsStatus
+    from Tracker.services.mes.part_status import IMPORTABLE_STATUSES
+    return [s for s in PartsStatus.values if s in IMPORTABLE_STATUSES]   # in the enum's order
+
+
 def get_parts_template(part_types_model=None, orders_model=None) -> TemplateGenerator:
     """Get template generator for Parts import."""
     from Tracker.models import PartTypes, Orders
@@ -657,7 +663,9 @@ def get_parts_template(part_types_model=None, orders_model=None) -> TemplateGene
                 "part_status",
                 description="Current status",
                 example="PENDING",
-                choices=["PENDING", "IN_PROGRESS", "AWAITING_QA", "COMPLETED", "QUARANTINED"]
+                # What the import takes (part_status.IMPORTABLE_STATUSES): it offered
+                # statuses the import refuses (pattern search 12/17).
+                choices=_importable_part_statuses()
             ),
         ]
     )
