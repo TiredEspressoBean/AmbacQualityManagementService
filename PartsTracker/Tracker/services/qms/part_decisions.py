@@ -91,6 +91,24 @@ def part_decision(part, *, deciding=None) -> PartDecision:
     return PartDecision(governing=governing, held=held, next=nxt, escalation=escalation)
 
 
+# Decisions that accept a nonconformance under a concession: the unit conforms except as
+# that decision permits (CoC ruling 2026-12-17).
+CONCESSIONS = ('USE_AS_IS', 'REPAIR')
+
+
+def concessions(part) -> list:
+    """The decisions a unit ships under as concessions: decided use as is or repair (the
+    customer-approved departures) still standing on its record — not deleted, not closed
+    moot, not corrected to something else. Read off the unit's own dispositions as
+    part_decision reads them. Oldest first."""
+    from Tracker.models import QuarantineDisposition
+    return [d for d in (QuarantineDisposition.objects  # tenant-safe: part FK
+                        .filter(part_id=part.pk, archived=False, disposition_type__in=CONCESSIONS,
+                                moot_under__isnull=True)
+                        .select_related('ncr', 'decision_authorized_by').order_by('created_at'))
+            if d.is_decided]
+
+
 def rework_done(disposition) -> bool:
     """Has this rework / repair been done — a fact read off its effect record and the
     part's visits, not the record's state (batch 47): the part completed the rework step

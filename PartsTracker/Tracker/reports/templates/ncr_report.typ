@@ -35,7 +35,11 @@
 }
 
 #let dash(v) = if v == none or v == "" [#text(fill: muted)[—]] else [#v]
-#let decision-name(t) = if t == none [#text(fill: warn)[Awaiting decision]] else [#humanize(t)]
+// What a row is, as the adapter read it (ncr.disposition_reading): still to be decided or
+// confirmed reads as a warning; anything else as said.
+#let decision-name(d) = if d.reading_kind == "awaiting" or d.reading_kind == "requested" [
+  #text(fill: warn)[#d.reading]
+] else [#d.reading]
 
 // ----------------------------------------------------------------------------
 // Document
@@ -92,14 +96,20 @@
 
   #for qr in data.quality_reports [
     #v(4pt)
-    *#qr.report_number* #h(6pt)
-    #if qr.status == "FAIL" {
-      tone-badge("FAIL", "bad")
-    } else if qr.status == "PASS" {
-      tone-badge("PASS", "ok")
-    } else {
-      tone-badge(qr.status, "muted")
-    }
+    // A superseded report (its capture voided) is struck through and says so, as the
+    // app's result badge does — kept on the record, no longer the finding.
+    #if qr.at("superseded", default: false) [
+      #strike[*#qr.report_number*] #h(6pt) #strike[#qr.status] #h(4pt) #tone-badge("superseded", "muted")
+    ] else [
+      *#qr.report_number* #h(6pt)
+      #if qr.status == "FAIL" {
+        tone-badge("FAIL", "bad")
+      } else if qr.status == "PASS" {
+        tone-badge("PASS", "ok")
+      } else {
+        tone-badge(qr.status, "muted")
+      }
+    ]
     #h(6pt)
     #if qr.detected_by != none [
       #text(size: 9pt, fill: muted)[detected by #qr.detected_by]
@@ -152,7 +162,19 @@
     row-gutter: 4pt,
     field("Completed By", data.containment_completed_by),
     field("Completed At", fmt-dt(data.containment_completed_at)),
+    ..if data.at("containment_performed_by", default: none) != none {
+      (field("Performed By", data.containment_performed_by), field("", none))
+    } else { () },
   )
+  // Corrected since it was recorded: who, when, why, and what it first said.
+  #if data.at("containment_corrected_at", default: none) != none [
+    #v(4pt)
+    #text(size: 9pt, fill: muted)[
+      Corrected by #dash(data.containment_corrected_by) · #fmt-dt(data.containment_corrected_at)
+      #if data.containment_correction_reason != "" [ — #data.containment_correction_reason]
+      #if data.containment_original_action != "" [ \ First recorded as: #data.containment_original_action]
+    ]
+  ]
 ]
 
 = Disposition
@@ -167,7 +189,7 @@
       [*#d.subject*],
       dash(if d.part_status == none { none } else { humanize(d.part_status) }),
       dash(d.disposition_number),
-      decision-name(d.disposition_type),
+      decision-name(d),
       if d.current_state == none [#text(fill: muted)[—]] else { state-badge(d.current_state) },
     )),
     column-gutter: 10pt,
@@ -175,8 +197,9 @@
     aligns: (left, left, left, left, center),
   )
 
-  // The detail of each decision made; the table says which still wait.
-  #for d in data.decisions.filter(d => d.disposition_type != none) [
+  // The detail of each row with something to say — a decision, a request, or what
+  // closed it (moot, declined, a rollback); the table says which still wait.
+  #for d in data.decisions.filter(d => d.reading_kind != "awaiting") [
     #v(8pt)
     == #d.subject #h(4pt) #text(size: 9pt, fill: muted, weight: "regular")[#dash(d.disposition_number)]
 
@@ -185,7 +208,7 @@
       columns: (1fr, 1fr),
       column-gutter: 16pt,
       row-gutter: 6pt,
-      field("Decision", decision-name(d.disposition_type)),
+      field("Decision", decision-name(d)),
       field("Rework Attempt", str(d.rework_attempt_at_step)),
       field("Authorized By", d.decision_authorized_by),
       field("Authorized At", fmt-dt(d.decision_authorized_at)),

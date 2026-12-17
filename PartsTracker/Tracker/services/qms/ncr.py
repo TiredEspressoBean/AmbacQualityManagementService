@@ -18,6 +18,8 @@ One rule (user ruling 2026-11-17):
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -411,6 +413,59 @@ def destruction_for_ncrs(ncrs) -> set:
         parts |= set(Parts.objects.filter(  # tenant-safe: .objects auto-scopes
             batch_executions__in=loads).values_list('pk', flat=True))
     return parts_needing_destruction(parts)
+
+
+@dataclass(frozen=True)
+class DispositionReading:
+    """What one disposition row is, in one reading (reports hunt r1 round 3): its kind,
+    and the words a printed record says for it."""
+    kind: str      # awaiting | requested | decided | settled | moot | declined | rolled_back | closed_undecided
+    label: str
+    note: str = ''
+
+
+# How a rollback marks the undecided dispositions it settles (mes/parts).
+ROLLBACK_SETTLED = "Settled by a rollback"
+
+
+def _note_line(notes: str, marker: str) -> str:
+    """The last line of `notes` holding `marker`, or ''."""
+    for line in reversed((notes or '').splitlines()):
+        if marker in line:
+            return line.strip()
+    return ''
+
+
+def disposition_reading(d) -> DispositionReading:
+    """What this row is — the one reading every printed record uses (the NCR report, the
+    traveler, the hold tag), built on the member rule here (awaiting / requested /
+    decided) and the facts the services record: moot_under (closed when another decision
+    ended the part), a whole-lot request with no authoriser (is_decided), the decline and
+    rollback notes. A closed row with no type printed "Awaiting decision" (reports hunt
+    r1 round 3, 1)."""
+    from Tracker.services.qms.lot_reject import DECLINED_NOTE
+    if not d.disposition_type:
+        if d.current_state != 'CLOSED':
+            return DispositionReading('awaiting', 'Awaiting decision')
+        if d.moot_under_id:
+            g = d.moot_under
+            what = g.get_disposition_type_display() if g.disposition_type else 'its ending'
+            return DispositionReading('moot', f"Moot: ended under {g.disposition_number} ({what})",
+                                      _note_line(d.resolution_notes, 'Moot:'))
+        declined = _note_line(d.resolution_notes, DECLINED_NOTE)
+        if declined:
+            why = declined.split(': ', 1)[1] if ': ' in declined else declined
+            return DispositionReading('declined', f"Request declined: {why}", declined)
+        rolled = _note_line(d.resolution_notes, ROLLBACK_SETTLED)
+        if rolled:
+            return DispositionReading('rolled_back', f"Settled by rollback: "
+                                      f"{rolled.removeprefix(ROLLBACK_SETTLED).lstrip(' :')}", rolled)
+        return DispositionReading('closed_undecided', 'Closed with no decision')
+    kind_label = d.get_disposition_type_display()
+    if not is_decided(d):
+        asked = kind_label[:1] + kind_label[1:].lower()   # "Return to supplier", as the NCR page says
+        return DispositionReading('requested', f"{asked} requested — awaiting confirmation")
+    return DispositionReading('settled' if d.current_state == 'CLOSED' else 'decided', kind_label)
 
 
 def members(ncr, *, destroy_ids=None) -> list[dict]:

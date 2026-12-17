@@ -23,6 +23,8 @@
   if status == "CURRENT"        { tone-badge("CURRENT", "ok") }
   else if status == "EXPIRED"   { tone-badge("EXPIRED", "bad") }
   else if status == "EXPIRING_SOON" { tone-badge("EXPIRING SOON", "warn") }
+  // Expired, but a later record renews it: not a lapsed qualification.
+  else if status == "RENEWED"   { tone-badge("RENEWED", "muted") }
   else                          { tone-badge(status, "muted") }
 }
 

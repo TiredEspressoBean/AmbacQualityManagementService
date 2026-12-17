@@ -29,6 +29,13 @@ class ShipmentItem(BaseModel):
     serials: list[str] = []        # unit serials, or the lot number for material
 
 
+class ConcessionLine(BaseModel):
+    """A unit shipped under a concession: it conforms except as this decision permits
+    (CoC ruling 2026-12-17)."""
+    unit: str
+    permitted_by: str              # "NCR-… / DISP-… (Use as is, approved by S. Chen, ref ENG-1)"
+
+
 class SuppliedItem(BaseModel):
     """Our bought-in stock shipped as it came: certified as received, inspected and
     shipped as supplied, not as made by us (CoC2)."""
@@ -82,6 +89,9 @@ class ShipmentDocumentContext(BaseModel):
     # Repairs the customer declined on units in this shipment: the units were rebuilt
     # without them, and the paperwork says so rather than reading as fully repaired.
     declined_work: list[DeclinedWork] = []
+    # Units shipped under an approved concession: each conforms except as its decision
+    # permits, and the statement carries "except as listed" (CoC ruling 2026-12-17).
+    concessions: list[ConcessionLine] = []
     supplied: list[SuppliedItem] = []
     customer_property: list[CustomerPropertyItem] = []
     issued_date: date
@@ -169,19 +179,30 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
     orders: list[str] = []
     kinds: list[str] = []
     declined: list[tuple[str, str]] = []   # (unit label, code)
+    concession_lines: list[ConcessionLine] = []
+    from Tracker.services.qms.part_decisions import concessions
     for p in (shipment.parts.select_related(  # tenant-safe: reverse FK from a scoped shipment
             "part_type", "order", "work_order__related_order", "work_order__order_line",
             "core_role")
             .order_by("ERP_id")):
         core = getattr(p, "core_role", None)
-        if certifiable_only and _returned_unworked(p):
+        # Going back unrepaired (_returned_unworked, the one test): the CoC leaves it out;
+        # the packing list names it as it is — never "repaired without B" (reports hunt r1
+        # round 3, 5).
+        unworked = _returned_unworked(p)
+        if certifiable_only and unworked:
             continue
         wo = p.work_order
         order = p.order or (wo.related_order if wo is not None else None)
         order_no = (order.order_number or order.name) if order is not None else None
         line = wo.order_line.line_number if wo is not None and wo.order_line_id else None
         key = (order_no or "", line or 0, p.part_type.name if p.part_type_id else "—")
-        if core is not None and core.returns_to_customer:
+        if unworked:
+            label = (f"{core.serial_number} ({core.core_number})"
+                     if core is not None and core.serial_number
+                     else (core.core_number if core is not None else p.ERP_id))
+            kind = "returned unrepaired"
+        elif core is not None and core.returns_to_customer:
             # Their own unit coming back: they know it by its serial, not our number.
             label = (f"{core.serial_number} ({core.core_number})"
                      if core.serial_number else core.core_number)
@@ -198,6 +219,18 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
             label, kind = p.ERP_id, "manufactured"
         if kind not in kinds:
             kinds.append(kind)
+        # Shipped under a concession: certified "conforms except as permitted by" it (CoC
+        # ruling 2026-12-17), read off the unit's own decisions (part_decisions).
+        if not unworked:
+            for c in concessions(p):
+                approver = _name(c.decision_authorized_by)
+                ref = (c.customer_approval_reference or "").strip()
+                approval = ", ".join(x for x in (f"approved by {approver}" if approver else "",
+                                                 f"ref {ref}" if ref else "") if x)
+                number = f"{c.ncr.ncr_number} / {c.disposition_number}" if c.ncr_id else c.disposition_number
+                concession_lines.append(ConcessionLine(
+                    unit=label, permitted_by=f"{number} ({c.get_disposition_type_display()}"
+                                             + (f", {approval}" if approval else "") + ")"))
         groups.setdefault(key, []).append(label)
         if order_no and order_no not in orders:
             orders.append(order_no)
@@ -252,6 +285,7 @@ def build_shipment_document_context(shipment, tenant, user=None, *,
                        and user.has_tenant_perm('approve_disposition', tenant) else None),
         work_done=" or ".join(kinds) if kinds else "manufactured",
         declined_work=[DeclinedWork(unit=u, code=c, name=names.get(c)) for u, c in declined],
+        concessions=concession_lines,
         supplied=supplied,
         customer_property=customer_property,
         issued_date=tenant_today(tenant),

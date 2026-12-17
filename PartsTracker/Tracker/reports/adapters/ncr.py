@@ -55,6 +55,8 @@ class QualityReportRef(BaseModel):
     detected_at: Optional[datetime] = None
     description: str = ""
     defects: list[DefectLine] = Field(default_factory=list)
+    # Its capture voided and re-recorded: printed struck through (round 3, 7).
+    superseded: bool = False
 
 
 class DecisionRef(BaseModel):
@@ -81,6 +83,10 @@ class DecisionRef(BaseModel):
     resolution_completed: bool = False
     resolution_completed_by: Optional[str] = None
     resolution_completed_at: Optional[datetime] = None
+    # What the row is (ncr.disposition_reading, the one reading): awaiting | requested |
+    # decided | settled | moot | declined | rolled_back | closed_undecided — and its words.
+    reading_kind: str = "awaiting"
+    reading: str = "Awaiting decision"
 
 
 class NcrContext(BaseModel):
@@ -115,6 +121,13 @@ class NcrContext(BaseModel):
     containment_action: str = ""
     containment_completed_by: Optional[str] = None
     containment_completed_at: Optional[datetime] = None
+    # Who physically did it, when someone else; and a correction of the recorded wording —
+    # who, when, why, and the first wording (round 3, 9; as the NCR page shows them).
+    containment_performed_by: Optional[str] = None
+    containment_corrected_by: Optional[str] = None
+    containment_corrected_at: Optional[datetime] = None
+    containment_correction_reason: str = ""
+    containment_original_action: str = ""
 
     # ---- What it covers, and what was decided ----
     decisions: list[DecisionRef] = Field(default_factory=list)
@@ -206,9 +219,13 @@ class NcrAdapter(ReportAdapter):
         decisions = list(
             ncr.dispositions.filter(archived=False)
             .select_related("part__part_type", "material_lot", "assigned_to",
-                            "decision_authorized_by", "scrap_verified_by", "resolution_completed_by")
+                            "decision_authorized_by", "scrap_verified_by", "resolution_completed_by",
+                            "moot_under")
             .order_by("created_at")
         )
+        # What each row is, read once (ncr.disposition_reading; reports hunt r1 round 3).
+        from Tracker.services.qms.ncr import disposition_reading
+        readings = {d.pk: disposition_reading(d) for d in decisions}
         reports = list(
             ncr.reports.filter(archived=False)
             .prefetch_related("defects__error_type", "personnel_links__user")
@@ -243,8 +260,11 @@ class NcrAdapter(ReportAdapter):
             closed_at=ncr.closed_at,
             raised_by=_user_name(ncr.raised_by),
             combined_into=(ncr.combined_into.ncr_number if ncr.combined_into_id else None),
+            # Only what its comment says: every row closed with nothing decided and nothing
+            # else to say — not a part ended under another NCR (moot), a declined request
+            # or a rollback, each of which says what happened (round 3, 1).
             closed_without_decision=(ncr.state == 'CLOSED'
-                                     and not any(d.disposition_type for d in decisions)),
+                                     and all(r.kind == 'closed_undecided' for r in readings.values())),
 
             work_order_erp_id=ncr.work_order.ERP_id if ncr.work_order_id else None,
             step_name=ncr.step.name if ncr.step_id else None,
@@ -259,6 +279,7 @@ class NcrAdapter(ReportAdapter):
                     detected_by=_user_name(qr.primary_detector),
                     detected_at=qr.created_at,
                     description=qr.description or "",
+                    superseded=qr.superseded_at is not None,
                     defects=[
                         DefectLine(error_name=d.error_type.error_name, count=d.count,
                                    location=d.location, severity=d.severity, notes=d.notes)
@@ -273,13 +294,18 @@ class NcrAdapter(ReportAdapter):
             containment_action=ncr.containment_action,
             containment_completed_by=_user_name(ncr.containment_completed_by),
             containment_completed_at=ncr.containment_completed_at,
+            containment_performed_by=_user_name(ncr.containment_performed_by),
+            containment_corrected_by=_user_name(ncr.containment_corrected_by),
+            containment_corrected_at=ncr.containment_corrected_at,
+            containment_correction_reason=ncr.containment_correction_reason or "",
+            containment_original_action=ncr.containment_original_action or "",
 
             decisions=[
                 DecisionRef(
                     subject=subject(d),
                     part_status=d.part.part_status if d.part_id else None,
                     disposition_number=d.disposition_number,
-                    disposition_type=d.disposition_type or None,
+                    disposition_type=d.disposition_type,   # the raw type; what it means is `reading`
                     current_state=d.current_state,
                     decision_authorized_by=_user_name(d.decision_authorized_by),
                     decision_authorized_at=d.decision_authorized_at,
@@ -297,6 +323,8 @@ class NcrAdapter(ReportAdapter):
                     resolution_completed=d.resolution_completed,
                     resolution_completed_by=_user_name(d.resolution_completed_by),
                     resolution_completed_at=d.resolution_completed_at,
+                    reading_kind=readings[d.pk].kind,
+                    reading=readings[d.pk].label,
                 )
                 for d in decisions
             ],

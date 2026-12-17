@@ -158,6 +158,10 @@ def _status_events(lot) -> list[ReleaseEventRow]:
         if not change or len(change) != 2:
             continue
         new = change[1]
+        # A voided shipment putting the lot back (unship_lot: SHIPPED → ACCEPTED) isn't a
+        # release decision (reports hunt r1 round 3, 10).
+        if change[0] == "SHIPPED":
+            continue
         if new in ("ACCEPTED", "REJECTED"):
             events.append(ReleaseEventRow(
                 what="Accepted" if new == "ACCEPTED" else "Rejected",
@@ -236,13 +240,18 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
     # a piece still following its source (`follows_parent`, split before the decision)
     # takes the source's inspection whenever it was made; one split off decided stock
     # takes only the inspection made before the split — a later one didn't look at it.
+    # The inspection that stands: not a deleted report, nor one whose capture was voided
+    # and re-recorded (reports hunt r1 round 3, 11).
+    def standing(lot_):
+        return lot_.quality_reports.filter(archived=False, superseded_at__isnull=True)
+
     source, cutoff = lot, None
-    report = lot.quality_reports.select_related("step", "detected_by").order_by("-created_at").first()
+    report = standing(lot).select_related("step", "detected_by").order_by("-created_at").first()
     while report is None and source.parent_lot_id:
         if not source.follows_parent:
             cutoff = source.created_at if cutoff is None else min(cutoff, source.created_at)
         source = source.parent_lot
-        reports = source.quality_reports.select_related("step", "detected_by")
+        reports = standing(source).select_related("step", "detected_by")
         if cutoff is not None:
             reports = reports.filter(created_at__lte=cutoff)
         report = reports.order_by("-created_at").first()
@@ -288,6 +297,15 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
 
     plan = (report.sampling_plan or {}) if report is not None else {}
     events = _hold_releases(lot) + _status_events(lot)
+    if source.pk != lot.pk:
+        # Inspected as part of its source: the source's release decisions before the split
+        # are this lot's too (reports hunt r1 round 3, 6) — "No release decision recorded
+        # yet" printed for a piece of accepted stock.
+        split_at = lot.created_at
+        events = [ReleaseEventRow(what=f"{e.what} — released as part of {source.lot_number}",
+                                  by=e.by, at=e.at, note=e.note)
+                  for e in _hold_releases(source) + _status_events(source)
+                  if e.at is None or split_at is None or e.at <= split_at] + events
     verdict = report.status if report is not None else None
     # Accepted with the sample unfinished, on an approved reason (N14): no verdict was
     # reached, and the record says so — with who asked, why, and who approved it.

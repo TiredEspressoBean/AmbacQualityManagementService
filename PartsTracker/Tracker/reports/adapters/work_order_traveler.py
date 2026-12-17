@@ -76,7 +76,8 @@ class TravelerOperation(BaseModel):
     # actually measured, which lots went in, how many visits, any override.
     recorded: list[str] = Field(default_factory=list)   # "Torque 25 Nm ✓ · M. Ops 10/6"
     materials: list[str] = Field(default_factory=list)  # "Lot STOCK-CRI-SOL · Solenoid Coil × 1"
-    visits: int = 0                                     # >1 means the step was reworked
+    visits: int = 0                                     # >1: revisited — reworked or corrected
+    corrected: int = 0                                  # revisits after a rollback (not rework)
     overrides: list[str] = Field(default_factory=list)  # "Training expired — approved S. Chen"
 
 
@@ -345,15 +346,20 @@ def _fmt_disposition(d) -> str:
     """A nonconformance and its disposition, e.g. 'NCR-2026-000012 · Use as is · Closed ·
     authorised S. Chen 10/6'. The box is "NCR #": the NCR record's number (ruling
     2026-11-17), the decision's own only when it has none (reports hunt 2026-12-09, T4)."""
+    from Tracker.services.qms.ncr import disposition_reading
     number = (d.ncr.ncr_number if d.ncr_id and d.ncr.ncr_number else None) \
         or d.disposition_number or "Disposition"
-    kind = d.get_disposition_type_display() if d.disposition_type else "Undecided"
-    state = d.get_current_state_display() if hasattr(d, "get_current_state_display") else str(d.current_state)
-    text = f"{number} · {kind} · {state}"
-    who = _join_person_date(d.decision_authorized_by, d.decision_authorized_at)
-    if who:
-        text += f" · authorised {who}"
-    return text
+    # What the row is, in the one reading (ncr.disposition_reading): a moot row printed
+    # "Undecided · Closed · authorised X" (reports hunt r1 round 3, 3).
+    reading = disposition_reading(d)
+    if reading.kind in ('decided', 'settled'):
+        state = d.get_current_state_display() if hasattr(d, "get_current_state_display") else str(d.current_state)
+        text = f"{number} · {reading.label} · {state}"
+        who = _join_person_date(d.decision_authorized_by, d.decision_authorized_at)
+        if who:
+            text += f" · authorised {who}"
+        return text
+    return f"{number} · {reading.label}"
 
 
 def _resolve_drawing(part_type) -> tuple[Optional[str], Optional[str]]:
@@ -489,6 +495,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
                     recorded=trace.get("recorded", []),
                     materials=trace.get("materials", []),
                     visits=trace.get("visits", 0),
+                    corrected=trace.get("corrected", 0),
                     overrides=trace.get("overrides", []),
                 ))
 
@@ -544,11 +551,16 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         out: dict = {}
 
         def slot(step_id):
-            return out.setdefault(step_id, {"recorded": [], "materials": [], "visits": 0, "overrides": []})
+            return out.setdefault(step_id, {"recorded": [], "materials": [], "visits": 0, "overrides": [],
+                                            "corrected": 0})
 
         shipments: dict = {}   # outside-process shipment id -> the step its visit was at
         for ex in part.step_executions.all():
             slot(ex.step_id)["visits"] += 1
+            # A visit taken back (rolled back) means the next one was a correction, not a
+            # rework: only rework-routed revisits say "reworked" (reports hunt r1 round 3, 8).
+            if ex.status == "ROLLED_BACK":
+                slot(ex.step_id)["corrected"] += 1
             if ex.outside_process_shipment_id:
                 shipments[ex.outside_process_shipment_id] = ex.step_id
         # tenant-safe: every query below is keyed to the tenant-checked part.

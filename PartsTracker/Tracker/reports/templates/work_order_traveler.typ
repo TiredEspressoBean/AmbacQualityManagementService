@@ -242,9 +242,17 @@
           ]
         ]
         // As-built for the printed serial — the actual next to the spec.
+        // Revisits: reworked (routed to rework) or corrected (after a rollback) — only a
+        // rework-routed revisit says "reworked" (reports hunt r1 round 3, 8).
         if op.at("visits", default: 0) > 1 [
           #v(2pt)
-          #tone-badge(str(op.visits) + " visits — reworked", "warn")
+          #let corrected = op.at("corrected", default: 0)
+          #let reworked = op.visits - 1 - corrected
+          #if reworked > 0 [
+            #tone-badge(str(op.visits) + " visits — reworked", "warn")
+          ] else [
+            #tone-badge(str(op.visits) + " visits — corrected", "muted")
+          ]
         ]
         for r in op.at("recorded", default: ()) [
           #v(1pt)

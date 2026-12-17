@@ -62,6 +62,20 @@
   )
 ]
 
+// Units shipped under an approved concession: each conforms except as its decision
+// permits (CoC ruling 2026-12-17).
+#let concessions = data.at("concessions", default: ())
+#if concessions.len() > 0 [
+  #v(10pt)
+  #text(size: 9.5pt)[These units conform except as permitted by the approved concession shown.]
+  #v(4pt)
+  #report-table(
+    (1fr, 2fr),
+    ("Unit", "Conforms except as permitted by"),
+    concessions.map(c => (c.unit, c.permitted_by)),
+  )
+]
+
 #if data.items.len() > 0 [
 #v(10pt)
 
@@ -69,6 +83,7 @@
   We certify that the items listed above were #data.work_done, inspected and tested in
   accordance with the requirements of the order(s) referenced, and conform to those
   requirements#if declined.len() > 0 [, except for the work declined by the customer
+  listed above]#if concessions.len() > 0 [, and except as permitted by the concessions
   listed above]. Records supporting this certification are retained by #data.our_org
   and are available on request.
 ]

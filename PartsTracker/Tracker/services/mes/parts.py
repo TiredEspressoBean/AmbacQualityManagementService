@@ -966,8 +966,9 @@ def _settle_dispositions_on_rollback(part, operator, from_step, to_step, reason:
     rolled it back. A decided one stands: its decision is a signed record, and blanking
     it closed the NCR with nothing decided."""
     from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.ncr import ROLLBACK_SETTLED   # the reading matches on it
     who = (operator.get_full_name() or operator.get_username()) if operator else 'someone'
-    note = (f"Settled by a rollback from {from_step.name} to {to_step.name} by {who}"
+    note = (f"{ROLLBACK_SETTLED} from {from_step.name} to {to_step.name} by {who}"
             + (f": {reason.strip()}" if (reason or '').strip() else "."))
     from django.db.models import Q
     for d in (QuarantineDisposition.objects  # tenant-safe: scoped by the part FK

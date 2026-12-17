@@ -25,6 +25,7 @@ from rest_framework import serializers
 
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.services.core.clock import tenant_today
+from Tracker.services.training import _training_superseded
 
 
 # ---------------------------------------------------------------------------
@@ -41,7 +42,7 @@ class TrainingRecordEntry(BaseModel):
     level_display: str                # e.g. "Level 3 — Qualified (independent)"
     expires_date: Optional[date]      # None = never expires
     trainer: str                      # trainer full name / email, or empty string
-    status: str                       # CURRENT / EXPIRED / EXPIRING_SOON
+    status: str                       # CURRENT / EXPIRED / EXPIRING_SOON / RENEWED
     notes: str
 
 
@@ -163,12 +164,19 @@ class TrainingRecordAdapter(ReportAdapter):
             total_count += 1
             status = rec.status  # CURRENT / EXPIRED / EXPIRING_SOON (property)
 
+            # Expired but since renewed (training._training_superseded, the reminders'
+            # rule): not an expired qualification — listed, badged Renewed, and left out of
+            # the Expired count (reports hunt r1 round 3, 12).
+            renewed = (status == "EXPIRED" and rec.expires_date is not None
+                       and _training_superseded(rec))
             if rec.expires_date is None:
                 no_expiry_count += 1
-            elif status == "EXPIRED":
+            elif status == "EXPIRED" and not renewed:
                 expired_count += 1
-            else:
+            elif not renewed:
                 current_count += 1
+            if renewed:
+                status = "RENEWED"
 
             entries.append(TrainingRecordEntry(
                 topic=rec.training_type.name,

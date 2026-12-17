@@ -1009,12 +1009,20 @@ function ReportsCard({ ncr, onChanged }: { ncr: Ncr; onChanged: () => void }) {
                     <div key={String(r.id)} className="space-y-1 rounded-md border p-2 text-sm">
                         <Link to="/details/$model/$id" params={{ model: "QualityReports", id: String(r.id) }}
                               className="flex items-center justify-between gap-2 hover:underline">
-                            <span className="flex items-center gap-1.5 font-mono text-primary">
+                            <span className={`flex items-center gap-1.5 font-mono text-primary${r.superseded ? " line-through" : ""}`}>
                                 <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                 {r.report_number || "Inspection record"}
                             </span>
                             <span className="text-xs text-muted-foreground">{r.part_erp_id ?? ""}</span>
-                            <StatusBadge status={r.status} />
+                            {r.superseded ? (
+                                // Its capture voided and re-recorded: kept, no longer the finding.
+                                <span className="flex items-center gap-1.5">
+                                    <span className="line-through opacity-60"><StatusBadge status={r.status} /></span>
+                                    <span className="text-xs text-muted-foreground">superseded</span>
+                                </span>
+                            ) : (
+                                <StatusBadge status={r.status} />
+                            )}
                         </Link>
                         <p className="text-xs text-muted-foreground">
                             {r.defects.length ? r.defects.join(" · ") : "No defects recorded."}

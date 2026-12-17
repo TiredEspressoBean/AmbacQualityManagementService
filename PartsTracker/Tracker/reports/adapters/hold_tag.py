@@ -151,7 +151,9 @@ def _open_disposition(tenant, *, settled: bool = False, **target):
 def _disposition_bits(disposition):
     if disposition is None:
         return None, "", []
-    reports = sorted(disposition.quality_reports.filter(status="FAIL")
+    # The evidence that stands: a superseded report (its capture voided) is no reason to
+    # hold anything (reports hunt r1 round 3, 7).
+    reports = sorted(disposition.quality_reports.filter(status="FAIL", superseded_at__isnull=True)
                      .values_list("report_number", flat=True))
     # The nonconformance it is held under: the NCR's number and what is wrong.
     ncr = disposition.ncr
@@ -194,13 +196,44 @@ def build_lot_tag(lot, tenant) -> HoldTagContext:
     )
 
 
+def _ending_decision(tenant, part):
+    """The decision whose effect ended `part` (its effect record: ENDED), or None — the
+    newest closed row of any kind was often a moot one, or an old rework when the part
+    was scrapped by a short-close (reports hunt r1 round 3, 4)."""
+    from Tracker.models import QuarantineDisposition
+    return (QuarantineDisposition.objects  # tenant-safe: explicit tenant filter
+            .filter(tenant=tenant, archived=False, part=part, effect__kind='ENDED')
+            .order_by('-updated_at').first())
+
+
+def _how_it_ended(part) -> str:
+    """How a part ended with no decision behind it: the reason on its last status edit."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit
+    edit = (RecordEdit.objects  # tenant-safe: keyed to an in-tenant part
+            .filter(content_type=ContentType.objects.get_for_model(type(part)), object_id=part.pk,
+                    field_name='part_status', new_value=part.part_status)
+            .order_by('-edited_at').first())
+    return (edit.reason or '').strip() if edit is not None else ''
+
+
 def build_part_tag(part, tenant) -> HoldTagContext:
     heading = PART_HELD[part.part_status]
-    disposition = _open_disposition(tenant, settled=heading == "REJECTED", part=part)
+    if heading == "REJECTED":
+        # Ended: an open decision still on it, else the one whose effect ended it — never
+        # an unrelated NCR. None did: the tag says how it ended, and names no NCR.
+        disposition = (_open_disposition(tenant, part=part)
+                       or _ending_decision(tenant, part))
+    else:
+        disposition = _open_disposition(tenant, part=part)
     number, note, reports = _disposition_bits(disposition)
     reasons = [part.get_part_status_display()]
     if disposition is not None and disposition.disposition_type:
         reasons.append(f"Disposition: {disposition.get_disposition_type_display()}")
+    elif heading == "REJECTED":
+        how = _how_it_ended(part)
+        reasons = [f"{part.get_part_status_display()}: {how}" if how
+                   else f"{part.get_part_status_display()} with no disposition"]
     who, when, _ = _status_set(part, "part_status", part.part_status)
     pt = part.part_type
     return HoldTagContext(
