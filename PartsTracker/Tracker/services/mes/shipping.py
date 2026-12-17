@@ -393,7 +393,8 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                 from Tracker.services.mes.parts import open_visit
                 open_visit(
                     tenant=p.tenant, part=p, step=p.step, status="PENDING",
-                    visit_number=StepExecution.get_visit_count_for_update(p, p.step) + 1)
+                    visit_number=StepExecution.get_visit_count_for_update(p, p.step) + 1,
+                    opened_by_cause=StepExecution.OpenedBy.CORRECTION)
             else:
                 # Back to what it was before it went (the record ship wrote), else stock.
                 before = (RecordEdit.objects  # tenant-safe: explicit tenant filter

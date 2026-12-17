@@ -83,7 +83,8 @@ def move_split_part_to_rework(part, target, user, *, why: str):
         from Tracker.services.mes.parts import open_visit
         new_exec = open_visit(
             part=part, step=dest, visit_number=visit, status='PENDING',
-            assigned_to=_get_operator_for_step(part, dest, visit))
+            assigned_to=_get_operator_for_step(part, dest, visit),
+            opened_by_cause=StepExecution.OpenedBy.REWORK)
         from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
         evaluate_substep_sampling(new_exec)
         StepTransitionLog.objects.create(part=part, step=dest, operator=user)

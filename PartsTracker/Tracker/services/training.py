@@ -862,6 +862,14 @@ def _training_superseded(record) -> bool:
     ).exists()
 
 
+def training_renewed(record) -> bool:
+    """A record with an expiry that a renewal has superseded (_training_superseded) —
+    whatever its own status: expired, expiring soon, or renewed early. The one rule the
+    reminders and the printed training record read (reports hunt round 4, 7): neither
+    nags about it nor counts it as a qualification of its own."""
+    return record.expires_date is not None and _training_superseded(record)
+
+
 def notify_expiring_training(record) -> bool:
     """Emit `training.expiring_soon` (at the 60/30-day marks) or `training.expired`
     (freshly lapsed) for a TrainingRecord. Idempotent per (record, window) so daily
@@ -869,7 +877,7 @@ def notify_expiring_training(record) -> bool:
     an event was emitted."""
     if record.expires_date is None:
         return False
-    if _training_superseded(record):
+    if training_renewed(record):
         return False
     days = (record.expires_date - tenant_today(record.tenant)).days
     if days < 0:

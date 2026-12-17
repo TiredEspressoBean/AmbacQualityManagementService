@@ -322,7 +322,8 @@ def undo_return_unrepaired(part, *, user, reason: str) -> str:
         from Tracker.services.mes.parts import open_visit
         open_visit(
             tenant=part.tenant, part=part, step=part.step, status='PENDING',
-            visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1)
+            visit_number=StepExecution.get_visit_count_for_update(part, part.step) + 1,
+            opened_by_cause=StepExecution.OpenedBy.CORRECTION)
     ncr_ids = set()
     # The return didn't happen: its decisions aren't carried out any more (their effect
     # clears), and what the return closed as moot reopens (round 8, 2a's counterpart).

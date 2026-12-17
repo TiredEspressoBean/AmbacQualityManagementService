@@ -423,6 +423,27 @@ class DispositionReading:
     label: str
     note: str = ''
 
+    # What the kinds mean together, for a record that sums its rows up (the NCR's
+    # closure wording; reports hunt round 4, 5) — here, not hand-listed by a reader.
+    OWN_DECISION = ('decided', 'settled')
+    ENDED_OTHERWISE = ('moot', 'declined', 'rolled_back')
+    UNDECIDED = ('awaiting', 'closed_undecided')
+
+    @property
+    def is_own_decision(self) -> bool:
+        """A decision taken on this row (carried out or not)."""
+        return self.kind in self.OWN_DECISION
+
+    @property
+    def ended_otherwise(self) -> bool:
+        """Closed by something other than a decision of its own: ended under another
+        decision (moot), a declined request, a rollback."""
+        return self.kind in self.ENDED_OTHERWISE
+
+    @property
+    def undecided(self) -> bool:
+        return self.kind in self.UNDECIDED
+
 
 # How a rollback marks the undecided dispositions it settles (mes/parts).
 ROLLBACK_SETTLED = "Settled by a rollback"
@@ -468,6 +489,14 @@ def disposition_reading(d) -> DispositionReading:
     return DispositionReading('settled' if d.current_state == 'CLOSED' else 'decided', kind_label)
 
 
+def member_key(disposition):
+    """What one disposition row is about — its part, else its lot (else itself): an NCR
+    covers members, and a member can carry several rows (a part that fails re-inspection
+    during rework gets a second disposition on the same NCR). The one grouping members()
+    and the printed NCR read (reports hunt round 4, 3)."""
+    return disposition.part_id or disposition.material_lot_id or disposition.pk
+
+
 def members(ncr, *, destroy_ids=None) -> list[dict]:
     """What the NCR covers, one row per part (or lot): its latest decision, and whether
     that one still waits for a decision. A failed load's parts that had already moved
@@ -480,7 +509,7 @@ def members(ncr, *, destroy_ids=None) -> list[dict]:
     from Tracker.services.reman.core import parts_needing_destruction
     rows, seen = [], {}
     for d in member_dispositions(ncr):
-        key = d.part_id or d.material_lot_id or d.pk
+        key = member_key(d)
         row = {
             'part_id': d.part_id, 'erp_id': d.part.ERP_id if d.part_id else None,
             'part_status': d.part.part_status if d.part_id else None,

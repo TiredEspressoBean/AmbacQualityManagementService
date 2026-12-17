@@ -149,13 +149,14 @@ def release_target(part, escalation):
     return edge.to_step if edge is not None else None
 
 
-def leave(part, step, user) -> None:
-    """Move a part out of MRB to ``step`` (None: routed by hand)."""
+def leave(part, step, user, *, rework: bool = False) -> None:
+    """Move a part out of MRB to ``step`` (None: routed by hand); `rework`: to rework,
+    recorded on the visit it opens."""
     if step is not None:
-        _move(part, step, user)
+        _move(part, step, user, rework=rework)
 
 
-def _move(part, step, user) -> None:
+def _move(part, step, user, *, rework: bool = False) -> None:
     from Tracker.models import PartsStatus, StepExecution, StepTransitionLog
 
     from Tracker.services.mes.optional_usage import note_skipped_draw
@@ -171,7 +172,8 @@ def _move(part, step, user) -> None:
         visit = StepExecution.get_visit_count_for_update(part, step) + 1
         from Tracker.services.mes.parts import open_visit
         execution = open_visit(
-            part=part, step=step, visit_number=visit, status='PENDING')
+            part=part, step=step, visit_number=visit, status='PENDING',
+            **({'opened_by_cause': StepExecution.OpenedBy.REWORK} if rework else {}))
         from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
         evaluate_substep_sampling(execution)
         StepTransitionLog.objects.create(part=part, step=step, operator=user)

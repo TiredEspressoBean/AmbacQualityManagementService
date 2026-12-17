@@ -2153,6 +2153,13 @@ class MaterialLot(SecureModel):
     def __str__(self):
         return f"Lot {self.lot_number} - {self.item_name}"
 
+    def get_additional_data(self):
+        """auditlog: the release decision this change is, '' for none (inventory.
+        release_decision; reports hunt round 4, 2) — the receiving record lists only
+        changes that carry one."""
+        from Tracker.services.mes.inventory import release_decision
+        return {'release_decision': release_decision()}
+
     def split(self, quantity, reason=""):
         """Thin wrapper — delegates to `services.mes.material_lot.split_material_lot`."""
         from Tracker.services.mes.material_lot import split_material_lot

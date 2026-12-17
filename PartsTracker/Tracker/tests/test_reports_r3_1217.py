@@ -88,14 +88,17 @@ class TravelerAndTagTests(_Rows):
         self.assertEqual(reports, ["QR-NEW"])
 
     def test_a_revisit_after_a_rollback_is_a_correction(self):                        # 8
+        # Since reports round 4, 1: read from the cause recorded on the revisit, not the
+        # neighbouring visit's ROLLED_BACK status.
         from Tracker.reports.adapters.work_order_traveler import WorkOrderTravelerAdapter
         part = self._part("P-53V", PartsStatus.IN_PROGRESS)
         StepExecution.objects.create(tenant=self.tenant_a, part=part, step=self.step, visit_number=1,
-                                     status="ROLLED_BACK", exited_at=timezone.now())
+                                     status="COMPLETED", exited_at=timezone.now(),
+                                     opened_by_cause="NORMAL")
         StepExecution.objects.create(tenant=self.tenant_a, part=part, step=self.step, visit_number=2,
-                                     status="IN_PROGRESS")
+                                     status="IN_PROGRESS", opened_by_cause="ROLLBACK")
         maps = WorkOrderTravelerAdapter()._trace_maps(part, self.tenant_a)
-        self.assertEqual(maps[self.step.id]["corrected"], 1)
+        self.assertEqual(maps[self.step.id]["revisit"], "corrected")
 
 
 # --- 9: a corrected containment ----------------------------------------------------------------
@@ -125,11 +128,14 @@ class ReceivingRecordTests(_Rows):
                                           status=status, received_date=date.today(), **kw)
 
     def test_an_unship_isnt_a_release_decision(self):                                 # 10
+        # Through the services, which stamp a decision (reports round 4, 2): a raw save is
+        # no decision any more.
         from Tracker.reports.adapters.receiving_inspection_record import _status_events
-        lot = self._lot("L-53U")
-        for status in ("ACCEPTED", "SHIPPED", "ACCEPTED"):
-            lot.status = status
-            lot.save(update_fields=["status"])
+        from Tracker.services.mes import inventory
+        lot = self._lot("L-53U", status="AWAITING_INSPECTION")
+        inventory.mark_lot_accepted(lot)
+        inventory.mark_lot_shipped(lot)
+        inventory.unship_lot(lot)
         self.assertEqual([e.what for e in _status_events(lot)], ["Accepted"])
 
     def test_a_superseded_report_isnt_the_lots_inspection(self):                      # 11
@@ -147,12 +153,12 @@ class ReceivingRecordTests(_Rows):
     def test_a_piece_of_accepted_stock_carries_its_sources_release(self):              # 6
         from Tracker.reports.adapters.receiving_inspection_record import (
             build_receiving_inspection_record_context)
-        source = self._lot("L-53A")
+        from Tracker.services.mes import inventory
+        source = self._lot("L-53A", status="AWAITING_INSPECTION")
         qr = QualityReports.objects.create(tenant=self.tenant_a, material_lot=source, status="PENDING",
                                            report_number="QR-SRC")
         QualityReports.objects.filter(pk=qr.pk).update(status="PASS")  # tenant-safe: fixture
-        source.status = "ACCEPTED"
-        source.save(update_fields=["status"])
+        inventory.mark_lot_accepted(source)   # the decision, stamped (reports round 4, 2)
         piece = self._lot("L-53A-1", status="ACCEPTED", parent_lot=source, follows_parent=False)
         ctx = build_receiving_inspection_record_context(piece, self.tenant_a)
         self.assertTrue(any("released as part of L-53A" in e.what for e in ctx.events),

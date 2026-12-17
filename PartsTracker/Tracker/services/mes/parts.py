@@ -78,13 +78,39 @@ def arrival_visit(part, step):
     return new_exec
 
 
+def arrival_cause(part, step_id) -> str:
+    """Why a part arriving at a step (opened in the ordinary way) is there: a first visit
+    is NORMAL; a revisit carries on whatever sent the part back — the cause of the visit
+    it is leaving (a rollback's redo is part of the correction, re-inspection after rework
+    part of the rework) — and a plain routing loop back is REWORK. Blank when the visit
+    it is leaving predates the record."""
+    O = StepExecution.OpenedBy
+    visits = (StepExecution.objects  # tenant-safe: scoped by the part FK
+              .filter(part=part, archived=False))
+    if not visits.filter(step_id=step_id).exists():
+        return O.NORMAL
+    leaving = visits.order_by('-entered_at').first()
+    if leaving.opened_by_cause in (O.ROLLBACK, O.REWORK, O.CORRECTION, ''):
+        return leaving.opened_by_cause
+    return O.REWORK
+
+
 def open_visit(**fields) -> StepExecution:
     """Open a visit (StepExecution) — the one way one is created. Its substeps' sampling
     decisions are made as it opens: a visit opened without them read every rule-sampled
     substep as DESELECTED, so on a first-step batch no unit was ever inspected (start_load
     and add_parts_to_batch; DWI hunt 2026-12-09, O1). A visit with no part (a receiving
     lot's, a shipment's) has none to make. `test_dwi_hunt_1209` fails on a bare create
-    elsewhere."""
+    elsewhere.
+
+    `opened_by_cause` (StepExecution.OpenedBy) says why it opened: callers that know
+    (a rollback, a rework routing, a correction) pass it; otherwise arrival_cause
+    records it."""
+    if 'opened_by_cause' not in fields:
+        part = fields.get('part')
+        step_id = fields.get('step_id') or getattr(fields.get('step'), 'pk', None)
+        fields['opened_by_cause'] = (arrival_cause(part, step_id) if part is not None
+                                     else StepExecution.OpenedBy.NORMAL)
     new_exec = StepExecution.objects.create(**fields)  # tenant-safe: callers pass tenant; open-visit-ok: this is the one place
     from Tracker.services.dwi.sampling_decisions import evaluate_substep_sampling
     evaluate_substep_sampling(new_exec)
@@ -767,6 +793,7 @@ def advance_part_step(
                 visit_number=visit_number,
                 assigned_to=assigned_operator,
                 status='PENDING',
+                opened_by_cause=arrival_cause(p, to.pk),
             ))
 
         Parts.objects.bulk_update(ready_parts, [
@@ -1113,6 +1140,7 @@ def rollback_part_step(
         step=previous_step,
         visit_number=visit_number,
         status='PENDING',
+        opened_by_cause=StepExecution.OpenedBy.ROLLBACK,
     )
 
     # Phase 3: rollback creates a new StepExecution; its substeps need

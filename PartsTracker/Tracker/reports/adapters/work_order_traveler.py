@@ -76,8 +76,11 @@ class TravelerOperation(BaseModel):
     # actually measured, which lots went in, how many visits, any override.
     recorded: list[str] = Field(default_factory=list)   # "Torque 25 Nm ✓ · M. Ops 10/6"
     materials: list[str] = Field(default_factory=list)  # "Lot STOCK-CRI-SOL · Solenoid Coil × 1"
-    visits: int = 0                                     # >1: revisited — reworked or corrected
-    corrected: int = 0                                  # revisits after a rollback (not rework)
+    visits: int = 0                                     # >1: revisited
+    # Why it was revisited, from each revisit's recorded cause: "reworked", "corrected"
+    # (a rollback or a correction), or "" — plain visits (a revisit opened before the
+    # cause was recorded).
+    revisit: str = ""
     overrides: list[str] = Field(default_factory=list)  # "Training expired — approved S. Chen"
 
 
@@ -314,6 +317,19 @@ def _fmt_recorded(m) -> str:
     return f"{label} {value}{verdict}" + (f" · {who}" if who else "")
 
 
+def _revisit_reading(causes: list) -> str:
+    """A step's revisits, from why each was opened: any rework → "reworked"; else
+    rollbacks / corrections → "corrected"; any opened before the cause was recorded → ""
+    (printed as plain visits rather than guessed)."""
+    from Tracker.models import StepExecution
+    O = StepExecution.OpenedBy
+    if '' in causes:
+        return ""
+    if O.REWORK in causes or O.NORMAL in causes:
+        return "reworked"
+    return "corrected"
+
+
 def _fmt_usage(u) -> str:
     """A material draw at a step, e.g. 'Lot STOCK-CRI-SOL · Solenoid Coil × 1'."""
     lot = u.lot
@@ -495,7 +511,7 @@ class WorkOrderTravelerAdapter(ReportAdapter):
                     recorded=trace.get("recorded", []),
                     materials=trace.get("materials", []),
                     visits=trace.get("visits", 0),
-                    corrected=trace.get("corrected", 0),
+                    revisit=trace.get("revisit", ""),
                     overrides=trace.get("overrides", []),
                 ))
 
@@ -552,17 +568,21 @@ class WorkOrderTravelerAdapter(ReportAdapter):
 
         def slot(step_id):
             return out.setdefault(step_id, {"recorded": [], "materials": [], "visits": 0, "overrides": [],
-                                            "corrected": 0})
+                                            "revisit": ""})
 
         shipments: dict = {}   # outside-process shipment id -> the step its visit was at
-        for ex in part.step_executions.all():
-            slot(ex.step_id)["visits"] += 1
-            # A visit taken back (rolled back) means the next one was a correction, not a
-            # rework: only rework-routed revisits say "reworked" (reports hunt r1 round 3, 8).
-            if ex.status == "ROLLED_BACK":
-                slot(ex.step_id)["corrected"] += 1
+        causes: dict = {}      # step id -> why each revisit was opened
+        for ex in part.step_executions.all().order_by("entered_at"):
+            s = slot(ex.step_id)
+            s["visits"] += 1
+            if s["visits"] > 1:
+                causes.setdefault(ex.step_id, []).append(ex.opened_by_cause)
             if ex.outside_process_shipment_id:
                 shipments[ex.outside_process_shipment_id] = ex.step_id
+        # Revisits read from why each was opened, as recorded (reports hunt round 4, 1) —
+        # not from a ROLLED_BACK status, which marks the visit a part LEFT.
+        for step_id, opened in causes.items():
+            out[step_id]["revisit"] = _revisit_reading(opened)
         # tenant-safe: every query below is keyed to the tenant-checked part.
         # The readings that stand (counting()): a voided one is taken back (S2).
         for m in (StepExecutionMeasurement.objects.counting()
@@ -616,9 +636,11 @@ class WorkOrderTravelerAdapter(ReportAdapter):
         # tenant-safe: explicit tenant filter
         qs = (Parts.objects.live().filter(tenant=tenant, work_order=wo)
               .select_related("step")
+              # Distinct open NCRs on the part — not its open disposition rows: a part
+              # re-decided during rework has two rows on one NCR (reports hunt round 4, 3).
               .annotate(open_ncrs=Count(
-                  "quarantinedisposition",
-                  filter=(~Q(quarantinedisposition__current_state="CLOSED")
+                  "quarantinedisposition__ncr",
+                  filter=(~Q(quarantinedisposition__ncr__state="CLOSED")
                           & Q(quarantinedisposition__archived=False)), distinct=True))
               .order_by("ERP_id"))
         total = qs.count()

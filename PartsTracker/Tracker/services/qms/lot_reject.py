@@ -293,6 +293,8 @@ def decline_whole_lot_request(lot, user, reason: str) -> None:
         # The type goes; what was asked stays in the note.
         asked = d.get_disposition_type_display() if d.disposition_type else ""
         d.disposition_type = ""
+        from Tracker.services.qms.disposition import clear_customer_approval
+        clear_customer_approval(d)
         note = f"{DECLINED_NOTE}" + (f" (asked: {asked})" if asked else "") + f": {reason}"
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip() if d.resolution_notes else note
         d.resolution_completed = True

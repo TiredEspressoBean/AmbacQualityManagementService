@@ -92,8 +92,11 @@ class ReceivingInspectionRecordContext(BaseModel):
     # A split child carries the inspection of the lot it came from: that lot's number
     # (R2). None when the inspection is the lot's own.
     inspected_as: Optional[str] = None
-    # Why a lot with no inspection is held — it isn't dock-to-stock, it is waiting (R2).
+    # Why a lot with no inspection is held at the dock — it isn't dock-to-stock, it is
+    # waiting (R2).
     held_reasons: list[str] = []
+    # Why stock is held after it was released (a manual or shelf-life hold from stock).
+    held_from_stock: list[str] = []
 
     measurements: list[InspectionMeasurementRow] = []
     checklist: list[ChecklistAnswerRow] = []
@@ -144,29 +147,44 @@ def _spec(defn) -> str:
     return f"{_num(defn.nominal)}{hi}{lo} {defn.unit or ''}".strip()
 
 
+_DECISION_LABELS = {
+    "ACCEPTED": "Accepted", "REJECTED": "Rejected",
+    "CONCESSION": "Accepted on concession", "DOCK_TO_STOCK": "Accepted to stock (dock-to-stock)",
+}
+
+
 def _status_events(lot) -> list[ReleaseEventRow]:
-    """Accepted / rejected, from the audit log of the lot's `status` — who flipped it and
-    when. The log is the one place that records the actor on a status change."""
+    """The lot's release decisions, from its audit log — the one place that records who
+    made one and when. Only changes stamped as a decision by the service that made it
+    (inventory.release_decision, on the entry's additional data) are listed: a status
+    flip alone is no decision — a voided shipment, a returned or rejoined piece, a
+    correction undoing one all move a lot into ACCEPTED (reports hunt round 4, 2).
+    Entries from before the stamp existed carry none and read as they did."""
     from auditlog.models import LogEntry
     events = []
     for entry in LogEntry.objects.get_for_object(lot).order_by("timestamp"):
-        # The lot's creation isn't an acceptance: a lot made ACCEPTED (dock-to-stock, a
-        # split child) printed its creator as who accepted it (reports hunt 2026-12-09, R2).
         if entry.action == LogEntry.Action.CREATE:
             continue
         change = (entry.changes_dict or {}).get("status") if hasattr(entry, "changes_dict") else None
         if not change or len(change) != 2:
             continue
-        new = change[1]
-        # A voided shipment putting the lot back (unship_lot: SHIPPED → ACCEPTED) isn't a
-        # release decision (reports hunt r1 round 3, 10).
-        if change[0] == "SHIPPED":
-            continue
-        if new in ("ACCEPTED", "REJECTED"):
-            events.append(ReleaseEventRow(
-                what="Accepted" if new == "ACCEPTED" else "Rejected",
-                by=_name(entry.actor), at=entry.timestamp))
+        data = entry.additional_data if isinstance(entry.additional_data, dict) else {}
+        if "release_decision" in data:
+            label = _DECISION_LABELS.get(data["release_decision"] or "")
+        elif change[0] != "SHIPPED" and change[1] in ("ACCEPTED", "REJECTED"):
+            # Recorded before decisions were stamped.
+            label = _DECISION_LABELS[change[1]]
+        else:
+            label = None
+        if label:
+            events.append(ReleaseEventRow(what=label, by=_name(entry.actor), at=entry.timestamp))
     return events
+
+
+def _hold_labels(lot) -> list[str]:
+    from Tracker.services.qms import lot_holds
+    return ([lot_holds.hold_label(c) for c in lot_holds.holds(lot)]
+            or ([lot.get_status_display()] if lot.status == "QUARANTINE" else []))
 
 
 def _hold_releases(lot) -> list[ReleaseEventRow]:
@@ -232,7 +250,6 @@ def _structured_answer(kind, data, tenant) -> str:
 
 def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectionRecordContext:
     """Caller is responsible for tenant filtering on the MaterialLot query."""
-    from Tracker.services.qms import lot_holds
     from Tracker.services.qms.receiving_inspection import receiving_execution
 
     item = lot.item
@@ -279,16 +296,27 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
             tenant=lot.tenant, subject_content_type=ContentType.objects.get_for_model(lot.__class__),
             subject_id=source.id).order_by("-entered_at").first())
     if execution is not None:
-        from Tracker.models import SubstepResponse
+        from Tracker.models import SubstepCompletion, SubstepResponse
+        # A substep whose completion was voided and not yet captured again: its answer
+        # stays on the run until the re-capture, and prints as voided, with why
+        # (reports hunt round 4, 9) — not as a standing answer.
+        done = SubstepCompletion.objects.filter(step_execution=execution)  # tenant-safe: FK to a tenant-scoped execution
+        live = set(done.filter(is_voided=False).values_list("substep_id", flat=True))
+        voided = {c.substep_id: c.void_reason for c in done.filter(is_voided=True).order_by("voided_at")
+                  if c.substep_id not in live}
         for r in (SubstepResponse.objects.filter(step_execution=execution)  # tenant-safe: FK to a tenant-scoped execution
                   .select_related("substep", "responded_by").order_by("responded_at")):
             answer = r.value_text or ("Document attached" if r.value_document_id else "")
             if not answer and r.value_json:
                 from Tracker.services.dwi.operator_capture import stored_payload
                 answer = _structured_answer(r.kind, stored_payload(r.kind, r.value_json), lot.tenant)
+            answer = answer or "—"
+            if r.substep_id in voided:
+                why = (voided[r.substep_id] or "").strip()
+                answer = f"Voided (was: {answer})" + (f" — {why}" if why else "")
             checklist.append(ChecklistAnswerRow(
                 question=getattr(r.substep, "title", None) or getattr(r.substep, "name", None) or r.node_id,
-                answer=answer or "—", by=_name(r.responded_by)))
+                answer=answer, by=_name(r.responded_by)))
 
     received_as = None
     if lot.received_as_quantity is not None and lot.received_as_unit not in ("", "STOCK"):
@@ -357,9 +385,12 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
         # The detector, which on a receiving inspection is the inspector who opened it.
         inspected_by=_name(report.primary_detector) if report is not None else None,
         inspected_as=source.lot_number if source is not lot else None,
-        held_reasons=([lot_holds.hold_label(c) for c in lot_holds.holds(lot)]
-                      or ([lot.get_status_display()] if lot.status == "QUARANTINE" else []))
-        if report is None else [],
+        # Held at the dock, waiting for its receiving decision (MaterialLot.is_at_dock):
+        # "not inspected yet". Stock held after it was released isn't waiting — it keeps
+        # its basis and says it was held from stock (reports hunt round 4, 4).
+        held_reasons=(_hold_labels(lot) if report is None and lot.is_at_dock else []),
+        held_from_stock=(_hold_labels(lot) if lot.status == "QUARANTINE" and not lot.is_at_dock
+                         else []),
         measurements=measurements,
         checklist=checklist,
         events=events,

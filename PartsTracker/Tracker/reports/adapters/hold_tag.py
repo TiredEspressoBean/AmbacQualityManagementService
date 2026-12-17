@@ -219,13 +219,16 @@ def _how_it_ended(part) -> str:
 
 def build_part_tag(part, tenant) -> HoldTagContext:
     heading = PART_HELD[part.part_status]
-    if heading == "REJECTED":
-        # Ended: an open decision still on it, else the one whose effect ended it — never
-        # an unrelated NCR. None did: the tag says how it ended, and names no NCR.
-        disposition = (_open_disposition(tenant, part=part)
-                       or _ending_decision(tenant, part))
-    else:
-        disposition = _open_disposition(tenant, part=part)
+    # The disposition that governs or holds the part (part_decisions, the one rule) —
+    # not the newest open row, which may be neither (reports hunt round 4, 6).
+    from Tracker.services.qms.part_decisions import part_decision
+    disposition = part_decision(part).cited
+    if disposition is None and heading != "REJECTED":
+        disposition = _open_disposition(tenant, part=part)   # nothing standing: an open row
+    if heading == "REJECTED" and disposition is None:
+        # Ended, nothing standing: the one whose effect ended it — never an unrelated
+        # NCR. None did: the tag says how it ended, and names no NCR.
+        disposition = _ending_decision(tenant, part)
     number, note, reports = _disposition_bits(disposition)
     reasons = [part.get_part_status_display()]
     if disposition is not None and disposition.disposition_type:

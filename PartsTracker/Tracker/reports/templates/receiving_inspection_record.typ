@@ -90,6 +90,14 @@
   )
 ]
 
+// Stock held after it was released: its basis above stands; the hold is on top.
+#if data.at("held_from_stock", default: ()).len() > 0 [
+  #v(4pt)
+  #text(fill: warn, style: "italic")[
+    Held from stock: #data.held_from_stock.join("; ").
+  ]
+]
+
 #if data.measurements.len() > 0 [
   #divider()
   = Measurements

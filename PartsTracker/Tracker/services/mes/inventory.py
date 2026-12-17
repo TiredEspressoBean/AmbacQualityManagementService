@@ -14,9 +14,34 @@ lock the row, validate the source state, and persist. Domain errors raise
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 
 from django.db import transaction
+
+# The release decision a status change below is (reports hunt round 4, 2): set by the
+# transitions that ARE decisions — accept or reject on inspection, reject from stock,
+# accept on concession, dock-to-stock — and stamped on the lot's audit entry
+# (MaterialLot.get_additional_data). Every other status change (a voided shipment, a
+# returned or rejoined piece, a correction undoing a decision) is stamped with none, so
+# the receiving record lists decisions only, with no list of exceptions to keep up.
+ACCEPTED, REJECTED, CONCESSION, DOCK_TO_STOCK = 'ACCEPTED', 'REJECTED', 'CONCESSION', 'DOCK_TO_STOCK'
+_release_decision: ContextVar[str] = ContextVar('lot_release_decision', default='')
+
+
+def release_decision() -> str:
+    """The release decision being made now ('' for none)."""
+    return _release_decision.get()
+
+
+@contextmanager
+def _deciding(kind: str):
+    token = _release_decision.set(kind)
+    try:
+        yield
+    finally:
+        _release_decision.reset(token)
 
 
 # A piece split off a delivery before its decision (a partial move to the lab, say) is
@@ -149,12 +174,14 @@ def mark_awaiting_inspection(lot):
 
 def mark_lot_accepted(lot):
     """AWAITING_INSPECTION → ACCEPTED (passed receiving inspection; available to use)."""
-    return _transition(lot, allowed_from=("AWAITING_INSPECTION",), to="ACCEPTED")
+    with _deciding(ACCEPTED):
+        return _transition(lot, allowed_from=("AWAITING_INSPECTION",), to="ACCEPTED")
 
 
 def mark_lot_rejected(lot):
     """AWAITING_INSPECTION/QUARANTINE → REJECTED (failed; pending disposition in Phase 2)."""
-    return _transition(lot, allowed_from=("AWAITING_INSPECTION", "QUARANTINE"), to="REJECTED")
+    with _deciding(REJECTED):
+        return _transition(lot, allowed_from=("AWAITING_INSPECTION", "QUARANTINE"), to="REJECTED")
 
 
 def quarantine_lot(lot):
@@ -197,13 +224,15 @@ def return_to_inspection(lot):
 def reject_from_stock(lot):
     """ACCEPTED/IN_USE → REJECTED: a quality decision taken after the lot reached stock
     — escalating a partial reject to the whole lot."""
-    return _transition(lot, allowed_from=("ACCEPTED", "IN_USE"), to="REJECTED")
+    with _deciding(REJECTED):
+        return _transition(lot, allowed_from=("ACCEPTED", "IN_USE"), to="REJECTED")
 
 
 def accept_on_concession(lot):
     """REJECTED/QUARANTINE → ACCEPTED: a use-as-is disposition puts nonconforming stock
     into use, on a recorded concession."""
-    return _transition(lot, allowed_from=("REJECTED", "QUARANTINE"), to="ACCEPTED")
+    with _deciding(CONCESSION):
+        return _transition(lot, allowed_from=("REJECTED", "QUARANTINE"), to="ACCEPTED")
 
 
 def reopen_decision(lot):
@@ -239,4 +268,5 @@ def mark_dock_to_stock(lot):
     """RECEIVED → ACCEPTED for material that needs no incoming inspection
     (dock-to-stock). The basis (no RECEIVING step / skip-lot exemption) is the
     caller's to record."""
-    return _transition(lot, allowed_from=("RECEIVED",), to="ACCEPTED")
+    with _deciding(DOCK_TO_STOCK):
+        return _transition(lot, allowed_from=("RECEIVED",), to="ACCEPTED")

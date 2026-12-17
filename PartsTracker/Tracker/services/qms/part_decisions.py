@@ -37,6 +37,17 @@ class PartDecision:
     held: bool                   # an undecided open disposition holds the part
     next: str                    # END | HOLD | REWORK | RELEASE | NONE
     escalation: object | None    # the live MRB escalation (the part is at MRB), or None
+    holding: object | None = None  # the oldest undecided open disposition holding it
+
+    @property
+    def cited(self):
+        """The disposition a record names for where the part stands: the governing
+        decision when it ends the part (an ending doesn't wait), else the undecided one
+        holding it, else the governing one (reports hunt round 4, 6 — the newest open
+        row was named, though another governed or held the part)."""
+        if self.next == END:
+            return self.governing
+        return self.holding or self.governing
 
 
 def _at_mrb(part) -> bool:
@@ -61,7 +72,7 @@ def part_decision(part, *, deciding=None) -> PartDecision:
     at_mrb = _at_mrb(part)
     rows = list(QuarantineDisposition.objects  # tenant-safe: part FK
                 .filter(part_id=part.pk, archived=False).order_by('created_at'))
-    standing, held, escalation = [], False, None
+    standing, held, escalation, holding = [], False, None, None
     for d in rows:
         if d.current_state == 'CLOSED' and (deciding is None or d.pk != deciding.pk):
             continue
@@ -71,6 +82,7 @@ def part_decision(part, *, deciding=None) -> PartDecision:
             escalation = d
         if not d.disposition_type:
             held = True
+            holding = holding or d
             continue
         if d.disposition_type in REWORKING and _rework_carried_round(part, d):
             continue
@@ -88,7 +100,8 @@ def part_decision(part, *, deciding=None) -> PartDecision:
         nxt = RELEASE
     else:
         nxt = NONE
-    return PartDecision(governing=governing, held=held, next=nxt, escalation=escalation)
+    return PartDecision(governing=governing, held=held, next=nxt, escalation=escalation,
+                        holding=holding)
 
 
 # Decisions that accept a nonconformance under a concession: the unit conforms except as

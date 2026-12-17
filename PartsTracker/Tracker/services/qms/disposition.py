@@ -288,6 +288,7 @@ def _close_moot(part, governing, user) -> None:
         d.effect = None
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip() if d.resolution_notes else note
         d.disposition_type = ''
+        clear_customer_approval(d)
         d.current_state = 'CLOSED'
         d.moot_under = governing
         d.resolution_completed = True
@@ -392,6 +393,17 @@ def apply_disposition_to_part(disposition: QuarantineDisposition, *, user=None) 
 # them as the highest-authority decisions — requiring recorded customer / design
 # approval (a concession or deviation) before the disposition is authorized.
 _APPROVAL_REQUIRED_TYPES = {'USE_AS_IS', 'REPAIR'}
+
+
+def clear_customer_approval(disposition) -> None:
+    """A disposition whose type no longer takes a customer approval (decided or corrected
+    to another type, closed moot, a declined request) drops the one it carried: kept, a
+    Scrap printed "Customer Approval: Received" (reports hunt round 4, 8). The caller
+    saves. The one rule every writer of disposition_type calls."""
+    disposition.requires_customer_approval = False
+    disposition.customer_approval_received = False
+    disposition.customer_approval_reference = ''
+    disposition.customer_approval_date = None
 
 # Decisions that act on a unit we hold — refused once it has shipped.
 _OFF_SITE_REFUSED_TYPES = {'SCRAP', 'RETURN_TO_SUPPLIER'}
@@ -555,6 +567,8 @@ def decide_disposition(
         disposition.customer_approval_date = (
             (customer_approval or {}).get('date') or tenant_today(disposition.tenant)
         )
+    else:
+        clear_customer_approval(disposition)
 
     disposition.disposition_type = disposition_type
     disposition.decision_authorized_by = authorized_by
@@ -752,7 +766,8 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
     if not finished and part.step_id and StepExecution.get_current_execution(part) is None:
         from Tracker.services.mes.parts import open_visit
         open_visit(part=part, step=part.step, status='PENDING',
-                   visit_number=StepExecution.get_visit_count(part, part.step) + 1)
+                   visit_number=StepExecution.get_visit_count(part, part.step) + 1,
+                   opened_by_cause=StepExecution.OpenedBy.CORRECTION)
     from Tracker.services.qms.customer_return import follow
     follow(part)
     return reopened
@@ -1078,7 +1093,7 @@ def route_after_decision(disposition: QuarantineDisposition, user) -> None:
     state = pd.part_decision(part)
     try:
         if state.next == pd.REWORK and state.escalation is not None:
-            mrb.leave(part, mrb.rework_target(part), user)
+            mrb.leave(part, mrb.rework_target(part), user, rework=True)
         elif state.next == pd.REWORK:
             route_part_to_rework_if_needed(state.governing, user)
         elif state.next == pd.RELEASE and state.escalation is not None:

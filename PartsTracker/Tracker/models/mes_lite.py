@@ -1623,6 +1623,20 @@ class StepExecution(SecureModel):
         help_text="Which visit this is (1st, 2nd, 3rd time at this step)"
     )
 
+    class OpenedBy(models.TextChoices):
+        NORMAL = 'NORMAL', 'Normal'
+        ROLLBACK = 'ROLLBACK', 'Rollback'
+        REWORK = 'REWORK', 'Rework'
+        CORRECTION = 'CORRECTION', 'Correction'
+
+    # Why the visit was opened, recorded by whoever opened it (services/mes/parts.
+    # open_visit): the traveler reads revisits from it rather than guessing from the
+    # status of a neighbouring visit (reports hunt round 4, 1). Blank on visits opened
+    # before it was recorded: those read as plain visits.
+    opened_by_cause = models.CharField(
+        max_length=12, choices=OpenedBy.choices, blank=True, default='',
+        help_text="Why the visit was opened: arrival, rollback, rework or a correction.")
+
     # Entry tracking (set when part enters step).
     # Deliberately auto_now_add — NOT backdatable (user decision 2026-10-07). It is
     # traceability evidence: when the part really reached the step. Making it writable

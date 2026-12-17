@@ -87,6 +87,9 @@ class DecisionRef(BaseModel):
     # decided | settled | moot | declined | rolled_back | closed_undecided — and its words.
     reading_kind: str = "awaiting"
     reading: str = "Awaiting decision"
+    # The first row of its part / lot (ncr.member_key): the table names the member once,
+    # with each of its dispositions under it, as the NCR page does.
+    first_of_member: bool = True
 
 
 class NcrContext(BaseModel):
@@ -103,6 +106,8 @@ class NcrContext(BaseModel):
     # failure superseded before a decision (ncr.sync_state). Not "every decision carried
     # out" (reports hunt r1 round 2, R9).
     closed_without_decision: bool = False
+    # Closed with no decision of its own, its rows ended otherwise: what ended them.
+    closed_ended_otherwise: list[str] = Field(default_factory=list)
     # Closed by being combined into another NCR: that one carries its decisions (N1).
     combined_into: Optional[str] = None
 
@@ -130,6 +135,9 @@ class NcrContext(BaseModel):
     containment_original_action: str = ""
 
     # ---- What it covers, and what was decided ----
+    # Parts / lots covered (ncr.member_key) — not disposition rows: a part re-decided
+    # during rework is one item (reports hunt round 4, 3).
+    covers: int = 0
     decisions: list[DecisionRef] = Field(default_factory=list)
 
     # ---- Document metadata ----
@@ -224,8 +232,19 @@ class NcrAdapter(ReportAdapter):
             .order_by("created_at")
         )
         # What each row is, read once (ncr.disposition_reading; reports hunt r1 round 3).
-        from Tracker.services.qms.ncr import disposition_reading
+        from Tracker.services.qms.ncr import disposition_reading, member_key
         readings = {d.pk: disposition_reading(d) for d in decisions}
+        # One block per part / lot, its dispositions oldest first (member_key, the
+        # grouping the NCR page reads).
+        order = {}
+        for d in decisions:
+            order.setdefault(member_key(d), len(order))
+        decisions.sort(key=lambda d: order[member_key(d)])   # stable: created order within
+        firsts, seen = set(), set()
+        for d in decisions:
+            if member_key(d) not in seen:
+                seen.add(member_key(d))
+                firsts.add(d.pk)
         reports = list(
             ncr.reports.filter(archived=False)
             .prefetch_related("defects__error_type", "personnel_links__user")
@@ -265,8 +284,15 @@ class NcrAdapter(ReportAdapter):
             # counts; a part ended under another NCR (moot), a declined or pending request
             # or a rollback each says what happened, and takes it out (round 3, 1).
             closed_without_decision=(ncr.state == 'CLOSED'
-                                     and all(r.kind in ('awaiting', 'closed_undecided')
-                                             for r in readings.values())),
+                                     and all(r.undecided for r in readings.values())),
+            # Closed with no decision of its own, though something closed its rows — a
+            # declined request, a rollback, a part ended under another NCR: says which,
+            # rather than "every decision carried out" (reports hunt round 4, 5).
+            closed_ended_otherwise=(
+                list(dict.fromkeys(r.label for r in readings.values() if r.ended_otherwise))
+                if ncr.state == 'CLOSED' and readings
+                and not any(r.is_own_decision for r in readings.values())
+                and not all(r.undecided for r in readings.values()) else []),
 
             work_order_erp_id=ncr.work_order.ERP_id if ncr.work_order_id else None,
             step_name=ncr.step.name if ncr.step_id else None,
@@ -327,9 +353,11 @@ class NcrAdapter(ReportAdapter):
                     resolution_completed_at=d.resolution_completed_at,
                     reading_kind=readings[d.pk].kind,
                     reading=readings[d.pk].label,
+                    first_of_member=d.pk in firsts,
                 )
                 for d in decisions
             ],
+            covers=len(order),
 
             tenant_name=ncr.tenant.name,
         )

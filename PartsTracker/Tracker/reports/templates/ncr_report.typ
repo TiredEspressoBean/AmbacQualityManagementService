@@ -75,7 +75,9 @@
   field("Covers", if data.at("combined_into", default: none) != none {
     "Combined into " + data.combined_into
   } else {
-    str(data.decisions.len()) + if data.decisions.len() == 1 { " item" } else { " items" }
+    // Parts / lots, not disposition rows (reports hunt round 4, 3).
+    let n = data.at("covers", default: data.decisions.len())
+    str(n) + if n == 1 { " item" } else { " items" }
   }),
 
   // A failed batch cycle's NCR names its load.
@@ -190,9 +192,12 @@
   #report-table(
     (2fr, 1fr, 1.4fr, 1.4fr, 1fr),
     ([Part / Lot], [Part Status], [Disposition], [Decision], [State]),
+    // One block per part / lot: named on its first row, its later dispositions under it.
     data.decisions.map(d => (
-      [*#d.subject*],
-      dash(if d.part_status == none { none } else { humanize(d.part_status) }),
+      if d.at("first_of_member", default: true) [*#d.subject*] else [#text(fill: muted)[↳]],
+      if d.at("first_of_member", default: true) {
+        dash(if d.part_status == none { none } else { humanize(d.part_status) })
+      } else [],
       dash(d.disposition_number),
       decision-name(d),
       if d.current_state == none [#text(fill: muted)[—]] else { state-badge(d.current_state) },
@@ -300,6 +305,18 @@
 ] else if data.state == "CLOSED" and data.at("closed_without_decision", default: false) [
   // Re-recorded within its accept number, or every failure superseded first.
   Closed: no decision was needed.
+
+  #v(6pt)
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
+    field("Closed At", fmt-dt(data.closed_at)),
+    field("", none),
+  )
+] else if data.state == "CLOSED" and data.at("closed_ended_otherwise", default: ()).len() > 0 [
+  // Nothing decided here, but its rows were closed by something else (round 4, 5).
+  Closed without a decision of its own: #data.closed_ended_otherwise.join("; ").
 
   #v(6pt)
   #grid(
