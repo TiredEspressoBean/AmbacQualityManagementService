@@ -73,14 +73,18 @@
       "scrap_verified_at": null,
       "resolution_completed": false,
       "resolution_completed_by": null,
-      "resolution_completed_at": null
+      "resolution_completed_at": null,
+      "reading_kind": "decided",
+      "reading": "Rework"
     },
     {
       "subject": "WO-2026-0123-INJ0043",
       "part_status": "QUARANTINED",
       "disposition_number": "DISP-2026-000048",
       "disposition_type": null,
-      "current_state": "OPEN"
+      "current_state": "OPEN",
+      "reading_kind": "awaiting",
+      "reading": "Awaiting decision"
     }
   ],
 

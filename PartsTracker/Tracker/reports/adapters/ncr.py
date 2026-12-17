@@ -260,11 +260,13 @@ class NcrAdapter(ReportAdapter):
             closed_at=ncr.closed_at,
             raised_by=_user_name(ncr.raised_by),
             combined_into=(ncr.combined_into.ncr_number if ncr.combined_into_id else None),
-            # Only what its comment says: every row closed with nothing decided and nothing
-            # else to say — not a part ended under another NCR (moot), a declined request
-            # or a rollback, each of which says what happened (round 3, 1).
+            # Only what its comment says: nothing decided on any row, and nothing else to
+            # say — a row left undecided (open or closed) when the NCR closed on its own
+            # counts; a part ended under another NCR (moot), a declined or pending request
+            # or a rollback each says what happened, and takes it out (round 3, 1).
             closed_without_decision=(ncr.state == 'CLOSED'
-                                     and all(r.kind == 'closed_undecided' for r in readings.values())),
+                                     and all(r.kind in ('awaiting', 'closed_undecided')
+                                             for r in readings.values())),
 
             work_order_erp_id=ncr.work_order.ERP_id if ncr.work_order_id else None,
             step_name=ncr.step.name if ncr.step_id else None,

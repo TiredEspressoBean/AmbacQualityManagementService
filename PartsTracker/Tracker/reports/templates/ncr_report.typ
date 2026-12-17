@@ -36,10 +36,15 @@
 
 #let dash(v) = if v == none or v == "" [#text(fill: muted)[—]] else [#v]
 // What a row is, as the adapter read it (ncr.disposition_reading): still to be decided or
-// confirmed reads as a warning; anything else as said.
-#let decision-name(d) = if d.reading_kind == "awaiting" or d.reading_kind == "requested" [
-  #text(fill: warn)[#d.reading]
-] else [#d.reading]
+// confirmed reads as a warning; anything else as said. A row without a reading (sample
+// data, a preview) falls back to its type, as before.
+#let row-kind(d) = d.at("reading_kind",
+  default: if d.at("disposition_type", default: none) in (none, "") { "awaiting" } else { "decided" })
+#let row-label(d) = d.at("reading",
+  default: if row-kind(d) == "awaiting" { "Awaiting decision" } else { humanize(d.disposition_type) })
+#let decision-name(d) = if row-kind(d) == "awaiting" or row-kind(d) == "requested" [
+  #text(fill: warn)[#row-label(d)]
+] else [#row-label(d)]
 
 // ----------------------------------------------------------------------------
 // Document
@@ -199,7 +204,7 @@
 
   // The detail of each row with something to say — a decision, a request, or what
   // closed it (moot, declined, a rollback); the table says which still wait.
-  #for d in data.decisions.filter(d => d.reading_kind != "awaiting") [
+  #for d in data.decisions.filter(d => row-kind(d) != "awaiting") [
     #v(8pt)
     == #d.subject #h(4pt) #text(size: 9pt, fill: muted, weight: "regular")[#dash(d.disposition_number)]
 
