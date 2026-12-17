@@ -58,11 +58,23 @@ class SplitServiceTestCase(TenantTestCase):
         self.assertEqual(self.lot.status, "RECEIVED")
 
     def test_split_full_quantity_marks_parent_consumed(self):
+        # Stock divided whole: the parent is used up (only accepted stock splits whole).
+        self.lot.status = "ACCEPTED"
+        self.lot.save()
         split_material_lot(self.lot, Decimal("100.0000"))
 
         self.lot.refresh_from_db()
         self.assertEqual(self.lot.quantity_remaining, Decimal("0.0000"))
         self.assertEqual(self.lot.status, "CONSUMED")
+
+    def test_a_lot_in_receiving_or_held_isnt_split_whole(self):
+        # It is decided whole — rejected or scrapped — not emptied into a piece
+        # (pattern search 12/17; adjust_quantity's rule).
+        for status in ("RECEIVED", "AWAITING_INSPECTION", "QUARANTINE"):
+            self.lot.status = status
+            self.lot.save()
+            with self.assertRaisesMessage(ValueError, "rather than splitting all of it off"):
+                split_material_lot(self.lot, Decimal("100.0000"))
 
     def test_split_over_available_quantity_raises(self):
         with self.assertRaises(ValueError):
