@@ -52,22 +52,46 @@ def teardown_segment(process) -> list:
     return segment
 
 
-def rebuild_start(process, at=None):
-    """The step a rebuild starts at on `process` — the one answer to "where does rebuild
-    start" (reman round 6, 1): the main line's next step after the teardown segment's
-    end, where the route marks it (a terminal step ends teardown_segment). A route that
-    marks no end can't say where teardown ends, so the rebuild picks up after `at`, where
-    the unit stands. None when the route doesn't continue."""
+def _next_on_main_line(process, step):
     from Tracker.models import StepEdge
     from Tracker.models.mes_lite import EdgeType
-    segment = teardown_segment(process) if process is not None else []
-    end = segment[-1] if segment and segment[-1].is_terminal else at
-    if end is None:
-        return None
     edge = (StepEdge.objects  # tenant-safe: scoped by the process FK
-            .filter(process=process, from_step=end, edge_type=EdgeType.DEFAULT)
+            .filter(process=process, from_step=step, edge_type=EdgeType.DEFAULT)
             .select_related('to_step').first())
     return edge.to_step if edge is not None else None
+
+
+def marked_teardown_end(process):
+    """The step the route marks as teardown's end — a terminal step the main line goes on
+    past — or None when the route marks none. A terminal step at the END of the line is
+    the route's own end, not teardown's: read as teardown's end, nothing followed it and
+    release refused every unit (the demo route; reman round 6, 1 follow-up 2)."""
+    segment = teardown_segment(process) if process is not None else []
+    if segment and segment[-1].is_terminal and _next_on_main_line(process, segment[-1]) is not None:
+        return segment[-1]
+    return None
+
+
+def rebuild_start(process, at=None):
+    """The step a rebuild starts at on `process` — the one answer to "where does rebuild
+    start" (reman round 6, 1): the main line's next step after teardown's end where the
+    route marks it (marked_teardown_end). A route that marks no end can't say where
+    teardown ends, so the rebuild picks up after `at`, where the unit stands. None when
+    the route doesn't continue."""
+    end = marked_teardown_end(process) or at
+    if end is None:
+        return None
+    return _next_on_main_line(process, end)
+
+
+def _teardown_closed_by_hand(core) -> bool:
+    """The core's teardown was completed by hand, outside its route
+    (core.override_teardown_completion records it as an edit of its status)."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import RecordEdit
+    return RecordEdit.objects.filter(  # tenant-safe: keyed to an in-tenant core
+        content_type=ContentType.objects.get_for_model(type(core)), object_id=core.pk,
+        field_name='status', new_value='DISASSEMBLED').exists()
 
 
 def _first_rebuild_step(core):
@@ -106,6 +130,16 @@ def release_core_to_rebuild(core, user=None):
             f"{core.core_number} is {core.get_status_display()} — only a disassembled "
             "core can be released into rebuild."
         )
+    # A route that marks no teardown end can't say where teardown ends. A unit whose
+    # teardown was closed by hand mid-route would pick up after where it stands and walk
+    # the rest of its teardown as IN_REBUILD — finished REBUILT with nothing rebuilt
+    # (reman round 6, 1 follow-up). Fail safe: refuse until the route is marked or the
+    # teardown is finished.
+    process = core.part.work_order.process if core.part and core.part.work_order_id else None
+    if process is not None and marked_teardown_end(process) is None and _teardown_closed_by_hand(core):
+        raise ValidationError(
+            "This route doesn't mark where teardown ends. Mark its last teardown step "
+            "terminal, or finish the teardown, before releasing to rebuild.")
     step, plan = _first_rebuild_step(core)
     if step is None:
         where = core.part.step.name if core.part and core.part.step_id else 'teardown'
