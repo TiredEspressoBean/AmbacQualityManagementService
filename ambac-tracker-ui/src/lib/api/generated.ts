@@ -8833,6 +8833,7 @@ export type ProcessChangeOrder = {
   request_is_temporary: boolean;
   request_is_extension: boolean;
   request_temporary_until: string | null;
+  temporary_ended: string | null;
   target_process_name: string;
   draft_process_version_id: string | null;
   /**
@@ -31367,6 +31368,7 @@ const ProcessChangeOrder = z.object({
   request_is_temporary: z.boolean(),
   request_is_extension: z.boolean(),
   request_temporary_until: z.string().nullable(),
+  temporary_ended: z.string().nullable(),
   target_process_name: z.string(),
   draft_process_version_id: z.string().uuid().nullable(),
   implementation_plan: z.string(),
@@ -31461,6 +31463,10 @@ const PcoImplementPayloadRequest = z.object({
 const PcoImplementResponse = z.object({
   pco: ProcessChangeOrder,
   pcn: ProcessChangeNotice,
+});
+const PcoNewVersionInputRequest = z.object({
+  temporary_until: z.string(),
+  reason: z.string().optional(),
 });
 const ProcessChangeStatusEnum = z.enum([
   "DRAFT",
@@ -33411,6 +33417,7 @@ export const schemas = {
   PcoImplementPayloadMigrationDispositionEnum,
   PcoImplementPayloadRequest,
   PcoImplementResponse,
+  PcoNewVersionInputRequest,
   ProcessChangeStatusEnum,
   ChangeControlPriorityEnum,
   TemporaryWorkOrder,
@@ -52935,7 +52942,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -52996,7 +53004,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53022,7 +53031,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53048,7 +53058,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53079,7 +53090,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53110,7 +53122,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53181,7 +53194,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53218,7 +53232,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53255,7 +53270,8 @@ Lifecycle endpoints:
     POST /api/process-change-orders/{id}/approve/   (REGULATED — creates ApprovalRequest)
     POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
     POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
-    POST /api/process-change-orders/{id}/cancel/    {reason?}`,
+    POST /api/process-change-orders/{id}/cancel/    {reason?}
+    POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}`,
     requestFormat: "json",
     parameters: [
       {
@@ -53296,6 +53312,32 @@ Enforces separation of duties (approver !&#x3D; PCO author).`,
       },
     ],
     response: ProcessChangeOrder,
+    errors: [
+      {
+        status: 400,
+        schema: z.object({}).partial().passthrough(),
+      },
+    ],
+  },
+  {
+    method: "post",
+    path: "/api/process-change-orders/:id/new-version/",
+    alias: "api_process_change_orders_new_version_create",
+    description: `A temporary change whose end date passed before it was implemented: end this order and make a new version of its change request with a new end date. The new version is a DRAFT; submit and approve it again.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: PcoNewVersionInputRequest,
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: ProcessChangeRequest,
     errors: [
       {
         status: 400,
@@ -58527,7 +58569,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.void(),
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "get",
     path: "/api/Shifts/:id/version-history/",
@@ -58552,10 +58597,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.array(VersionSummary),
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Shifts/export/:export_format/",
@@ -64259,7 +64301,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: ThreeDModel,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "patch",
     path: "/api/ThreeDModels/:id/",
@@ -64279,10 +64324,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: ThreeDModel,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "delete",
     path: "/api/ThreeDModels/:id/",

@@ -181,6 +181,17 @@ export function useCancelPco() {
     });
 }
 
+/** A temporary change whose end date passed before it was implemented: ends this order and
+ *  returns the new (DRAFT) version of its change request. */
+export function useNewVersionPco() {
+    const qc = useQueryClient();
+    return useMutation<{ id: string }, Error, { id: string; temporary_until: string; reason?: string }>({
+        mutationFn: ({ id, temporary_until, reason }) =>
+            post("process-change-orders", id, "new-version", { temporary_until, reason: reason ?? "" }) as Promise<{ id: string }>,
+        onSuccess: makeInvalidator(qc),
+    });
+}
+
 // ---- PCN ----
 
 export function useReleasePcn() {

@@ -50286,6 +50286,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - name: limit
         required: false
@@ -50367,6 +50368,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       tags:
       - api
       requestBody:
@@ -50407,6 +50409,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50442,6 +50445,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50489,6 +50493,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50535,6 +50540,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50630,6 +50636,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50684,6 +50691,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50739,6 +50747,7 @@ paths:
             POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
             POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
             POST /api/process-change-orders/{id}/cancel/    {reason?}
+            POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
       parameters:
       - in: path
         name: id
@@ -50810,6 +50819,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProcessChangeOrder'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/process-change-orders/{id}/new-version/:
+    post:
+      operationId: api_process_change_orders_new_version_create
+      description: 'A temporary change whose end date passed before it was implemented:
+        end this order and make a new version of its change request with a new end
+        date. The new version is a DRAFT; submit and approve it again.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Process Change Order.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PcoNewVersionInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PcoNewVersionInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PcoNewVersionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessChangeRequest'
           description: ''
         '400':
           content:
@@ -78715,6 +78769,16 @@ components:
       required:
       - pcn
       - pco
+    PcoNewVersionInputRequest:
+      type: object
+      properties:
+        temporary_until:
+          type: string
+          format: date
+        reason:
+          type: string
+      required:
+      - temporary_until
     PcrApproveResponse:
       type: object
       properties:
@@ -79474,6 +79538,10 @@ components:
           format: date
           readOnly: true
           nullable: true
+        temporary_ended:
+          type: string
+          nullable: true
+          readOnly: true
         target_process_name:
           type: string
           readOnly: true
@@ -79576,6 +79644,7 @@ components:
       - request_title
       - status
       - target_process_name
+      - temporary_ended
       - tenant
       - updated_at
     ProcessChangeOrderMigrationDispositionEnum:

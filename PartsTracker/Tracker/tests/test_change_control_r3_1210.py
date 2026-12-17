@@ -139,7 +139,10 @@ class CancelTheWholeChangeTests(PcrRebaseTestCase):
 
 class RequesterNotAssignedRegulatedTests(RegulatedModeEndToEndTestCase):
 
-    def test_a_qa_manager_submitting_isnt_a_seat_the_request_waits_on(self):
+    def test_a_qa_manager_submitting_keeps_a_seat_they_can_sign(self):
+        # Since the two-person rule on the request (user ruling 2026-12-17) the author may
+        # sign a REGULATED change, so a named author keeps their seat — and can fill it:
+        # the deadlock this guarded (a seat that could never answer) can't happen.
         from Tracker.models import ApprovalTemplate, ApprovalResponse
         tpl = ApprovalTemplate.objects.get(tenant=self.tenant_a, approval_type='PCR_APPROVAL')
         tpl.default_approvers.set([self.user_a, self.approver_1, self.approver_2])
@@ -147,6 +150,8 @@ class RequesterNotAssignedRegulatedTests(RegulatedModeEndToEndTestCase):
         for who in (self.approver_1, self.approver_2):
             ApprovalResponse.submit_response(approval_request=ar, approver=who,
                                              decision='APPROVED', comments='ok')
+        ApprovalResponse.submit_response(approval_request=ar, approver=self.user_a,
+                                         decision='APPROVED', comments='Author, signing as QA')
         ar.refresh_from_db()
         self.assertEqual(ar.status, 'APPROVED')
 

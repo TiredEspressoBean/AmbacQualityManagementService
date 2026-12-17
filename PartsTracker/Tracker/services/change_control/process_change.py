@@ -231,8 +231,12 @@ def approve_pcr(
     *,
     user,
     mode: str = ChangeControlMode.SIMPLIFIED,
+    approval_request=None,
 ) -> ProcessChangeOrder:
     """Approve a submitted PCR and create the downstream PCO.
+
+    REGULATED: the two-person rule (two_person_refusal) reads `approval_request`'s
+    approvals — the request completing — else the change's live request's.
 
     Called when the PCR's ApprovalRequest reaches its approved state.
     Transitions SUBMITTED → APPROVED and triggers PCO creation
@@ -263,6 +267,17 @@ def approve_pcr(
     empty = empty_change_refusal(pcr)
     if empty:
         raise NothingToApprove(empty)
+    if two_person_applies(pcr.tenant, mode):
+        if approval_request is None:
+            from django.contrib.contenttypes.models import ContentType
+            approval_request = (ApprovalRequest.objects  # tenant-safe: .objects auto-scopes
+                                .filter(content_type=ContentType.objects.get_for_model(ProcessChangeRequest),
+                                        object_id=str(pcr.pk), archived=False,
+                                        status__in=('PENDING', 'APPROVED'))
+                                .order_by('-created_at').first())
+        refusal = two_person_refusal(pcr, approval_request, user, mode=mode)
+        if refusal:
+            raise ValueError(refusal)
 
     with transaction.atomic():
         pcr.status = ProcessChangeRequest.Status.APPROVED
@@ -547,12 +562,18 @@ def author_pco(
             f"Cannot author PCO with status {pco.status}. Must be DRAFT."
         )
 
+    # What actually changed: a save that moves nothing withdraws nothing — the form sends
+    # the plan every time, and an identical re-save withdrew every approval with a false
+    # "edited its implementation plan" on the record (change-control round 7, 2).
+    plan_changed = (implementation_plan is not None
+                    and implementation_plan.strip() != (pco.implementation_plan or '').strip())
+    date_changed = effective_date is not None and effective_date != pco.effective_date
     update_fields = ['updated_at']
-    if implementation_plan is not None:
+    if plan_changed:
         pco.implementation_plan = implementation_plan
         pco.authored_by = user
         update_fields += ['implementation_plan', 'authored_by']
-    if effective_date is not None:
+    if date_changed:
         pco.effective_date = effective_date
         update_fields.append('effective_date')
 
@@ -560,12 +581,28 @@ def author_pco(
     # The plan is what the order's approval covers too: edited while its approval is
     # pending or given, the approvals are withdrawn (REGULATED; change-control round 5, 1)
     # — draft or no draft: an extension order has none (round 6, 3).
-    if implementation_plan is not None or effective_date is not None:
+    if plan_changed or date_changed:
         from Tracker.services.change_control.draft_refresh import refresh_order
-        what = " and ".join(w for w, v in (("its implementation plan", implementation_plan),
-                                           ("its effective date", effective_date)) if v is not None)
+        what = " and ".join(w for w, v in (("its implementation plan", plan_changed),
+                                           ("its effective date", date_changed)) if v)
         refresh_order(pco, user=user, plan_edited=what)
     return pco
+
+
+def snapshot_order_approval(pco) -> list:
+    """Record what the order's approval covers — the one home (change-control round 7, 1):
+    its draft's diff (approved_diff) and its plan (approved_plan), the two things
+    implement_pco checks. Sent for approval (approve_pco) and asked again after an edit
+    (draft_refresh.refresh_order) both take it here, so the snapshot and the check can't
+    diverge: re-asked, the plan wasn't re-snapshotted and the re-approved order was refused
+    at implementation. Sets the fields; returns their names for the caller's save."""
+    fields = ['approved_plan']
+    if pco.draft_process_version_id is not None:
+        from Tracker.services.change_control.diff import compute_process_diff
+        pco.approved_diff = compute_process_diff(pco.request.target_process, pco.draft_process_version)
+        fields.append('approved_diff')
+    pco.approved_plan = order_plan(pco)
+    return fields
 
 
 def order_plan(pco) -> dict:
@@ -650,12 +687,8 @@ def approve_pco(
 
     # What this approval covers: the draft as it stands now (approved_diff). A later edit
     # that moves it withdraws the approvals (draft_refresh.refresh_change_order).
-    if pco.draft_process_version_id is not None:
-        from Tracker.services.change_control.diff import compute_process_diff
-        pco.approved_diff = compute_process_diff(pco.request.target_process, pco.draft_process_version)
-    # And its plan, draft or not (approved_plan; round 6, 3).
-    pco.approved_plan = order_plan(pco)
-    pco.save(update_fields=['approved_diff', 'approved_plan', 'updated_at'])
+    # And its plan, draft or not (snapshot_order_approval, the one home; round 7, 1).
+    pco.save(update_fields=snapshot_order_approval(pco) + ['updated_at'])
     return ApprovalRequest.create_from_template(
         content_object=pco,
         template=template,
@@ -672,29 +705,47 @@ def pco_author_id(pco: ProcessChangeOrder):
     return pco.authored_by_id or pcr.submitted_by_id or pcr.created_by_id
 
 
-def two_person_refusal(pco: ProcessChangeOrder, approval_request=None, user=None) -> str | None:
-    """The two-person rule for a change order (user ruling 2026-12-16): its author may be
-    an approver, but it is approved only if at least one approval comes from someone else,
-    whatever the signing order. Replaces the final-approver check, which refused an order
-    the author happened to sign first and passed one only the author had signed last.
-    ``approval_request``: the order's request (its APPROVED answers count); without one,
-    the one approving ``user``.
+# The approvals the two-person rule governs in REGULATED mode: a change's request and its
+# order (user rulings 2026-12-16, order; 2026-12-17, request). The one list both
+# two_person_refusal and the approval service (approval._two_person_governs) read.
+TWO_PERSON_APPROVAL_TYPES = ('PCR_APPROVAL', 'PCO_APPROVAL')
 
-    REGULATED mode only: in SIMPLIFIED the author may approve their own order alone, as
-    with a simplified PCR (user ruling 2026-12-16)."""
+
+def two_person_applies(tenant, mode: str | None = None) -> bool:
+    """The two-person rule is in force: REGULATED mode (`mode`, else the tenant's). In
+    SIMPLIFIED the author may approve their own change alone."""
+    return (mode or resolve_change_control_mode(tenant)) == ChangeControlMode.REGULATED
+
+
+def _change_author_id(obj):
+    if isinstance(obj, ProcessChangeOrder):
+        return pco_author_id(obj)
+    return obj.submitted_by_id or obj.created_by_id
+
+
+def two_person_refusal(obj, approval_request=None, user=None, *, mode: str | None = None) -> str | None:
+    """The two-person rule for a change's request or order (user rulings 2026-12-16 and
+    2026-12-17): its author may be an approver, but it is approved only if at least one
+    approval comes from someone else, whatever the signing order. Replaces the
+    final-approver check, which refused an order the author happened to sign first and
+    passed one only the author had signed last. Approvers: ``approval_request``'s APPROVED
+    answers, and the one approving (``user``) — the author never counts, so adding the
+    actor can't pass an author-only approval.
+
+    REGULATED mode only (two_person_applies)."""
     from Tracker.models import ApprovalDecision
-    if resolve_change_control_mode(pco.tenant) != ChangeControlMode.REGULATED:
+    if not two_person_applies(obj.tenant, mode):
         return None
-    author = pco_author_id(pco)
+    author = _change_author_id(obj)
     if author is None:
         return None
+    approvers = {getattr(user, 'id', None)} - {None}
     if approval_request is not None:
-        approvers = set(approval_request.responses.filter(decision=ApprovalDecision.APPROVED)
-                        .values_list('approver_id', flat=True))
-    else:
-        approvers = {getattr(user, 'id', None)} - {None}
+        approvers |= set(approval_request.responses.filter(decision=ApprovalDecision.APPROVED)
+                         .values_list('approver_id', flat=True))
     if not approvers - {author}:
-        return ("Two-person rule: the order needs an approval from someone other than its "
+        what = "order" if isinstance(obj, ProcessChangeOrder) else "change"
+        return (f"Two-person rule: the {what} needs an approval from someone other than its "
                 "author.")
     return None
 
@@ -782,6 +833,10 @@ def implement_pco(
 
     if pco.draft_process_version_id is None:
         raise ValueError("PCO has no linked draft_process_version to implement.")
+    from Tracker.services.change_control.temporary import ended_before_implement
+    ended = ended_before_implement(pcr)   # user ruling 2026-12-17
+    if ended:
+        raise ValueError(ended)
     empty = emptied_order_refusal(pco, doing='implement')   # emptied since (round 6, 7)
     if empty:
         raise ValueError(empty)
@@ -1027,6 +1082,15 @@ def create_pcn_from_implemented_pco(
     return pcn
 
 
+def _approved_order(pco, user) -> bool:
+    """`user` gave an APPROVED answer on any of the order's approval requests."""
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import ApprovalResponse
+    return ApprovalResponse.objects.filter(  # tenant-safe: .objects auto-scopes
+        approval_request__content_type=ContentType.objects.get_for_model(ProcessChangeOrder),
+        approval_request__object_id=str(pco.id), approver=user, decision='APPROVED').exists()
+
+
 def release_pcn(
     pcn: ProcessChangeNotice,
     *,
@@ -1045,9 +1109,12 @@ def release_pcn(
             f"Cannot release PCN with status {pcn.status}. Must be DRAFT."
         )
 
-    if user is not None and pcn.order.approved_by_id == getattr(user, 'id', None):
+    # Anyone who approved the order — under the two-person rule there are two, and
+    # approved_by names only the latest (change-control round 7, 3).
+    if user is not None and (pcn.order.approved_by_id == getattr(user, 'id', None)
+                             or _approved_order(pcn.order, user)):
         raise ValueError(
-            "Separation of duties: the PCN releaser cannot be the same user "
+            "Separation of duties: the PCN releaser cannot be someone "
             "who approved the upstream PCO."
         )
 

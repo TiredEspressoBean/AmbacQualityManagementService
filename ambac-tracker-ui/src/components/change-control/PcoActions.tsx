@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Hammer, Ban, FileEdit } from "lucide-react";
+import { CheckCircle2, Hammer, Ban, FileEdit, CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -21,6 +22,7 @@ import {
     useImplementPco,
     useCancelPco,
     useSubmitPcoForApproval,
+    useNewVersionPco,
     PcrOutOfDateError,
     type MigrationDisposition,
 } from "@/hooks/useChangeControlActions";
@@ -41,15 +43,20 @@ type Props = {
     extension?: boolean;
     /** The PCR this order carries out — brought up to date when the routing moved on. */
     pcrId?: string | null;
+    /** Why Implement would refuse: a temporary change whose end date has passed. */
+    ended?: string | null;
 };
 
-export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, temporary, extension, pcrId }: Props) {
+export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, temporary, extension, pcrId, ended }: Props) {
     const [authorOpen, setAuthorOpen] = useState(false);
     const [implementOpen, setImplementOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
     const [outOfDate, setOutOfDate] = useState<string | null>(null);
+    const [newVersionOpen, setNewVersionOpen] = useState(false);
+    const navigate = useNavigate();
 
     const author = useAuthorPco();
+    const newVersion = useNewVersionPco();
     const markApproved = useMarkPcoApproved();
     const implement = useImplementPco();
     const cancel = useCancelPco();
@@ -63,6 +70,8 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
     const canMarkApproved = canChange && (status === "DRAFT" || status === "UNDER_APPROVAL");
     const canImplement = canChange && status === "APPROVED";
     const canCancel = canChange && (status === "DRAFT" || status === "UNDER_APPROVAL" || status === "APPROVED");
+    // Set only on an unimplemented temporary change whose end date has passed.
+    const canNewVersion = canChange && has("add_processchangerequest") && !!ended;
 
     // REGULATED mode: the PCO needs its own signature cycle. "Submit
     // for signatures" creates the ApprovalRequest; "Mark approved" is
@@ -130,8 +139,22 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                 </Button>
             )}
             {canImplement && (
-                <Button aria-haspopup="dialog" size="sm" onClick={() => setImplementOpen(true)}>
+                <Button
+                    aria-haspopup="dialog"
+                    size="sm"
+                    onClick={() => setImplementOpen(true)}
+                    disabled={!!ended}
+                    title={ended ?? undefined}
+                >
                     <Hammer className="h-4 w-4 mr-2" /> Implement
+                </Button>
+            )}
+            {canImplement && ended && (
+                <p className="basis-full text-sm text-destructive">{ended}</p>
+            )}
+            {canNewVersion && (
+                <Button aria-haspopup="dialog" size="sm" variant="outline" onClick={() => setNewVersionOpen(true)}>
+                    <CalendarPlus className="h-4 w-4 mr-2" /> New version with a new end date
                 </Button>
             )}
             {canCancel && (
@@ -139,6 +162,24 @@ export function PcoActions({ pcoId, status, implementationPlan, effectiveDate, t
                     <Ban className="h-4 w-4 mr-2" /> Cancel
                 </Button>
             )}
+
+            <NewVersionDialog
+                open={newVersionOpen}
+                onOpenChange={setNewVersionOpen}
+                pending={newVersion.isPending}
+                onSubmit={async (until, reason) => {
+                    try {
+                        const created = await newVersion.mutateAsync({ id: pcoId, temporary_until: until, reason });
+                        toast.success("New version made", {
+                            description: "It's a draft: submit it for approval.",
+                        });
+                        setNewVersionOpen(false);
+                        navigate({ to: `/quality/change-control/pcrs/${created.id}` });
+                    } catch (e) {
+                        toast.error("New version failed", { description: e instanceof Error ? e.message : undefined });
+                    }
+                }}
+            />
 
             <AuthorPlanDialog
                 open={authorOpen}
@@ -261,6 +302,54 @@ function AuthorPlanDialog({
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>Cancel</Button>
                     <Button disabled={pending} onClick={() => onSubmit(plan, effective)}>
                         {pending ? "Saving…" : "Save plan"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function NewVersionDialog({
+    open, onOpenChange, pending, onSubmit,
+}: {
+    open: boolean;
+    onOpenChange: (o: boolean) => void;
+    pending: boolean;
+    onSubmit: (until: string, reason: string) => void;
+}) {
+    const [until, setUntil] = useState("");
+    const [reason, setReason] = useState("");
+    useEffect(() => {
+        if (open) {
+            setUntil("");
+            setReason("");
+        }
+    }, [open]);
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>New version with a new end date</DialogTitle>
+                    <DialogDescription>
+                        This order ends and the change gets a new version with the same proposal and
+                        the date you choose. The new version is a draft: submit it, and it's approved
+                        again before it can be implemented.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 py-2">
+                    <div>
+                        <Label htmlFor="pco-new-until">New end date</Label>
+                        <Input id="pco-new-until" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+                    </div>
+                    <div>
+                        <Label htmlFor="pco-new-reason">Reason</Label>
+                        <Textarea id="pco-new-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional: why it needs longer" />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>Cancel</Button>
+                    <Button disabled={pending || !until} onClick={() => onSubmit(until, reason)}>
+                        {pending ? "Making…" : "Make new version"}
                     </Button>
                 </DialogFooter>
             </DialogContent>

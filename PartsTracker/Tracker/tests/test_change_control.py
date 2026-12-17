@@ -136,6 +136,15 @@ def _make_pcn_template(tenant):
     )
 
 
+def _pcr_reviewer(tenant):
+    """Someone besides the PCR's author, to approve it in REGULATED mode — the two-person
+    rule (user ruling 2026-12-17) refuses an author-only approval."""
+    from Tracker.models import User
+    user, _ = User.objects.get_or_create(username=f'pcr-reviewer-{tenant.pk}',
+                                         defaults={'tenant': tenant})
+    return user
+
+
 def _make_pcr(tenant, user, target_process, *, title='Tighten Step 4 tolerance'):
     return ProcessChangeRequest.objects.create(
         tenant=tenant,
@@ -365,7 +374,7 @@ class PcrLifecycleTestCase(TenantTestCase):
         _make_pco_template(self.tenant_a)
         submit_pcr(self.pcr, user=self.user_a)
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         self.assertEqual(pco.status, ProcessChangeOrder.Status.DRAFT)
 
@@ -817,7 +826,7 @@ class PcoLifecycleTestCase(TenantTestCase):
 
     def test_author_pco_updates_fields(self):
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         from datetime import date
         author_pco(
@@ -839,7 +848,7 @@ class PcoLifecycleTestCase(TenantTestCase):
 
     def test_approve_pco_requires_implementation_plan(self):
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         pco.implementation_plan = ''
         pco.save(update_fields=['implementation_plan'])
@@ -852,7 +861,7 @@ class PcoLifecycleTestCase(TenantTestCase):
         Tenant.objects.filter(pk=self.tenant_a.pk).update(
             change_control_mode=Tenant.ChangeControlMode.REGULATED)
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         pco.tenant.refresh_from_db()
         # user_a created the PCO; their approval alone doesn't approve it.
@@ -862,7 +871,7 @@ class PcoLifecycleTestCase(TenantTestCase):
 
     def test_mark_pco_approved_different_user_succeeds(self):
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         # Make user_b a member of tenant_a so they can sign in this tenant.
         self.user_b.tenant = self.tenant_a
@@ -1039,7 +1048,7 @@ class PcnLifecycleTestCase(TenantTestCase):
         self.user_b.save(update_fields=['tenant'])
 
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         mark_pco_approved(pco, user=self.user_b)
         pcn = implement_pco(
@@ -1055,7 +1064,7 @@ class PcnLifecycleTestCase(TenantTestCase):
         self.user_b.save(update_fields=['tenant'])
 
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         mark_pco_approved(pco, user=self.user_b)
         pcn = implement_pco(
@@ -1074,7 +1083,7 @@ class PcnLifecycleTestCase(TenantTestCase):
         self.user_b.save(update_fields=['tenant'])
 
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         mark_pco_approved(pco, user=self.user_b)
         pcn = implement_pco(
@@ -1120,7 +1129,7 @@ class PcnLifecycleTestCase(TenantTestCase):
 
     def test_close_pcn_rejects_non_released(self):
         pco = approve_pcr(
-            self.pcr, user=self.user_a, mode=ChangeControlMode.REGULATED,
+            self.pcr, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED,
         )
         # Need user_b as approver
         self.user_b.tenant = self.tenant_a

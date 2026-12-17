@@ -482,6 +482,7 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
         POST /api/process-change-orders/{id}/cancel/    {reason?}
+        POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
     """
 
     queryset = ProcessChangeOrder.unscoped.all().select_related(
@@ -502,6 +503,8 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         'mark_approved': ['change_processchangeorder'],
         'implement': ['change_processchangeorder'],
         'cancel': ['change_processchangeorder'],
+        # Ends this order and raises a new version of its request: both halves.
+        'new_version': ['change_processchangeorder', 'add_processchangerequest'],
         'affected_workorders': ['view_processchangeorder'],
     }
 
@@ -510,7 +513,8 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     # let the declared `action_permissions` (change_processchangeorder) be the sole
     # gate. Without this, a user with change_ but not add_ sees the lifecycle
     # buttons (FE gates on change_) yet gets a 403 from the action.
-    crud_exempt_actions = {'author', 'approve', 'mark_approved', 'implement', 'cancel'}
+    crud_exempt_actions = {'author', 'approve', 'mark_approved', 'implement', 'cancel',
+                           'new_version'}
 
     # PCOs are created indirectly via PCR approval. POST/PUT/DELETE on
     # the collection or individual rows are blocked; only PATCH (limited
@@ -769,6 +773,32 @@ class ProcessChangeOrderViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return _bad_request(exc)
         pco.refresh_from_db()
         return Response(self.get_serializer(pco).data)
+
+    @extend_schema(
+        request=inline_serializer(name='PcoNewVersionInput', fields={
+            'temporary_until': serializers.DateField(),
+            'reason': serializers.CharField(required=False, allow_blank=True),
+        }),
+        responses={201: ProcessChangeRequestSerializer, 400: OpenApiTypes.OBJECT},
+        description="A temporary change whose end date passed before it was implemented: "
+                    "end this order and make a new version of its change request with a new "
+                    "end date. The new version is a DRAFT; submit and approve it again.",
+    )
+    @action(detail=True, methods=['post'], url_path='new-version')
+    def new_version(self, request, pk=None):
+        from Tracker.services.change_control.temporary import new_version_with_end_date
+        pco = self.get_object()
+        try:
+            until = serializers.DateField().to_internal_value(request.data.get('temporary_until'))
+        except serializers.ValidationError:
+            return Response({'detail': 'temporary_until must be a date.'}, status=400)
+        try:
+            new = new_version_with_end_date(pco.request, user=request.user, temporary_until=until,
+                                            reason=request.data.get('reason', '') or '')
+        except ValueError as exc:
+            return _bad_request(exc)
+        return Response(ProcessChangeRequestSerializer(new, context=self.get_serializer_context()).data,
+                        status=status.HTTP_201_CREATED)
 
 
 # ---------------------------------------------------------------------------

@@ -288,6 +288,8 @@ def assignable_approvers(request: ApprovalRequest, users) -> list:
     template = request.get_template()
     if template is not None and template.allow_self_approval:
         return staff
+    if _two_person_governs(request):
+        return staff   # the author signs as one of two (round 7, 7)
     others = [u for u in staff if u.pk != requester]
     if request.approval_type in SOLE_APPROVER_SELF_APPROVAL_TYPES and not others:
         return staff
@@ -555,7 +557,7 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
                 # must stay DRAFT awaiting its own author/approve
                 # cycle, not auto-approve.
                 approve_pcr(
-                    obj, user=approver,
+                    obj, user=approver, approval_request=request,
                     mode=resolve_change_control_mode(obj.tenant),
                 )
             except PcrOutOfDate:
@@ -576,7 +578,10 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
             except ValueError as exc:
                 # Still under review: a real refusal (an empty change — round 4, 6). The
                 # answer that completed the request is refused with the reason, rather
-                # than the request reading APPROVED over a change that wasn't.
+                # than the request reading APPROVED over a change that wasn't. Judged on
+                # the row as stored: approve_pcr sets APPROVED in memory before the call
+                # that failed, which read as a replay (change-control round 7, 5).
+                obj.refresh_from_db(fields=['status'])
                 if obj.status in (obj.Status.SUBMITTED, obj.Status.UNDER_REVIEW):
                     raise ValidationError(str(exc)) from exc
                 # Otherwise a replay over a change that already moved on (the
@@ -599,7 +604,9 @@ def apply_approval_decision_to_content_object(request: ApprovalRequest, status):
             except ValueError as exc:
                 # The order still DRAFT is a real refusal (separation of duties, its
                 # request not approved): say so, rather than leave the request APPROVED
-                # over a draft order (change-control round 4, 7).
+                # over a draft order (change-control round 4, 7). Judged on the row as
+                # stored, as the PCR branch is (round 7, 5's sibling).
+                obj.refresh_from_db(fields=['status'])
                 if obj.status == obj.Status.DRAFT:
                     raise ValidationError(str(exc)) from exc
                 logger.exception(
@@ -695,14 +702,29 @@ def other_eligible_approvers(approval_request: ApprovalRequest, approver):
             .exclude(pk=approver.pk).distinct())
 
 
+def _two_person_governs(approval_request) -> bool:
+    """A change's request or order approval in REGULATED mode: the two-person rule decides
+    it (process_change.two_person_refusal, at completion) — the author may sign as one of
+    the two, whatever the template's self-approval flag says (user rulings 2026-12-16 and
+    2026-12-17; change-control round 7, 7 and 9)."""
+    from Tracker.services.change_control.process_change import (
+        TWO_PERSON_APPROVAL_TYPES, two_person_applies,
+    )
+    return (approval_request.approval_type in TWO_PERSON_APPROVAL_TYPES
+            and two_person_applies(approval_request.tenant))
+
+
 def self_approval_permitted(approval_request: ApprovalRequest, approver) -> bool:
     """Whether the requester may decide their own request (always with a justification).
 
-    The template's allow_self_approval permits it outright. A CAPA plan's approval
-    also permits it when nobody else can approve — otherwise a QA Manager in a shop
-    with no second approver could never get her own CAPA past the plan gate."""
+    The template's allow_self_approval permits it outright, as does the two-person rule
+    on a REGULATED change order (_two_person_governs). A CAPA plan's approval also
+    permits it when nobody else can approve — otherwise a QA Manager in a shop with no
+    second approver could never get her own CAPA past the plan gate."""
     template = approval_request.get_template()
     if template and template.allow_self_approval:
+        return True
+    if _two_person_governs(approval_request):
         return True
     # Accepting a lot on an unfinished sample: someone holding that authority approves
     # their own request in one step (user decision 2026-11-10, N14).
@@ -834,28 +856,40 @@ def submit_approval_response(
         ip_address=ip_address,
         self_approved=is_self_approval,
     )
-    if existing is not None:
-        # Answering again after withdrawing: the same row (one response per approver),
-        # the withdrawn answer kept in its RecordEdit and the audit log — and the new
-        # answer, with the comment it replaces, kept beside it.
-        from Tracker.models import RecordEdit
-        RecordEdit.objects.create(
-            tenant=existing.tenant, content_type=ContentType.objects.get_for_model(ApprovalResponse),
-            object_id=existing.id, field_name='decision', old_value=ApprovalDecision.WITHDRAWN,
-            new_value=decision,
-            reason=(f"Answered again (earlier comment: {existing.comments})" if existing.comments
-                    else "Answered again"),
-            edited_by=approver)
-        for k, v in fields.items():
-            setattr(existing, k, v)
-        existing.decision_date = decided_at or timezone.now()
-        existing.save()
-        response = existing
-    else:
-        when = decided_at or timezone.now()
-        response = ApprovalResponse.objects.create(
-            approval_request=approval_request, approver=approver,
-            decision_date=when, created_at=when, **fields)
+    with transaction.atomic():
+        if existing is not None:
+            # Answering again after withdrawing: the same row (one response per approver),
+            # the withdrawn answer kept in its RecordEdit and the audit log — and the new
+            # answer, with the comment it replaces, kept beside it.
+            from Tracker.models import RecordEdit
+            RecordEdit.objects.create(
+                tenant=existing.tenant, content_type=ContentType.objects.get_for_model(ApprovalResponse),
+                object_id=existing.id, field_name='decision', old_value=ApprovalDecision.WITHDRAWN,
+                new_value=decision,
+                reason=(f"Answered again (earlier comment: {existing.comments})" if existing.comments
+                        else "Answered again"),
+                edited_by=approver)
+            for k, v in fields.items():
+                setattr(existing, k, v)
+            existing.decision_date = decided_at or timezone.now()
+            existing.save()
+            response = existing
+        else:
+            when = decided_at or timezone.now()
+            response = ApprovalResponse.objects.create(
+                approval_request=approval_request, approver=approver,
+                decision_date=when, created_at=when, **fields)
+        # The two-person rule bites at signing (change-control round 7, 9 follow-up): an
+        # answer that would complete a change's request with no approval from anyone but
+        # its author is refused, the answer undone — refused only later, in the cascade,
+        # the request had read APPROVED over a change still under review.
+        if decision == ApprovalDecision.APPROVED and _two_person_governs(approval_request):
+            completing, _ = check_approval_status(approval_request)
+            if completing == Approval_Status_Type.APPROVED:
+                from Tracker.services.change_control.process_change import two_person_refusal
+                refusal = two_person_refusal(approval_request.content_object, approval_request)
+                if refusal:
+                    raise ValidationError(refusal)
 
     update_approval_status(approval_request)
     if (sequential and decision == ApprovalDecision.APPROVED

@@ -235,6 +235,17 @@ class ProcessChangeOrderSerializer(SecureModelMixin):
     def get_request_is_extension(self, obj):
         return obj.request.extends_request_id is not None
 
+    # Why Implement would refuse a temporary change whose end date has passed, or null —
+    # the page shows it before the button is clicked (user ruling 2026-12-17).
+    temporary_ended = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_temporary_ended(self, obj):
+        if obj.status not in (ProcessChangeOrder.Status.DRAFT, ProcessChangeOrder.Status.APPROVED):
+            return None
+        from Tracker.services.change_control.temporary import ended_before_implement
+        return ended_before_implement(obj.request)
+
     target_process_name = serializers.CharField(
         source='request.target_process.name',
         read_only=True,
@@ -276,6 +287,7 @@ class ProcessChangeOrderSerializer(SecureModelMixin):
             'request_is_temporary',
             'request_is_extension',
             'request_temporary_until',
+            'temporary_ended',
             'target_process_name',
             'draft_process_version_id',
             'implementation_plan',

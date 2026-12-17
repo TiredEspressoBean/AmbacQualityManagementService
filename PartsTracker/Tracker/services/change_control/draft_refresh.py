@@ -206,10 +206,11 @@ def refresh_order(pco, user=None, *, plan_edited: str = '') -> int:
                 live, actor,
                 f"{pco.artifact_number}: {who} edited {what} after this approval; it must be "
                 f"approved again on the order as it stands.")
-            fields = ['updated_at']
-            if new is not None:
-                pco.approved_diff = new
-                fields.append('approved_diff')
+            # Asked again on the order as it stands: everything implementation checks is
+            # re-snapshotted, the plan as well as the draft (snapshot_order_approval, the one
+            # home; round 7, 1) — the plan alone stayed stale and stranded the order.
+            from Tracker.services.change_control.process_change import snapshot_order_approval
+            fields = ['updated_at'] + snapshot_order_approval(pco)
             if pco.status == ProcessChangeOrder.Status.APPROVED:
                 # Approved, not yet implemented: back for a fresh round.
                 from Tracker.services.change_control.rebase import _retire_approvals

@@ -36,13 +36,21 @@ def setup_load():
 
 
 def released_owner(step):
-    """A process that isn't a draft and uses this step row, or None."""
-    from Tracker.models import ProcessStep, ProcessStatus
+    """A process that isn't a draft and uses this step row, or None — a retired (archived)
+    approved version counts while work orders still run on it (change-control round 7,
+    4): treated as unowned, a step those orders run on could be edited in place. A
+    deleted or abandoned draft is never an owner."""
+    from django.db.models import Exists, OuterRef, Q
+    from Tracker.models import ProcessStep, ProcessStatus, WorkOrder, WorkOrderStatus
     if step is None or not getattr(step, 'pk', None):
         return None
+    running = Exists(WorkOrder.objects.filter(  # tenant-safe: FK-correlated to a scoped process
+        process=OuterRef('process'), archived=False)
+        .exclude(workorder_status__in=(WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED)))
     link = (ProcessStep.objects  # tenant-safe: FK-correlated to a scoped step
-            .filter(step=step, process__archived=False)
+            .filter(step=step)
             .exclude(process__status=ProcessStatus.DRAFT)
+            .filter(Q(process__archived=False) | running)
             .select_related('process').first())
     return link.process if link is not None else None
 

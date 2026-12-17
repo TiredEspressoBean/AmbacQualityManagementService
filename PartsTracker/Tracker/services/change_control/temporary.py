@@ -65,6 +65,83 @@ def validate_temporary_request(pcr) -> None:
                 f"{pcr.extends_request.artifact_number} ends now.")
 
 
+def ended_before_implement(pcr) -> str | None:
+    """Why a temporary change can't be implemented because its end date has passed, or
+    None (user ruling 2026-12-17). In force through its end date, as `refusal` reads it:
+    implemented after, it would put work orders on a version already over. Its PCO page
+    shows the same answer before Implement is clicked."""
+    if not pcr.is_temporary or pcr.extends_request_id is not None or pcr.temporary_until is None:
+        return None
+    if pcr.temporary_until >= tenant_today(pcr.tenant_id):
+        return None
+    # Not "extend it": an extension needs the change in force, and an approved change's
+    # end date is locked — a new version of it is the way on (new_version_with_end_date).
+    return (f"Its end date ({pcr.temporary_until:%Y-%m-%d}) has passed — make a new version "
+            f"with a new end date, or cancel it.")
+
+
+def new_version_with_end_date(pcr, *, user, temporary_until, reason: str = ''):
+    """A temporary change approved but never implemented, its end date passed: a new
+    VERSION of the same change with a new end date (user ruling 2026-12-17). The proposal
+    is carried unchanged — the same draft (never implemented, so its content is what was
+    proposed), text and flags — and the new version starts in DRAFT for its author to
+    submit: full approval again, request then order, in either mode. The old version
+    ends CANCELLED, its order too, their approvals retired; the old version names the
+    new (superseded_by_request) and the version line shows both. The end date is never
+    edited in place on the locked request.
+
+    Raises:
+        ValueError: not an approved, unimplemented temporary change whose end date has
+            passed; or the new date isn't after today.
+    """
+    from django.contrib.contenttypes.models import ContentType
+    from django.db import transaction
+    from Tracker.models import ProcessChangeOrder, ProcessChangeRequest
+    from Tracker.services.change_control.rebase import _retire_approvals
+
+    # Only the head of the line takes a new version: the line stays linear, which is what
+    # ProcessChangeRequest.get_version_history walks.
+    successor = (ProcessChangeRequest.objects  # tenant-safe: .objects auto-scopes
+                 .filter(previous_version=pcr).values_list('version', flat=True).first())
+    if successor is not None:
+        raise ValueError(f"{pcr.artifact_number} already has version {successor}; make a new "
+                         f"version from that one.")
+    order = getattr(pcr, 'order', None)
+    not_implemented = (ProcessChangeOrder.Status.DRAFT, ProcessChangeOrder.Status.APPROVED)
+    if (pcr.status != ProcessChangeRequest.Status.APPROVED or order is None
+            or order.status not in not_implemented or not ended_before_implement(pcr)):
+        raise ValueError("Only an approved temporary change whose end date has passed, not yet "
+                         "implemented, takes a new version with a new end date.")
+    if temporary_until is None or temporary_until <= tenant_today(pcr.tenant_id):
+        raise ValueError("A temporary change must end after today.")
+    reason = (reason or '').strip()
+    why = (f"Its end date ({pcr.temporary_until:%Y-%m-%d}) passed; a new version ends "
+           f"{temporary_until:%Y-%m-%d}." + (f" {reason}" if reason else ""))
+
+    with transaction.atomic():
+        new = pcr.create_new_version(
+            user=user, change_description=why,
+            status=ProcessChangeRequest.Status.DRAFT, temporary_until=temporary_until,
+            submitted_at=None, submitted_by=None, rejected_reason='',
+            superseded_by_request_ct=None, superseded_by_request_id=None,
+            proposed_change_diff=None, affected_workorders_snapshot=[],
+            created_by=user)
+        # The old version ends — not through cancel_change, which archives the draft the
+        # new version carries.
+        pcr.status = ProcessChangeRequest.Status.CANCELLED
+        pcr.rejected_reason = f"Replaced by version {new.version}: {why}"
+        pcr.superseded_by_request_ct = ContentType.objects.get_for_model(ProcessChangeRequest)
+        pcr.superseded_by_request_id = new.pk
+        pcr.save(update_fields=['status', 'rejected_reason', 'superseded_by_request_ct',
+                                'superseded_by_request_id', 'updated_at'])
+        _retire_approvals(pcr)
+        order.status = ProcessChangeOrder.Status.CANCELLED
+        order.cancel_reason = f"Replaced by version {new.version} of {pcr.artifact_number}: {why}"
+        order.save(update_fields=['status', 'cancel_reason', 'updated_at'])
+        _retire_approvals(order)
+    return new
+
+
 def temporary_version_of(pcr):
     """The process version an implemented temporary PCR was drafted as, or None. See
     `temporary_versions_of` for every version it is in force on."""

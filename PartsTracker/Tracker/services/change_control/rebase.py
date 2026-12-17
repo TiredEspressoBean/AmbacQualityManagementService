@@ -40,54 +40,18 @@ def find_current_approved(baseline_process: Processes) -> Processes:
     that haven't been implemented yet — the baseline itself is still
     the live spec).
     """
-    visited: set = set()
-    queue: list = [baseline_process]
-    chain: list = []
-    while queue:
-        node = queue.pop(0)
-        if node.id in visited:
-            continue
-        visited.add(node.id)
-        chain.append(node)
-        # tenant-safe: anchored on previous_version=<in-tenant Process>.
-        # Walk THROUGH archived rows: approve_process archives a superseded APPROVED
-        # version, so stopping at archived rows ended the walk at the first one and,
-        # with two changes shipped while a third was open, returned a stale version
-        # (change-control hunt 2026-12-09, C1). Archived rows are never candidates
-        # (filtered below).
-        for successor in (
-            Processes.objects
-            .filter(previous_version=node)
-            .exclude(id__in=visited)
-        ):
-            queue.append(successor)
-        if len(visited) > 100:  # Defensive bound on tree exploration.
-            break
-
-    # A temporary change is APPROVED and not archived, but it is a deviation for named
-    # work orders, never the line's live spec — excluded outright rather than left to
-    # the is_current preference, or a later permanent PCR could build on it and make
-    # the deviation permanent.
-    # In force: approved OR deprecated (Processes.IN_FORCE_STATUSES, the rule version
-    # history reads) — a successor implemented then deprecated is still the line's last
-    # in-force version, so an older change can't silently drop its content (change-
-    # control round 5, 6).
-    approved = [
-        p for p in chain
-        if p.status in Processes.IN_FORCE_STATUSES and not p.archived
-        and not getattr(p, 'is_temporary', False)
-    ]
-    if not approved:
-        return baseline_process
-    # Prefer rows still marked `is_current_version=True`. In a healthy
-    # branched tree exactly one APPROVED node carries that flag once
-    # `approve_process` has flipped the predecessor; older APPROVED
-    # ancestors are no longer current. Fall through to latest-by-
-    # version only when no candidate carries the flag (legacy data
-    # from before the flip was wired up).
-    current = [p for p in approved if getattr(p, 'is_current_version', False)]
-    pool = current or approved
-    return max(pool, key=lambda p: p.version or 0)
+    # The line in force, read directly — SecureModel.get_version_history walks every
+    # version from the line's root (no cap) and takes its head by the in-force rule
+    # (Processes.VERSION_IN_FORCE: approved or deprecated; never a temporary change; the
+    # current-flagged one first). A capped walk fell back to the baseline when it hit
+    # its cap, and pcr_out_of_date then read "current" — the safe answer the other way
+    # round (change-control round 7, 6).
+    line = baseline_process.get_version_history()
+    head = line[-1] if line else baseline_process
+    if (head.status in Processes.IN_FORCE_STATUSES and not head.archived
+            and not getattr(head, 'is_temporary', False)):
+        return head
+    return baseline_process
 
 
 def pcr_out_of_date(pcr: ProcessChangeRequest) -> str | None:

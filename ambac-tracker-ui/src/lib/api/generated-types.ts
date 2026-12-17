@@ -20857,6 +20857,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         get: operations["api_process_change_orders_list"];
         put?: never;
@@ -20873,6 +20874,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         post: operations["api_process_change_orders_create"];
         delete?: never;
@@ -20901,6 +20903,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         get: operations["api_process_change_orders_retrieve"];
         /**
@@ -20916,6 +20919,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         put: operations["api_process_change_orders_update"];
         post?: never;
@@ -20932,6 +20936,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         delete: operations["api_process_change_orders_destroy"];
         options?: never;
@@ -20949,6 +20954,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         patch: operations["api_process_change_orders_partial_update"];
         trace?: never;
@@ -21019,6 +21025,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         post: operations["api_process_change_orders_author_create"];
         delete?: never;
@@ -21049,6 +21056,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         post: operations["api_process_change_orders_cancel_create"];
         delete?: never;
@@ -21079,6 +21087,7 @@ export interface paths {
          *         POST /api/process-change-orders/{id}/mark-approved/  (used post-signature collection)
          *         POST /api/process-change-orders/{id}/implement/ {migration_disposition, ...}
          *         POST /api/process-change-orders/{id}/cancel/    {reason?}
+         *         POST /api/process-change-orders/{id}/new-version/  {temporary_until, reason?}
          */
         post: operations["api_process_change_orders_implement_create"];
         delete?: never;
@@ -21101,6 +21110,23 @@ export interface paths {
          *     Enforces separation of duties (approver != PCO author).
          */
         post: operations["api_process_change_orders_mark_approved_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/process-change-orders/{id}/new-version/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A temporary change whose end date passed before it was implemented: end this order and make a new version of its change request with a new end date. The new version is a DRAFT; submit and approve it again. */
+        post: operations["api_process_change_orders_new_version_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -35290,6 +35316,11 @@ export interface components {
             pco: components["schemas"]["ProcessChangeOrder"];
             pcn: components["schemas"]["ProcessChangeNotice"];
         };
+        PcoNewVersionInputRequest: {
+            /** Format: date */
+            temporary_until: string;
+            reason?: string;
+        };
         PcrApproveResponse: {
             pcr: components["schemas"]["ProcessChangeRequest"];
             pco: components["schemas"]["ProcessChangeOrder"];
@@ -35663,6 +35694,7 @@ export interface components {
             readonly request_is_extension: boolean;
             /** Format: date */
             readonly request_temporary_until: string | null;
+            readonly temporary_ended: string | null;
             readonly target_process_name: string;
             /** Format: uuid */
             readonly draft_process_version_id: string | null;
@@ -80765,6 +80797,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessChangeOrder"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    api_process_change_orders_new_version_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Process Change Order. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PcoNewVersionInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PcoNewVersionInputRequest"];
+                "multipart/form-data": components["schemas"]["PcoNewVersionInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessChangeRequest"];
                 };
             };
             400: {

@@ -152,7 +152,9 @@ class DeviationReachTests(TenantTestCase):
                                           temporary_until=self.today + timedelta(days=60),
                                           justification='GR-2 spindle still on order')
         submit_pcr(ext, user=self.user_a)
-        ext_pco = approve_pcr(ext, user=self.user_a, mode=ChangeControlMode.REGULATED)
+        # The two-person rule (user ruling 2026-12-17): someone besides the author approves.
+        from Tracker.tests.test_change_control import _pcr_reviewer
+        ext_pco = approve_pcr(ext, user=_pcr_reviewer(self.tenant_a), mode=ChangeControlMode.REGULATED)
         self.assertIsNone(ext_pco.draft_process_version_id)
         ext_pco.implementation_plan = ext_pco.implementation_plan or 'Extend the dates.'
         ext_pco.save(update_fields=['implementation_plan'])

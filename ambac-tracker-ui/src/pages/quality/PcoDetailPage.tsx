@@ -14,6 +14,7 @@ type PcoRow = {
     request_is_temporary?: boolean;
     request_is_extension?: boolean;
     request_temporary_until?: string | null;
+    temporary_ended?: string | null;
     id: string;
     artifact_number?: string;
     status?: string;
@@ -106,6 +107,7 @@ export function PcoDetailPage() {
                                 temporary={pco.request_is_temporary}
                                 extension={pco.request_is_extension}
                                 pcrId={pco.request ?? null}
+                                ended={pco.temporary_ended}
                             />
                         </div>
                     </div>

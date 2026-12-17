@@ -169,6 +169,14 @@ LINKS = {
     'TrainingRequirement.process': MANAGED,
     'WorkOrder.process': MANAGED,
 
+    # --- ProcessChangeRequest (a new version of an ended temporary change) -------------
+    # Each version has its own round: the old order ends with the old version, an
+    # extension names the implemented change, a temporary version the PCR that put it in
+    # force (services/change_control/temporary.new_version_with_end_date).
+    'ProcessChangeOrder.request': STAYS,
+    'ProcessChangeRequest.extends_request': STAYS,
+    'Processes.temporary_change': STAYS,
+
     # --- QualityErrorsList (spec: the defect catalog) ----------------------------------
     'QualityReportDefect.error_type': STAYS,
     'QualityReports.errors': STAYS,

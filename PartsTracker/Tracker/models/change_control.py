@@ -334,7 +334,13 @@ class ProcessChangeRequest(BaseChangeRequest):
     Several open PCRs may target the same process at once: each forks its own
     draft (`propose`, allow_multiple_drafts), and conflicts between them are
     detected when one is approved, not prevented at creation (see Meta).
+
+    Versioned for one case: a temporary change approved but never implemented whose end
+    date passed takes a new version with a new end date — the same change, approved
+    again (user ruling 2026-12-17; temporary.new_version_with_end_date).
     """
+
+    _is_versioned = True
 
     class Status(models.TextChoices):
         DRAFT = 'DRAFT', 'Draft'
@@ -455,6 +461,31 @@ class ProcessChangeRequest(BaseChangeRequest):
 
     def __str__(self):
         return f"{self.artifact_number}: {self.title}"
+
+    def get_version_history(self):
+        """Every version of this change, oldest first, from any of them. A PCR's line is
+        linear — only its head takes a new version (new_version_with_end_date refuses
+        one with a successor) — so it is walked straight. The base walk's
+        `is_temporary=False` filter is about temporary process versions; on a PCR the
+        field means a temporary change, and it dropped every version of one."""
+        import logging
+        root, seen = self, {self.pk}
+        while root.previous_version_id and root.previous_version_id not in seen:
+            root = root.previous_version
+            seen.add(root.pk)
+        line, seen = [root], {root.pk}
+        while True:
+            children = list(type(self).all_tenants  # tenant-safe: keyed to this row's line
+                            .filter(previous_version_id=line[-1].pk).exclude(pk__in=seen)[:2])
+            if not children:
+                return line
+            if len(children) > 1:
+                logging.getLogger(__name__).error(
+                    "PCR %s has two successors of version %s; its line isn't linear.",
+                    self.artifact_number, line[-1].version)
+                return super().get_version_history()
+            line.append(children[0])
+            seen.add(children[0].pk)
 
     @property
     def is_open(self) -> bool:
