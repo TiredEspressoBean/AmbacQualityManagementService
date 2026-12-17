@@ -186,6 +186,19 @@ def _lock_and_validate_due(schedule_id) -> NotificationSchedule | None:
     return sched
 
 
+def forced_customer_id(*, customer_scoped: bool, scope_customer_id, personal: bool, owner) -> str | None:
+    """The customer a schedule may report on, whatever its params say, or None: a
+    customer-scoped schedule's customer, or a personal one's owner's own company — "my
+    orders" for a customer user (security hotfix 12/17: a customer_id the user sent was
+    kept, and a portal user had another company's orders emailed to them). The one rule
+    the serializer (which refuses a mismatch) and each fire (which overwrites) read."""
+    if customer_scoped and scope_customer_id:
+        return str(scope_customer_id)
+    if personal and owner is not None and getattr(owner, "parent_company_id", None):
+        return str(owner.parent_company_id)
+    return None
+
+
 def _render_and_deliver(
     sched: NotificationSchedule, *, fire_window_start: datetime, dispatch=None,
 ) -> list[str]:
@@ -194,14 +207,14 @@ def _render_and_deliver(
     command delivers inline, with no worker). Returns the ids of the rows written."""
     provider = get_provider(sched.provider_kind)
 
-    # Merge in the schedule's scope_customer for customer-scoped schedules
-    # so providers like CustomerActiveOrders don't need admins to type a UUID.
+    # The scope's customer, or the owner's own company — always, over anything stored
+    # (forced_customer_id).
     params: dict = dict(sched.provider_params or {})
-    if sched.is_customer_scoped and sched.scope_customer_id:
-        params.setdefault("customer_id", str(sched.scope_customer_id))
-    # A personal digest is of the owner's own company — "my orders" for a customer user.
-    if sched.is_personal and sched.owner_user_id and sched.owner_user.parent_company_id:
-        params.setdefault("customer_id", str(sched.owner_user.parent_company_id))
+    forced = forced_customer_id(
+        customer_scoped=sched.is_customer_scoped, scope_customer_id=sched.scope_customer_id,
+        personal=sched.is_personal, owner=sched.owner_user if sched.owner_user_id else None)
+    if forced is not None:
+        params["customer_id"] = forced
 
     try:
         validated_params = provider.validate_params(params, tenant=sched.tenant)

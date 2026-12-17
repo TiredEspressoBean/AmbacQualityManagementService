@@ -13039,7 +13039,7 @@ export type UserInvitation = {
   user: number;
   user_email: string;
   user_name: string | null;
-  invited_by?: (number | null) | undefined;
+  invited_by: number | null;
   invited_by_name: string | null;
   sent_at: string;
   expires_at: string;
@@ -29895,7 +29895,7 @@ const UserInvitation = z.object({
   user: z.number().int(),
   user_email: z.string().email(),
   user_name: z.string().nullable(),
-  invited_by: z.number().int().nullish(),
+  invited_by: z.number().int().nullable(),
   invited_by_name: z.string().nullable(),
   sent_at: z.string().datetime({ offset: true }),
   expires_at: z.string().datetime({ offset: true }),
@@ -29912,18 +29912,6 @@ const PaginatedUserInvitationList = z.object({
   previous: z.string().url().nullish(),
   results: z.array(UserInvitation),
 });
-const UserInvitationRequest = z.object({
-  user: z.number().int(),
-  invited_by: z.number().int().nullish(),
-  expires_at: z.string().datetime({ offset: true }),
-});
-const PatchedUserInvitationRequest = z
-  .object({
-    user: z.number().int(),
-    invited_by: z.number().int().nullable(),
-    expires_at: z.string().datetime({ offset: true }),
-  })
-  .partial();
 const AcceptInvitationInputRequest = z.object({
   token: z.string().min(1),
   password: z.string().min(1),
@@ -33244,8 +33232,6 @@ export const schemas = {
   UninvitedUsers,
   UserInvitation,
   PaginatedUserInvitationList,
-  UserInvitationRequest,
-  PatchedUserInvitationRequest,
   AcceptInvitationInputRequest,
   AcceptInvitationResponse,
   ResendInvitationInputRequest,
@@ -66421,13 +66407,6 @@ Provides endpoints for:
 - Accepting invitations (public)
 - Resending invitations (staff only)`,
     requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: UserInvitationRequest,
-      },
-    ],
     response: UserInvitation,
   },
   {
@@ -66465,11 +66444,6 @@ Provides endpoints for:
     requestFormat: "json",
     parameters: [
       {
-        name: "body",
-        type: "Body",
-        schema: UserInvitationRequest,
-      },
-      {
         name: "id",
         type: "Path",
         schema: z.number().int(),
@@ -66490,11 +66464,6 @@ Provides endpoints for:
 - Resending invitations (staff only)`,
     requestFormat: "json",
     parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: PatchedUserInvitationRequest,
-      },
       {
         name: "id",
         type: "Path",

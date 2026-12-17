@@ -43535,18 +43535,6 @@ paths:
         - Resending invitations (staff only)
       tags:
       - api
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -43606,18 +43594,6 @@ paths:
         required: true
       tags:
       - api
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/UserInvitationRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -43647,17 +43623,6 @@ paths:
         required: true
       tags:
       - api
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedUserInvitationRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedUserInvitationRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedUserInvitationRequest'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -78483,18 +78448,6 @@ components:
           type: string
           format: uuid
           writeOnly: true
-    PatchedUserInvitationRequest:
-      type: object
-      description: Serializer for user invitations
-      properties:
-        user:
-          type: integer
-        invited_by:
-          type: integer
-          nullable: true
-        expires_at:
-          type: string
-          format: date-time
     PatchedUserRequest:
       type: object
       description: Enhanced user serializer with company and permission info
@@ -93715,6 +93668,7 @@ components:
           readOnly: true
         user:
           type: integer
+          readOnly: true
         user_email:
           type: string
           format: email
@@ -93725,6 +93679,7 @@ components:
           readOnly: true
         invited_by:
           type: integer
+          readOnly: true
           nullable: true
         invited_by_name:
           type: string
@@ -93737,6 +93692,7 @@ components:
         expires_at:
           type: string
           format: date-time
+          readOnly: true
         accepted_at:
           type: string
           format: date-time
@@ -93767,6 +93723,7 @@ components:
       - expires_at
       - id
       - invitation_url
+      - invited_by
       - invited_by_name
       - is_expired
       - is_valid
@@ -93774,21 +93731,6 @@ components:
       - user
       - user_email
       - user_name
-    UserInvitationRequest:
-      type: object
-      description: Serializer for user invitations
-      properties:
-        user:
-          type: integer
-        invited_by:
-          type: integer
-          nullable: true
-        expires_at:
-          type: string
-          format: date-time
-      required:
-      - expires_at
-      - user
     UserRequest:
       type: object
       description: Enhanced user serializer with company and permission info

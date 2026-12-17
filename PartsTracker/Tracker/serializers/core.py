@@ -616,7 +616,11 @@ class UserInvitationSerializer(serializers.ModelSerializer):
             'sent_at', 'expires_at', 'accepted_at', 'is_expired', 'is_valid',
             'accepted_ip_address', 'accepted_user_agent', 'invitation_url'
         )
+        # Who it's for, who sent it and how long it lasts come from send / resend only:
+        # a PATCH re-pointed an invitation at another account or kept a link alive
+        # (security hotfix 12/17).
         read_only_fields = (
+            'user', 'invited_by', 'expires_at',
             'sent_at', 'accepted_at', 'is_expired', 'is_valid',
             'accepted_ip_address', 'accepted_user_agent', 'token'
         )

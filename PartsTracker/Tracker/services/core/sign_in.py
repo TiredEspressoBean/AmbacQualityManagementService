@@ -112,6 +112,23 @@ def _is_tenant_admin(user, tenant) -> bool:
     return tenant is not None and "Tenant Admin" in user.get_tenant_group_names(tenant)
 
 
+NOT_THIS_TENANT = "That person isn't a member of this organisation."
+
+
+def invitation_link_refusal(target, *, issuer, tenant) -> str | None:
+    """Why `issuer` may not have an invitation link for `target`, or None (security
+    hotfix 12/17): the link sets the account's password, so only for a member of the
+    request tenant — a user of another tenant was taken over by sending their id — and,
+    as for a reset link, a Tenant Admin's only by a Tenant Admin. The caller has
+    already checked `issuer` may invite (add_user)."""
+    from Tracker.services.core.tenant_membership import is_tenant_user
+    if tenant is None or not is_tenant_user(target, tenant):
+        return NOT_THIS_TENANT
+    if _is_tenant_admin(target, tenant) and not _is_tenant_admin(issuer, tenant):
+        return "Only a Tenant Admin can send an invitation for a Tenant Admin."
+    return None
+
+
 def reset_link_refusal(target, *, issuer, tenant) -> str | None:
     """Why `issuer` may not have a reset link for `target`, or None. The caller has
     already checked `issuer` may invite (add_user)."""

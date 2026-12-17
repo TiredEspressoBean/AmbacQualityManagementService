@@ -183,14 +183,17 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 is_staff=False,
                 user_type=User.UserType.PORTAL,
                 parent_company=order.company,
-                tenant=request.user.tenant,  # Assign to requesting user's tenant
+                # The request tenant (the order's), not the inviter's home tenant: a
+                # member working in another tenant put the portal user and its role in
+                # their own (security hotfix 12/17).
+                tenant=self.tenant,
             )
             user.set_unusable_password()  # the invitation sets it on accept
             user.save(update_fields=["password"])
             # Grant Customer role within tenant
-            if request.user.tenant:
+            if self.tenant:
                 add_user_to_tenant_group(
-                    user, 'Customer', tenant=request.user.tenant, granted_by=request.user
+                    user, 'Customer', tenant=self.tenant, granted_by=request.user
                 )
             user_created = True
 
@@ -201,6 +204,8 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         invitation_id = None
         if user_created or (not user.is_active) or (
                 user.last_login is None and not user.has_usable_password()):
+            # user-lookup-ok: keyed to the invitee; no link is returned, the email goes
+            # to their own address.
             pending = UserInvitation.objects.filter(
                 user=user,
                 accepted_at__isnull=True,
@@ -1959,7 +1964,7 @@ class OrdersViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataEx
         try:
             milestone = Milestone.objects.get(
                 id=milestone_id,
-                tenant=request.user.tenant,
+                tenant=self.tenant,   # the request tenant, not the home one (hotfix 12/17)
             )
         except Milestone.DoesNotExist:
             return Response(
@@ -2013,7 +2018,7 @@ class MilestoneTemplateViewSet(VersionHistoryMixin, TenantScopedMixin, viewsets.
         return qs.prefetch_related('milestones')
 
     def perform_create(self, serializer):
-        serializer.save(tenant=self.request.user.tenant)
+        serializer.save(tenant=self.tenant)   # the request tenant (hotfix 12/17)
 
     @extend_schema(
         description=(
@@ -2140,7 +2145,7 @@ class MilestoneViewSet(TenantScopedMixin, CSVImportMixin, DataExportMixin, views
         return qs.select_related('template')
 
     def perform_create(self, serializer):
-        serializer.save(tenant=self.request.user.tenant)
+        serializer.save(tenant=self.tenant)   # the request tenant (hotfix 12/17)
 
 
 # ===== WORK ORDER VIEWSETS =====

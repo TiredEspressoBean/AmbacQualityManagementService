@@ -538,21 +538,28 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         if not user_id:
             return Response({"detail": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            user_to_invite = User.objects.get(id=user_id)
-        except User.DoesNotExist:
+        # The target through this viewset's own (tenant-scoped) users, as reset-link does —
+        # a bare User lookup reached every tenant's accounts, and the link it returns sets
+        # the account's password (security hotfix 12/17).
+        user_to_invite = self.get_queryset().filter(id=user_id).first()
+        if user_to_invite is None:
             return Response({"detail": "User not found"}, status=status.HTTP_404_NOT_FOUND)
 
         # An invitation sets up an account; one already in use gets a reset link instead
         # (an invitation would set a new password on a working account).
-        from Tracker.services.core.sign_in import create_invitation, invitation_url, is_set_up
+        from Tracker.services.core.sign_in import (
+            create_invitation, invitation_link_refusal, invitation_url, is_set_up,
+        )
+        refusal = invitation_link_refusal(user_to_invite, issuer=request.user, tenant=self.tenant)
+        if refusal:
+            return Response({"detail": refusal}, status=status.HTTP_403_FORBIDDEN)
         if is_set_up(user_to_invite):
             return Response({"detail": "This account is already set up — create a reset link for it instead.",
                              "code": "already_set_up"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Check if user already has a pending invitation
-        existing_invitation = UserInvitation.objects.filter(user=user_to_invite, accepted_at__isnull=True,
-                                                            expires_at__gt=timezone.now()).first()
+        existing_invitation = UserInvitation.objects.filter(  # tenant-safe: keyed to a user of this tenant
+            user=user_to_invite, accepted_at__isnull=True, expires_at__gt=timezone.now()).first()
 
         if existing_invitation:
             # Return the live link so an admin can copy it instead of hitting a
@@ -1173,35 +1180,33 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         if not user:
             return UserInvitation.objects.none()
 
-        # Apply tenant scoping first (uses self.tenant from middleware)
-        qs = super().get_queryset().select_related('user', 'invited_by')
+        # UserInvitation has no tenant of its own: it belongs to its user's tenant. Only
+        # the request tenant's users' invitations — staff included — never every tenant's
+        # (security hotfix 12/17: any staff user listed, edited and deleted them all).
+        from Tracker.services.core.tenant_membership import tenant_user_q
+        request_tenant = self.tenant
+        qs = (UserInvitation.objects.select_related('user', 'invited_by')
+              .filter(tenant_user_q(request_tenant, 'user__')))
 
-        # Platform staff see all (already tenant-filtered by super() if request tenant set)
         if user.is_staff or user.is_superuser:
             return qs
 
-        # Check if internal tenant user (using request tenant context)
-        request_tenant = self.tenant
-        tenant_for_groups = request_tenant or user.tenant
-
         user_group_names = set()
-        if tenant_for_groups and hasattr(user, 'get_tenant_group_names'):
-            user_group_names = user.get_tenant_group_names(tenant_for_groups)
-
+        if request_tenant and hasattr(user, 'get_tenant_group_names'):
+            user_group_names = user.get_tenant_group_names(request_tenant)
         is_customer_only = user_group_names and user_group_names <= {'Customer', 'Customers'}
-
-        # Tenant users who aren't Customer-only can see invitations
-        if (request_tenant or user.tenant) and not is_customer_only:
-            return qs
-        return qs.none()
+        return qs.none() if is_customer_only else qs
 
     def get_permissions(self):
-        """Allow unauthenticated access to validate and accept actions"""
-        from rest_framework.permissions import AllowAny, IsAuthenticated
+        """Unauthenticated access for the two token actions (the signup page); every
+        other action the full stack — tenant access and the model permissions
+        (add/change/delete_userinvitation). It returned IsAuthenticated alone, so none
+        of them was ever checked (security hotfix 12/17)."""
+        from rest_framework.permissions import AllowAny
 
         if self.action in ['validate_token', 'accept_invitation']:
             return [AllowAny()]
-        return [IsAuthenticated()]
+        return super().get_permissions()
 
     @extend_schema(request=inline_serializer(name="ValidateTokenInput", fields={"token": serializers.CharField()}),
                    responses={200: inline_serializer(name="ValidateTokenResponse",
@@ -1348,11 +1353,17 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         if not invitation_id and not user_id:
             return Response({"detail": "invitation_id or user_id is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        invitations = UserInvitation.objects.select_related('user')
+        # Only this tenant's (get_queryset) — the unscoped lookup let any tenant resend
+        # another's and take the link (security hotfix 12/17).
+        invitations = self.get_queryset()
         invitation = (invitations.filter(id=invitation_id).first() if invitation_id
                       else invitations.filter(user_id=user_id).order_by('-sent_at').first())
         if invitation is None:
             return Response({"detail": "Invitation not found"}, status=status.HTTP_404_NOT_FOUND)
+        from Tracker.services.core.sign_in import invitation_link_refusal
+        refusal = invitation_link_refusal(invitation.user, issuer=request.user, tenant=self.tenant)
+        if refusal:
+            return Response({"detail": refusal}, status=status.HTTP_403_FORBIDDEN)
         try:
             days = link_days(request.data.get('valid_days'))
         except ValueError as e:

@@ -35155,13 +35155,6 @@ export interface components {
             /** Format: uuid */
             parent_company_id?: string;
         };
-        /** @description Serializer for user invitations */
-        PatchedUserInvitationRequest: {
-            user?: number;
-            invited_by?: number | null;
-            /** Format: date-time */
-            expires_at?: string;
-        };
         /** @description Enhanced user serializer with company and permission info */
         PatchedUserRequest: {
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
@@ -42565,16 +42558,16 @@ export interface components {
         /** @description Serializer for user invitations */
         UserInvitation: {
             readonly id: number;
-            user: number;
+            readonly user: number;
             /** Format: email */
             readonly user_email: string;
             readonly user_name: string | null;
-            invited_by?: number | null;
+            readonly invited_by: number | null;
             readonly invited_by_name: string | null;
             /** Format: date-time */
             readonly sent_at: string;
             /** Format: date-time */
-            expires_at: string;
+            readonly expires_at: string;
             /** Format: date-time */
             readonly accepted_at: string | null;
             readonly is_expired: boolean;
@@ -42582,13 +42575,6 @@ export interface components {
             readonly accepted_ip_address: string | null;
             readonly accepted_user_agent: string | null;
             readonly invitation_url: string | null;
-        };
-        /** @description Serializer for user invitations */
-        UserInvitationRequest: {
-            user: number;
-            invited_by?: number | null;
-            /** Format: date-time */
-            expires_at: string;
         };
         /** @description Enhanced user serializer with company and permission info */
         UserRequest: {
@@ -75344,13 +75330,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserInvitationRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["UserInvitationRequest"];
-                "multipart/form-data": components["schemas"]["UserInvitationRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {
@@ -75394,13 +75374,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserInvitationRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["UserInvitationRequest"];
-                "multipart/form-data": components["schemas"]["UserInvitationRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
@@ -75443,13 +75417,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedUserInvitationRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedUserInvitationRequest"];
-                "multipart/form-data": components["schemas"]["PatchedUserInvitationRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

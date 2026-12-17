@@ -1432,6 +1432,8 @@ def process_import_task(self, rows: List[Dict[str, Any]], model_name: str, mode:
     # No request in a worker: the context carries who is importing, which is what the
     # serializers' scoping reads.
     from types import SimpleNamespace
+    if user is not None and tenant is not None:
+        user._current_tenant = tenant   # judged in this tenant, not the home one (hotfix 12/17)
     api_context = {'request': SimpleNamespace(user=user, tenant=tenant, query_params={},
                                               method='POST', data={})}
 
@@ -1524,6 +1526,9 @@ def run_master_workbook_task(self, rows_by_sheet: Dict[str, List[Dict[str, Any]]
 
     tenant = Tenant.objects.get(id=tenant_id)
     user = User.objects.get(id=user_id)
+    # Judged in the tenant it runs for, as TenantMiddleware sets it on a request — left
+    # unset, has_tenant_perm read the user's HOME tenant (security hotfix 12/17).
+    user._current_tenant = tenant
     # No request in a worker: a stand-in carrying what the viewsets' imports read.
     request = SimpleNamespace(user=user, tenant=tenant, query_params={}, method='POST',
                               data={}, META={}, FILES={})

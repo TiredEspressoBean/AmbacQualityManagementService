@@ -1611,12 +1611,18 @@ class EffectivePermissionsView(APIView):
                 raise PermissionDenied("You can only view your own permissions.")
 
         try:
-            target_user = User.objects.get(id=target_user_id)
+            target_user = User.objects.get(id=target_user_id)  # user-lookup-ok: checked against the request tenant below
         except User.DoesNotExist:
             raise ResourceNotFound("User not found.")
 
         # Get all permissions from all groups
         tenant = getattr(request, 'tenant', None) or target_user.tenant
+        # Someone else's: only a user of the request tenant — another tenant's account,
+        # its email and roles, was readable by id (security hotfix 12/17).
+        if target_user.pk != request.user.pk and not request.user.is_superuser:
+            from Tracker.services.core.tenant_membership import is_tenant_user
+            if not is_tenant_user(target_user, getattr(request, 'tenant', None)):
+                raise ResourceNotFound("User not found.")
 
         from Tracker.models import UserRole
         roles = UserRole.objects.filter(

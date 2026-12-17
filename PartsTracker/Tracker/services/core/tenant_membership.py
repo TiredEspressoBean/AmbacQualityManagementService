@@ -117,6 +117,23 @@ def member_user_ids(tenant):
     return TenantMembership.objects.filter(tenant=tenant).values_list('user_id', flat=True)
 
 
+def tenant_user_q(tenant, path: str = ''):
+    """A Q selecting users who belong to *tenant* — a membership (any status), or the
+    home tenant for an account not yet signed in (its membership row heals on first
+    access). `path`: the lookup to the user from the queried model ('user__' for an
+    invitation). The one rule the invitation list and links read (security hotfix
+    12/17: they read every tenant's users)."""
+    from django.db.models import Q
+    if tenant is None:
+        return Q(pk__in=[])
+    return Q(**{f'{path}id__in': member_user_ids(tenant)}) | Q(**{f'{path}tenant': tenant})
+
+
+def is_tenant_user(user, tenant) -> bool:
+    from Tracker.models import User
+    return User.objects.filter(tenant_user_q(tenant), pk=user.pk).exists()
+
+
 def active_staff(tenant):
     """The tenant's working staff: active internal users, not suspended here, and not an
     outside contact (`contact_role` set) — who an "all staff" requirement or recipient

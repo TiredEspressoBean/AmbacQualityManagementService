@@ -91,17 +91,28 @@ class _BaseScheduleSerializer(serializers.ModelSerializer):
             return
         params = dict(attrs.get("provider_params", getattr(self.instance, "provider_params", None)) or {})
         stored_keys = set(params)
-        # The fire passes the customer to the report — the schedule's for a customer
-        # schedule, the owner's own company for a personal one; so does this check.
-        if scope == SCOPE_CUSTOMER:
-            customer = attrs.get("scope_customer", getattr(self.instance, "scope_customer", None))
-            if customer is not None:
-                params.setdefault("customer_id", str(customer.pk))
-        elif scope == SCOPE_PERSONAL:
-            owner = getattr(self.instance, "owner_user", None) or getattr(request, "user", None)
-            if getattr(owner, "parent_company_id", None):
-                params.setdefault("customer_id", str(owner.parent_company_id))
-            elif "customer_id" in provider.param_serializer_class().fields and "customer_id" not in params:
+        # The customer a schedule reports on is its scope's, or the owner's own company —
+        # forced, never what the params say (forced_customer_id; security hotfix 12/17:
+        # a portal user sent another company's id and got its orders every fire).
+        from Tracker.services.core.notifications.schedule import forced_customer_id
+        customer = attrs.get("scope_customer", getattr(self.instance, "scope_customer", None))
+        owner = getattr(self.instance, "owner_user", None) or getattr(request, "user", None)
+        forced = forced_customer_id(
+            customer_scoped=scope == SCOPE_CUSTOMER, scope_customer_id=getattr(customer, "pk", None),
+            personal=scope == SCOPE_PERSONAL, owner=owner)
+        takes_customer = "customer_id" in provider.param_serializer_class().fields
+        if forced is not None:
+            if params.get("customer_id") not in (None, "", forced):
+                raise serializers.ValidationError(
+                    {"provider_params": "This schedule reports on its own customer; another "
+                                        "company can't be chosen."})
+            params["customer_id"] = forced
+        elif scope == SCOPE_PERSONAL and takes_customer:
+            # No company of the owner's own: a portal user can't name one; an internal
+            # user chooses which customer's orders (they can see them all already).
+            groups = (owner.get_tenant_group_names(tenant)
+                      if owner is not None and hasattr(owner, "get_tenant_group_names") else set())
+            if "customer_id" not in params or (groups and groups <= {"Customer", "Customers"}):
                 raise serializers.ValidationError(
                     {"provider_kind": f"{provider.title} is for customer accounts: it reports "
                                       f"on your company's orders."})
