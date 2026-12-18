@@ -42,7 +42,8 @@ def _bank_statuses():
     RECEIVED and IN_DISASSEMBLY only. A DISASSEMBLED core has already given up its
     components — they are harvested rows by then, and counting both would double.
     """
-    return ('RECEIVED', 'IN_DISASSEMBLY')
+    from Tracker.models.core_stage_meaning import UNOPENED
+    return UNOPENED
 
 
 def recoverable_supply(component_type, tenant=None) -> RecoverableSupply:

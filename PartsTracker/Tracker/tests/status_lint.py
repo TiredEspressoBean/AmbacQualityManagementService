@@ -234,6 +234,69 @@ def order_family() -> Family:
     ), {("Tracker.Orders", "order_status")})
 
 
+_LOT_TRANSITION = "a transition rule — the statuses this one action may start from"
+
+
+def lot_family() -> Family:
+    """Lots have no enum class and share `status` with other models: attributed by their
+    own codes (ON_ORDER, AWAITING_INSPECTION, ACCEPTED, IN_USE, CONSUMED)."""
+    from Tracker.models import MaterialLot
+    codes = frozenset(c for c, _ in MaterialLot._meta.get_field("status").choices)
+    return with_specific(Family(
+        name="material-lot status",
+        codes=codes,
+        fields=frozenset({"held_from"}),   # the lot status a hold came from
+        enum_names=frozenset(),
+        homes=frozenset({"models/lot_status_meaning.py"}),
+        meaning_module="Tracker.models.lot_status_meaning",
+        allowed={
+            ("services/mes/inventory.py", "FOLLOW_FROM"):
+                "statuses a split-off piece follows its parent from — " + _LOT_TRANSITION,
+            ("services/mes/inventory.py", 'if locked.status not in ("ACCEPTED", "SCRAPPED", "REJECTED")'):
+                "statuses a piece may be put back from — " + _LOT_TRANSITION,
+            ("services/mes/inventory.py", 'allowed_from=("RECEIVED", "AWAITING_INSPECTION", "ACCEPTED", "IN_USE")'):
+                "statuses a lot may be quarantined from — " + _LOT_TRANSITION,
+            ("services/mes/inventory.py", 'allowed_from=("AWAITING_INSPECTION", "QUARANTINE")'):
+                "statuses a lot may be rejected at receiving from — " + _LOT_TRANSITION,
+            ("services/mes/inventory.py", 'allowed_from=("ACCEPTED", "SCRAPPED", "REJECTED")'):
+                "lot decisions a correction may reopen — " + _LOT_TRANSITION,
+            ("services/qms/lot_reject.py", 'if lot.status not in ("AWAITING_INSPECTION", "QUARANTINE")'):
+                "statuses a receiving reject may be recorded in — " + _LOT_TRANSITION,
+            ("services/qms/receiving_inspection.py", "_MANUAL_HOLD_FROM"):
+                "statuses a person may hold a lot from — " + _LOT_TRANSITION,
+        },
+    ), {("Tracker.MaterialLot", "status"), ("Tracker.MaterialLot", "held_from")})
+
+
+def core_family() -> Family:
+    """Core stages share `status` with other models: attributed by the codes only cores
+    use (IN_DISASSEMBLY, IN_REBUILD, REBUILT, DECLINED, HARVESTED…)."""
+    from Tracker.models import Core
+    return with_specific(Family(
+        name="core stage",
+        codes=frozenset(c for c, _ in Core._meta.get_field("status").choices),
+        fields=frozenset(),
+        enum_names=frozenset(),
+        homes=frozenset({"models/core_stage_meaning.py"}),
+        meaning_module="Tracker.models.core_stage_meaning",
+    ), {("Tracker.Core", "status")})
+
+
+def capa_family() -> Family:
+    """CAPA statuses share every code with other enums: attributed by the enum's members
+    and the computed status (the one every page shows). Its home is the model: the
+    computed status, its SQL mirror, CAPA_ENDED_STATUSES, is_open and `.open()`."""
+    from Tracker.models import CapaStatus
+    return with_specific(Family(
+        name="CAPA status",
+        codes=frozenset(c for c, _ in CapaStatus.choices),
+        fields=frozenset({"computed_status", "_computed_status", "_open_status"}),
+        enum_names=frozenset({"CapaStatus"}),
+        homes=frozenset({"models/qms.py"}),
+        meaning_module="Tracker.models.qms",
+    ), {("Tracker.CAPA", "status")})
+
+
 def offences(family: Family) -> list[str]:
     out = []
     for rel, text in _app_files():

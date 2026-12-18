@@ -46,10 +46,7 @@ _BY_STAGE = {
 # building: returning it is logistics after the work, as shipping a built part is.
 # DISASSEMBLED and AWAITING_AUTHORISATION do NOT — a decision is outstanding, and an
 # open order is how that stays visible.
-ENDED_STAGES = frozenset({
-    'REBUILT', 'REBUILT_TO_STOCK', 'SHIPPED', 'DECLINED', 'RETURNED', 'RETURNED_UNREPAIRED',
-    'HARVESTED', 'SCRAPPED',
-})
+from Tracker.models.core_stage_meaning import ENDED as ENDED_STAGES  # noqa: E402
 
 
 def part_status_for(stage: str, *, on_work_order: bool) -> str:

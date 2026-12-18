@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from Tracker.services.core.clock import plant_tz
 from Tracker.models import part_status_meaning as status_meaning
-from Tracker.models import order_status_meaning
+from Tracker.models import core_stage_meaning, order_status_meaning
 from Tracker.services.scheduling.calendars import (
     _expand_shifts, _merge_intervals, _subtract_intervals,
 )
@@ -35,7 +35,7 @@ def _under_rebuild(part) -> bool:
     Reads the prefetched `core_role`; an ordinary part has none."""
     from Tracker.models import Core
     try:
-        return part.core_role.status in ('IN_REBUILD', 'AWAITING_AUTHORISATION')
+        return part.core_role.status in core_stage_meaning.PLANNED
     except Core.DoesNotExist:
         return False
 

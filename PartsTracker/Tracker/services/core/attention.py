@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Callable, Iterable
 
+from Tracker.models import lot_status_meaning
 from Tracker.services.core.clock import plant_tz, tenant_today
 
 # A source lists at most this many; the home card shows 8, the Inbox the lot.
@@ -93,7 +94,7 @@ def _awaiting_inspection(tenant, user) -> Iterable[AttentionItem]:
     # The inspection queue's own definition (no bulk core lots, no split pieces following
     # their parent), narrowed to lots waiting for inspection — held ones are _held_lots.
     lots = (awaiting_inspection(MaterialLot.objects.filter(tenant=tenant))  # tenant-safe: explicit tenant filter
-            .filter(status__in=('RECEIVED', 'AWAITING_INSPECTION'))
+            .filter(status__in=lot_status_meaning.PENDING_DECISION)
             .select_related('material', 'material_type', 'supplier')
             .order_by('received_date', 'lot_number')[:SOURCE_CAP])
     for lot in lots:

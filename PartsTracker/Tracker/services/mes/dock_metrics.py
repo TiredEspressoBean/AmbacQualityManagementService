@@ -17,7 +17,7 @@ from datetime import timedelta
 from decimal import Decimal
 from statistics import median
 
-PENDING_STATUSES = ("RECEIVED", "AWAITING_INSPECTION")
+from Tracker.models.lot_status_meaning import PENDING_DECISION as PENDING_STATUSES  # noqa: E402
 
 
 def dock_metrics(tenant, days: int = 30, today=None) -> dict:

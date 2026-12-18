@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.utils import timezone
 
-from Tracker.models import AssemblyUsage
+from Tracker.models import AssemblyUsage, core_stage_meaning
 
 
 def install_assembly_usage(*, tenant, assembly, user, component=None, component_harvested=None,
@@ -171,7 +171,7 @@ def remove_assembly_usage(
     # (core.order_to_reopen, the rule Reopen core and a corrected decline read) — it was
     # left in rebuild on a closed order (reman hunt round 3, 4).
     reopen = None
-    if core is not None and core.status in ('REBUILT', 'REBUILT_TO_STOCK'):
+    if core is not None and core.status in core_stage_meaning.BUILT:
         from Tracker.services.reman.core import order_to_reopen
         try:
             reopen = order_to_reopen(core, 'IN_REBUILD')
@@ -194,7 +194,7 @@ def remove_assembly_usage(
         if part is not None and part.work_order_id:
             from Tracker.services.mes.parts import recheck_work_order_completion
             recheck_work_order_completion(part.work_order)
-        if core is not None and core.status in ('REBUILT', 'REBUILT_TO_STOCK'):
+        if core is not None and core.status in core_stage_meaning.BUILT:
             from Tracker.services.reman.core_part import sync_part_status
             who = (user.get_full_name() or user.get_username()) if user else 'system'
             why = (reason or '').strip().rstrip('.')

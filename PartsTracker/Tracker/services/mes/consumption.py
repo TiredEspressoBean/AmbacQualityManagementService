@@ -35,6 +35,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from Tracker.models import lot_status_meaning
+
 logger = logging.getLogger(__name__)
 
 
@@ -717,7 +719,7 @@ def correct_usage_lot(usage, new_lot, *, user, reason: str):
     # Only a status the draw itself set (in use / consumed) goes back; a lot held,
     # rejected or scrapped since keeps that — returning the quantity lifted its hold
     # (supply round 1, S1).
-    if old.status in ('IN_USE', 'CONSUMED'):
+    if old.status in lot_status_meaning.DRAWN:
         old.status = _after_return(old)
     old.save(update_fields=['quantity_remaining', 'status', 'updated_at'])
     new.quantity_remaining -= qty

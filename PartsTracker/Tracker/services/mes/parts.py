@@ -1078,7 +1078,8 @@ def rollback_part_step(
     # would stay put while the part went back to work — two answers to one question.
     from Tracker.services.reman.core_steps import core_of
     core = core_of(part)
-    if core is not None and core.status not in ('IN_DISASSEMBLY', 'IN_REBUILD'):
+    from Tracker.models.core_stage_meaning import MID_WORK
+    if core is not None and core.status not in MID_WORK:
         raise ValueError(
             f"{core.core_number} is a core at '{core.get_status_display()}'; a step can "
             "only be rolled back while its teardown or rebuild is under way"

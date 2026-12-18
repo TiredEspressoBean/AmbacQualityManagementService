@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from Tracker.models import core_stage_meaning
 from Tracker.services.reman.core_part import move_core, sync_part_status
 
 from django.core.exceptions import ValidationError
@@ -628,7 +629,7 @@ def correct_authorisation(core, approved: bool, user, reason: str, *, declined_c
     if core.authorisation_answered_at is None:
         raise ValidationError(f"{core.core_number} has no customer answer on record to correct.")
     was_approved = core.status == 'IN_REBUILD'
-    if core.status not in ('IN_REBUILD', 'DECLINED'):
+    if core.status not in core_stage_meaning.ANSWERABLE:
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — its answer can no longer be corrected.")
     # Released by its customer, it is ours: there's no customer answer left to correct —
@@ -728,7 +729,7 @@ def core_shippable(core) -> str | None:
         return f"{core.get_status_display().lower()} — not finished, so not ready to go"
     if core.customer_released_at is not None:
         return "released by its customer — harvest or scrap it"
-    if core.status in ('REBUILT', 'DECLINED') and not core.returns_to_customer:
+    if core.status in core_stage_meaning.RETURNING and not core.returns_to_customer:
         return "an exchange unit — rebuild it to stock before it ships"
     return None
 
@@ -755,7 +756,7 @@ def dispatch_core(core, shipment, user=None):
     if (why := core_shippable(core)) is not None:
         raise ValidationError(f"{core.core_number} can't ship: {why}.")
     fields = ['status', 'updated_at']
-    if core.status in ('REBUILT', 'DECLINED'):
+    if core.status in core_stage_meaning.RETURNING:
         core.returned_at = shipment.shipped_at
         core.returned_by = user if getattr(user, 'is_authenticated', False) else None
         core.return_reference = shipment.shipment_number
@@ -798,7 +799,7 @@ def return_core_to_customer(core, user=None, reference: str = '', *, carrier: st
     """
     from Tracker.services.mes.shipping import ship
 
-    if core.status not in ('REBUILT', 'DECLINED'):
+    if core.status not in core_stage_meaning.RETURNING:
         raise ValidationError(
             f"{core.core_number} is {core.get_status_display()} — only a rebuilt unit or "
             "one whose scope was declined can be returned."

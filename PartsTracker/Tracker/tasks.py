@@ -1259,7 +1259,7 @@ def check_overdue_capas(self):
     This task runs across all tenants, processing each tenant's CAPAs separately
     to maintain proper tenant isolation.
     """
-    from .models import CAPA, CapaTasks, CapaStatus, Tenant
+    from .models import CAPA, CapaTasks, Tenant
     from django.core.mail import send_mail
     from django.conf import settings
 
@@ -1274,10 +1274,10 @@ def check_overdue_capas(self):
     for tenant in active_tenants:
         today = tenant_today(tenant)  # this plant's day, not the UTC day
         with tenant_context(tenant.id):
-            # Check overdue CAPAs (filter by computed_status since status is now derived)
+            # Overdue: past due and still open (CAPA.is_open — closed or cancelled is over).
             overdue_capas = [
                 capa for capa in CAPA.objects.filter(due_date__lt=today, tenant=tenant)
-                if capa.computed_status in [CapaStatus.OPEN, CapaStatus.IN_PROGRESS, CapaStatus.PENDING_VERIFICATION]
+                if capa.is_open
             ]
             total_overdue_capas += len(overdue_capas)
 
@@ -1869,11 +1869,12 @@ def review_supplier_standings():
     is warranted. **Never transitions** a qualification — a human confirms. Cross-tenant
     via `.all_tenants`; each review runs in its tenant context."""
     from Tracker.models import Companies, MaterialLot
+    from Tracker.models.lot_status_meaning import RECEIVING_OUTCOMES
     from Tracker.services.qms import supplier_standing as svc
 
     supplier_ids = (
         MaterialLot.all_tenants
-        .filter(status__in=['ACCEPTED', 'REJECTED'], supplier__isnull=False)
+        .filter(status__in=RECEIVING_OUTCOMES, supplier__isnull=False)
         .values_list('supplier_id', flat=True).distinct()
     )
     reviewed = 0

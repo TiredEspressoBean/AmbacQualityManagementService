@@ -25,7 +25,7 @@ from Tracker.reports.adapters.shipment_documents import ShipmentParamsSerializer
 from Tracker.services.core.clock import plant_date, tenant_today
 
 # A customer's own unit going back without the repair (shipped, or ready to ship).
-UNREPAIRED_STATUSES = ('DECLINED', 'RETURNED_UNREPAIRED')
+from Tracker.models.core_stage_meaning import UNREPAIRED as UNREPAIRED_STATUSES  # noqa: E402
 
 
 class ReturnedUnit(BaseModel):

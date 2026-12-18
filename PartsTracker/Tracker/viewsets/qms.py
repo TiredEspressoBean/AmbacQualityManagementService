@@ -1254,7 +1254,7 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             # date, and that date has passed -- all three are expressible, so
             # the scan bought nothing and the rebuild dropped the select_related
             # / prefetch_related applied above.
-            queryset = queryset.exclude(status=CapaStatus.CLOSED).filter(
+            queryset = queryset.open().filter(
                 due_date__isnull=False,
                 due_date__lt=tenant_today(self.tenant),
             )
@@ -1431,7 +1431,7 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
                 by_severity[severity] += 1
 
             # Overdue count (only for non-closed with due date)
-            if computed_status != CapaStatus.CLOSED and capa.due_date and capa.due_date < today:
+            if capa.is_open and capa.due_date and capa.due_date < today:
                 overdue_count += 1
 
         return Response({

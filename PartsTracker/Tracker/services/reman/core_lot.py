@@ -29,7 +29,7 @@ from django.db import transaction
 #: Lot states whose unassigned units are in the building and may be given an identity —
 #: and so are counted in the core bank. Not ON_ORDER (not here yet), QUARANTINE or
 #: REJECTED (held, or going back), CONSUMED or SCRAPPED (nothing left).
-BANK_LOT_STATUSES = ('RECEIVED', 'AWAITING_INSPECTION', 'ACCEPTED', 'IN_USE')
+from Tracker.models.lot_status_meaning import BANKABLE as BANK_LOT_STATUSES  # noqa: E402
 
 
 def is_core_type(part_type) -> bool:

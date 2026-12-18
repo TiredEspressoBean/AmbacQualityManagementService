@@ -25,7 +25,7 @@ from Tracker.services.core.clock import tenant_today
 
 # Where a unit can have a scope to ask about: in rebuild (before the request is sent) or
 # waiting on the answer.
-SCOPE_STATUSES = ('IN_REBUILD', 'AWAITING_AUTHORISATION')
+from Tracker.models.core_stage_meaning import PLANNED as SCOPE_STATUSES  # noqa: E402
 
 
 class ScopePartRow(BaseModel):

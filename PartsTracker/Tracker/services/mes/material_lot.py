@@ -12,6 +12,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from Tracker.models import lot_status_meaning
+
 
 # What a piece split off a lot IS, copied from the lot: the item, where it came from
 # (supplier, PO, melt, certificate), whose it is, where it's kept, its dates, and whether
@@ -90,13 +92,12 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
         # AWAITING_INSPECTION: a partial reject splits the bad pieces off mid-inspection.
         # QUARANTINE: the same, for a lot under a hold. ACCEPTED: stock divided across
         # locations or boxes.
-        if locked.status not in ("RECEIVED", "AWAITING_INSPECTION", "QUARANTINE",
-                                 "ACCEPTED", "IN_USE"):
+        if locked.status not in lot_status_meaning.ON_SITE:
             raise ValueError(f"Cannot split a {locked.status} lot")
         # All of it, while in receiving or held: an empty parent left waiting on a
         # decision it no longer carries. Such a lot is dispositioned whole, as
         # adjust_quantity refuses counting it to nothing (pattern search 12/17).
-        if quantity == locked.quantity_remaining and locked.status not in ("ACCEPTED", "IN_USE"):
+        if quantity == locked.quantity_remaining and locked.status not in lot_status_meaning.ON_HAND:
             raise ValueError(f"Lot {locked.lot_number} is {locked.status}; reject or scrap it "
                              f"whole rather than splitting all of it off.")
         # The pieces are what the lot is: accepted stock splits into accepted stock
@@ -106,7 +107,7 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
         # parent's decision and never open an inspection of their own (inventory's
         # children-follow rule; user ruling 2026-11-19). A piece of a lot under
         # inspection used to come out RECEIVED, outside the inspection it belonged to.
-        if locked.status in ("ACCEPTED", "IN_USE"):
+        if locked.status in lot_status_meaning.ON_HAND:
             child_status, child_hold = "ACCEPTED", ""
         elif locked.status == "QUARANTINE":
             child_status, child_hold = "QUARANTINE", locked.hold_reason
@@ -741,7 +742,7 @@ def adjust_quantity(lot, *, new_quantity: Decimal, reason: str, user):
         locked = MaterialLot.all_tenants.select_for_update().get(pk=lot.pk)
         # Only stock on our shelf. A rejected lot's quantity is the disposition's, a
         # returned one is at the vendor.
-        if locked.status in ("ON_ORDER", "CONSUMED", "SCRAPPED", "REJECTED", "RETURNED", "CANCELLED", "SHIPPED"):
+        if locked.status not in lot_status_meaning.ON_SITE:
             raise ValueError(f"Lot {locked.lot_number} is {locked.status}; there is no "
                              f"stock on hand to adjust.")
         old = locked.quantity_remaining
@@ -752,7 +753,7 @@ def adjust_quantity(lot, *, new_quantity: Decimal, reason: str, user):
         # still in receiving or held is dispositioned, not zeroed.
         update = ["quantity_remaining", "updated_at"]
         if new_quantity == 0:
-            if locked.status not in ("ACCEPTED", "IN_USE"):
+            if locked.status not in lot_status_meaning.ON_HAND:
                 raise ValueError(f"Lot {locked.lot_number} is {locked.status}; reject or "
                                  f"scrap it rather than counting it to zero.")
             locked.status = "CONSUMED"
@@ -789,7 +790,7 @@ def correct_receipt(lot, *, new_quantity: Decimal, reason: str, user):
                          "reject a delivery that didn't arrive")
     with transaction.atomic():
         locked = MaterialLot.all_tenants.select_for_update().get(pk=lot.pk)
-        if locked.status in ("ON_ORDER", "CANCELLED"):
+        if locked.status in lot_status_meaning.NEVER_HERE:
             raise ValueError(f"Lot {locked.lot_number} hasn't been received; change the "
                              f"expected quantity instead.")
         if locked.parent_lot_id is not None:

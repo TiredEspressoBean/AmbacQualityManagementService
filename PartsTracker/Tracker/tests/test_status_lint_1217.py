@@ -41,6 +41,81 @@ class OrderStatusListLintTests(SimpleTestCase):
         self.assertFalse(m.ORDER_OPEN & m.ORDER_ENDED)
 
 
+class LotStatusListLintTests(SimpleTestCase):
+    """Batch 60: models/lot_status_meaning.py. Lots share `status` with other models and
+    have no enum class, so their lists are found by the codes only lots use."""
+
+    def test_no_hand_written_lot_status_lists(self):
+        from Tracker.tests.status_lint import lot_family
+        self.assertEqual(offences(lot_family()), [],
+                         "read models/lot_status_meaning.py (ON_HAND, PENDING_DECISION, "
+                         "ON_SITE, PRESENT, NEVER_HERE…); a transition's own from-statuses go "
+                         "in lot_family's allowed with why")
+
+    def test_every_status_is_in_the_table(self):
+        from Tracker.models import MaterialLot
+        from Tracker.models.lot_status_meaning import STATUS_PROPERTIES
+        self.assertEqual(set(STATUS_PROPERTIES),
+                         {c for c, _ in MaterialLot._meta.get_field("status").choices})
+
+    def test_on_hand_and_incoming_stay_disjoint(self):
+        from Tracker.models import lot_status_meaning as m
+        self.assertFalse(m.ON_HAND - m.NOT_INCOMING)        # on hand is never "coming"
+        self.assertEqual(m.ON_HAND, frozenset({"ACCEPTED", "IN_USE"}))
+
+    def test_a_lot_list_is_found_by_its_own_codes(self):
+        from Tracker.tests.status_lint import lot_family
+        lot = lot_family()
+        self.assertTrue(_flags('if lot.status in ("ACCEPTED", "IN_USE"):\n    pass\n', lot))
+        self.assertTrue(_flags('X = ("ON_ORDER", "CANCELLED")\n', lot))
+        self.assertTrue(_flags("q = qs.filter(held_from__in=('ACCEPTED', 'IN_USE'))\n", lot))
+        # Codes lots share with others, alone: not attributed.
+        self.assertFalse(_flags('X = ("SCRAPPED", "CANCELLED")\n', lot))
+
+
+class CoreStageListLintTests(SimpleTestCase):
+    """Batch 60: models/core_stage_meaning.py (the sets that lived in reman core,
+    core_part, demand and recovery, and nine hand tuples)."""
+
+    def test_no_hand_written_core_stage_lists(self):
+        from Tracker.tests.status_lint import core_family
+        self.assertEqual(offences(core_family()), [],
+                         "read models/core_stage_meaning.py (UNOPENED, PLANNED, BUILT, "
+                         "RETURNING, ENDED, GONE…)")
+
+    def test_every_stage_is_in_the_table(self):
+        from Tracker.models import Core
+        from Tracker.models.core_stage_meaning import STAGE_PROPERTIES
+        self.assertEqual(set(STAGE_PROPERTIES),
+                         {c for c, _ in Core._meta.get_field("status").choices})
+
+    def test_a_stage_list_is_found_by_its_own_codes(self):
+        from Tracker.tests.status_lint import core_family
+        core = core_family()
+        self.assertTrue(_flags("ok = core.status in ('REBUILT', 'DECLINED')\n", core))
+        self.assertTrue(_flags("X = frozenset({'IN_REBUILD', 'AWAITING_AUTHORISATION'})\n", core))
+        self.assertFalse(_flags("X = ('RETURNED', 'SHIPPED')\n", core))   # shared with others
+
+
+class CapaStatusListLintTests(SimpleTestCase):
+    """Batch 60: CAPA's open / ended is the model's (CAPA_ENDED_STATUSES, is_open,
+    `.open()`), read against the computed status. Four overdue readers spelled it four
+    ways and all counted a cancelled CAPA."""
+
+    def test_no_hand_written_capa_status_lists(self):
+        from Tracker.tests.status_lint import capa_family
+        self.assertEqual(offences(capa_family()), [],
+                         "use CAPA.is_open / CAPA.objects…open() (CAPA_ENDED_STATUSES)")
+
+    def test_a_capa_list_is_found(self):
+        from Tracker.tests.status_lint import capa_family
+        capa = capa_family()
+        self.assertTrue(_flags("ok = capa.computed_status in [CapaStatus.OPEN, CapaStatus.IN_PROGRESS]\n", capa))
+        self.assertTrue(_flags("X = (CapaStatus.CLOSED, CapaStatus.CANCELLED)\n", capa))
+        # The transition map is a dict: its lists are the action's own rule.
+        self.assertFalse(_flags("T = {CapaStatus.OPEN: [CapaStatus.IN_PROGRESS, CapaStatus.CANCELLED]}\n", capa))
+
+
 def _flags(src, family, rel="services/example.py"):
     return offences_in_source(rel, textwrap.dedent(src), family)
 

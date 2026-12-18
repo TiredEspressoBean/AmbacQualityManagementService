@@ -579,7 +579,8 @@ def resolve_rebuild_plan(core, *, pool_taken=None) -> RebuildPlan:
     # Opened: disassembled, or anywhere past it. This read `== 'DISASSEMBLED'`, so a
     # unit already IN_REBUILD was told "has not finished teardown … every slot reads
     # as a purchase" on the very page its rebuild is run from.
-    torn_down = core.status not in ('RECEIVED', 'IN_DISASSEMBLY')
+    from Tracker.models.core_stage_meaning import UNOPENED
+    torn_down = core.status not in UNOPENED
     if not torn_down:
         warnings.append(
             "This core has not finished teardown, so nothing has been recovered from it "

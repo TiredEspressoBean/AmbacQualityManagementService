@@ -29,6 +29,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 from Tracker.models import part_status_meaning as status_meaning
+from Tracker.models import lot_status_meaning
 
 SHIP_TERMINAL = "SHIPPED"
 FROM_STOCK = status_meaning.IN_STOCK_STATUSES
@@ -444,7 +445,7 @@ def _rejoin_split(lot, shipment, user, reason: str, lot_ct) -> None:
     if not lot.parent_lot_id or lot.created_at < shipment.created_at:
         return
     parent = MaterialLot.objects.select_for_update().get(pk=lot.parent_lot_id)  # tenant-safe: FK from a scoped lot
-    if parent.archived or parent.status not in ("ACCEPTED", "IN_USE", "CONSUMED"):
+    if parent.archived or parent.status not in lot_status_meaning.STOCK_OR_USED_UP:
         return  # the parent has since been rejected, scrapped or shipped: the piece stays its own lot
     qty = lot.quantity_remaining
     RecordEdit.objects.create(

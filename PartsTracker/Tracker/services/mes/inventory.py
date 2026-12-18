@@ -20,6 +20,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from Tracker.models.lot_status_meaning import ON_HAND
+
 # The release decision a status change below is (reports hunt round 4, 2): set by the
 # transitions that ARE decisions — accept or reject on inspection, reject from stock,
 # accept on concession, dock-to-stock — and stamped on the lot's audit entry
@@ -143,7 +145,7 @@ def _transition(lot, *, allowed_from, to):
         if locked.status not in allowed_from:
             raise ValueError(
                 f"Lot {locked.lot_number} is {locked.status}; "
-                f"expected one of {', '.join(allowed_from)}."
+                f"expected one of {', '.join(sorted(allowed_from))}."
             )
         children = following_children(locked)
         locked.status = to
@@ -196,7 +198,7 @@ def quarantine_lot(lot):
 def restore_after_hold(lot, to: str):
     """QUARANTINE → ACCEPTED / IN_USE: a manual hold on stock is lifted and the lot is
     what it was before — not received again."""
-    if to not in ("ACCEPTED", "IN_USE"):
+    if to not in ON_HAND:
         raise ValueError(f"A held lot goes back to stock, not to {to}.")
     return _transition(lot, allowed_from=("QUARANTINE",), to=to)
 
@@ -225,7 +227,7 @@ def reject_from_stock(lot):
     """ACCEPTED/IN_USE → REJECTED: a quality decision taken after the lot reached stock
     — escalating a partial reject to the whole lot."""
     with _deciding(REJECTED):
-        return _transition(lot, allowed_from=("ACCEPTED", "IN_USE"), to="REJECTED")
+        return _transition(lot, allowed_from=ON_HAND, to="REJECTED")
 
 
 def accept_on_concession(lot):
@@ -250,7 +252,7 @@ def scrap_lot(lot):
 def mark_lot_shipped(lot):
     """ACCEPTED/IN_USE → SHIPPED: sent to a customer on a shipment — their property going
     back, or our material sold or kitted. No longer stock."""
-    return _transition(lot, allowed_from=("ACCEPTED", "IN_USE"), to="SHIPPED")
+    return _transition(lot, allowed_from=ON_HAND, to="SHIPPED")
 
 
 def unship_lot(lot):

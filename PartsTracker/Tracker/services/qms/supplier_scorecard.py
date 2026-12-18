@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from django.db.models import F
 from django.db.models.functions import Coalesce
 
+from Tracker.models import lot_status_meaning
+
 
 @dataclass(frozen=True)
 class SupplierScorecard:
@@ -61,7 +63,7 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
     lots = (MaterialLot.objects  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
             .filter(archived=False, supplier=supplier, received_date__isnull=False,
                     parent_lot__isnull=True).our_stock()
-            .exclude(status__in=["ON_ORDER", "CANCELLED"]))
+            .exclude(status__in=lot_status_meaning.NEVER_HERE))
     received = lots.count()
     # The inspection's outcome, not where the lot is now: an accepted lot goes on to
     # IN_USE / CONSUMED and a rejected one to RETURNED / SCRAPPED, and counting only
@@ -82,7 +84,7 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
         material_lot=OuterRef("pk"), status="PASS")
     rejected = lots.filter(is_rejected).count()
     accepted = (lots.exclude(is_rejected)
-                .filter(Q(status__in=("ACCEPTED", "IN_USE", "CONSUMED", "SHIPPED"))
+                .filter(Q(status__in=lot_status_meaning.PASSED)
                         | Q(status="SCRAPPED") & Exists(passed))
                 .count())
     inspected = accepted + rejected

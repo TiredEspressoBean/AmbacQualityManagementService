@@ -26,6 +26,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from Tracker.models import lot_status_meaning
 from Tracker.services.mes import inventory
 from Tracker.services.qms import lot_holds
 
@@ -316,7 +317,7 @@ def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
     # Stock on hold (held from ACCEPTED / IN_USE) is stock too: its reject comes here, not
     # through the receiving reject (quality hunt 2 round 4, 7).
     held = ri._held_from_stock(lot) is not None
-    if (lot.status not in ("ACCEPTED", "IN_USE") and not held) or remaining <= 0:
+    if (lot.status not in lot_status_meaning.ON_HAND and not held) or remaining <= 0:
         raise ValueError(f"Lot {lot.lot_number} has no accepted stock left to reject.")
     with transaction.atomic():
         if held:

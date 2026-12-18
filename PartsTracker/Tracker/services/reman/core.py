@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from django.utils import timezone
 
-from Tracker.models import AssemblyUsage, Core
+from Tracker.models import AssemblyUsage, Core, core_stage_meaning
 from Tracker.services.core.clock import tenant_today
 from Tracker.services.reman.core_part import sync_part_status
 
@@ -261,7 +261,7 @@ def _destroy_taken_out(core: Core, user) -> None:
         scrap_component(hc, user, reason=reason)
 
 
-REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
+REOPENABLE_STAGES = core_stage_meaning.REOPENABLE
 # Stages at which the unit is gone — left the building or consumed — with nothing left
 # to scrap. Every other stage is still here: a rebuilt or declined unit found beyond use
 # before it ships is scrapped like any other (by hand, or by a SCRAP disposition through
@@ -269,11 +269,11 @@ REOPENABLE_STAGES = ('SCRAPPED', 'RETURNED')
 # (`scrappable`) so the page offers Scrap where the server takes it (reman hunt round
 # 3, 12: a returned, shipped or harvested core was scrapped through the API).
 # Left the building: what comes back only on an RMA (a component isn't taken out of it).
-LEFT_STAGES = ('RETURNED', 'SHIPPED', 'RETURNED_UNREPAIRED')
-GONE_STAGES = LEFT_STAGES + ('HARVESTED', 'SCRAPPED')
+LEFT_STAGES = core_stage_meaning.LEFT
+GONE_STAGES = core_stage_meaning.GONE
 # Finished units are scrapped only through a nonconformance with a SCRAP disposition,
 # never directly (user ruling 2026-12-15, batch 34b).
-NONCONFORMANCE_ONLY_STAGES = ('REBUILT', 'REBUILT_TO_STOCK')
+NONCONFORMANCE_ONLY_STAGES = core_stage_meaning.BUILT
 SCRAP_DIRECT = 'DIRECT'
 SCRAP_BY_NONCONFORMANCE = 'NONCONFORMANCE'
 

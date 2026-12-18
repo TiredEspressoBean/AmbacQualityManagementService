@@ -27,7 +27,7 @@ from django.db import models
 from Tracker.utils.str_display import label as _label, when as _when
 from django.db.models import Q, CheckConstraint, Index
 
-from . import order_status_meaning
+from . import lot_status_meaning, order_status_meaning
 from .core import (SecureModel, SecureManager, SecureQuerySet, UnscopedSecureManager, User,
                    Companies)
 
@@ -1746,16 +1746,11 @@ class CycleCount(SecureModel):
 # CLOSED is "nothing more expected" in UQMES's copy — it doesn't close the ERP's PO line.
 SHORT_RECEIPT_CHOICES = [("BACKORDERED", "More coming"), ("CLOSED", "That's all")]
 
-# Stock that is here and usable: accepted, or accepted and partly drawn. What
-# consumption draws, planning nets, a count can adjust and a sheet can pick — one set.
-LOT_ON_HAND_STATUSES = ("ACCEPTED", "IN_USE")
-# Gone: neither stock nor on its way. RETURNED is back at the supplier, CANCELLED an
-# expected receipt that won't come, SHIPPED sent to a customer.
-LOT_TERMINAL_STATUSES = ('CONSUMED', 'SCRAPPED', 'REJECTED', 'RETURNED', 'CANCELLED', 'SHIPPED')
-# Not incoming supply: on hand already (counted there, so the two stay disjoint), gone,
-# or held — held stock may never clear (a whole-lot reject requested, an unqualified
-# supplier), so it isn't counted as supply.
-LOT_NOT_INCOMING_STATUSES = LOT_ON_HAND_STATUSES + LOT_TERMINAL_STATUSES + ('QUARANTINE',)
+# The lot status sets live in lot_status_meaning (batch 60); these names stay for their
+# readers. On hand: what consumption draws, planning nets, a count adjusts, a sheet picks.
+LOT_ON_HAND_STATUSES = lot_status_meaning.ON_HAND
+LOT_TERMINAL_STATUSES = lot_status_meaning.GONE
+LOT_NOT_INCOMING_STATUSES = lot_status_meaning.NOT_INCOMING
 
 
 class MaterialLotQuerySet(SecureQuerySet):
@@ -1813,7 +1808,7 @@ class MaterialLotQuerySet(SecureQuerySet):
     # or held at receiving. Not stock held after it was accepted — by hand or by the
     # hourly shelf-life sweep (`held_from`): that is a hold to clear on the lot, not a lot
     # to inspect (quality hunt 2 round 2, Q1). A Q, for querysets of other classes.
-    AT_DOCK = (models.Q(status__in=("RECEIVED", "AWAITING_INSPECTION"))
+    AT_DOCK = (models.Q(status__in=lot_status_meaning.PENDING_DECISION)
                | (models.Q(status="QUARANTINE") & ~models.Q(hold_reason="")
                   & ~models.Q(held_from__in=LOT_ON_HAND_STATUSES)))
 
@@ -2168,7 +2163,7 @@ class MaterialLot(SecureModel):
         dock for a receiving decision. Stock held after it was accepted isn't — the ERP
         receipts sheet read every QUARANTINE as "Awaiting decision" (sibling sweep 12/15,
         4). Keep the two in step."""
-        return (self.status in ("RECEIVED", "AWAITING_INSPECTION")
+        return (self.status in lot_status_meaning.PENDING_DECISION
                 or (self.status == "QUARANTINE" and bool(self.hold_reason)
                     and self.held_from not in LOT_ON_HAND_STATUSES))
 

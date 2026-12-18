@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from rest_framework import serializers
 
 from Tracker.reports.adapters.base import ReportAdapter
+from Tracker.models import lot_status_meaning
 from Tracker.services.core.clock import tenant_today
 
 
@@ -171,7 +172,7 @@ def _status_events(lot) -> list[ReleaseEventRow]:
         data = entry.additional_data if isinstance(entry.additional_data, dict) else {}
         if "release_decision" in data:
             label = _DECISION_LABELS.get(data["release_decision"] or "")
-        elif change[0] != "SHIPPED" and change[1] in ("ACCEPTED", "REJECTED"):
+        elif change[0] != "SHIPPED" and change[1] in lot_status_meaning.RECEIVING_OUTCOMES:
             # Recorded before decisions were stamped.
             label = _DECISION_LABELS[change[1]]
         else:

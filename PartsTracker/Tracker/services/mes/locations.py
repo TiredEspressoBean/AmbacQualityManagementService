@@ -29,7 +29,7 @@ from django.utils import timezone
 
 LOCATION_PREFIX = "LOC:"
 # Physically here — a lot in any of these can be moved.
-MOVABLE_LOT_STATUSES = ("RECEIVED", "AWAITING_INSPECTION", "ACCEPTED", "IN_USE", "QUARANTINE", "REJECTED")
+from Tracker.models.lot_status_meaning import PRESENT as MOVABLE_LOT_STATUSES  # noqa: E402
 # Gone, or not ours to place.
 UNMOVABLE_PART_STATUSES = tuple(sorted(status_meaning.UNMOVABLE))
 # What may go in a held-only location.

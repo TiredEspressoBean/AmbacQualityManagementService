@@ -1511,6 +1511,11 @@ class CapaStatus(models.TextChoices):
     CANCELLED = 'CANCELLED', 'Cancelled'
 
 
+# A CAPA that is over: closed, or cancelled — by its stored status or its computed one
+# (the status every page shows). CAPA.is_open and `.open()` below read both.
+CAPA_ENDED_STATUSES = frozenset({CapaStatus.CLOSED, CapaStatus.CANCELLED})
+
+
 class SupplierQualification(SecureModel):
     """Approved-supplier-list / qualification record: a supplier approved for a
     scope (part type, commodity, or special process), with a lifecycle + expiry.
@@ -1710,6 +1715,35 @@ class PartApproval(SecureModel):
         )
 
 
+class CapaQuerySet(SecureQuerySet):
+    def open(self):
+        """Not over: neither closed nor cancelled, stored or computed (CAPA.is_open's
+        rule, in SQL; batch 60)."""
+        return (self.exclude(status__in=CAPA_ENDED_STATUSES)
+                .annotate(_open_status=CAPA.computed_status_annotation())
+                .exclude(_open_status__in=CAPA_ENDED_STATUSES))
+
+
+def _capa_queryset(qs):
+    return CapaQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class CapaManager(SecureManager):
+    def get_queryset(self):
+        return _capa_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
+class UnscopedCapaManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _capa_queryset(super().get_queryset())
+
+    def open(self):
+        return self.get_queryset().open()
+
+
 class CAPA(SecureModel):
     """
     Corrective and Preventive Action tracking model.
@@ -1717,6 +1751,11 @@ class CAPA(SecureModel):
     Manages the full CAPA lifecycle from problem identification through
     root cause analysis, corrective actions, verification, and closure.
     """
+
+    # The same managers as every SecureModel, carrying CapaQuerySet's `.open()`.
+    objects = CapaManager()
+    unscoped = UnscopedCapaManager()
+    all_tenants = UnscopedCapaManager()
 
     capa_number = models.CharField(max_length=30, help_text="Auto-generated: CAPA-{type}-{year}-{seq}")
     capa_type = models.CharField(max_length=30, choices=CapaType.choices)
@@ -1787,6 +1826,10 @@ class CAPA(SecureModel):
     documents = GenericRelation('Documents')
 
     class Meta:
+        # Its own managers above: SecureModel's manager names restated, or the raising
+        # scoped manager becomes Django's default (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         ordering = ['-initiated_date']
         verbose_name = 'CAPA'
         verbose_name_plural = 'CAPAs'
@@ -1966,7 +2009,11 @@ class CAPA(SecureModel):
         - PENDING_VERIFICATION: All tasks complete + RCA done, awaiting verification
         - IN_PROGRESS: At least one task exists or RCA started
         - OPEN: No work started yet
+        - CANCELLED: cancelled (stored) — nothing derives past it. Without this branch a
+          cancelled CAPA read Open / In progress and counted overdue (batch 60).
         """
+        if self.status == CapaStatus.CANCELLED:
+            return CapaStatus.CANCELLED
         # Check for closure first
         if self.has_confirmed_verification():
             return CapaStatus.CLOSED
@@ -2030,6 +2077,7 @@ class CAPA(SecureModel):
         any_rca = RcaRecord.objects.filter(capa=OuterRef('pk'))
 
         return Case(
+            When(status=CapaStatus.CANCELLED, then=Value(CapaStatus.CANCELLED)),
             When(Exists(confirmed), then=Value(CapaStatus.CLOSED)),
             When(
                 Exists(any_task) & ~Exists(open_task) & Exists(rca_done),
@@ -2110,6 +2158,13 @@ class CAPA(SecureModel):
 
         return blockers
 
+    @property
+    def is_open(self) -> bool:
+        """Not over: neither closed nor cancelled — stored (a close or a cancel recorded)
+        or computed (the status every page shows: a confirmed verification closes it)."""
+        return (self.status not in CAPA_ENDED_STATUSES
+                and self.computed_status not in CAPA_ENDED_STATUSES)
+
     def is_overdue(self):
         """Check if CAPA is overdue based on due_date
 
@@ -2117,8 +2172,8 @@ class CAPA(SecureModel):
         """
         from django.utils import timezone
 
-        # Closed CAPAs are never overdue
-        if self.status == CapaStatus.CLOSED:
+        # A CAPA that is over (closed or cancelled) is never overdue.
+        if not self.is_open:
             return False
 
         # No due date means not overdue

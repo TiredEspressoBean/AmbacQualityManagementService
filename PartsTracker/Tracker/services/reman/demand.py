@@ -34,9 +34,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Findings are in and a rebuild is under way or decided.
-PLAN_STATES = frozenset({'IN_REBUILD', 'AWAITING_AUTHORISATION'})
+from Tracker.models.core_stage_meaning import PLANNED as PLAN_STATES  # noqa: E402
 # Not yet opened (or being opened): nothing recovered, nothing known.
-PRE_TEARDOWN_STATES = frozenset({'RECEIVED', 'IN_DISASSEMBLY'})
+from Tracker.models.core_stage_meaning import UNOPENED as PRE_TEARDOWN_STATES  # noqa: E402
 
 REPLACE_POOL = 'REPLACE_POOL'
 REPLACE_BUY = 'REPLACE_BUY'

@@ -84,7 +84,7 @@ class TenantAwareMixin:
             A tenant-filtered queryset
 
         Usage in custom actions:
-            capas = self.qs_for_user(CAPA).filter(status='OPEN')
+            capas = self.qs_for_user(CAPA).open()
             reports = self.qs_for_user(QualityReports).live().filter(status='FAIL')
         """
         qs = model.objects.all()
