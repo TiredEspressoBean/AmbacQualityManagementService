@@ -32,7 +32,7 @@ from django.db.models import Sum
 logger = logging.getLogger(__name__)
 
 # WorkOrder statuses that count as live (in-flight supply, not cancelled / shipped out).
-_LIVE_WO_STATUSES = ('PENDING', 'IN_PROGRESS', 'ON_HOLD')
+from Tracker.models.order_status_meaning import WO_OPEN as _LIVE_WO_STATUSES  # noqa: E402
 # Guard against pathological / self-referential BOMs.
 _MAX_DEPTH = 12
 

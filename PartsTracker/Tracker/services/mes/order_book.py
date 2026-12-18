@@ -19,12 +19,12 @@ from datetime import date
 
 from django.utils import timezone
 
-OPEN_ORDER_EXCLUDED = ("COMPLETED", "CANCELLED")
+from Tracker.models.order_status_meaning import ORDER_ENDED as OPEN_ORDER_EXCLUDED  # noqa: E402
 # The status table's (pattern search 12/17): hand-kept copies counted INSTALLED and
 # CORE_BANKED nowhere. In work: started and not ended. Done: built and still here
 # (delivered, not yet at the customer — shipped is its own column).
-IN_WORK_STATUSES = frozenset(status_meaning.STATUS_PROPERTIES) - status_meaning.ENDED - {"PENDING"}
-DONE_STATUSES = status_meaning.DELIVERED - status_meaning.AT_THE_CUSTOMER
+IN_WORK_STATUSES = status_meaning.IN_WORK
+DONE_STATUSES = status_meaning.BUILT_HERE
 MAX_CHIPS = 3
 
 
@@ -230,7 +230,7 @@ def _facts(user, orders) -> _Facts:
 
 # Unschedulable but not finished: the unit still owes the order work, and nothing can
 # schedule it until someone decides. Counted open, so it can never read "on track".
-HELD_STATUSES = frozenset({"ON_HOLD", "QUARANTINED"})
+HELD_STATUSES = status_meaning.STALLED
 
 
 def _open_parts(parts):
@@ -243,7 +243,7 @@ def _open_parts(parts):
 def _missing_units(wo, parts) -> int:
     """Units an open work order is for but has no part for yet. Nothing can schedule
     them, so they count against the projection as unplanned quantity does."""
-    if wo.workorder_status in ('COMPLETED', 'CANCELLED'):
+    if wo.is_ended:
         return 0
     return max(0, (wo.quantity or 0) - sum(1 for p in parts if p.part_status != 'CANCELLED'))
 

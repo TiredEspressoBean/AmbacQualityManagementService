@@ -19,6 +19,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
 
 from Tracker.models import part_status_meaning as status_meaning
+from Tracker.models import order_status_meaning
 from rest_framework.response import Response
 
 from Tracker.models import (
@@ -353,7 +354,7 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             Parts.unscoped.filter(  # tenant-safe: tenant=tenant explicitly
                 tenant=tenant, archived=False, part_status="PENDING", step__isnull=False,
                 work_order__released_at__isnull=False,
-            ).exclude(work_order__workorder_status__in=["COMPLETED", "CANCELLED"])
+            ).filter(work_order__workorder_status__in=order_status_meaning.WO_OPEN)
             .exclude(Exists(open_here)),
             "",
         ).values(

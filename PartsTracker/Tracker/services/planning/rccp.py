@@ -27,6 +27,7 @@ from datetime import date, datetime, timedelta
 from django.utils import timezone
 
 from Tracker.services.scheduling import calendars
+from Tracker.models import order_status_meaning
 from Tracker.services.scheduling import data as sched_data
 from Tracker.services.planning.material_load import material_series
 
@@ -672,7 +673,7 @@ def _order_line_demand(tenant, ref: _RefData, buckets, now) -> dict:
     for ln in (OrderLine.objects  # tenant-safe: explicit tenant filter
                # A deleted line is archived (API DELETE soft-deletes): no demand.
                .filter(tenant=tenant, archived=False, status='OPEN', order__archived=False)
-               .exclude(order__order_status__in=['COMPLETED', 'CANCELLED'])
+               .filter(order__order_status__in=order_status_meaning.ORDER_OPEN)
                .select_related('order', 'part_type')):
         qty = ln.remaining_quantity
         if qty <= 0:

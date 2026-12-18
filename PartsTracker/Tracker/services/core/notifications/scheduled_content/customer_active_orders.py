@@ -94,7 +94,7 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
         bug surface) or a sibling helper the dispatcher pre-computes. Keep
         the contract simple; optimize if a perf trace shows it matters.
         """
-        from Tracker.models import Companies, Orders, OrdersStatus
+        from Tracker.models import Companies, Orders
 
         customer_id = validated_params["customer_id"]
         try:
@@ -106,12 +106,7 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
             )
             return None
 
-        active_statuses = [
-            OrdersStatus.RFI,
-            OrdersStatus.PENDING,
-            OrdersStatus.IN_PROGRESS,
-            OrdersStatus.ON_HOLD,
-        ]
+        from Tracker.models.order_status_meaning import ORDER_OPEN as active_statuses
         orders_qs = (
             Orders.objects
             .filter(company=customer, archived=False, order_status__in=active_statuses)

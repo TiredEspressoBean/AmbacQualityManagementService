@@ -103,7 +103,7 @@ def _each(tenant_id, part_ids, fn):
 # reads the step "In Progress" for good. Nothing else ends a visit — a release back to
 # rework, say, keeps the rework visit it was on (review 2026-11-30). One rule for the
 # status actions and the import (`ends_visit`).
-LEAVES_WORK = status_meaning.DISCARDED | status_meaning.IN_STOCK_STATUSES
+LEAVES_WORK = status_meaning.ENDS_A_VISIT
 
 
 def ends_visit(new_status) -> bool:
@@ -181,12 +181,11 @@ def after_status_change(part, old, new, user, *, step_id=None, reoffer: bool = T
 
 def _reoffer_lot(part, step_id, user) -> None:
     """The lot `part` has just left, offered the move it was waiting on."""
-    from Tracker.models import WorkOrderStatus
     wo = part.work_order
     if wo is None or step_id is None:
         return
     wo.refresh_from_db(fields=['workorder_status'])
-    if wo.workorder_status not in (WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.PENDING):
+    if not wo.is_working:
         return
     from Tracker.services.mes.advancement import try_advance_lot
     from Tracker.services.mes.work_order import move_staged_lots_on
@@ -506,7 +505,7 @@ def in_progress_refusal(part, new_status, *, step_id=None, work_order=None) -> s
 def ended_order_refusal(wo) -> str | None:
     """A unit isn't put back to work (Pending or In Progress) on an order that has ended,
     completed or cancelled: nothing would pick it up, and the order reads closed over it."""
-    if wo is not None and wo.workorder_status in ('COMPLETED', 'CANCELLED'):
+    if wo is not None and wo.is_ended:
         return (f"{wo.ERP_id} is {wo.get_workorder_status_display().lower()}; a unit can't go "
                 f"back to work on it. Rework it through an NCR or a new work order.")
     return None

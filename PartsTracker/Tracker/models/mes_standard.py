@@ -27,6 +27,7 @@ from django.db import models
 from Tracker.utils.str_display import label as _label, when as _when
 from django.db.models import Q, CheckConstraint, Index
 
+from . import order_status_meaning
 from .core import (SecureModel, SecureManager, SecureQuerySet, UnscopedSecureManager, User,
                    Companies)
 
@@ -2355,7 +2356,7 @@ class MaterialStagingLineQuerySet(SecureQuerySet):
         resumes."""
         return (self.filter(archived=False, issued_at__isnull=True,
                             staging__work_order__archived=False)
-                .exclude(staging__work_order__workorder_status__in=('COMPLETED', 'CANCELLED')))
+                .filter(staging__work_order__workorder_status__in=order_status_meaning.WO_OPEN))
 
 
 def _staging_line_queryset(qs):

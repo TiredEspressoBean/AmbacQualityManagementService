@@ -4,61 +4,27 @@ Three bugs of one round were INSTALLED missing from a hand-kept list (ended, not
 delivered — shop-floor round 3, 2026-12-15). This fails on a hand-written list of two or
 more part statuses outside the table, so the next copy is caught when it is written, not
 when the next status is added. A list that is genuinely one place's own question goes in
-ALLOWED with why — or, better, a named derivation in the table.
-"""
-import re
-from pathlib import Path
+the family's `allowed` with why — or, better, a named derivation in the table.
 
+An AST walk since batch 59 (status_lint.py): the regex version caught 2 of 11 hand copies
+in the 12/17 pilot. StatusLintEngineTests (test_status_lint_1217) proves each missed shape
+is caught now.
+"""
 from django.test import SimpleTestCase
 
 from Tracker.models import PartsStatus
-
-ROOT = Path(__file__).resolve().parents[1]           # Tracker/
-HOME = ROOT / "models" / "part_status_meaning.py"
-SKIP_DIRS = {"tests", "migrations", "management", "__pycache__"}
+from Tracker.tests.status_lint import offences, part_family
 
 CODES = {c for c, _ in PartsStatus.choices}
-# `PartsStatus.X, PartsStatus.Y` (or the file's `S` alias), anywhere.
-ENUM_PAIR = re.compile(r"\b(?:PartsStatus|S)\.([A-Z_]+)\s*,\s*(?:PartsStatus|S)\.([A-Z_]+)")
-# A literal of string codes read against a part's status.
-STRING_LIST = re.compile(
-    r"part_status(?:__in\s*=\s*|\s+(?:not\s+)?in\s+)[\(\[\{]\s*((?:['\"][A-Z_]+['\"]\s*,?\s*)+)[\)\]\}]")
-
-# (path relative to Tracker/, a fragment of the line) -> why it stays.
-ALLOWED = {
-    ("services/mes/part_status.py", "IMPORTABLE_STATUSES"):
-        "the statuses an import may start a unit at — the import's own choice, not a meaning",
-}
-
-
-def _offences():
-    out = []
-    for path in ROOT.rglob("*.py"):
-        if path == HOME or SKIP_DIRS & set(path.relative_to(ROOT).parts):
-            continue
-        rel = path.relative_to(ROOT).as_posix()
-        text = path.read_text(encoding="utf-8")
-        lines = text.splitlines()
-        # Over the whole text, not line by line: a list broken across lines slipped past
-        # (the shipping board's, found 12/15).
-        hits = [m for m in ENUM_PAIR.finditer(text) if {m.group(1), m.group(2)} <= CODES]
-        for m in STRING_LIST.finditer(text):
-            codes = set(re.findall(r"['\"]([A-Z_]+)['\"]", m.group(1)))
-            if len(codes) >= 2 and codes <= CODES:
-                hits.append(m)
-        for no in sorted({text.count("\n", 0, m.start()) + 1 for m in hits}):
-            line = lines[no - 1]
-            if not any(r == rel and frag in line for (r, frag) in ALLOWED):
-                out.append(f"{rel}:{no}: {line.strip()}")
-    return out
 
 
 class PartStatusListLintTests(SimpleTestCase):
 
     def test_no_hand_written_part_status_lists(self):
-        self.assertEqual(_offences(), [],
+        self.assertEqual(offences(part_family()), [],
                          "read the table (Tracker/models/part_status_meaning.py), or add a "
-                         "named derivation there; a true one-off goes in ALLOWED with why")
+                         "named derivation there; a true one-off goes in the family's "
+                         "allowed with why")
 
     def test_every_status_is_in_the_table(self):
         from Tracker.models.part_status_meaning import STATUS_PROPERTIES

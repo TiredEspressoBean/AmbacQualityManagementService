@@ -1650,6 +1650,7 @@ def scan_work_order_holds_and_overdue():
     from datetime import timedelta
     from django.utils import timezone
     from Tracker.models import Tenant, WorkOrder, WorkOrderHold, WorkOrderStatus
+    from Tracker.models.order_status_meaning import WO_ENDED
     from Tracker.services.core.notifications import emit
     from Tracker.services.mes.events import (
         WorkOrderHeldPayload,
@@ -1668,7 +1669,7 @@ def scan_work_order_holds_and_overdue():
     ).exclude(
         # An ended order's hold isn't stale work (end_work_order clears it; rows left
         # open before that read as held for good — pattern search 12/17, 3).
-        work_order__workorder_status__in=('COMPLETED', 'CANCELLED'),
+        work_order__workorder_status__in=WO_ENDED,
     ).exclude(work_order__archived=True).select_related('work_order').values(
         'id', 'tenant_id', 'work_order_id', 'reason', 'placed_at',
     )

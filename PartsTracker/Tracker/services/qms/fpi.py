@@ -358,7 +358,7 @@ def _first_piece_in(work_order, step, ctx, prefer=None):
             return False
         # Neither held nor ended: a scrapped part left at the step isn't a first piece
         # (quality hunt 1 round 6, E2).
-        if part.part_status in status_meaning.UNDER_A_HOLD | status_meaning.ENDED:
+        if part.part_status in status_meaning.HELD_OR_ENDED:
             return False
         if ctx.scope == PER_EQUIPMENT:
             m = machine_of(part, step)

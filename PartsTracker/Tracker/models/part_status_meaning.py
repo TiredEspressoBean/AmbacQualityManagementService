@@ -120,3 +120,23 @@ AT_STEP_NOT_DONE = frozenset({PENDING, IN_PROGRESS})
 # Back at work on a customer's return (the return is open): working, held for QA, or
 # finished but here. ON_HOLD isn't a change of end.
 RETURN_AT_WORK = having("schedulable") | {QUARANTINED, COMPLETED}
+# Batch 59 (2026-12-17): derivations that were composed by hand in their readers.
+# The order book's "in work": started and not ended (pending is "not started").
+IN_WORK = frozenset(STATUS_PROPERTIES) - ENDED - {PENDING}
+# The order book's "done": built and still here — delivered, not yet at the customer.
+BUILT_HERE = DELIVERED - AT_THE_CUSTOMER
+# Not finished, yet nothing can schedule it until someone decides: counted open, so an
+# order can never read "on track" over it (order book).
+STALLED = UNSCHEDULABLE - ENDED
+# Takes a unit out of work: its open visit ends with it (part_status.ends_visit).
+ENDS_A_VISIT = DISCARDED | IN_STOCK_STATUSES
+# Waiting on a decision someone else owns, or in rework: never offered for shipping.
+NOT_SHIPPABLE = HELD | IN_REWORK
+# Finished here, before it ships: what undoing a shipment may put a unit back to.
+FINISHED_HERE = IN_STOCK_STATUSES | {COMPLETED}
+# Held or ended: not a first piece at its step (a scrapped part left there isn't one).
+HELD_OR_ENDED = UNDER_A_HOLD | ENDED
+# A quality gate leaves these alone: under a hold already, or a failure doesn't hold it.
+NOT_GATE_HELD = NOT_QUARANTINED_ON_FAIL | UNDER_A_HOLD
+# Changes the schedulable set: the unit left the flow, or is held out of it (re-solve).
+DISRUPTS_SCHEDULE = DISCARDED | UNDER_A_HOLD

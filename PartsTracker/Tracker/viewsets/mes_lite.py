@@ -3176,7 +3176,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             n = r["n"]
             status_val = r["part_status"]
             entry["total"] += n
-            if status_val in ("REWORK_NEEDED", "REWORK_IN_PROGRESS"):
+            if status_val in status_meaning.IN_REWORK:
                 entry["in_rework"] += n
             elif status_val == "QUARANTINED":
                 entry["quarantined"] += n

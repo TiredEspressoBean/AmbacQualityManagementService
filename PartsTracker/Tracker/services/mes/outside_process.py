@@ -30,6 +30,7 @@ import logging
 from django.db import transaction
 from django.utils import timezone
 
+from Tracker.models import order_status_meaning
 from Tracker.services.qms.acceptance_sampling import compute_sample_plan
 from Tracker.services.qms.receiving_inspection import (
     evaluate_lot_acceptance,
@@ -102,7 +103,7 @@ def build_ready_to_ship_groups():
              .filter(archived=False, step_id__in=osp_step_ids, part_status__in=_READY_TO_SHIP_STATUSES)
              .exclude(Exists(been_out))
              # Not ready while its work order can't take work: sending out is refused.
-             .exclude(work_order__workorder_status__in=["ON_HOLD", "CANCELLED", "COMPLETED"])
+             .filter(work_order__workorder_status__in=order_status_meaning.WO_WORKING)
              .select_related("step", "step__outside_supplier", "work_order"))
     for p in parts:
         by_step[p.step_id].append(p)

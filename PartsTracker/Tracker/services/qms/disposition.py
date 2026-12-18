@@ -256,7 +256,7 @@ def _end_part(part, governing, user) -> None:
         end_unit(part, status, user=user, by_disposition=governing, record=False)
     part.refresh_from_db()
     wo = part.work_order if part.work_order_id else None
-    if wo is not None and wo.auto_closed_by_id == part.pk and wo.workorder_status in ('COMPLETED', 'CANCELLED'):
+    if wo is not None and wo.auto_closed_by_id == part.pk and wo.is_ended:
         effect['closed_order'] = _sid(wo.pk)
     _keep(governing, _landed(effect, part))
     _close_moot(part, governing, user)

@@ -32,7 +32,8 @@ from Tracker.models.mes_standard import (  # noqa: E402
 # coming; the buyer sees the hold on the line (hold_note) and may defer. The one set
 # both the per-order and the shop-wide readers use — one dropped held orders, the other
 # counted a held child as supply. The scheduler keeps excluding held jobs.
-SOURCING_WO_STATUSES = ('PENDING', 'IN_PROGRESS', 'ON_HOLD')
+from Tracker.models import order_status_meaning  # noqa: E402
+SOURCING_WO_STATUSES = order_status_meaning.WO_OPEN
 
 
 def hold_note(work_order) -> dict:
@@ -565,7 +566,7 @@ def ship_lane(tenant) -> list:
     lines = list(
         OrderLine.objects  # tenant-safe: explicit tenant filter
         .filter(tenant=tenant, archived=False, status='OPEN', order__archived=False)
-        .exclude(order__order_status__in=['COMPLETED', 'CANCELLED'])
+        .filter(order__order_status__in=order_status_meaning.ORDER_OPEN)
         .select_related('order__company', 'part_type')
         .annotate(shipped=Count('work_orders__parts', filter=Q(
             work_orders__parts__part_status='SHIPPED', work_orders__parts__archived=False))))

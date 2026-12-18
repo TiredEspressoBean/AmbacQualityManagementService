@@ -263,13 +263,12 @@ def _hold(ruleset, *, work_order, material_lot, user=None, trigger=None, firing=
     from Tracker.models import Parts
     from Tracker.models import part_status_meaning as status_meaning
     from Tracker.services.mes.part_status import StatusChangeRefused, hold_part, quarantine
-    from Tracker.services.qms.quality_report import NOT_QUARANTINED_ON_FAIL
     from Tracker.models import QuarantineDisposition
     who = user if getattr(user, "is_authenticated", False) else getattr(trigger, "primary_detector", None)
     reason = f"Quality gate '{getattr(ruleset, 'name', '') or 'gate'}' tripped at {ruleset.step.name}"
     for part in (Parts.objects.live()
                  .filter(work_order=work_order, step=ruleset.step)
-                 .exclude(part_status__in=NOT_QUARANTINED_ON_FAIL | status_meaning.UNDER_A_HOLD)):
+                 .exclude(part_status__in=status_meaning.NOT_GATE_HELD)):
         # Already under a decided disposition (in its rework loop, say): a hold here was a
         # dead end nothing released — its decision moves it. Skipped, and the firing
         # says so (quality hunt 1 round 8, 4).

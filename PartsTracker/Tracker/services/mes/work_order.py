@@ -23,6 +23,7 @@ from django.db import IntegrityError
 
 from Tracker.services.core.ids import by_id
 from Tracker.models import part_status_meaning as status_meaning
+from Tracker.models import order_status_meaning
 
 from Tracker.models import (
     Parts, PartsStatus, WorkOrder, WorkOrderHold, WorkOrderHoldReason,
@@ -648,7 +649,7 @@ def place_on_hold(
     # brought it back to work (shop-floor round 2, 2026-12-08). Read fresh — the page's
     # copy may be the stale one. The bulk hold comes through here too.
     work_order.refresh_from_db(fields=['workorder_status'])
-    if work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if work_order.is_ended:
         raise ValueError(f"{work_order.ERP_id} is {work_order.get_workorder_status_display().lower()}"
                          " — there's nothing to hold.")
 
@@ -749,7 +750,7 @@ def end_work_order(work_order: WorkOrder, status: str, user=None, reason: str = 
     completed by its last unit, kept an open hold: the hourly scan kept raising
     workorder.held and its badge read On hold. Short-close refuses a held order before
     it gets here."""
-    if status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if status not in order_status_meaning.WO_ENDED:
         raise ValueError(f"{status} doesn't end a work order.")
     work_order.workorder_status = status
     work_order.save(update_fields=['workorder_status', 'updated_at', *fields])
@@ -782,7 +783,7 @@ def cancel_work_order(work_order: WorkOrder, user=None) -> WorkOrder:
     were all left on a cancelled order, silently stranded).
     """
     from Tracker.models import PartsStatus
-    if work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if work_order.is_ended:
         raise ValueError(f"The work order is already {work_order.get_workorder_status_display().lower()}.")
     # The table's: an INSTALLED unit was built and is fitted elsewhere (12/15).
     delivered = status_meaning.DELIVERED
@@ -941,7 +942,7 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
     reason = (reason or '').strip()
     if not reason:
         raise ValueError("Short-closing needs a reason.")
-    if work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if work_order.is_ended:
         raise ValueError(f"The work order is already {work_order.get_workorder_status_display().lower()}.")
     if work_order.workorder_status == WorkOrderStatus.ON_HOLD:
         raise ValueError("The work order is on hold — clear the hold first.")
@@ -982,7 +983,7 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
                               if tid else None)
                     if target is None or target.pk == work_order.pk:
                         raise ValueError(f"Choose another work order to move {p.ERP_id} to.")
-                    if target.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+                    if target.is_ended:
                         raise ValueError(f"{target.ERP_id} has ended — move units to an open work order.")
                     if target.process_id != work_order.process_id:
                         raise ValueError(f"{target.ERP_id} runs a different process — a unit can only move "
@@ -1459,7 +1460,7 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
     # An ended child, or one whose units have left the work, isn't undone: the units
     # would come back onto the parent shipped or scrapped (round 4, 5) — the split's own
     # rule (_select_parts_for_split: LEFT_THE_WORK).
-    if child_wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if child_wo.is_ended:
         raise ValueError(f"Cannot undo split: {child_wo.ERP_id} is "
                          f"{child_wo.get_workorder_status_display().lower()}.")
     from Tracker.services.mes.parts import LEFT_THE_WORK, left_the_work_refusal
@@ -1471,7 +1472,7 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
     # Back onto an order that has ended, the units would sit on a closed job nothing picks
     # up; off a held child they'd escape its hold (shop-floor round 3, 4). start_refusal is
     # the one rule for both.
-    if parent_wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if parent_wo.is_ended:
         raise ValueError(f"Cannot undo split: {start_refusal(parent_wo)} Reopen "
                          f"{parent_wo.ERP_id} first.")
     if child_wo.workorder_status == WorkOrderStatus.ON_HOLD:

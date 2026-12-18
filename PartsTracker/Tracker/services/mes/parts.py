@@ -272,7 +272,7 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     """
     if not wo:
         return
-    if wo.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if wo.is_ended:
         return
 
     parts = list(wo.parts.live().select_related('core_role'))
@@ -311,7 +311,7 @@ def order_its_ending_closed(part, *, label: str | None = None):
     the order is open (or there is none). The one rule every "put a record back to work"
     path reads: a reopened core, a corrected decision, rework of a finished unit (D)."""
     wo = part.work_order if part is not None and part.work_order_id else None
-    if wo is None or wo.workorder_status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
+    if wo is None or not wo.is_ended:
         return None
     return wo
 

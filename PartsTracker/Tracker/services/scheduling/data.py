@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from Tracker.services.core.clock import plant_tz
 from Tracker.models import part_status_meaning as status_meaning
+from Tracker.models import order_status_meaning
 from Tracker.services.scheduling.calendars import (
     _expand_shifts, _merge_intervals, _subtract_intervals,
 )
@@ -553,8 +554,7 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
     )
     from Tracker.models.scheduling import ReleaseMode
 
-    excluded = [WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED,
-                WorkOrderStatus.ON_HOLD]
+    excluded = order_status_meaning.WO_NOT_WORKING
     wos = (
         WorkOrder.objects.filter(archived=False, tenant=tenant, process__isnull=False)
         .exclude(workorder_status__in=excluded)
@@ -1069,7 +1069,7 @@ def get_material_gates(tenant, horizon: HorizonData):
                 if bom else [])
         return bom_cache[pt_id]
 
-    excluded = [WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED, WorkOrderStatus.ON_HOLD]
+    excluded = order_status_meaning.WO_NOT_WORKING
     release: dict = {}
     short: set = set()
     detail: dict = {}  # (wo_id, step_id|None) -> [human shortage lines]

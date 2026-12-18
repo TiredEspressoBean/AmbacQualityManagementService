@@ -34,9 +34,8 @@ def work_order_shortfall(work_order) -> dict:
     # Make-up replaces scrap. A work order whose parts don't exist yet (a Pending one
     # not yet spawned) isn't short — it read its whole quantity as shortfall — and an
     # ended one takes no more parts.
-    from Tracker.models import WorkOrderStatus
     no_makeup = (is_reman or not parts.exists()
-                 or work_order.workorder_status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED))
+                 or work_order.is_ended)
     return {
         'target_good': target,
         'alive': alive,

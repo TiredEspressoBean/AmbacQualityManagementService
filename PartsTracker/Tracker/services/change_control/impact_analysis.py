@@ -10,16 +10,12 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from Tracker.models import Processes, WorkOrder, WorkOrderStatus
+from Tracker.models import Processes, WorkOrder
 
 # WorkOrder statuses considered "in flight" for change-control impact.
 # Excludes COMPLETED and CANCELLED — those are settled and unaffected
 # by future process changes.
-IN_FLIGHT_WORKORDER_STATUSES: tuple[str, ...] = (
-    WorkOrderStatus.PENDING,
-    WorkOrderStatus.IN_PROGRESS,
-    WorkOrderStatus.ON_HOLD,
-)
+from Tracker.models.order_status_meaning import WO_OPEN as IN_FLIGHT_WORKORDER_STATUSES  # noqa: E402
 
 
 def snapshot_affected_workorders(target_process: Processes) -> list[dict]:

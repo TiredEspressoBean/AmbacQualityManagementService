@@ -110,11 +110,7 @@ _PRIORITY_LABELS: dict[int, str] = {
 }
 
 # WorkOrderStatus values that count as "open" for this report
-_OPEN_STATUSES = (
-    "PENDING",
-    "IN_PROGRESS",
-    "ON_HOLD",
-)
+from Tracker.models.order_status_meaning import WO_OPEN as _OPEN_STATUSES  # noqa: E402
 
 
 def _priority_label(value: int) -> str:

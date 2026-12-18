@@ -518,6 +518,6 @@ def receipt_order_refusal(*, order, customer, fulfilment_mode) -> str | None:
         return f"{order.order_number} is {owner}'s order, not {customer.name}'s."
     if order.archived:
         return f"{order.order_number} is archived; pick an open order."
-    if order.order_status in ('COMPLETED', 'CANCELLED'):
+    if order.is_ended:
         return f"{order.order_number} is {order.get_order_status_display().lower()}; pick an open order."
     return None

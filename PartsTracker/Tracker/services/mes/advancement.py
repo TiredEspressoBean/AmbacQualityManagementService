@@ -179,7 +179,7 @@ def movement_frozen(wo) -> str | None:
     rule for every mover — the lot engine, Release, a staged lot's sweep: Release moved a
     unit on while its order was on hold (shop-floor hunt 2026-12-08, O)."""
     from Tracker.models import WorkOrderStatus
-    if wo is None or wo.workorder_status in (WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.PENDING):
+    if wo is None or wo.is_working:
         return None
     return f"{wo.ERP_id} is {wo.get_workorder_status_display().lower()}"
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from Tracker.models import order_status_meaning
 from Tracker.services.mes.material_lot import DUE_SOON_DAYS, delivery_state
 
 # Enough to see what's at stake; the full list is on the work-order pages.
@@ -41,7 +42,7 @@ def company_contact(company_ids, preferred_roles) -> dict:
 def late_deliveries(tenant, today=None) -> list[dict]:
     """Every ON_ORDER lot overdue or due within DUE_SOON_DAYS, most overdue first."""
     from django.db.models import Q
-    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder, WorkOrderStatus
+    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder
     from Tracker.services.core.clock import tenant_today
 
     today = today or tenant_today(tenant)
@@ -81,9 +82,7 @@ def late_deliveries(tenant, today=None) -> list[dict]:
     if assemblies:
         for wo in (WorkOrder.objects.filter(  # tenant-safe: explicit tenant filter
                 tenant=tenant, archived=False, process__part_type_id__in=assemblies)
-                .exclude(workorder_status__in=[WorkOrderStatus.COMPLETED,
-                                               WorkOrderStatus.CANCELLED,
-                                               WorkOrderStatus.ON_HOLD])
+                .filter(workorder_status__in=order_status_meaning.WO_WORKING)
                 .select_related("process")
                 .order_by("expected_start", "ERP_id")):
             wos_by_pt.setdefault(wo.process.part_type_id, []).append(wo)

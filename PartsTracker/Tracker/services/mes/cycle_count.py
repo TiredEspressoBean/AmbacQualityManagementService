@@ -42,7 +42,7 @@ REASONS = [
 ]
 REASON_CODES = {c for c, _ in REASONS}
 # Units that have left for good aren't stock to count — or to chase.
-GONE = ("SCRAPPED", "CANCELLED", "SHIPPED", "DISMANTLED", "RMA_CLOSED", "INSTALLED")
+from Tracker.models.part_status_meaning import LEFT_THE_WORK as GONE  # noqa: E402
 # Stock a count can adjust: accepted and partly drawn lots. A rejected, held or still-in-
 # receiving lot at the location can't be adjusted (adjust_quantity refuses it), and one
 # such line failed the whole apply (supply round 1, S3); its quantity is settled by its

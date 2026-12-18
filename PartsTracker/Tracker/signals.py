@@ -531,7 +531,7 @@ def handle_calibration_result(sender, instance, created, **kwargs):
 @receiver(post_save, sender=WorkOrder)
 def cascade_order_status_on_workorder_complete(sender, instance, **kwargs):
     """Cascade Order status when all WorkOrders reach terminal status."""
-    if instance.workorder_status not in [WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED]:
+    if not instance.is_ended:
         return
 
     from Tracker.services.mes.work_order import cascade_order_status
@@ -562,7 +562,7 @@ def cascade_schedule_slots_on_workorder_complete(sender, instance, **kwargs):
 
 # Part statuses that meaningfully change the schedulable set (a part leaving the
 # flow, or being held out of it).
-_DISRUPTIVE_PART_STATUSES = status_meaning.DISCARDED | status_meaning.UNDER_A_HOLD
+_DISRUPTIVE_PART_STATUSES = status_meaning.DISRUPTS_SCHEDULE
 
 
 def _mark_active_schedule_stale(tenant_id) -> None:

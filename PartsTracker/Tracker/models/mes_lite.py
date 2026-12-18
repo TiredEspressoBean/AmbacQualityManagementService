@@ -120,6 +120,7 @@ class PartsStatus(models.TextChoices):
 # SHIPPED / IN_STOCK / AWAITING_PICKUP / CORE_BANKED: a route can end there
 # (Steps.terminal_status); short-close counts a banked unit as delivered (2026-12-09).
 from Tracker.models import part_status_meaning as status_meaning  # noqa: E402
+from Tracker.models import order_status_meaning  # noqa: E402
 
 PROGRESS_DONE_STATUSES = tuple(sorted(status_meaning.PROGRESS_DONE))
 
@@ -2496,6 +2497,11 @@ class Orders(SecureModel):
             ),
         ]
 
+    @property
+    def is_ended(self) -> bool:
+        """COMPLETED or CANCELLED (order_status_meaning.ORDER_ENDED)."""
+        return self.order_status in order_status_meaning.ORDER_ENDED
+
     def save(self, *args, **kwargs):
         # Auto-generate order_number on creation
         if not self.order_number:
@@ -2540,7 +2546,9 @@ class Orders(SecureModel):
 
         queryset = self.parts.all()
         if exclude_completed:
-            queryset = queryset.exclude(part_status=PartsStatus.COMPLETED)
+            # Units still in the work: an ended one (shipped, in stock, scrapped…) isn't
+            # at a step any more — COMPLETED alone left them counted there (batch 59).
+            queryset = queryset.exclude(part_status__in=status_meaning.ENDED)
 
         step_counts = queryset.values("step_id").annotate(count=Count("id"))
 
@@ -3121,19 +3129,16 @@ class UnscopedLiveRowsManager(UnscopedSecureManager):
         return self.get_queryset().live()
 
 
-_WO_ENDED = ('COMPLETED', 'CANCELLED')
-
-
 class WorkOrderQuerySet(LiveRowsQuerySet):
     """A work order's row rules (pattern search 12/17, batch 58): live (above), and
-    whether it's ended — COMPLETED / CANCELLED — or still open (ON_HOLD included)."""
+    whether it's ended or still open (ON_HOLD included) — order_status_meaning's sets."""
 
     def open(self):
         """Live and not ended (an order on hold is open)."""
-        return self.live().exclude(workorder_status__in=_WO_ENDED)
+        return self.live().filter(workorder_status__in=order_status_meaning.WO_OPEN)
 
     def ended(self):
-        return self.filter(workorder_status__in=_WO_ENDED)
+        return self.filter(workorder_status__in=order_status_meaning.WO_ENDED)
 
 
 def _work_order_queryset(qs):
@@ -3383,6 +3388,16 @@ class WorkOrder(SecureModel):
             # leads and engineering (user ruling 2026-11-16) — not operators.
             ('release_workorder', 'Can release and un-release work orders'),
         ]
+
+    @property
+    def is_ended(self) -> bool:
+        """COMPLETED or CANCELLED (order_status_meaning.WO_ENDED)."""
+        return self.workorder_status in order_status_meaning.WO_ENDED
+
+    @property
+    def is_working(self) -> bool:
+        """Open and not held: planned, and its parts may move (WO_WORKING)."""
+        return self.workorder_status in order_status_meaning.WO_WORKING
 
     @property
     def cores(self):

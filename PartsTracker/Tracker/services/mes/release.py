@@ -117,8 +117,7 @@ def evaluate_release(work_order: WorkOrder, ctx: _Context | None = None) -> Rele
     def _blk(code, detail):
         blockers.append({'code': code, 'detail': detail})
 
-    if work_order.workorder_status in (WorkOrderStatus.COMPLETED,
-                                       WorkOrderStatus.CANCELLED):
+    if work_order.is_ended:
         _blk('closed', f"Work order is {work_order.get_workorder_status_display().lower()}.")
     if work_order.workorder_status == WorkOrderStatus.ON_HOLD:
         _blk('on_hold', "Work order is on hold — clear the hold first.")
