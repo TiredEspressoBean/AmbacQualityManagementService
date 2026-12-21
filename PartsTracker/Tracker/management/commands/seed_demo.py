@@ -214,12 +214,12 @@ class Command(BaseCommand):
         (Processes/Steps/ApprovalTemplate) and the dense cross-table FK web
         (change-control, batch, material, notifications, …) no longer block it.
         A generic sweep covers every tenant-scoped model automatically, so new
-        models can't silently accumulate; non-tenant child tables are cleared by
-        join to a tenant-scoped parent. Runs inside an established tenant_context.
+        models can't silently accumulate; tables without a tenant column lose every
+        row whose parent is gone (services/core/dangling_rows). Runs inside an
+        established tenant_context.
         """
         from django.apps import apps
         from django.db import connection, transaction
-        from Tracker import models as TM
 
         tid = str(tenant.id)
 
@@ -235,24 +235,6 @@ class Command(BaseCommand):
             'EscalationPolicy', 'EscalationStep', 'ArtifactSequence',
             'IntegrationConfig', 'Facility', 'Shift', 'WorkCenter',
         }
-
-        # Non-tenant child tables, cleared by join to a tenant-scoped parent.
-        child_joins = [
-            ('ProcessStep', {'process__tenant': tenant}),
-            ('StepEdge', {'process__tenant': tenant}),
-            ('StepMeasurementRequirement', {'step__tenant': tenant}),
-            ('QualityReportDefect', {'report__tenant': tenant}),
-            ('QualityReportPersonnel', {'quality_report__tenant': tenant}),
-            ('QualityReportEquipment', {'quality_report__tenant': tenant}),
-            ('OrderViewer', {'order__tenant': tenant}),
-            ('ApproverAssignment', {'approval_request__tenant': tenant}),
-            ('GroupApproverAssignment', {'approval_request__tenant': tenant}),
-            ('UserRole', {'user__tenant': tenant}),
-            ('UserInvitation', {'user__tenant': tenant}),
-            ('DocChunk', {'doc__tenant': tenant}),
-            ('HubSpotOrderLink', {'order__tenant': tenant}),
-            ('HubSpotCompanyLink', {'company__tenant': tenant}),
-        ]
 
         tenant_models = [
             m for m in apps.get_models()
@@ -290,75 +272,50 @@ class Command(BaseCommand):
                             f'(SELECT id FROM "{m._meta.db_table}" WHERE tenant_id=%s)',
                             [tid], through,
                         )
-                # 2) Non-tenant children, by join (parents still present).
-                for name, flt in child_joins:
-                    Model = getattr(TM, name, None)
-                    if Model is None:
-                        continue
-                    n = 0
-                    try:
-                        with transaction.atomic():
-                            qs = Model.objects.filter(**flt)
-                            n = qs.count()
-                            if n:
-                                qs._raw_delete(qs.db)
-                        if n:
-                            self.stdout.write(f"  Cleared {n} {name}")
-                    except Exception as e:
-                        msg = str(e).encode('ascii', 'replace').decode('ascii')[:160]
-                        self.stdout.write(self.style.WARNING(f"  Could not clear {name}: {msg}"))
-                # 3) Generic tenant-scoped sweep (data only; config preserved).
+                # 2) Generic tenant-scoped sweep (data only; config preserved).
                 for m in tenant_models:
                     _sql(f'DELETE FROM "{m._meta.db_table}" WHERE tenant_id=%s', [tid], m._meta.object_name)
-                # 4) Audit log (not tenant-scoped).
+                # 3) Audit log (not tenant-scoped).
                 _sql('DELETE FROM "auditlog_logentry";', [], "audit log entries")
-                # 5) Preserved config that pointed at now-deleted rows (users,
-                #    customers, contacts). FK enforcement is off, so apply each
-                #    field's own on_delete by hand — a dangling owner_user left a
-                #    personal schedule that failed validation on every fire.
-                self._repair_preserved_refs(PRESERVE, tid, _sql)
+                # 4) Whatever pointed at the deleted rows: the child tables without a
+                #    tenant column, and preserved config (users, customers, contacts).
+                #    FK enforcement is off, so each field's own on_delete is applied by
+                #    hand — a dangling owner_user leaves a personal schedule that fails
+                #    validation on every fire.
+                self._repair_dangling_refs(PRESERVE, tid, _sql)
             finally:
                 with connection.cursor() as cur:
                     cur.execute("SET session_replication_role = 'origin';")
 
         self.stdout.write(self.style.SUCCESS("  Demo tenant data cleared (config preserved)"))
 
-    def _repair_preserved_refs(self, preserve, tid, _sql):
-        """CASCADE → delete the preserved row; SET_NULL → null the column;
-        M2M → drop through rows whose either end is gone."""
+    def _repair_dangling_refs(self, preserve, tid, _sql):
+        """Nothing may point at a wiped row: each foreign key's on_delete, applied by
+        hand (services/core/dangling_rows) — on the tenant's preserved config, and
+        across every table without a tenant column (children of tenant data, such as
+        a visit's equipment links). M2M → drop through rows whose either end is gone."""
         from django.apps import apps
-        from django.db import models as djm
+        from Tracker.services.core.dangling_rows import (
+            dangling_refs, fix_dangling, has_tenant, untenanted_models)
 
         preserved = [
             m for m in apps.get_models()
             if m._meta.app_label in ('Tracker', 'integrations')
             and m._meta.object_name in preserve
         ]
+        children = untenanted_models(exclude=preserve)
+
+        def refs():
+            return ([r for m in preserved if has_tenant(m) for r in dangling_refs(m, tenant_id=tid)]
+                    + [r for m in children for r in dangling_refs(m)])
+
+        # Repeated until settled: a deleted rule orphans its escalation policy, which
+        # orphans the policy's steps.
+        fix_dangling(refs, run=_sql)
 
         def missing(col, target):
             t = target._meta
             return f'NOT EXISTS (SELECT 1 FROM "{t.db_table}" x WHERE x."{t.pk.column}" = "{col}")'
-
-        # Repeat until settled: a deleted rule orphans its escalation policy,
-        # which orphans the policy's steps.
-        while True:
-            changed = 0
-            for m in preserved:
-                if not any(f.name == 'tenant' for f in m._meta.local_fields):
-                    continue
-                tbl = m._meta.db_table
-                for f in m._meta.local_fields:
-                    if not f.is_relation or f.name == 'tenant':
-                        continue
-                    cond = f'"{f.column}" IS NOT NULL AND {missing(f.column, f.related_model)}'
-                    if f.remote_field.on_delete is djm.CASCADE:
-                        changed += _sql(f'DELETE FROM "{tbl}" WHERE tenant_id=%s AND {cond}', [tid],
-                                        f'{m._meta.object_name} orphaned by {f.name}')
-                    elif f.null:
-                        changed += _sql(f'UPDATE "{tbl}" SET "{f.column}"=NULL WHERE tenant_id=%s AND {cond}',
-                                        [tid], f'{m._meta.object_name}.{f.name} references')
-            if not changed:
-                break
         # After the CASCADE deletes, so through rows of deleted rules/schedules go too.
         for m in preserved:
             for f in m._meta.local_many_to_many:
