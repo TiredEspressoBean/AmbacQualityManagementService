@@ -779,12 +779,10 @@ def assert_recordable(report) -> None:
     inspection (RETURNED): the inspector finishes its sample with the lot's tools —
     per-unit readings or a bulk defectives count (user decision 2026-12-21)."""
     if report.osp_shipment_id is not None:
-        shipment = report.osp_shipment
-        shipment.refresh_from_db(fields=["status"])
-        if shipment.status != "RETURNED":
-            raise ValueError(f"{shipment.shipment_number or 'The shipment'} is "
-                             f"{shipment.get_status_display().lower()}; its return inspection "
-                             f"is decided, so it takes no more readings.")
+        from Tracker.services.mes.outside_process import return_inspection_refusal
+        refusal = return_inspection_refusal(report.osp_shipment)
+        if refusal:
+            raise ValueError(refusal)
         return
     if report.material_lot_id is None:
         raise ValueError("Report is not a receiving inspection (no material_lot).")
@@ -1129,9 +1127,10 @@ def _accept_incomplete_refusal(report) -> str | None:
     shipment = report.osp_shipment if report.osp_shipment_id else None
     if shipment is not None:
         # An outside-process return takes the same route (ruling 2026-12-17).
-        if shipment.status != "RETURNED":
-            return (f"{shipment.shipment_number or 'The shipment'} is "
-                    f"{shipment.get_status_display().lower()}; its return is not under inspection.")
+        from Tracker.services.mes.outside_process import return_inspection_refusal
+        refusal = return_inspection_refusal(shipment)
+        if refusal:
+            return refusal
         if report.status != "PENDING":
             return (f"The return inspection has its verdict ({report.get_status_display()}); "
                     f"accept or reject it on that.")

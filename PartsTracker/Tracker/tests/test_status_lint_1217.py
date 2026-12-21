@@ -149,6 +149,30 @@ def _capa_status_filters(text):
     return out
 
 
+def _capa_status_compares(text):
+    """Lines comparing a CAPA's stored `status` in plain Python — `capa.status in (...)`,
+    `self.capa.status == 'CLOSED'` — or any `.status` against exactly CAPA's ended pair
+    ('CLOSED', 'CANCELLED'). The rule is CAPA.is_open / CAPA_ENDED_STATUSES."""
+    import ast as _ast
+    out = []
+    lines = text.splitlines()
+    ended = {"CLOSED", "CANCELLED"}
+    for n in _ast.walk(_ast.parse(text)):
+        if not (isinstance(n, _ast.Compare) and isinstance(n.left, _ast.Attribute)
+                and n.left.attr == "status"):
+            continue
+        owner = _ast.unparse(n.left.value).lower()
+        codes = set()
+        for c in n.comparators:
+            for e in ([c] if isinstance(c, _ast.Constant) else
+                      getattr(c, "elts", [])):
+                if isinstance(e, _ast.Constant) and isinstance(e.value, str):
+                    codes.add(e.value)
+        if (owner.endswith("capa") and codes) or (codes and codes == ended):
+            out.append(f"{n.lineno}: {lines[n.lineno - 1].strip()}")
+    return out
+
+
 class CapaStoredStatusLintTests(SimpleTestCase):
     """Batch 62: "CAPA open" filters by stored status excluded CLOSED only — a cancelled
     CAPA counted active and overdue on the dashboard, in My Assigned and the reminders.
@@ -172,6 +196,23 @@ class CapaStoredStatusLintTests(SimpleTestCase):
             self.assertTrue(_capa_status_filters(src), src)
         self.assertFalse(_capa_status_filters("x = CAPA.objects.open().filter(assigned_to=u)\n"))
         self.assertFalse(_capa_status_filters("x = NCR.objects.filter(status='CLOSED')\n"))
+
+    def test_no_capa_status_compare_outside_the_model(self):
+        from Tracker.tests.status_lint import _app_files
+        found = []
+        for rel, text in _app_files():
+            if rel == "models/qms.py":
+                continue   # the home: CAPA.is_open, CAPA_ENDED_STATUSES
+            found += [f"{rel}:{h}" for h in _capa_status_compares(text)]
+        self.assertEqual(found, [], "A CAPA status compared by hand — use CAPA.is_open")
+
+    def test_the_compare_lint_sees_the_python_copies(self):
+        for src in ("f = lambda o: o.status in ('CLOSED', 'CANCELLED')\n",
+                    "if capa is not None and capa.status in ('CLOSED', 'CANCELLED'): pass\n",
+                    "if self.capa.status == 'OPEN': pass\n"):
+            self.assertTrue(_capa_status_compares(src), src)
+        self.assertFalse(_capa_status_compares("if ncr.status == 'CLOSED': pass\n"))
+        self.assertFalse(_capa_status_compares("if capa.is_open: pass\n"))
 
 
 def _flags(src, family, rel="services/example.py"):

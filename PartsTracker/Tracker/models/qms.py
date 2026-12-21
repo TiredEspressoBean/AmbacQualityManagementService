@@ -1753,9 +1753,10 @@ class PartApproval(SecureModel):
 
 class CapaQuerySet(SecureQuerySet):
     def open(self):
-        """Not over: neither closed nor cancelled, stored or computed (CAPA.is_open's
-        rule, in SQL; batch 60)."""
-        return (self.exclude(status__in=CAPA_ENDED_STATUSES)
+        """Live and not over: not deleted, and neither closed nor cancelled, stored or
+        computed (CAPA.is_open's rule, in SQL) — as the other models' open() are live."""
+        return (self.filter(archived=False)
+                .exclude(status__in=CAPA_ENDED_STATUSES)
                 .annotate(_open_status=CAPA.computed_status_annotation())
                 .exclude(_open_status__in=CAPA_ENDED_STATUSES))
 
@@ -2196,9 +2197,11 @@ class CAPA(SecureModel):
 
     @property
     def is_open(self) -> bool:
-        """Not over: neither closed nor cancelled — stored (a close or a cancel recorded)
-        or computed (the status every page shows: a confirmed verification closes it)."""
-        return (self.status not in CAPA_ENDED_STATUSES
+        """Live and not over: not deleted, and neither closed nor cancelled — stored (a
+        close or a cancel recorded) or computed (the status every page shows: a confirmed
+        verification closes it). CapaQuerySet.open in SQL."""
+        return (not self.archived
+                and self.status not in CAPA_ENDED_STATUSES
                 and self.computed_status not in CAPA_ENDED_STATUSES)
 
     def is_overdue(self):

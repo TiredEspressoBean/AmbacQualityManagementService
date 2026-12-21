@@ -131,20 +131,12 @@ def _stamp_production_equipment(execution) -> None:
          empty for the (common) case where the schedule — not authoring — picks the
          machine. Feeds genealogy / as-built.
 
-    No-op when neither source yields a machine — the operator (DWI) sets / overrides
-    the PRODUCTION link then. Idempotent via get_or_create; an override replaces the
-    link through the capture flow, not here.
+    No-op when neither source yields a machine — the operator (DWI) sets the PRODUCTION
+    link then. Run again (a load re-stamps its visits after a re-solve), the newly planned
+    machine replaces the old one (equipment.set_production_machine): a visit has one.
     """
-    from Tracker.models import StepExecutionEquipment
-    from Tracker.models.qms import EquipmentRole
-
-    chosen_equipment = planned_production_machine(execution.step_id, execution.part_id)
-    if chosen_equipment is None:
-        return
-    StepExecutionEquipment.objects.get_or_create(
-        step_execution=execution, equipment=chosen_equipment,
-        role=EquipmentRole.PRODUCTION,
-    )
+    from Tracker.services.mes.equipment import set_production_machine
+    set_production_machine(execution, planned_production_machine(execution.step_id, execution.part_id))
 
 
 def planned_production_machine(step_id, part_id):

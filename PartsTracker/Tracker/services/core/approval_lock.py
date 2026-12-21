@@ -24,7 +24,8 @@ from django.contrib.contenttypes.models import ContentType
 
 # model name -> (predicate on the instance, phrase for the refusal)
 FINAL_WHEN = {
-    'CAPA': (lambda o: o.status in ('CLOSED', 'CANCELLED'), "closed"),
+    # Over by CAPA.is_open's rule (stored or computed closed / cancelled).
+    'CAPA': (lambda o: not o.is_open, "closed"),
     # Decided, not merely has a result: effectiveness_result defaults to INCONCLUSIVE,
     # so reading it froze every plan the moment it was created.
     'CapaVerification': (lambda o: o.effectiveness_decided_at is not None, "verified"),

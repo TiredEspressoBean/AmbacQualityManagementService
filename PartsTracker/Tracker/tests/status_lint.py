@@ -42,6 +42,10 @@ class Family:
     meaning_module: str         # dotted, e.g. 'Tracker.models.part_status_meaning'
     allowed: dict = field(default_factory=dict)   # (path, line fragment) -> why
     specific: frozenset = frozenset()
+    # For a family whose field name is shared (`status`): a regex on what the field is
+    # read off (`lot.status`, `lots.filter(status__in=…)`, MaterialLot.objects…) or on a
+    # module constant's name (`HELD_LOT_STATUSES`) that marks the family's context.
+    owner_hint: str = ""
 
 
 def all_choice_codes() -> dict:
@@ -164,14 +168,32 @@ def offences_in_source(rel: str, text: str, family: Family) -> list[str]:
         else:
             literal_hit(value, True)
 
+    hint = re.compile(family.owner_hint, re.I) if family.owner_hint else None
+
+    def owned(expr) -> bool:
+        return bool(hint and hint.search(ast.unparse(expr)))
+
+    def status_off_owner(left) -> bool:
+        return isinstance(left, ast.Attribute) and left.attr == "status" and owned(left.value)
+
+    def kw_on_owner(kw) -> bool:
+        call = parents.get(kw)
+        return (kw.arg == "status__in" and isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute) and owned(call.func.value))
+
+    if hint:
+        for name, value in constants.items():
+            if hint.search(name):
+                literal_hit(value, True)
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Compare) and any(isinstance(o, (ast.In, ast.NotIn))
                                                  for o in node.ops):
-            if _field_of(node.left) in family.fields:
+            if _field_of(node.left) in family.fields or status_off_owner(node.left):
                 for comp in node.comparators:
                     field_value(comp)
         elif isinstance(node, ast.keyword) and node.arg and node.arg.endswith("__in"):
-            if node.arg[:-4].split("__")[-1] in family.fields:
+            if node.arg[:-4].split("__")[-1] in family.fields or kw_on_owner(node):
                 field_value(node.value)
         elif isinstance(node, (ast.Tuple, ast.List, ast.Set)):
             literal_hit(node, False)
@@ -264,7 +286,12 @@ def lot_family() -> Family:
                 "statuses a receiving reject may be recorded in — " + _LOT_TRANSITION,
             ("services/qms/receiving_inspection.py", "_MANUAL_HOLD_FROM"):
                 "statuses a person may hold a lot from — " + _LOT_TRANSITION,
+            ("services/qms/lot_reject.py", 'lot.status in ("REJECTED", "QUARANTINE")'):
+                "statuses a lot disposition's decision acts from — " + _LOT_TRANSITION,
         },
+        # A lot's `status` read off something named for it (lot, piece, MaterialLot…),
+        # or a module constant named for lots: a list of shared codes there is a lot rule.
+        owner_hint=r"lot|piece",
     ), {("Tracker.MaterialLot", "status"), ("Tracker.MaterialLot", "held_from")})
 
 

@@ -234,15 +234,29 @@ def send_parts_out(*, step, parts, supplier=None, reference="", user=None):
 
 # ── Inbound leg + return inspection ──────────────────────────────────────────
 
-def delete_refusal(shipment) -> str | None:
-    """Why `shipment` can't be deleted, or None: while any of its parts is still away at
-    the vendor (AT_OUTSIDE_PROCESS), the shipment is the only record of where they are."""
-    from Tracker.models import PartsStatus
-    away, _ = _shipped_parts(shipment, PartsStatus.AT_OUTSIDE_PROCESS)
-    if away:
-        return (f"{len(away)} part(s) on {shipment.shipment_number or 'this shipment'} are "
-                "still at the vendor; receive them back first.")
+def return_inspection_refusal(shipment) -> str | None:
+    """Why `shipment`'s return can't be acted on — recorded, accepted, rejected or
+    accepted unfinished — or None: only while it is back and under inspection
+    (RETURNED). Read fresh, so a decision made meanwhile is seen. The one guard."""
+    shipment.refresh_from_db(fields=["status"])
+    if shipment.status != "RETURNED":
+        return (f"{shipment.shipment_number or 'The shipment'} is "
+                f"{shipment.get_status_display().lower()}; its return is not under inspection.")
     return None
+
+
+def delete_refusal(shipment) -> str | None:
+    """Why `shipment` can't be deleted, or None. Only a CLOSED shipment (its return
+    decided) or one that never sent anything may go: while parts are at the vendor it's
+    the only record of where they are, and while its return is under inspection the
+    accept, reject and accept-unfinished act through it."""
+    name = shipment.shipment_number or "this shipment"
+    if shipment.status == "CLOSED" or not shipment.step_executions.exists():
+        return None
+    if shipment.status == "RETURNED":
+        return (f"{name}'s return is under inspection; accept or reject it first — its "
+                "parts are waiting on that decision.")
+    return f"The parts on {name} are still at the vendor; receive them back first."
 
 
 def _shipped_parts(shipment, expected):
@@ -391,6 +405,9 @@ def accept_return(report, user=None, *, incomplete_approved=False):
     shipment = report.osp_shipment
     if shipment is None:
         raise ValueError("Report is not an outside-process return inspection.")
+    refusal = return_inspection_refusal(shipment)
+    if refusal:
+        raise ValueError(refusal)
 
     # The plan's verdict on what was recorded, then: a return that failed its plan is
     # rejected, not accepted — accepting would advance the parts past a FAIL with its
@@ -452,6 +469,9 @@ def reject_return(report, user=None):
     shipment = report.osp_shipment
     if shipment is None:
         raise ValueError("Report is not an outside-process return inspection.")
+    refusal = return_inspection_refusal(shipment)
+    if refusal:
+        raise ValueError(refusal)
 
     from Tracker.services.qms.quality_report import claim_inspection
     from Tracker.services.qms.receiving_inspection import _cancel_accept_incomplete_requests

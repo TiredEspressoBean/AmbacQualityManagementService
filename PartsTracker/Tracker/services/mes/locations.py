@@ -33,7 +33,7 @@ from Tracker.models.lot_status_meaning import PRESENT as MOVABLE_LOT_STATUSES  #
 # Gone, or not ours to place.
 UNMOVABLE_PART_STATUSES = tuple(sorted(status_meaning.UNMOVABLE))
 # What may go in a held-only location.
-HELD_LOT_STATUSES = ("QUARANTINE", "REJECTED")
+from Tracker.models.lot_status_meaning import HELD_PLACE as HELD_LOT_STATUSES  # noqa: E402
 HELD_PART_STATUSES = tuple(sorted(status_meaning.HELD))
 
 

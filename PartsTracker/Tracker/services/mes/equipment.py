@@ -43,17 +43,31 @@ def latest_planned_calibrations(records):
             .latest_per_equipment())
 
 
+def set_production_machine(execution, machine) -> None:
+    """Make `machine` the visit's one production machine (StepExecutionEquipment, role
+    PRODUCTION), replacing any other. The only writer of that role on a visit: arrival
+    stamps the planned machine, a load re-stamps it after a re-solve, and Start Work
+    (gates.record_machine) records the machine actually used — each replaces. Gauges and
+    tools sit alongside under their own roles."""
+    from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
+    if machine is None or execution is None or not execution.pk:
+        return
+    (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
+     .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
+     .exclude(equipment=machine).delete())
+    StepExecutionEquipment.objects.get_or_create(  # tenant-safe: FK-correlated to a scoped visit
+        step_execution=execution, equipment=machine, role=EquipmentRole.PRODUCTION)
+
+
 def production_link(execution):
-    """The visit's primary production link (StepExecutionEquipment, role PRODUCTION).
-    A visit has one: arrival stamps the planned machine and Start Work
-    (gates.record_machine) replaces it with the machine actually used. Gauges and
-    tools sit alongside under their own roles. Every reader goes through here."""
+    """The visit's production link (StepExecutionEquipment, role PRODUCTION) — one per
+    visit, as set_production_machine keeps it. Every reader goes through here."""
     from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
     if execution is None or not execution.pk:
         return None
     return (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
             .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
-            .select_related('equipment').first())
+            .select_related('equipment').order_by('id').first())
 
 
 def create_new_equipment_version(equipment, *, user=None, change_description=None,

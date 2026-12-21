@@ -154,6 +154,44 @@ class SecurityLintTests(SimpleTestCase):
             "request.user.tenant is the user's HOME tenant — use self.tenant / "
             "request.tenant (the tenant the request is for):\n  " + "\n  ".join(found)))
 
+    def test_e_plain_model_lookups_by_a_request_id_go_through_a_scoped_parent(self):
+        """(b)'s shape on every model with no tenant column (ProcessStep, StepEdge, …):
+        `.objects.filter/get` keyed by a value read off the request reads any tenant's
+        rows. Resolve the parent through its tenant-scoped queryset first and key on
+        that, or mark the line `tenant-safe: <why>`."""
+        from django.apps import apps
+        plain = {m.__name__ for m in apps.get_app_config('Tracker').get_models()
+                 if not any(f.name == 'tenant' for f in m._meta.local_fields)}
+        plain -= {'User', 'UserInvitation', 'Tenant'}   # (b) above, and the tenant itself
+
+        def from_request(node):
+            return any(isinstance(a, ast.Attribute) and a.attr in ('query_params', 'data', 'kwargs')
+                       and 'request' in ast.unparse(a.value) for a in ast.walk(node))
+
+        found = []
+        for rel, src in _files('viewsets'):
+            lines = src.splitlines()
+            for fn in (n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef)):
+                tainted = {t.id for n in ast.walk(fn) if isinstance(n, ast.Assign) and from_request(n.value)
+                           for t in n.targets if isinstance(t, ast.Name)}
+                for n in ast.walk(fn):
+                    if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                            and n.func.attr in ('get', 'filter')):
+                        continue
+                    v = n.func.value
+                    if not (isinstance(v, ast.Attribute) and v.attr == 'objects'
+                            and isinstance(v.value, ast.Name) and v.value.id in plain):
+                        continue
+                    if not any(from_request(k.value) or (_names(k.value) & tainted) for k in n.keywords):
+                        continue
+                    if any('tenant-safe' in lines[i] for i in range(max(0, n.lineno - 2), n.end_lineno)):
+                        continue
+                    found.append(f"{rel}:{n.lineno}: {ast.unparse(n)[:100]}")
+        self.assertFalse(found, (
+            "A model with no tenant column looked up by a value from the request — resolve "
+            "its parent through the tenant-scoped queryset first, or mark it "
+            "`tenant-safe: <why>`:\n  " + "\n  ".join(found)))
+
     def test_d_task_stand_in_requests_set_the_tenant(self):
         found = []
         for rel, src in _files('tasks.py'):

@@ -694,18 +694,16 @@ class DemoOrdersSeeder(BaseSeeder):
         # link (plan #1). One machine per step.
         equipment_names = step_equipment_map.get(step.name, [])
         if equipment_names:
-            from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
+            from Tracker.services.mes.equipment import production_link, set_production_machine
             eq_name = equipment_names[0]
             if len(equipment_names) > 1:
                 eq_idx = zlib.crc32(f"{part.ERP_id}-{step.name}".encode()) % len(equipment_names)
                 eq_name = equipment_names[eq_idx]
             equipment_obj = equipment_map.get(eq_name)
             if equipment_obj:
-                _, made = StepExecutionEquipment.objects.get_or_create(
-                    step_execution=execution, equipment=equipment_obj,
-                    role=EquipmentRole.PRODUCTION,
-                )
-                result['equipment_usage'] += int(made)
+                before = production_link(execution)
+                set_production_machine(execution, equipment_obj)
+                result['equipment_usage'] += int(before is None or before.equipment_id != equipment_obj.pk)
 
         # Return next entry time
         return exited_at if exited_at else started_at

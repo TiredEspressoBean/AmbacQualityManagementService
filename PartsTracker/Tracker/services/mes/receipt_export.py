@@ -32,7 +32,7 @@ COLUMNS = [
 READY, NOT_READY, POSTED, CHANGED = "Ready to post", "Awaiting decision", "Posted", "Changed since posted"
 
 # Where a lot's pieces stand, for the counts.
-_REJECTED = ("REJECTED", "RETURNED", "SCRAPPED")
+from Tracker.models.lot_status_meaning import REJECTION_ENDS as _REJECTED  # noqa: E402
 # Awaiting a decision: still at the dock (MaterialLot.is_at_dock). A lot held after it
 # was accepted reads as accepted — its receipt was decided.
 _SHORT = {"BACKORDERED": "More coming", "CLOSED": "That's all"}

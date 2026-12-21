@@ -275,7 +275,10 @@ def count_start(execution, equipment, *, cycles_counted: set | None = None,
 
 
 def stamp(execution, equipment, role='TOOL') -> bool:
-    """Put `equipment` on the visit as a tool; True when it wasn't there already."""
+    """Put `equipment` on the visit as a tool; True when it wasn't there already. Tool
+    roles only: the production machine is equipment.set_production_machine's."""
+    if role not in TOOL_ROLES:
+        raise ValueError(f"stamp puts tools on a visit, not {role}.")
     from Tracker.models.qms import StepExecutionEquipment
     _, created = StepExecutionEquipment.objects.get_or_create(  # tenant-safe: FK-correlated to a scoped visit
         step_execution=execution, equipment=equipment, role=role)

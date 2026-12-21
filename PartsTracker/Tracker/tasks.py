@@ -1269,11 +1269,9 @@ def check_overdue_capas(self):
     for tenant in active_tenants:
         today = tenant_today(tenant)  # this plant's day, not the UTC day
         with tenant_context(tenant.id):
-            # Overdue: past due and still open (CAPA.is_open — closed or cancelled is over).
-            overdue_capas = [
-                capa for capa in CAPA.objects.filter(due_date__lt=today, tenant=tenant)
-                if capa.is_open
-            ]
+            # Overdue: past due and still open (CapaQuerySet.open — live, not closed or
+            # cancelled).
+            overdue_capas = list(CAPA.objects.open().filter(due_date__lt=today, tenant=tenant))
             total_overdue_capas += len(overdue_capas)
 
             for capa in overdue_capas:

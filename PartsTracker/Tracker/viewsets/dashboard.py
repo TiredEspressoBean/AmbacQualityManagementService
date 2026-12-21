@@ -346,11 +346,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total": 8
         }
         """
-        status_counts = self.qs_for_user(CAPA).open().filter(
-            archived=False
-        ).values('status').annotate(
-            value=Count('id')
-        ).order_by('status')
+        # Grouped by the status every CAPA page shows (computed; open() annotates it),
+        # not the stored one.
+        status_counts = (self.qs_for_user(CAPA).open()
+                         .values('_open_status').annotate(value=Count('id'))
+                         .order_by('_open_status'))
 
         # Map status codes to display labels
         status_labels = {
@@ -363,7 +363,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         data = []
         for s in status_counts:
             data.append({
-                'status': status_labels.get(s['status'], s['status']),
+                'status': status_labels.get(s['_open_status'], s['_open_status']),
                 'value': s['value'],
             })
 
@@ -410,9 +410,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         limit = query_int(request, 'limit', 10)
 
-        capas = self.qs_for_user(CAPA).open().filter(
-            archived=False
-        ).select_related(
+        capas = self.qs_for_user(CAPA).open().select_related(
             'assigned_to'
         ).order_by('due_date', '-created_at')[:limit]
 
@@ -428,7 +426,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'title': title,
                 'assignee': capa.assigned_to.get_full_name() if capa.assigned_to else 'Unassigned',
                 'due': capa.due_date.isoformat() if capa.due_date else None,
-                'status': capa.status,
+                'status': capa._open_status,   # the computed status, as its page shows
             })
 
         return Response({'data': data})

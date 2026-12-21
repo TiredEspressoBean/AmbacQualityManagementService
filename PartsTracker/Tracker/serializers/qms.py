@@ -2058,11 +2058,13 @@ class CapaVerificationSerializer(SecureModelMixin):
             self.fields['capa'].read_only = True
 
     def validate_capa(self, capa):
-        # A closed CAPA's effectiveness has been decided: a new plan on it could never
-        # be completed (walk 2026-10-26, after Corrections #16 refused the verify).
-        if capa is not None and capa.status in ('CLOSED', 'CANCELLED'):
+        # A CAPA that's over (CAPA.is_open) has had its effectiveness decided: a new plan
+        # on it could never be completed.
+        if capa is not None and not capa.is_open:
+            from Tracker.models import CapaStatus
+            shown = CapaStatus(capa.computed_status).label.lower() if not capa.archived else "deleted"
             raise serializers.ValidationError(
-                f"{capa.capa_number} is {capa.get_status_display().lower()} — it takes no new verification.")
+                f"{capa.capa_number} is {shown} — it takes no new verification.")
         return capa
 
     class Meta:

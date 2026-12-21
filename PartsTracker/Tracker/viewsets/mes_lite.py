@@ -3872,8 +3872,9 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         Returns WIP counts grouped by step for monitoring dashboards.
         Shows how many parts are pending vs in-progress at each step.
         """
+        from django.core.exceptions import ValidationError as DjangoValidationError
         from django.db.models import Count, Q
-        from Tracker.models import ProcessStep
+        from Tracker.models import Processes, ProcessStep
 
         process_id = request.query_params.get('process')
         if not process_id:
@@ -3881,10 +3882,18 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
                 {"detail": "process query parameter is required"},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        # The process through the tenant-scoped queryset first: ProcessStep is a plain
+        # model, so a lookup by the request's id alone reads any tenant's route.
+        try:
+            process = Processes.objects.filter(pk=process_id).first()  # tenant-safe: .objects auto-scopes
+        except (ValueError, DjangoValidationError):
+            process = None
+        if process is None:
+            return Response({"detail": "Process not found."}, status=status.HTTP_404_NOT_FOUND)
 
         # Get steps via ProcessStep junction table with execution counts
-        process_steps = ProcessStep.objects.filter(
-            process_id=process_id
+        process_steps = ProcessStep.objects.filter(  # tenant-safe: scoped by the resolved process
+            process=process
         ).select_related('step').annotate(
             # Through the relation: open-visit-ok — StepExecution.open's rule across the FK.
             pending_count=Count(

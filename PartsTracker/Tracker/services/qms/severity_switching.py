@@ -36,7 +36,7 @@ _TIGHTENED_TO_NORMAL_ACCEPTS = 5
 _NORMAL_TO_REDUCED_ACCEPTS = 10
 _DISCONTINUE_TIGHTENED_REJECTS = 5   # lots not accepted, cumulative, on tightened
 # A lot whose rejection was decided (or carried out): it counts R whatever its sample says.
-_REJECTED_LOT = ("REJECTED", "RETURNED", "SCRAPPED")
+from Tracker.models.lot_status_meaning import REJECTION_ENDS as _REJECTED_LOT  # noqa: E402
 
 
 def effective_severity(step, supplier, ruleset) -> str:

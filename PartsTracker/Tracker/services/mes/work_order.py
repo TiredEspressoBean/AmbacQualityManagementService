@@ -491,24 +491,26 @@ def cascade_order_status(work_order: WorkOrder) -> None:
 
 
 def cascade_schedule_slots(work_order: WorkOrder) -> None:
-    """Mark all open ScheduleSlots COMPLETED when a WorkOrder completes.
+    """Close a WorkOrder's open ScheduleSlots when it ends: COMPLETED with it, or
+    CANCELLED with it — a cancelled order's slots weren't worked.
 
     Only transitions SCHEDULED or IN_PROGRESS slots; already-completed
     or cancelled slots are left untouched.
     """
+    from Tracker.models import WorkOrderStatus
+    closed = 'COMPLETED' if work_order.workorder_status == WorkOrderStatus.COMPLETED else 'CANCELLED'
     updated = ScheduleSlot.objects.filter(
         work_order=work_order,
         status__in=['SCHEDULED', 'IN_PROGRESS'],
     ).update(
-        status='COMPLETED',
+        status=closed,
         actual_end=timezone.now(),
     )
 
     if updated > 0:
         logger.info(
-            "Completed %d schedule slot(s) for WorkOrder %s",
-            updated,
-            work_order.ERP_id,
+            "%s %d schedule slot(s) for WorkOrder %s",
+            closed.capitalize(), updated, work_order.ERP_id,
         )
 
 

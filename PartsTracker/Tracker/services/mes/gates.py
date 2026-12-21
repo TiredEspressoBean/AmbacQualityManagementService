@@ -387,15 +387,9 @@ def assert_machine_eligible(step, machine) -> None:
 
 def record_machine(execution, machine) -> None:
     """The visit's PRODUCTION machine is the one it started on: replaces whatever was
-    stamped when the part arrived."""
-    if machine is None or execution is None or not execution.pk:
-        return
-    from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
-    (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
-     .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
-     .exclude(equipment=machine).delete())
-    StepExecutionEquipment.objects.get_or_create(  # tenant-safe: FK-correlated to a scoped visit
-        step_execution=execution, equipment=machine, role=EquipmentRole.PRODUCTION)
+    stamped when the part arrived (equipment.set_production_machine)."""
+    from Tracker.services.mes.equipment import set_production_machine
+    set_production_machine(execution, machine)
 
 
 def _life_limit_refusals(part) -> list[str]:

@@ -162,16 +162,17 @@ def apply_training_record_defaults(record) -> None:
             record.expires_date = expiry
 
 
-# What a certification is: the completion, who trained, the assessed result. Recording or
-# changing these is certifying; a note or a typo fix isn't.
-CERTIFYING_FIELDS = frozenset({'completed_date', 'trainer', 'level'})
+# Everything on a record says what the certification is — who, what training, when, who
+# trained, the assessed level, how long it holds — so changing any of it is certifying.
+# A note isn't.
+NON_CERTIFYING_FIELDS = frozenset({'notes'})
 
 
 def save_training_record(record, certified_by=None, *, certifying=True):
     """Fill defaults, mark self-certification, then save. The one write path for a
     TrainingRecord. `certified_by` is who is recording it (the request user);
     `certifying` is whether this write records the certification (a create, or a change
-    to CERTIFYING_FIELDS)."""
+    to anything but NON_CERTIFYING_FIELDS)."""
     apply_training_record_defaults(record)
     # Self-certified: the trainee is the trainer, or certified their own completion.
     # Allowed any time; always marked, and the mark stays once set (ruling 2026-12-17).
@@ -191,9 +192,9 @@ def create_training_record(certified_by=None, **fields):
 
 
 def update_training_record(record, certified_by=None, **changes):
-    """Apply `changes` to a record, fill defaults, and save. Only a change to what the
-    certification is (CERTIFYING_FIELDS) by the trainee marks it self-certified."""
-    certifying = any(name in CERTIFYING_FIELDS and getattr(record, name) != value
+    """Apply `changes` to a record, fill defaults, and save. A change to what the
+    certification is — anything but a note — by the trainee marks it self-certified."""
+    certifying = any(name not in NON_CERTIFYING_FIELDS and getattr(record, name) != value
                      for name, value in changes.items())
     for name, value in changes.items():
         setattr(record, name, value)
@@ -558,24 +559,25 @@ def build_training_matrix(tenant=None):
     # gap the matrix exists to show), plus anyone holding a training record or in a role
     # that requires training. Every INTERNAL user made the auditor, the buyer and the
     # dock rows of a matrix about who may do the work (Shift Lead walk).
+    # Of the tenant's working staff (active_staff: its members, not only by home tenant).
     from django.db.models import Q
-    users_qs = (User.objects.filter(user_type='INTERNAL', is_active=True)
-                .filter(Q(user_roles__group__name__in=('Operator', 'Shift Lead', 'QA Inspector'))
-                        | Q(training_records__archived=False)
-                        | Q(job_role__training_requirements__isnull=False,
-                            job_role__training_requirements__archived=False))
-                .distinct())
+    from Tracker.services.core.tenant_membership import active_staff
     if tenant:
-        users_qs = users_qs.filter(tenant=tenant)
+        users_qs = (active_staff(tenant)
+                    .filter(Q(user_roles__group__name__in=('Operator', 'Shift Lead', 'QA Inspector'))
+                            | Q(training_records__archived=False, training_records__tenant=tenant)
+                            | Q(job_role__training_requirements__isnull=False,
+                                job_role__training_requirements__archived=False))
+                    .distinct())
     else:
-        users_qs = users_qs.none()  # no tenant context → don't leak cross-tenant users
+        users_qs = User.objects.none()  # no tenant context → don't leak cross-tenant users
     users = list(users_qs.order_by('first_name', 'last_name', 'username'))
 
-    # One pass over the tenant's records. `.objects` is tenant-scoped in-request;
-    # `tenant` narrows further when called outside a request context.
+    # One pass over the records made in this tenant (the record's own tenant — a member
+    # whose home is another tenant holds them here too).
     rec_qs = TrainingRecord.objects.filter(archived=False).select_related('training_type')
     if tenant:
-        rec_qs = rec_qs.filter(user__tenant=tenant)
+        rec_qs = rec_qs.filter(tenant=tenant)
 
     # (user_id, type_id) -> best in-date cell dict; plus a set of pairs with an expired record.
     best: dict = {}
@@ -799,8 +801,9 @@ def training_due(tenant, *, training_type_ids=None, include_missing=True,
         return []
 
     records: dict = {}
+    # Records made in this tenant (their own tenant), not by the person's home tenant.
     for rec in (TrainingRecord.objects  # tenant-safe: explicit tenant filter
-                .filter(user__tenant_id=tenant_id, archived=False, user__in=users)):
+                .filter(tenant_id=tenant_id, archived=False, user__in=users)):
         records.setdefault((rec.user_id, column(rec.training_type_id)), []).append(rec)
 
     def lasts(rec):  # sort key: no expiry outlasts every date

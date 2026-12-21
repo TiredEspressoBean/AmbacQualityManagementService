@@ -88,7 +88,7 @@ def receiving_outcome(lots):
     rejected_deliveries = set(delivery_roots(rejected_pieces).values())
     not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
     rejected = (Q(pk__in=rejected_deliveries)
-                | Q(status__in=("REJECTED", "RETURNED")) & ~Exists(not_theirs))
+                | Q(status__in=lot_status_meaning.REJECTED_OR_RETURNED) & ~Exists(not_theirs))
     passed_report = QualityReports.unscoped.live().filter(  # tenant-safe: correlated to scoped lots
         material_lot=OuterRef("pk"), status="PASS")
     passed = (Q(status__in=lot_status_meaning.PASSED)

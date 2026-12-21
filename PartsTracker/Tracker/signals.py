@@ -16,7 +16,7 @@ from .models import (
     Equipments,
     Tenant,
     UserRole,
-    WorkOrder, WorkOrderStatus,
+    WorkOrder,
 )
 
 logger = logging.getLogger(__name__)
@@ -540,8 +540,10 @@ def cascade_order_status_on_workorder_complete(sender, instance, **kwargs):
 
 @receiver(post_save, sender=WorkOrder)
 def cascade_schedule_slots_on_workorder_complete(sender, instance, **kwargs):
-    """Mark open ScheduleSlots COMPLETED when a WorkOrder completes."""
-    if instance.workorder_status != WorkOrderStatus.COMPLETED:
+    """Close open ScheduleSlots when a WorkOrder ends — completed or cancelled
+    (order_status_meaning.WO_ENDED)."""
+    from Tracker.models.order_status_meaning import WO_ENDED
+    if instance.workorder_status not in WO_ENDED:
         return
 
     from Tracker.services.mes.work_order import cascade_schedule_slots
