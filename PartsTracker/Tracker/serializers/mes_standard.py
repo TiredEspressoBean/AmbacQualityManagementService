@@ -860,6 +860,9 @@ class LotDecisionSerializer(serializers.Serializer):
     disposition_type = serializers.ChoiceField(
         choices=LOT_REJECT_DISPOSITIONS, default='RETURN_TO_SUPPLIER')
     description = serializers.CharField(allow_blank=False)
+    supplier_caused = serializers.BooleanField(
+        required=False, allow_null=True, default=None,
+        help_text="Whether the supplier caused it — required when the lot has a supplier.")
 
 
 class ShipBackSerializer(serializers.Serializer):

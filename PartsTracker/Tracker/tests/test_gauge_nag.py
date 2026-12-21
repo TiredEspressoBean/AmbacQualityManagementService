@@ -19,7 +19,8 @@ from Tracker.services.qms.gauge_nag import my_gauge_nag
 class GaugeNagTests(TenantTestCase):
     def setUp(self):
         super().setUp()
-        self.eq_type = EquipmentType.objects.create(tenant=self.tenant_a, name="Micrometer")
+        self.eq_type = EquipmentType.objects.create(tenant=self.tenant_a, name="Micrometer",
+                                                    requires_calibration=True)
         self.gauge_due = self._gauge("Micrometer M-04", due_in_days=3)
         self.gauge_overdue = self._gauge("Bore gauge #12", due_in_days=-2)
         self.gauge_fine = self._gauge("Caliper C-01", due_in_days=200)
@@ -49,7 +50,7 @@ class GaugeNagTests(TenantTestCase):
         self._use(self.gauge_fine)          # used, but cal is far out
         # gauge_unused is due tomorrow but I never touched it — no nag.
 
-        rows = my_gauge_nag(self.user_a)
+        rows = my_gauge_nag(self.user_a, tenant=self.tenant_a)
         names = [r["equipment_name"] for r in rows]
         self.assertEqual(names, ["Bore gauge #12", "Micrometer M-04"])  # most urgent first
         self.assertTrue(rows[0]["overdue"])
@@ -65,7 +66,7 @@ class GaugeNagTests(TenantTestCase):
             due_date=today + datetime.timedelta(days=365), result='FAIL')
         self._use(self.gauge_fine)
         self._use(self.gauge_due)
-        rows = my_gauge_nag(self.user_a)
+        rows = my_gauge_nag(self.user_a, tenant=self.tenant_a)
         self.assertEqual([r["equipment_name"] for r in rows], ["Caliper C-01", "Micrometer M-04"])
         self.assertTrue(rows[0]["failed"])
         self.assertFalse(rows[1]["failed"])
@@ -75,7 +76,7 @@ class GaugeNagTests(TenantTestCase):
         other = get_user_model().objects.create_user(
             username='other', email='o@example.com', password='x', tenant=self.tenant_a)
         self._use(self.gauge_overdue, user=other)
-        self.assertEqual(my_gauge_nag(self.user_a), [])
+        self.assertEqual(my_gauge_nag(self.user_a, tenant=self.tenant_a), [])
 
     def test_report_equipment_counts_as_usage(self):
         part_type = PartTypes.objects.create(tenant=self.tenant_a, name="Nozzle")
@@ -87,7 +88,7 @@ class GaugeNagTests(TenantTestCase):
         QualityReportEquipment.objects.create(
             quality_report=report, equipment=self.gauge_due)
 
-        rows = my_gauge_nag(self.user_a)
+        rows = my_gauge_nag(self.user_a, tenant=self.tenant_a)
         self.assertEqual([r["equipment_name"] for r in rows], ["Micrometer M-04"])
 
     def test_endpoint(self):

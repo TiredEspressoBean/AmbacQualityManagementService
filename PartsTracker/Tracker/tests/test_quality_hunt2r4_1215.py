@@ -156,7 +156,7 @@ class HeldStockRejectTests(_Lots):
     def test_held_stock_rejects_as_a_remainder(self):
         from Tracker.services.qms.lot_reject import reject_remainder
         lot = self._held_stock()
-        lot, _ = reject_remainder(lot, self.user)
+        lot, _ = reject_remainder(lot, self.user, supplier_caused=True)
         lot.refresh_from_db()
         self.assertEqual((lot.status, lot.held_from), ("REJECTED", ""))
 

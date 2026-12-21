@@ -73,16 +73,13 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
     disposition = (QuarantineDisposition.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, material_lot=lot, disposition_type="RETURN_TO_SUPPLIER")
         .order_by("-created_at").first())
-    # A split-off lot of bad pieces shares its parent's inspection, and so its SCAR.
-    lot_ids = [lot.id] + ([lot.parent_lot_id] if lot.parent_lot_id else [])
-    # Printed as the SCAR names itself (CAPA.scar_number); a cancelled or deleted one
-    # isn't "sent separately". Cancelled as the SCAR's page shows it (computed status).
+    # The lot's SCARs (scar.lot_scars), printed as each names itself (CAPA.scar_number);
+    # a cancelled one isn't "sent separately" — cancelled as its page shows it.
     from Tracker.models import CapaStatus
-    scars = sorted({c.scar_number for c in CAPA.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, capa_type="SUPPLIER", archived=False,
-        quality_reports__material_lot_id__in=lot_ids)
-        .annotate(shown_status=CAPA.computed_status_annotation())
-        .exclude(shown_status=CapaStatus.CANCELLED)})
+    from Tracker.services.qms.scar import lot_scars
+    scars = sorted({c.scar_number for c in lot_scars(lot)
+                    .annotate(shown_status=CAPA.computed_status_annotation())
+                    .exclude(shown_status=CapaStatus.CANCELLED)})
     name = None
     if user is not None:
         name = (user.get_full_name() or "").strip() or getattr(user, "email", None)

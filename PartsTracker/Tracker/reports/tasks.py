@@ -136,32 +136,36 @@ def generate_and_email_report(self, user_id: int, user_email: str, report_type: 
 
             logger.info(f"Saved document {document.id} for report {report.id}")
 
-            # Email the PDF to user
-            email = EmailMessage(
-                subject=f"Your {title} is Ready",
-                body=f"Please find your requested {title.lower()} attached.\n\n"
-                     f"Report Type: {report_type}\n"
-                     # The plant's clock, not UTC's (reports hunt 2a).
-                     f"Generated: {plant_datetime(timezone.now(), tenant).strftime('%Y-%m-%d %H:%M')}\n\n"
-                     f"This report has been saved to your documents for future reference.",
-                to=[user_email]
-            )
-            email.attach(filename, pdf_bytes, "application/pdf")
-            email.send()
-
-            # Update report with email info
-            report.mark_emailed(user_email)
-
-            logger.info(f"Successfully emailed {report_type} report to {user_email}")
-
-            return {
+            result = {
                 'status': 'success',
                 'report_id': report.id,
                 'document_id': document.id,
                 'filename': filename,
                 'file_size': len(pdf_bytes),
-                'emailed_to': user_email
             }
+            # Email the PDF to the user. The report is made and stored by now: a failed
+            # send leaves it COMPLETED, with the failure noted (email may be off).
+            try:
+                email = EmailMessage(
+                    subject=f"Your {title} is Ready",
+                    body=f"Please find your requested {title.lower()} attached.\n\n"
+                         f"Report Type: {report_type}\n"
+                         # The plant's clock, not UTC's.
+                         f"Generated: {plant_datetime(timezone.now(), tenant).strftime('%Y-%m-%d %H:%M')}\n\n"
+                         f"This report has been saved to your documents for future reference.",
+                    to=[user_email]
+                )
+                email.attach(filename, pdf_bytes, "application/pdf")
+                email.send()
+            except Exception as e:
+                from Tracker.services.qms.generated_report import mark_report_email_failed
+                logger.warning(f"Report {report.id} saved; emailing it failed: {e}")
+                mark_report_email_failed(report, str(e))
+                return {**result, 'email_error': str(e)}
+
+            report.mark_emailed(user_email)
+            logger.info(f"Successfully emailed {report_type} report to {user_email}")
+            return {**result, 'emailed_to': user_email}
 
         except Exception as e:
             logger.error(f"Failed to generate PDF report: {e}")

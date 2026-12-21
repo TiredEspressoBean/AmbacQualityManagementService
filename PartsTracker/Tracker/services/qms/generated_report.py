@@ -26,6 +26,14 @@ def mark_report_failed(report: GeneratedReport, error_message: str) -> Generated
     return report
 
 
+def mark_report_email_failed(report: GeneratedReport, error: str) -> GeneratedReport:
+    """The document was made and stored but the email didn't go: the report stays
+    COMPLETED (it is in the user's documents), and the failure is noted beside it."""
+    report.error_message = f"Saved to documents; the email didn't send: {error}"
+    report.save(update_fields=['error_message'])
+    return report
+
+
 def mark_report_emailed(report: GeneratedReport, email_address: str) -> GeneratedReport:
     report.emailed_to = email_address
     report.emailed_at = timezone.now()

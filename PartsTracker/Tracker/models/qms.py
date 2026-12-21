@@ -1245,6 +1245,13 @@ class QuarantineDisposition(SecureModel):
     quantity = models.DecimalField(
         max_digits=12, decimal_places=4, null=True, blank=True,
         help_text="How much is dispositioned, in the lot's stock unit.")
+    # A lot rejected or scrapped AFTER it was accepted (expiry, damage here, a defect
+    # found later) counts against its supplier only when this says so (user ruling
+    # 2026-12-21): a required yes/no on that reject. Empty for a reject decided at
+    # receiving inspection, which counts as before.
+    supplier_caused = models.BooleanField(
+        null=True, blank=True,
+        help_text="For a lot rejected after acceptance: whether the supplier caused it.")
     step =models.ForeignKey('Steps', on_delete=models.PROTECT, null=True, blank=True, related_name='dispositions')
     quality_reports = models.ManyToManyField('QualityReports', related_name='dispositions')
     documents = GenericRelation('Documents')

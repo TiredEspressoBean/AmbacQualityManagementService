@@ -12,7 +12,7 @@ from django.db import transaction
 
 def open_scar(*, supplier, problem_statement, severity="MAJOR",
               quality_report=None, material_lot=None, user=None,
-              assigned_to=None):
+              assigned_to=None, disposition=None):
     """Open a SCAR (a supplier-tagged CAPA). Returns the CAPA.
 
     Args:
@@ -29,6 +29,8 @@ def open_scar(*, supplier, problem_statement, severity="MAJOR",
             leave this None (the initiator is the accountable party);
             machine-raised SCARs should set it so the record lands in a real
             queue and emits ``capa.assigned``.
+        disposition: optional disposition the SCAR acts on (a lot with no receiving
+            report is found again through it — lot_scars).
     """
     from Tracker.models import CAPA
 
@@ -46,39 +48,63 @@ def open_scar(*, supplier, problem_statement, severity="MAJOR",
             initiated_by=user if (user and getattr(user, "is_authenticated", False)) else None,
             assigned_to=assigned_to,
         )
+        if disposition is not None:
+            capa.dispositions.add(disposition)
         if quality_report is not None:
             capa.quality_reports.add(quality_report)
-            # The report's CAPA decision is this SCAR, as for any CAPA raised from a
-            # report — it kept reading undecided (hunt #13).
+        if quality_report is not None or disposition is not None:
+            # The NCR behind the report or disposition: its CAPA decision is this SCAR,
+            # as for any CAPA raised from one.
             from Tracker.services.qms.capa_decision import stamp_promoted
             stamp_promoted(capa, user)
     return capa
 
 
-def open_scar_on_lot(lot):
-    """The SCAR still open against this lot (linked through one of its receiving
-    reports), or None. Closed and cancelled ones don't count — a recurrence after
-    closure is a new SCAR."""
+def _inspection_lot_ids(lot) -> list:
+    """The lot and the delivery it was split from: a split-off lot of bad pieces shares
+    its parent's receiving inspection, and so its SCAR."""
+    return [lot.pk] + ([lot.parent_lot_id] if lot.parent_lot_id else [])
+
+
+def lot_scars(lot):
+    """The SCARs raised on this lot, deleted ones aside: linked through a receiving
+    report of the lot (or the delivery it was split from), or through a disposition on
+    either — a dock-to-stock lot has no report. The one lookup for "this lot's SCAR"."""
+    from django.db.models import Q
     from Tracker.models import CAPA
-    return (CAPA.objects.open().filter(tenant_id=lot.tenant_id, capa_type="SUPPLIER",
-                                       quality_reports__in=lot.quality_reports.all())
-            .order_by("created_at").first())
+    ids = _inspection_lot_ids(lot)
+    return (CAPA.objects.filter(  # tenant-safe: explicit tenant filter
+                tenant_id=lot.tenant_id, capa_type="SUPPLIER", archived=False)
+            .filter(Q(quality_reports__material_lot_id__in=ids)
+                    | Q(dispositions__material_lot_id__in=ids))
+            .distinct())
+
+
+def open_scar_on_lot(lot):
+    """The SCAR still open against this lot (lot_scars), or None. Closed and cancelled
+    ones don't count — a recurrence after closure is a new SCAR."""
+    return lot_scars(lot).open().order_by("created_at").first()
 
 
 def open_scar_for_lot(lot, user=None, severity="MAJOR"):
-    """Convenience: raise a SCAR for a rejected/received lot's supplier, linking the
-    lot's most recent receiving QualityReport. One open SCAR per lot: if one is
-    already open it is returned rather than a second raised."""
+    """Convenience: raise a SCAR for a rejected/received lot's supplier, linked to its
+    receiving inspection (the live report of the lot, or of the delivery it was split
+    from) and to the lot's open disposition. One open SCAR per lot: if one is already
+    open it is returned rather than a second raised."""
     if lot.supplier_id is None:
         raise ValueError("Lot has no supplier; cannot raise a SCAR.")
     existing = open_scar_on_lot(lot)
     if existing is not None:
         return existing
+    from Tracker.models import QuarantineDisposition
     from Tracker.services.qms.receiving_inspection import current_report
-    report = current_report(lot)   # the live one (batch 61, 9)
+    report = current_report(lot) or (current_report(lot.parent_lot) if lot.parent_lot_id else None)
+    disposition = (QuarantineDisposition.objects.open()  # tenant-safe: scoped by the lot FK
+                   .filter(material_lot=lot).order_by("-created_at").first())
     problem = (
         f"Receiving inspection issue on lot {lot.lot_number} "
         f"({lot.item_name})."
     )
     return open_scar(supplier=lot.supplier, problem_statement=problem,
-                     severity=severity, quality_report=report, material_lot=lot, user=user)
+                     severity=severity, quality_report=report, material_lot=lot, user=user,
+                     disposition=disposition)

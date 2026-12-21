@@ -1872,12 +1872,15 @@ def review_supplier_standings():
     is warranted. **Never transitions** a qualification — a human confirms. Cross-tenant
     via `.all_tenants`; each review runs in its tenant context."""
     from Tracker.models import Companies, MaterialLot
-    from Tracker.models.lot_status_meaning import RECEIVING_OUTCOMES
     from Tracker.services.qms import supplier_standing as svc
+    from Tracker.services.qms.supplier_scorecard import receiving_outcome, scored_lots
 
+    # Suppliers with a receiving outcome on their scorecard (its rules: scored_lots and
+    # receiving_outcome), wherever those lots are now.
+    rejected, accepted = receiving_outcome()
     supplier_ids = (
-        MaterialLot.all_tenants
-        .filter(status__in=RECEIVING_OUTCOMES, supplier__isnull=False)
+        scored_lots(MaterialLot.all_tenants.filter(supplier__isnull=False))
+        .filter(rejected | accepted)
         .values_list('supplier_id', flat=True).distinct()
     )
     reviewed = 0

@@ -557,9 +557,11 @@ export const useConfirmWholeLotReject = () => {
 export const useRejectRemainder = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (vars: { id: string; disposition_type: "RETURN_TO_SUPPLIER" | "SCRAP"; description: string }) =>
+        mutationFn: (vars: { id: string; disposition_type: "RETURN_TO_SUPPLIER" | "SCRAP"; description: string;
+                             supplier_caused: boolean | null }) =>
             api.api_MaterialLots_reject_remainder_create(
-                { disposition_type: vars.disposition_type, description: vars.description },
+                { disposition_type: vars.disposition_type, description: vars.description,
+                  supplier_caused: vars.supplier_caused },
                 { params: { id: vars.id }, headers: csrf() }),
         onSuccess: () => invalidateLotAndDispositions(queryClient),
     });

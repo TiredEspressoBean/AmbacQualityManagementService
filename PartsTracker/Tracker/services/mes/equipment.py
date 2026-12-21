@@ -29,6 +29,20 @@ from __future__ import annotations
 from django.db import transaction
 
 
+def latest_planned_calibrations(records):
+    """Of `records` (CalibrationRecords, in a tenant context), the latest per gauge —
+    across its versions (latest_per_equipment) — of the gauges calibration planning
+    covers (Equipments calibration_planned: current, not deleted, calibrated by its own
+    rule, not retired). The one rule for "this gauge's calibration state", read by the
+    calibration dashboard and the personal gauge nag: an exempt, deleted or retired
+    gauge's last record is not overdue."""
+    from Tracker.models import CalibrationRecord, Equipments
+    planned = Equipments.objects.calibration_planned_chain_ids()  # tenant-safe: .objects auto-scopes
+    # tenant-safe: ids from the caller's tenant-scoped records
+    return (CalibrationRecord.objects.filter(id__in=records.values('id'), equipment_id__in=planned)
+            .latest_per_equipment())
+
+
 def production_link(execution):
     """The visit's primary production link (StepExecutionEquipment, role PRODUCTION).
     A visit has one: arrival stamps the planned machine and Start Work

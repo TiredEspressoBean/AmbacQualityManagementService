@@ -25,12 +25,14 @@ DEFAULT_DUE_WITHIN_DAYS = 7
 
 
 def my_gauge_nag(user, used_within_days: int = DEFAULT_USED_WITHIN_DAYS,
-                 due_within_days: int = DEFAULT_DUE_WITHIN_DAYS) -> list[dict]:
-    """Equipment the user recently used whose calibration FAILED, is overdue, or is
-    due soon. One row per equipment; failed first, then most-urgent. A failed gauge
-    you just measured with is the exposure case — the readings may be suspect — so it
-    is listed, not dropped (it used to be excluded)."""
+                 due_within_days: int = DEFAULT_DUE_WITHIN_DAYS, *, tenant) -> list[dict]:
+    """Equipment the user recently used in `tenant` (the request's, not the user's home
+    tenant) whose calibration FAILED, is overdue, or is due soon. One row per gauge
+    calibration planning covers (equipment.latest_planned_calibrations, the dashboard's
+    rule); failed first, then most-urgent. A failed gauge you just measured with is the
+    exposure case — the readings may be suspect — so it is listed."""
     from Tracker.models import CalibrationRecord, QualityReportEquipment
+    from Tracker.services.mes.equipment import latest_planned_calibrations
 
     used_cutoff = timezone.now() - timedelta(days=used_within_days)
 
@@ -43,7 +45,7 @@ def my_gauge_nag(user, used_within_days: int = DEFAULT_USED_WITHIN_DAYS,
         .values_list("equipment_id", flat=True)
     )
     # ...and the gauges on readings they captured in the instructions, which record the
-    # gauge on the reading, not on a report (hunt 2026-11-05).
+    # gauge on the reading, not on a report.
     from Tracker.models import StepExecutionMeasurement
     used_ids |= set(
         StepExecutionMeasurement.objects  # tenant-safe: .objects auto-scopes
@@ -53,22 +55,22 @@ def my_gauge_nag(user, used_within_days: int = DEFAULT_USED_WITHIN_DAYS,
     if not used_ids:
         return []
 
-    today = tenant_today(user.tenant_id)
+    tenant_id = getattr(tenant, 'pk', tenant)
+    today = tenant_today(tenant_id)
     due_cutoff = today + timedelta(days=due_within_days)
 
     # A gauge is every version of it: its calibrations may sit on an earlier version
-    # than the one used (round-3 #19).
+    # than the one used.
     from Tracker.models import Equipments
     for eq in Equipments.all_tenants.filter(  # tenant-safe: explicit tenant filter; any version
-            pk__in=list(used_ids), tenant_id=user.tenant_id):
+            pk__in=list(used_ids), tenant_id=tenant_id):
         used_ids |= {v.pk for v in eq.get_version_history()}
 
-    # The latest calibration per gauge decides: a FAIL is listed whatever its due date.
-    records = (CalibrationRecord.objects  # tenant-safe: .objects auto-scopes
-               .filter(equipment_id__in=used_ids)
-               .select_related("equipment"))
-    if hasattr(records, "latest_per_equipment"):
-        records = records.latest_per_equipment()
+    # The latest calibration per planned gauge decides: a FAIL is listed whatever its
+    # due date.
+    records = latest_planned_calibrations(
+        CalibrationRecord.objects.filter(equipment_id__in=used_ids)  # tenant-safe: .objects auto-scopes
+    ).select_related("equipment")
 
     rows = []
     for rec in records:

@@ -1790,6 +1790,12 @@ class MaterialLotQuerySet(SecureQuerySet):
         """Customers' free-issue lots — stock only for their owner's jobs."""
         return self.filter(owner__isnull=False)
 
+    def bought(self):
+        """Lots we bought from their supplier: our stock, not a customer's property, and
+        not a lot of returned cores (recorded with the customer who sent them as its
+        supplier). What says a company supplies us, and what its scorecard counts."""
+        return self.our_stock().filter(holds_cores=False)
+
     def incoming(self):
         """Supply still to come: a dated receipt with quantity left, not yet on hand,
         gone or held. Disjoint from `on_hand()` — an accepted lot keeps its promised
@@ -1842,6 +1848,9 @@ class MaterialLotManager(SecureManager):
 
     def our_stock(self, customer_id=None):
         return self.get_queryset().our_stock(customer_id)
+
+    def bought(self):
+        return self.get_queryset().bought()
 
 
 class UnscopedMaterialLotManager(UnscopedSecureManager):

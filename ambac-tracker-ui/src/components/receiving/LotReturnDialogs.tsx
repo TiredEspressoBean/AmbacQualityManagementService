@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { useReportEmail } from "@/hooks/useReportEmail";
 import { useRejectRemainder, useShipBack } from "@/hooks/useReceivingMutations";
@@ -88,13 +89,18 @@ export function ShipBackDialog({ lotId, lotNumber, supplierName, open, onOpenCha
  * Escalate a partial reject to the whole lot after the fact — reject what is left of a
  * lot already accepted. What has been used stays used; the record shows it.
  */
-export function RejectRemainderDialog({ lotId, lotNumber, remaining, unitOfMeasure, open, onOpenChange }: Base & {
+export function RejectRemainderDialog({ lotId, lotNumber, remaining, unitOfMeasure, supplierName, open, onOpenChange }: Base & {
     remaining?: string | null;
     unitOfMeasure?: string | null;
+    /** The lot's supplier: the reject asks whether they caused it (no default). */
+    supplierName?: string | null;
 }) {
     const [type, setType] = useState<"RETURN_TO_SUPPLIER" | "SCRAP">("RETURN_TO_SUPPLIER");
     const [reason, setReason] = useState("");
+    const [caused, setCaused] = useState<"yes" | "no" | "">("");
     const reject = useRejectRemainder();
+    const asksCause = !!supplierName;
+    const ready = !!reason.trim() && (!asksCause || caused !== "");
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
@@ -121,11 +127,31 @@ export function RejectRemainderDialog({ lotId, lotNumber, remaining, unitOfMeasu
                         <Textarea id="rr-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
                             placeholder="e.g. Field failures traced to this lot — rejecting the remainder" />
                     </div>
+                    {asksCause && (
+                        <div className="space-y-1.5">
+                            <Label>Did {supplierName} cause this?</Label>
+                            <RadioGroup value={caused} onValueChange={(v) => setCaused(v as "yes" | "no")}
+                                className="flex gap-6">
+                                <div className="flex items-center gap-2">
+                                    <RadioGroupItem value="yes" id="rr-caused-yes" />
+                                    <Label htmlFor="rr-caused-yes" className="font-normal">Yes — a supplier defect</Label>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <RadioGroupItem value="no" id="rr-caused-no" />
+                                    <Label htmlFor="rr-caused-no" className="font-normal">No — expiry, damage here, or other</Label>
+                                </div>
+                            </RadioGroup>
+                            <p className="text-xs text-muted-foreground">
+                                The lot passed receiving, so this counts against {supplierName}'s scorecard only if they caused it.
+                            </p>
+                        </div>
+                    )}
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={reject.isPending}>Cancel</Button>
-                    <Button variant="destructive" disabled={!reason.trim() || reject.isPending}
-                        onClick={() => reject.mutate({ id: lotId, disposition_type: type, description: reason.trim() }, {
+                    <Button variant="destructive" disabled={!ready || reject.isPending}
+                        onClick={() => reject.mutate({ id: lotId, disposition_type: type, description: reason.trim(),
+                                                       supplier_caused: asksCause ? caused === "yes" : null }, {
                             onSuccess: () => { toast.success(`Rest of lot ${lotNumber} rejected · on an NCR`); onOpenChange(false); },
                             onError: (e) => toast.error(errorOf(e, "Could not reject the remainder")),
                         })}>

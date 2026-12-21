@@ -5112,6 +5112,12 @@ export type LotDecisionRequest = {
    * @minLength 1
    */
   description: string;
+  supplier_caused?:
+    | /**
+     * Whether the supplier caused it — required when the lot has a supplier.
+     */
+    (boolean | null)
+    | undefined;
 };
 export type LotRejectDispositionEnum =
   /**
@@ -9917,6 +9923,10 @@ export type QuarantineDisposition = {
     (string | null)
     | undefined;
   raised_by_name: string | null;
+  /**
+   * For a lot rejected after acceptance: whether the supplier caused it.
+   */
+  supplier_caused: boolean | null;
   batch_execution: string | null;
   step?: (string | null) | undefined;
   step_info: {};
@@ -24143,6 +24153,7 @@ const LotDecisionRequest = z.object({
   disposition_type:
     LotRejectDispositionEnum.optional().default("RETURN_TO_SUPPLIER"),
   description: z.string().min(1),
+  supplier_caused: z.boolean().nullish(),
 });
 const ReleaseHoldRequest = z.object({
   reason: z.string().min(1),
@@ -26297,6 +26308,7 @@ const QuarantineDisposition = z.object({
     .regex(/^-?\d{0,8}(?:\.\d{0,4})?$/)
     .nullish(),
   raised_by_name: z.string().nullable(),
+  supplier_caused: z.boolean().nullable(),
   batch_execution: z.string().uuid().nullable(),
   step: z.string().uuid().nullish(),
   step_info: z.object({}).partial().passthrough().nullable(),

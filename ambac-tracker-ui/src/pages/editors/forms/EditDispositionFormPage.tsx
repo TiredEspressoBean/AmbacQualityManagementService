@@ -584,6 +584,17 @@ export default function EditDispositionFormPage() {
                                                                 raise a new disposition.
                                                             </p>
                                                         )}
+                                                        {disposition?.supplier_caused != null && (
+                                                            <p className="text-xs text-muted-foreground">
+                                                                Rejected after acceptance — supplier-caused:{" "}
+                                                                <span className="font-medium text-foreground">
+                                                                    {disposition.supplier_caused ? "Yes" : "No"}
+                                                                </span>
+                                                                {disposition.supplier_caused
+                                                                    ? " (counts on the supplier's scorecard)."
+                                                                    : " (not counted against the supplier)."}
+                                                            </p>
+                                                        )}
                                                         <FormMessage />
                                                     </FormItem>
                                                 )}

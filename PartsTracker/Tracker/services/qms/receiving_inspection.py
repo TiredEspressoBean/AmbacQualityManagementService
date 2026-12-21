@@ -164,9 +164,7 @@ def _finalize_execution(lot, user):
         ex.exited_at = timezone.now()
         # Completed by who inspected it — its holder, else the report's inspector —
         # not whoever pressed Accept / Reject (they're on the report's decision).
-        # The standing report: not a deleted one, nor one whose capture was voided
-        # (reports hunt r1 round 3, 11's sibling).
-        report = lot.quality_reports.all().live().order_by("-created_at").first()
+        report = current_report(lot)
         who = ex.assigned_to or (report.primary_detector if report else None)
         if who is None and user is not None and user.is_authenticated:
             who = user
@@ -575,7 +573,7 @@ def remainder_decided_by_partial_reject(lot):
     pieces split off into a rejected lot under a disposition on this report — or None.
     Read off the records, so the remainder's acceptance needs no flag of its own."""
     from Tracker.models import QuarantineDisposition
-    report = lot.quality_reports.all().live().order_by("-created_at").first()
+    report = current_report(lot)
     if report is None:
         return None
     decided = QuarantineDisposition.objects.filter(  # tenant-safe: .objects auto-scopes
@@ -1092,8 +1090,7 @@ def can_accept_incomplete(user, tenant=None) -> bool:
 
 def current_report(lot):
     """The lot's receiving inspection: its newest LIVE report. A superseded one (its
-    capture voided) or a deleted one is not the inspection to decide — the lot actions
-    read the newest of any kind (batch 61, 9)."""
+    capture voided) or a deleted one is not the inspection to decide."""
     return lot.quality_reports.all().live().order_by('-created_at').first()
 
 

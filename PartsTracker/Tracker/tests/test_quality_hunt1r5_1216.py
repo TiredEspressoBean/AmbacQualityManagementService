@@ -167,7 +167,7 @@ class LotPreDecisionDrawTests(_Lots):
                                      consumed_by=self.user)
         type(lot).objects.filter(pk=lot.pk).update(quantity_remaining=Decimal(45))
         lot.refresh_from_db()
-        lot, d = reject_remainder(lot, self.user, disposition_type="SCRAP")
+        lot, d = reject_remainder(lot, self.user, disposition_type="SCRAP", supplier_caused=True)
         d.refresh_from_db()
         correct_decision(d, disposition_type="RETURN_TO_SUPPLIER", user=self.user,
                          reason="Vendor will take it back")

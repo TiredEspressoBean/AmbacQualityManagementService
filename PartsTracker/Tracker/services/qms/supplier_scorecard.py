@@ -51,42 +51,52 @@ def _rating(*, inspected, reject_rate, on_time_rate, coc_compliance, open_scar_c
     return "B", "Minor metrics below target"
 
 
-def compute_supplier_scorecard(supplier) -> SupplierScorecard:
-    from django.db.models import Exists, OuterRef, Q
-    from Tracker.models import MaterialLot, CAPA, QualityReports, QuarantineDisposition
-
-    # Customer property is not a purchase: it says nothing about the supplier.
-    # Received means arrived: an expected receipt still ON_ORDER (or cancelled) isn't a
-    # lot from them yet, and counting it understated CoC compliance too.
-    # The lots received — not the pieces split off them (a partial reject, an issue),
-    # which counted as more lots from the supplier.
-    lots = (MaterialLot.objects  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
-            .filter(archived=False, supplier=supplier, received_date__isnull=False,
-                    parent_lot__isnull=True).our_stock()
+def scored_lots(lots):
+    """Of `lots` (a MaterialLot queryset), the ones a supplier's scorecard counts: lots we
+    bought (MaterialLot bought(): not customer property, not returned cores) that arrived
+    (not still on order or cancelled), as delivered — not the pieces split off them."""
+    return (lots.bought()
+            .filter(archived=False, received_date__isnull=False, parent_lot__isnull=True)
             .exclude(status__in=lot_status_meaning.NEVER_HERE))
-    received = lots.count()
-    # The inspection's outcome, not where the lot is now: an accepted lot goes on to
-    # IN_USE / CONSUMED and a rejected one to RETURNED / SCRAPPED, and counting only
-    # ACCEPTED / REJECTED dropped both — the reject rate and rating drifted as stock was
-    # used or sent back (hunt 2026-11-05). Rejected = a reject decision on the lot or a
-    # piece split off it (a declined whole-lot request decides nothing), or still
-    # REJECTED / RETURNED. Accepted = the rest that got past inspection.
-    # Confirmed and live: a whole-lot request nobody confirmed asks for an outcome, it
-    # isn't a reject (is_decided: an authoriser), and a deleted row isn't one either
-    # (pattern search 12/17).
-    reject_decision = QuarantineDisposition.objects.filter(  # tenant-safe: correlated to scoped lots
+
+
+def receiving_outcome():
+    """(rejected, accepted): Q's over scored lots for their receiving OUTCOME, wherever
+    the lot is now — accepted stock goes on to IN_USE / CONSUMED, gets held, or is
+    scrapped later; rejected goes on to RETURNED / SCRAPPED.
+
+    Rejected: a confirmed, live reject decision on the lot or a piece split off it — one
+    decided at receiving inspection, or one after acceptance marked supplier-caused (user
+    ruling 2026-12-21) — or still REJECTED / RETURNED with no decision saying otherwise.
+    A whole-lot request nobody confirmed asks for an outcome; it isn't one.
+    Accepted: not rejected, and it passed receiving — a passing status, held from one
+    (`held_from`), a live PASS report, or a reject after acceptance not the supplier's."""
+    from django.db.models import Exists, OuterRef, Q
+    from Tracker.models import QualityReports, QuarantineDisposition
+    decided = QuarantineDisposition.unscoped.filter(  # tenant-safe: correlated to scoped lots
         disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
         archived=False, decision_authorized_by__isnull=False)
-    is_rejected = (Q(status__in=("REJECTED", "RETURNED"))
-                   | Exists(reject_decision.filter(material_lot=OuterRef("pk")))
-                   | Exists(reject_decision.filter(material_lot__parent_lot=OuterRef("pk"))))
-    passed = QualityReports.objects.live().filter(  # tenant-safe: correlated to scoped lots
+    theirs = decided.exclude(supplier_caused=False)
+    not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
+    rejected = (Exists(theirs.filter(material_lot=OuterRef("pk")))
+                | Exists(theirs.filter(material_lot__parent_lot=OuterRef("pk")))
+                | Q(status__in=("REJECTED", "RETURNED")) & ~Exists(not_theirs))
+    passed_report = QualityReports.unscoped.live().filter(  # tenant-safe: correlated to scoped lots
         material_lot=OuterRef("pk"), status="PASS")
+    passed = (Q(status__in=lot_status_meaning.PASSED)
+              | Q(held_from__in=lot_status_meaning.PASSED)
+              | Exists(passed_report) | Exists(not_theirs))
+    return Q(rejected), ~Q(rejected) & Q(passed)
+
+
+def compute_supplier_scorecard(supplier) -> SupplierScorecard:
+    from Tracker.models import MaterialLot, CAPA
+
+    lots = scored_lots(MaterialLot.objects.filter(supplier=supplier))  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
+    received = lots.count()
+    is_rejected, is_accepted = receiving_outcome()
     rejected = lots.filter(is_rejected).count()
-    accepted = (lots.exclude(is_rejected)
-                .filter(Q(status__in=lot_status_meaning.PASSED)
-                        | Q(status="SCRAPPED") & Exists(passed))
-                .count())
+    accepted = lots.filter(is_accepted).count()
     inspected = accepted + rejected
 
     with_coc = lots.exclude(certificate_of_conformance="").count()

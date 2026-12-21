@@ -495,7 +495,8 @@ export function MaterialsPage() {
         {remainderLot && (
             <RejectRemainderDialog key={String(remainderLot.id)} lotId={String(remainderLot.id)}
                 lotNumber={remainderLot.lot_number} remaining={remainderLot.quantity_remaining}
-                unitOfMeasure={remainderLot.unit_of_measure} open={remainderLot !== null}
+                unitOfMeasure={remainderLot.unit_of_measure} supplierName={remainderLot.supplier_name}
+                open={remainderLot !== null}
                 onOpenChange={(o) => { if (!o) setRemainderLot(null); }} />
         )}
         {extendLot && (

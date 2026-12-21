@@ -1400,7 +1400,8 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         try:
             lot, _ = reject_remainder(self.get_object(), request.user,
                                       disposition_type=ser.validated_data['disposition_type'],
-                                      description=ser.validated_data['description'])
+                                      description=ser.validated_data['description'],
+                                      supplier_caused=ser.validated_data.get('supplier_caused'))
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(MaterialLotSerializer(lot, context={'request': request}).data)

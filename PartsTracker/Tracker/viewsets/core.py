@@ -1101,11 +1101,9 @@ class CompanyViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin, 
         if self.request.query_params.get('supplying') == 'true':
             from django.db.models import Exists, OuterRef, Q
             from Tracker.models import MaterialLot
-            # A lot counts as supply only when we bought it: a customer's own property
-            # (owned by them, sent for their job) and returned cores are recorded with
-            # the customer as supplier, which put customers on the scorecard.
-            bought = MaterialLot.objects.filter(  # tenant-safe: correlated to a scoped company
-                supplier=OuterRef('pk'), holds_cores=False).our_stock()
+            # A lot counts as supply only when we bought it (MaterialLot bought()).
+            bought = MaterialLot.objects.bought().filter(  # tenant-safe: correlated to a scoped company
+                supplier=OuterRef('pk'))
             qs = qs.filter(Q(Exists(bought)) | Q(qualifications__isnull=False)
                            | Q(outside_process_shipments__isnull=False)).distinct()
         return qs

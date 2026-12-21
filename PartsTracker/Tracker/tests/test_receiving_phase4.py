@@ -188,7 +188,7 @@ class WholeLotTests(_Fixture):
         self.client.post(f"/api/MaterialLots/{lot.id}/reject/", {"rejected_quantity": "20"}, format="json")
         lot.refresh_from_db()
         resp = self.client.post(f"/api/MaterialLots/{lot.id}/reject-remainder/", {
-            "description": "Field failures traced to this lot"}, format="json")
+            "description": "Field failures traced to this lot", "supplier_caused": True}, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         lot.refresh_from_db()
         self.assertEqual(lot.status, "REJECTED")

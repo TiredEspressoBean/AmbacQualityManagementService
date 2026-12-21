@@ -104,20 +104,10 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
 
     @staticmethod
     def _latest(qs):
-        """The latest calibration per equipment within `qs`. The viewset's base is
-        `unscoped`, whose queryset lacks latest_per_equipment; a hasattr fallback here
-        silently used EVERY record, so an old pass made an overdue gauge read current and
-        the dashboard's buckets summed past the equipment count (QA Manager sweep
-        2026-10-22).
-
-        Of the gauges calibration planning covers (EquipmentQuerySet.calibration_planned,
-        the reports' rule): an exempt, deleted, superseded or retired gauge's last record
-        counted overdue on the dashboard (reports hunt 2a round 2, S1)."""
-        from Tracker.models import Equipments
-        planned = Equipments.objects.calibration_planned_chain_ids()  # tenant-safe: .objects auto-scopes
-        # tenant-safe: ids from the tenant-scoped viewset queryset
-        return (CalibrationRecord.objects.filter(id__in=qs.values('id'), equipment_id__in=planned)
-                .latest_per_equipment())
+        """The latest calibration of each planned gauge within `qs`
+        (equipment.latest_planned_calibrations, the one rule the gauge nag reads too)."""
+        from Tracker.services.mes.equipment import latest_planned_calibrations
+        return latest_planned_calibrations(qs)
 
     def get_serializer_context(self):
         """Each gauge's latest record, so an older one reads SUPERSEDED, not Current
@@ -302,7 +292,7 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
         from Tracker.services.qms.gauge_nag import my_gauge_nag
         used_within = int(request.query_params.get('used_within', 7))
         due_within = int(request.query_params.get('due_within', 7))
-        return Response(my_gauge_nag(request.user, used_within, due_within))
+        return Response(my_gauge_nag(request.user, used_within, due_within, tenant=request.tenant))
 
     def _exposure(self):
         from Tracker.services.qms.calibration_exposure import exposure_for

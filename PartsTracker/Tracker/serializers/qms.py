@@ -1240,6 +1240,8 @@ class QuarantineDispositionSerializer(SecureModelMixin):
             'scrap_verified_by_name', 'scrap_verified_at',
             # Relationships
             'part', 'core_destroy_required', 'material_lot', 'material_lot_number', 'quantity', 'raised_by_name',
+            # Set by a reject after acceptance (lot_reject.reject_remainder), read on the page
+            'supplier_caused',
             'batch_execution', 'step', 'step_info', 'rework_attempt_at_step',
             'rework_limit_exceeded', 'quality_reports',
             # MRB: the step whose visit cap sent the part here (set by the engine)
@@ -1266,6 +1268,7 @@ class QuarantineDispositionSerializer(SecureModelMixin):
             'annotation_status', 'can_be_completed', 'completion_blockers', 'decision_final',
             'severity_display', 'containment_completed_by_name', 'scrap_verified_by_name',
             'work_order_id', 'work_order_erp_id', 'affected_parts', 'escalated_from_step',
+            'supplier_caused',
             # Decision authority is recorded by the `decide` service, never by a
             # direct write.
             'decision_authorized_by', 'decision_authorized_at', 'decision_authorized_by_name',

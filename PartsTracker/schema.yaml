@@ -66000,6 +66000,11 @@ components:
         description:
           type: string
           minLength: 1
+        supplier_caused:
+          type: boolean
+          nullable: true
+          description: Whether the supplier caused it — required when the lot has
+            a supplier.
       required:
       - description
     LotRef:
@@ -81439,6 +81444,12 @@ components:
           type: string
           nullable: true
           readOnly: true
+        supplier_caused:
+          type: boolean
+          readOnly: true
+          nullable: true
+          description: 'For a lot rejected after acceptance: whether the supplier
+            caused it.'
         batch_execution:
           type: string
           format: uuid
@@ -81557,6 +81568,7 @@ components:
       - scrap_verified_by_name
       - severity_display
       - step_info
+      - supplier_caused
       - updated_at
       - work_order_erp_id
       - work_order_id

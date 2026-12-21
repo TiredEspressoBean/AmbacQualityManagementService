@@ -28386,6 +28386,8 @@ export interface components {
             /** @default RETURN_TO_SUPPLIER */
             disposition_type: components["schemas"]["LotRejectDispositionEnum"];
             description: string;
+            /** @description Whether the supplier caused it — required when the lot has a supplier. */
+            supplier_caused?: boolean | null;
         };
         LotRef: {
             id: string;
@@ -36635,6 +36637,8 @@ export interface components {
              */
             quantity?: string | null;
             readonly raised_by_name: string | null;
+            /** @description For a lot rejected after acceptance: whether the supplier caused it. */
+            readonly supplier_caused: boolean | null;
             /** Format: uuid */
             readonly batch_execution: string | null;
             /** Format: uuid */

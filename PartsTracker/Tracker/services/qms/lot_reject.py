@@ -306,13 +306,22 @@ def decline_whole_lot_request(lot, user, reason: str) -> None:
 
 
 def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
-                     description: str = ""):
+                     description: str = "", supplier_caused: bool | None = None):
     """Escalate to the whole lot after the fact: reject what's left of a lot already
-    accepted (what's been used stays used). Needs `reject_whole_lot`."""
+    accepted (what's been used stays used). Needs `reject_whole_lot`.
+
+    `supplier_caused`: for a lot with a supplier, a required yes/no — it passed
+    receiving, so the reject counts against the supplier only when they caused it
+    (user ruling 2026-12-21; supplier_scorecard)."""
     if not can_reject_whole_lot(user, lot.tenant):
         raise ValueError("Rejecting a whole lot needs the reject-whole-lot permission.")
     if disposition_type not in REJECT_DISPOSITIONS:
         raise ValueError("The remainder goes back to the supplier or is scrapped.")
+    if lot.supplier_id is None:
+        supplier_caused = None
+    elif supplier_caused is None:
+        raise ValueError(f"Say whether {lot.supplier.name} caused this: the lot passed "
+                         "receiving, so it counts against them only if they did.")
     from Tracker.services.qms import receiving_inspection as ri
     remaining = Decimal(str(lot.quantity_remaining))
     # Stock on hold (held from ACCEPTED / IN_USE) is stock too: its reject comes here, not
@@ -335,6 +344,9 @@ def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
         disposition = _open_disposition(
             lot, user=user, disposition_type=disposition_type, quantity=remaining,
             description=description, report=report, new_ncr=True)
+        if supplier_caused is not None:
+            disposition.supplier_caused = supplier_caused
+            disposition.save(update_fields=["supplier_caused", "updated_at"])
         apply_disposition_to_lot(disposition)
     lot.refresh_from_db()
     return lot, disposition
