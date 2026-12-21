@@ -235,8 +235,12 @@ export function RejectDispositionDialog({
 }
 
 /** What a reject did, for its toast — the same words wherever a lot is rejected. */
-export function rejectOutcomeMessage(res: { outcome?: string; ncr_number?: string | null }) {
-    if (res.outcome === "PARTIAL") return "Bad pieces split off and rejected · the rest accepted";
-    if (res.outcome === "WHOLE_LOT_REQUESTED") return "Whole-lot reject requested · the lot is held for QA";
-    return res.ncr_number ? `Lot rejected · ${res.ncr_number}` : "Lot rejected · NCR raised";
+export function rejectOutcomeMessage(res: {
+    outcome?: string; ncr_number?: string | null; scar_number?: string | null; scar_on_confirm?: boolean;
+}) {
+    const scar = res.scar_number ? ` · SCAR ${res.scar_number}`
+        : res.scar_on_confirm ? " · SCAR raised if QA confirms" : "";
+    if (res.outcome === "PARTIAL") return `Bad pieces split off and rejected · the rest accepted${scar}`;
+    if (res.outcome === "WHOLE_LOT_REQUESTED") return `Whole-lot reject requested · the lot is held for QA${scar}`;
+    return (res.ncr_number ? `Lot rejected · ${res.ncr_number}` : "Lot rejected · NCR raised") + scar;
 }

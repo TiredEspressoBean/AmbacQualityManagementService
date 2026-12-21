@@ -72,6 +72,7 @@ class Command(BaseCommand):
 
         # QMS - Supplier quality / approvals / gates
         'Tracker_supplierqualification',
+        'Tracker_supplierstanding',
         'Tracker_partapproval',
         'Tracker_stepgatefiring',
 

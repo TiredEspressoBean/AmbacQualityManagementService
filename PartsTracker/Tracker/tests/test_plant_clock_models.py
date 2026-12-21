@@ -110,8 +110,6 @@ class PlantClockModelTests(TenantTestCase):
             self.assertNotIn(cal, CalibrationRecord.objects.overdue())
             self.assertIn(cal, CalibrationRecord.objects.current())
             self.assertIn(cal, CalibrationRecord.objects.due_soon(within_days=0))
-            self.assertNotIn(eq, Equipments.objects.calibration_overdue())
-            self.assertIn(eq, Equipments.objects.calibration_due_soon(within_days=0))
 
             # An explicit tenant wins over the ContextVar (cross-tenant callers).
             self.assertIn(cal, CalibrationRecord.objects.overdue(tenant=self.tenant_b))

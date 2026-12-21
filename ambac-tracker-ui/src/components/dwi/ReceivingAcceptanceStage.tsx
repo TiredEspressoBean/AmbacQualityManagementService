@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePermissionSet } from "@/hooks/useMyPermissions";
 import {
-    useSamplePlan, useAcceptLot, useRejectLot, useRecordBulk, useRaiseScar, materialLotOptions } from "@/hooks/useReceivingMutations";
+    useSamplePlan, useAcceptLot, useRejectLot, useRecordBulk, materialLotOptions } from "@/hooks/useReceivingMutations";
 import { RejectDispositionDialog, rejectOutcomeMessage, type RejectDispositionValues } from "@/components/reject-disposition-dialog";
 
 /** A measurement the operator captured in the DWI, flattened for verdict math. */
@@ -108,9 +108,8 @@ export function ReceivingAcceptanceStage({
     const acceptMut = useAcceptLot();
     const rejectMut = useRejectLot();
     const recordBulkMut = useRecordBulk();
-    const scarMut = useRaiseScar();
-    // A SCAR is a supplier-tagged CAPA; raise_scar is gated by initiate_capa
-    // server-side (MaterialLotViewSet.action_permissions).
+    // A SCAR is a supplier-tagged CAPA; asking for one with a reject needs initiate_capa
+    // (checked server-side by the reject).
     const canInitiateCapa = usePermissionSet().has("initiate_capa");
     // Rejecting a whole lot back to the vendor is its own permission; without it the
     // dialog sends a request to QA instead.
@@ -261,18 +260,11 @@ export function ReceivingAcceptanceStage({
                 description: values.description,
                 rejected_quantity: values.rejected_quantity,
                 whole_lot: values.whole_lot,
+                // The server raises it with the reject — or, on a whole-lot request, when
+                // QA confirms it (none if declined).
+                raise_scar: values.raise_scar && !!lot?.supplier,
             });
-            // Non-fatal but NOT silent — the reject already committed, so we
-            // don't roll back, but the user asked for a SCAR and needs to know
-            // it didn't happen (e.g. missing initiate_capa → 403).
-            let scarFailed = false;
-            if (values.raise_scar && lot?.supplier) {
-                try { await scarMut.mutateAsync({ id: lotId }); } catch { scarFailed = true; }
-            }
             toast.success(rejectOutcomeMessage(res));
-            if (scarFailed) {
-                toast.error("Lot rejected, but the SCAR could not be raised — ask QA to raise it.");
-            }
             navigate({ to: "/production/receiving-inspection/$lotId", params: { lotId } });
         } catch {
             // The global mutation handler toasts the server's reason.

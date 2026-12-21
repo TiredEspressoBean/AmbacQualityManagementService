@@ -842,6 +842,10 @@ class RejectLotSerializer(serializers.Serializer):
         default=False,
         help_text="Reject the whole lot back to the vendor. Needs reject_whole_lot; without "
                   "it the lot is held as a request for someone who has it.")
+    raise_scar = serializers.BooleanField(
+        default=False,
+        help_text="Raise a SCAR on the supplier (needs initiate_capa). On a whole-lot request "
+                  "it is raised when the reject is confirmed, and not if it is declined.")
 
 
 class RejectLotResponseSerializer(serializers.Serializer):
@@ -853,6 +857,9 @@ class RejectLotResponseSerializer(serializers.Serializer):
     # The NCR the reject is on (it opens one, or joins the lot's open one).
     ncr_id = serializers.CharField(allow_null=True)
     ncr_number = serializers.CharField(allow_null=True)
+    # The SCAR raised with the reject, or — on a request — waiting for its confirmation.
+    scar_number = serializers.CharField(allow_null=True)
+    scar_on_confirm = serializers.BooleanField()
 
 
 class LotDecisionSerializer(serializers.Serializer):

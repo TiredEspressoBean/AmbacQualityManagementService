@@ -37,7 +37,7 @@ from Tracker.serializers.spc import (
 )
 from .core import ListMetadataMixin
 from .mixins import DataExportMixin
-from .base import TenantScopedMixin
+from .base import TenantScopedMixin, query_int
 from Tracker.permissions import TenantAccessPermission
 
 
@@ -276,8 +276,8 @@ class SPCViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             )
 
         # Get query params
-        days = int(request.query_params.get('days', 90))
-        limit = int(request.query_params.get('limit', 500))
+        days = query_int(request, 'days', 90)
+        limit = query_int(request, 'limit', 500)
 
         # Calculate date range
         end_date = timezone.now()
@@ -419,8 +419,8 @@ class SPCViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             )
 
         # Get query params
-        days = int(request.query_params.get('days', 90))
-        subgroup_size = int(request.query_params.get('subgroup_size', 5))
+        days = query_int(request, 'days', 90)
+        subgroup_size = query_int(request, 'subgroup_size', 5)
         # The range method needs subgroups of 2..25 (the d2 table): 1 gave R̄=0 and read
         # "capable", 0 crashed (round-3 #15).
         from Tracker.services.qms.spc_factors import D2_FACTORS, MIN_SUBGROUP, MAX_SUBGROUP

@@ -51,6 +51,10 @@ ADMIN_ONLY_MODELS = {
     # invite permission) and stamped used by the reset itself — no PasswordResetLink
     # viewset, so no CRUD perm is ever checked (services/core/sign_in).
     'passwordresetlink',
+    # Supplier standing review state. Written only by the nightly review task
+    # (services/qms/supplier_standing) — no SupplierStanding viewset, so no CRUD perm is
+    # ever checked.
+    'supplierstanding',
     # Schedule-edit journal. Rows are written by the manual-move services and read
     # back only by the schedule's undo endpoint — there is no ScheduleEdit viewset,
     # so no role needs CRUD on it. Undo is gated by the scheduling perms on the

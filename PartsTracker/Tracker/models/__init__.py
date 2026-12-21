@@ -263,6 +263,7 @@ from .qms import (
     NCR,
     QuarantineDisposition,
     SupplierQualification,
+    SupplierStanding,
     PartApproval,
 
     # Step transitions
@@ -549,6 +550,7 @@ __all__ = [
     'NCR',
     'QuarantineDisposition',
     'SupplierQualification',
+    'SupplierStanding',
     'PartApproval',
     'StepTransitionLog',
     'ModelProcessingStatus',

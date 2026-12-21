@@ -1252,6 +1252,11 @@ class QuarantineDisposition(SecureModel):
     supplier_caused = models.BooleanField(
         null=True, blank=True,
         help_text="For a lot rejected after acceptance: whether the supplier caused it.")
+    # A whole-lot reject REQUEST whose inspector asked for a SCAR: it is raised when the
+    # reject is confirmed, and dropped if the request is declined (lot_reject).
+    scar_on_confirm = models.BooleanField(
+        default=False,
+        help_text="Raise a SCAR on the lot's supplier when this whole-lot request is confirmed.")
     step =models.ForeignKey('Steps', on_delete=models.PROTECT, null=True, blank=True, related_name='dispositions')
     quality_reports = models.ManyToManyField('QualityReports', related_name='dispositions')
     documents = GenericRelation('Documents')
@@ -1639,6 +1644,25 @@ class SupplierQualification(SecureModel):
             number_field='qualification_number',
             prefix=f'SQUAL-{year}-',
         )
+
+
+class SupplierStanding(SecureModel):
+    """The standing review's state for one supplier: the recommendation in force and when
+    its spell began — a breach that has run on unbroken since then. Written only by
+    supplier_standing.review_and_notify. Its notice is keyed on (action, since): a repeat
+    within a spell doesn't re-send, and a fresh breach after a recovery does. Its own
+    table because the supplier (Companies) is versioned and this is not an edit of it."""
+    supplier = models.OneToOneField('Companies', on_delete=models.CASCADE, related_name='standing')
+    action = models.CharField(max_length=32, blank=True, default='',
+                              help_text="The recommendation in force; empty when none.")
+    since = models.DateTimeField(null=True, blank=True,
+                                 help_text="When the current recommendation's spell began.")
+    statuses = models.CharField(max_length=200, blank=True, default='',
+                                help_text="The supplier's active qualification statuses the "
+                                          "spell was judged on; a change starts a new spell.")
+
+    def __str__(self):
+        return f"{self.supplier} standing: {self.action or 'none'}"
 
 
 class PartApproval(SecureModel):

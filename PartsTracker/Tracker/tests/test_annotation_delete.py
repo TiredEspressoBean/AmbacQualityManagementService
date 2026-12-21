@@ -71,3 +71,36 @@ class AnnotationDeleteTests(TenantTestCase):
         self.assertFalse(self.client.get(url).json()["is_submitted"])
         self._finish_report()
         self.assertTrue(self.client.get(url).json()["is_submitted"])
+
+    # Changing a submitted annotation is changing evidence: the delete permission's rule.
+
+    def _patch_as(self, perms, body):
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, perms)
+        self.authenticate_as(self.user_a)
+        return self.client.patch(f"/api/HeatMapAnnotation/{self.annotation.id}/", body, format="json")
+
+    def test_a_line_role_cant_change_a_submitted_one(self):
+        self._finish_report()
+        resp = self._patch_as(LINE_ROLE + ['change_heatmapannotations'], {"defect_type": "Edited"})
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.annotation.refresh_from_db()
+        self.assertEqual(self.annotation.defect_type, "Scoring")
+
+    def test_relinking_to_a_draft_report_is_refused_too(self):
+        self._finish_report()
+        draft = QualityReports.objects.create(
+            tenant=self.tenant_a, part=self.part, status="PENDING", detected_by=self.user_a)
+        resp = self._patch_as(LINE_ROLE + ['change_heatmapannotations'],
+                              {"quality_reports": [str(draft.id)]})
+        self.assertEqual(resp.status_code, 403, resp.content)
+
+    def test_a_draft_one_can_be_changed(self):
+        resp = self._patch_as(LINE_ROLE + ['change_heatmapannotations'], {"defect_type": "Pitting"})
+        self.assertEqual(resp.status_code, 200, resp.content)
+
+    def test_the_quality_team_can_change_a_submitted_one(self):
+        self._finish_report()
+        resp = self._patch_as(LINE_ROLE + ['change_heatmapannotations',
+                                           'delete_submitted_heatmapannotations'],
+                              {"defect_type": "Corrosion"})
+        self.assertEqual(resp.status_code, 200, resp.content)

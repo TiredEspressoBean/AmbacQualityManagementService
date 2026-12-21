@@ -37410,6 +37410,11 @@ export interface components {
              * @default false
              */
             whole_lot: boolean;
+            /**
+             * @description Raise a SCAR on the supplier (needs initiate_capa). On a whole-lot request it is raised when the reject is confirmed, and not if it is declined.
+             * @default false
+             */
+            raise_scar: boolean;
         };
         RejectLotResponse: {
             outcome: components["schemas"]["RejectLotResponseOutcomeEnum"];
@@ -37419,6 +37424,8 @@ export interface components {
             disposition_number: string;
             ncr_id: string | null;
             ncr_number: string | null;
+            scar_number: string | null;
+            scar_on_confirm: boolean;
         };
         /**
          * @description * `PARTIAL` - PARTIAL

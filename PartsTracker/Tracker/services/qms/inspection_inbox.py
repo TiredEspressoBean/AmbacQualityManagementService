@@ -195,17 +195,12 @@ def _outside_process_rows(user=None):
 
 def _in_process_rows(user=None):
     from Tracker.models import Parts
-    from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
 
     # The operation (work order × step) is the unit of inspector work; parts
-    # are its quantity. Mirrors the Parts.needs_qa property semantics.
-    # Not yet passed at its current step this visit — a PASS from an earlier step left
-    # a part sampled here out of the queue (services/qms/qa_status.py).
-    from Tracker.services.qms.qa_status import with_qa_passed
-    groups = (with_qa_passed(visible(Parts, user)
-                             .filter(archived=False, requires_sampling=True))
-              .filter(_qa_passed=False)
-              .exclude(part_status__in=list(TERMINAL_PART_STATUSES))
+    # are its quantity. The parts are qa_status.needing_qa's: sampled, at work on our
+    # floor (not held, quarantined or away at a vendor), not passed here this visit.
+    from Tracker.services.qms.qa_status import needing_qa
+    groups = (needing_qa(visible(Parts, user).filter(archived=False))
               .exclude(step__isnull=True)
               .values("work_order", "step",
                       "work_order__ERP_id", "work_order__expected_completion",

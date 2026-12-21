@@ -106,14 +106,25 @@ def _open_disposition(lot, *, user, disposition_type, quantity, description, rep
     return disposition
 
 
+def _raise_asked_scar(lot, user, asked: bool):
+    """The SCAR the inspector asked for with a reject, once the reject is decided."""
+    if asked and lot.supplier_id:
+        from Tracker.services.qms.scar import open_scar_for_lot
+        open_scar_for_lot(lot, user=user)
+
+
 def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
                rejected_quantity=None, whole_lot: bool = False, description: str = "",
-               severity: str = "MAJOR"):
+               severity: str = "MAJOR", raise_scar: bool = False):
     """Reject a lot under receiving inspection. Returns ``(rejected_lot, disposition,
     outcome)`` where outcome is ``PARTIAL``, ``WHOLE_LOT`` or ``WHOLE_LOT_REQUESTED``.
 
     ``rejected_quantity`` (stock units) below the lot's quantity is a partial reject;
-    at or above it, or ``whole_lot=True``, is a whole-lot reject."""
+    at or above it, or ``whole_lot=True``, is a whole-lot reject.
+
+    ``raise_scar``: the inspector asks for a SCAR on the supplier. A decided reject raises
+    it now; a whole-lot REQUEST carries it (``scar_on_confirm``) and raises it only when
+    confirmed — a declined request rejected nothing, so it raises none."""
     from Tracker.services.qms import receiving_inspection as ri
 
     lot = report.material_lot
@@ -165,6 +176,7 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
             if lot.status == "AWAITING_INSPECTION" and not ri.hold_if_expired(lot):
                 ri.accept(report, user, remainder=True)
             apply_disposition_to_lot(disposition)
+            _raise_asked_scar(child, user, raise_scar)
             return child, disposition, "PARTIAL"
 
         if not can_reject_whole_lot(user, lot.tenant):
@@ -182,6 +194,9 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
                 # The whole delivery: pieces split off it follow its decision.
                 quantity=inventory.delivery_quantity(lot),
                 description=description, report=report, severity=severity, decided=False)
+            if raise_scar:
+                disposition.scar_on_confirm = True
+                disposition.save(update_fields=["scar_on_confirm", "updated_at"])
             return lot, disposition, "WHOLE_LOT_REQUESTED"
 
         if is_whole_lot_request_open(lot):
@@ -193,6 +208,9 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
                 raise ValueError(f"A whole-lot reject of {lot.lot_number} asking for "
                                  f"{request.get_disposition_type_display().lower()} is waiting "
                                  "— confirm the open request, or decline it first.")
+            if raise_scar and request is not None and not request.scar_on_confirm:
+                request.scar_on_confirm = True
+                request.save(update_fields=["scar_on_confirm", "updated_at"])
             lot, disposition = confirm_whole_lot_reject(lot, user)
             return lot, disposition, "WHOLE_LOT"
 
@@ -205,6 +223,7 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
             lot, user=user, disposition_type=disposition_type, quantity=covered,
             description=description, report=report, severity=severity)
         apply_disposition_to_lot(disposition)
+        _raise_asked_scar(lot, user, raise_scar)
         return lot, disposition, "WHOLE_LOT"
 
 
@@ -272,8 +291,18 @@ def confirm_whole_lot_reject(lot, user):
         disposition.save(update_fields=["decision_authorized_by", "decision_authorized_at",
                                         "updated_at"])
         apply_disposition_to_lot(disposition)
+        lot.refresh_from_db()
+        _confirmed_request_scar(disposition, lot, user)
     lot.refresh_from_db()
     return lot, disposition
+
+
+def _confirmed_request_scar(disposition, lot, user):
+    """A confirmed whole-lot request raises the SCAR its inspector asked for (once)."""
+    if disposition.scar_on_confirm:
+        _raise_asked_scar(lot, user, True)
+        disposition.scar_on_confirm = False
+        disposition.save(update_fields=["scar_on_confirm", "updated_at"])
 
 
 # How a declined whole-lot request's disposition is marked: closed with no decision
@@ -298,6 +327,7 @@ def decline_whole_lot_request(lot, user, reason: str) -> None:
         clear_customer_approval(d)
         note = f"{DECLINED_NOTE}" + (f" (asked: {asked})" if asked else "") + f": {reason}"
         d.resolution_notes = f"{d.resolution_notes}\n{note}".strip() if d.resolution_notes else note
+        d.scar_on_confirm = False   # nothing was rejected: no SCAR
         d.resolution_completed = True
         d.resolution_completed_by = user
         d.resolution_completed_at = timezone.now()
@@ -378,6 +408,7 @@ def apply_disposition_to_lot(disposition) -> None:
         if disposition.disposition_type in REJECT_DISPOSITIONS:
             _reject_requested_lot(lot, decider)
             lot.refresh_from_db()
+            _confirmed_request_scar(disposition, lot, decider)
     if disposition.disposition_type == "USE_AS_IS" and lot.status in ("REJECTED", "QUARANTINE"):
         lot_holds.clear_holds(lot)  # accepted on concession: the decision covers its holds
         inventory.accept_on_concession(lot)

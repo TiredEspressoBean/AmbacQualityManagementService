@@ -239,18 +239,11 @@ export function ReceivingInspectionPage() {
                 description: values.description,
                 rejected_quantity: values.rejected_quantity,
                 whole_lot: values.whole_lot,
+                // The server raises it with the reject — or, on a whole-lot request, when
+                // QA confirms it (none if declined).
+                raise_scar: values.raise_scar && !!lot.supplier,
             });
-            // Non-fatal but NOT silent — the reject already committed, so we
-            // don't roll back, but the user asked for a SCAR and needs to know
-            // it didn't happen (e.g. missing initiate_capa → 403).
-            let scarFailed = false;
-            if (values.raise_scar && lot.supplier) {
-                try { await scarMut.mutateAsync({ id: lotId }); } catch { scarFailed = true; }
-            }
             toast.success(rejectOutcomeMessage(res));
-            if (scarFailed) {
-                toast.error("Lot rejected, but the SCAR could not be raised — ask QA to raise it.");
-            }
             navigate({ to: "/production/material-lots" });
         } catch {
             toast.error("Could not reject lot");

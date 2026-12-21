@@ -21,3 +21,10 @@ def can_delete(annotation, user) -> bool:
     """A draft annotation goes with the ordinary delete permission; a submitted one
     also needs the quality team's."""
     return not is_submitted(annotation) or user.has_tenant_perm(SUBMITTED_DELETE_PERM)
+
+
+def can_change(annotation, user) -> bool:
+    """Changing a submitted annotation — its marker, or relinking it to a draft report,
+    which would make it a draft again — is changing evidence: the same permission as
+    deleting it (can_delete)."""
+    return can_delete(annotation, user)

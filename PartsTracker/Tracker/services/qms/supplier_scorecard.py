@@ -60,33 +60,41 @@ def scored_lots(lots):
             .exclude(status__in=lot_status_meaning.NEVER_HERE))
 
 
-def receiving_outcome():
-    """(rejected, accepted): Q's over scored lots for their receiving OUTCOME, wherever
-    the lot is now — accepted stock goes on to IN_USE / CONSUMED, gets held, or is
-    scrapped later; rejected goes on to RETURNED / SCRAPPED.
+def receiving_outcome(lots):
+    """(rejected, accepted): Q's over `lots` (scored_lots — deliveries) for their
+    receiving OUTCOME, wherever the lot is now — accepted stock goes on to IN_USE /
+    CONSUMED, gets held, or is scrapped later; rejected goes on to RETURNED / SCRAPPED.
+    A lot still waiting at the dock for its decision has neither.
 
-    Rejected: a confirmed, live reject decision on the lot or a piece split off it — one
-    decided at receiving inspection, or one after acceptance marked supplier-caused (user
-    ruling 2026-12-21) — or still REJECTED / RETURNED with no decision saying otherwise.
-    A whole-lot request nobody confirmed asks for an outcome; it isn't one.
-    Accepted: not rejected, and it passed receiving — a passing status, held from one
-    (`held_from`), a live PASS report, or a reject after acceptance not the supplier's."""
+    Rejected: a confirmed, live reject decision anywhere in the delivery (a piece split
+    off it at any depth: inventory.delivery_family_ids) — one decided at receiving
+    inspection, or one after acceptance marked supplier-caused (user ruling 2026-12-21)
+    — or still REJECTED / RETURNED with no decision saying otherwise. A whole-lot request
+    nobody confirmed asks for an outcome; it isn't one.
+    Accepted: not rejected, decided, and it passed receiving — a passing status, held
+    from one (`held_from`), a live PASS report (stock since scrapped or returned), or a
+    reject after acceptance not the supplier's."""
     from django.db.models import Exists, OuterRef, Q
     from Tracker.models import QualityReports, QuarantineDisposition
-    decided = QuarantineDisposition.unscoped.filter(  # tenant-safe: correlated to scoped lots
+    from Tracker.models.mes_standard import MaterialLotQuerySet
+    from Tracker.services.mes.inventory import delivery_family_ids, delivery_roots
+    decided = QuarantineDisposition.unscoped.filter(  # tenant-safe: limited to the caller's lots below
         disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
         archived=False, decision_authorized_by__isnull=False)
-    theirs = decided.exclude(supplier_caused=False)
+    family = delivery_family_ids(set(lots.values_list("pk", flat=True)))
+    rejected_pieces = set(decided.exclude(supplier_caused=False)
+                          .filter(material_lot_id__in=family)
+                          .values_list("material_lot_id", flat=True))
+    rejected_deliveries = set(delivery_roots(rejected_pieces).values())
     not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
-    rejected = (Exists(theirs.filter(material_lot=OuterRef("pk")))
-                | Exists(theirs.filter(material_lot__parent_lot=OuterRef("pk")))
+    rejected = (Q(pk__in=rejected_deliveries)
                 | Q(status__in=("REJECTED", "RETURNED")) & ~Exists(not_theirs))
     passed_report = QualityReports.unscoped.live().filter(  # tenant-safe: correlated to scoped lots
         material_lot=OuterRef("pk"), status="PASS")
     passed = (Q(status__in=lot_status_meaning.PASSED)
               | Q(held_from__in=lot_status_meaning.PASSED)
               | Exists(passed_report) | Exists(not_theirs))
-    return Q(rejected), ~Q(rejected) & Q(passed)
+    return Q(rejected), ~Q(rejected) & Q(passed) & ~MaterialLotQuerySet.AT_DOCK
 
 
 def compute_supplier_scorecard(supplier) -> SupplierScorecard:
@@ -94,7 +102,7 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
 
     lots = scored_lots(MaterialLot.objects.filter(supplier=supplier))  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
     received = lots.count()
-    is_rejected, is_accepted = receiving_outcome()
+    is_rejected, is_accepted = receiving_outcome(lots)
     rejected = lots.filter(is_rejected).count()
     accepted = lots.filter(is_accepted).count()
     inspected = accepted + rejected

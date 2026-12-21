@@ -147,42 +147,6 @@ class EquipmentQuerySet(SecureQuerySet):
                 eid = previous.get(eid)
         return ids
 
-    def calibration_overdue(self, tenant=None):
-        """Equipment with overdue calibration.
-
-        "Today" is the plant's day; `tenant` defaults to the current tenant
-        (ContextVar) — pass it explicitly from code that spans tenants.
-        """
-        from Tracker.services.core.clock import tenant_today
-        from django.db.models import OuterRef, Subquery
-        from Tracker.models.qms import CalibrationRecord
-
-        latest_due = CalibrationRecord.objects.filter(
-            equipment=OuterRef('pk')
-        ).order_by('-calibration_date').values('due_date')[:1]
-
-        return self.requiring_calibration().annotate(
-            _latest_due=Subquery(latest_due)
-        ).filter(_latest_due__lt=tenant_today(tenant))
-
-    def calibration_due_soon(self, within_days=30, tenant=None):
-        """Equipment with calibration due within N days (plant's day; see above)."""
-        from Tracker.services.core.clock import tenant_today
-        from datetime import timedelta
-        from django.db.models import OuterRef, Subquery
-        from Tracker.models.qms import CalibrationRecord
-
-        latest_due = CalibrationRecord.objects.filter(
-            equipment=OuterRef('pk')
-        ).order_by('-calibration_date').values('due_date')[:1]
-
-        today = tenant_today(tenant)
-        cutoff = today + timedelta(days=within_days)
-
-        return self.requiring_calibration().annotate(
-            _latest_due=Subquery(latest_due)
-        ).filter(_latest_due__lte=cutoff, _latest_due__gte=today)
-
 
 class EquipmentManager(SecureManager):
     """Manager using EquipmentQuerySet.
@@ -208,12 +172,6 @@ class EquipmentManager(SecureManager):
 
     def calibration_planned_chain_ids(self) -> set:
         return self.get_queryset().calibration_planned_chain_ids()
-
-    def calibration_overdue(self, tenant=None):
-        return self.get_queryset().calibration_overdue(tenant=tenant)
-
-    def calibration_due_soon(self, within_days=30, tenant=None):
-        return self.get_queryset().calibration_due_soon(within_days, tenant=tenant)
 
 
 class UnscopedEquipmentManager(UnscopedSecureManager):

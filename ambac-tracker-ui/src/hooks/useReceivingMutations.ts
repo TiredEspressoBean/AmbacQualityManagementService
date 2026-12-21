@@ -347,6 +347,8 @@ export const useRejectLot = () => {
             description: string;
             rejected_quantity: string | null;
             whole_lot: boolean;
+            /** A SCAR on the supplier: raised with a decided reject, or on a request's confirmation. */
+            raise_scar: boolean;
         }) => {
             const { id, ...body } = vars;
             return api.api_MaterialLots_reject_create(

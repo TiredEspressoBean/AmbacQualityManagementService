@@ -35,7 +35,7 @@ from Tracker.models import (
     PartTypes,
 )
 from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
-from .base import TenantAwareMixin
+from .base import TenantAwareMixin, query_int
 
 
 def _short(text, n=50):
@@ -176,7 +176,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "average": 93.2
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         tz = plant_tz(self.tenant)
         end_date = tenant_today(self.tenant)
         start_date = end_date - timedelta(days=days - 1)
@@ -273,8 +273,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total": 54
         }
         """
-        days = int(request.query_params.get('days', 30))
-        limit = int(request.query_params.get('limit', 10))
+        days = query_int(request, 'days', 30)
+        limit = query_int(request, 'limit', 10)
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
         start_date = timezone.now() - timedelta(days=days)
@@ -408,7 +408,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             ]
         }
         """
-        limit = int(request.query_params.get('limit', 10))
+        limit = query_int(request, 'limit', 10)
 
         capas = self.qs_for_user(CAPA).open().filter(
             archived=False
@@ -469,8 +469,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             ]
         }
         """
-        limit = int(request.query_params.get('limit', 10))
-        days = int(request.query_params.get('days', 14))
+        limit = query_int(request, 'limit', 10)
+        days = query_int(request, 'days', 14)
         start_date = timezone.now() - timedelta(days=days)
 
         reports = self.qs_for_user(QualityReports).live().filter(
@@ -542,7 +542,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             ]
         }
         """
-        limit = int(request.query_params.get('limit', 10))
+        limit = query_int(request, 'limit', 10)
 
         dispositions = self.qs_for_user(QuarantineDisposition).open().select_related(
             'part',
@@ -613,7 +613,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total_failed": 27
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         defect_type = request.query_params.get('defect_type')
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
@@ -731,7 +731,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             }
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         tz = plant_tz(self.tenant)
         end_date = tenant_today(self.tenant)
         start_date = end_date - timedelta(days=days - 1)
@@ -823,7 +823,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total": 33
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         start_date = timezone.now() - timedelta(days=days)
 
         # Count by disposition type
@@ -1137,8 +1137,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total": 54
         }
         """
-        days = int(request.query_params.get('days', 30))
-        limit = int(request.query_params.get('limit', 10))
+        days = query_int(request, 'days', 30)
+        limit = query_int(request, 'limit', 10)
         defect_type = request.query_params.get('defect_type')
         part_type = request.query_params.get('part_type')
         start_date = timezone.now() - timedelta(days=days)
@@ -1229,9 +1229,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total_repeat_count": 28
         }
         """
-        days = int(request.query_params.get('days', 30))
-        min_occurrences = int(request.query_params.get('min_occurrences', 3))
-        limit = int(request.query_params.get('limit', 10))
+        days = query_int(request, 'days', 30)
+        min_occurrences = query_int(request, 'min_occurrences', 3)
+        limit = query_int(request, 'limit', 10)
         start_date = timezone.now() - timedelta(days=days)
 
         # Get error types with counts >= min_occurrences
@@ -1349,9 +1349,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             }
         }
         """
-        days = int(request.query_params.get('days', 30))
-        limit = int(request.query_params.get('limit', 50))
-        offset = int(request.query_params.get('offset', 0))
+        days = query_int(request, 'days', 30)
+        limit = query_int(request, 'limit', 50)
+        offset = query_int(request, 'offset', 0)
         defect_type = request.query_params.get('defect_type')
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
@@ -1382,7 +1382,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """Failed quality reports matching the Defect Records filters (days,
         defect_type, process, part_type), newest first — shared by the table and its
         export so the two can't disagree."""
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         defect_type = request.query_params.get('defect_type')
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
@@ -1554,7 +1554,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             ]
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         start_date = timezone.now() - timedelta(days=days)
 
         # Base filter for failed reports in period
@@ -1658,7 +1658,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             }
         }
         """
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         defect_type = request.query_params.get('defect_type')
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')

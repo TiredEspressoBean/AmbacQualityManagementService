@@ -1877,15 +1877,13 @@ def review_supplier_standings():
 
     # Suppliers with a receiving outcome on their scorecard (its rules: scored_lots and
     # receiving_outcome), wherever those lots are now.
-    rejected, accepted = receiving_outcome()
-    supplier_ids = (
-        scored_lots(MaterialLot.all_tenants.filter(supplier__isnull=False))
-        .filter(rejected | accepted)
-        .values_list('supplier_id', flat=True).distinct()
-    )
+    lots = scored_lots(MaterialLot.all_tenants.filter(supplier__isnull=False))
+    rejected, accepted = receiving_outcome(lots)
+    supplier_ids = lots.filter(rejected | accepted).values_list('supplier_id', flat=True).distinct()
     reviewed = 0
     flagged = 0
-    for company in Companies.all_tenants.filter(id__in=list(supplier_ids)).iterator():
+    # A deleted (archived) supplier isn't reviewed.
+    for company in Companies.all_tenants.filter(id__in=list(supplier_ids), archived=False).iterator():
         with tenant_context(str(company.tenant_id)):
             rec = svc.review_and_notify(company)
             reviewed += 1

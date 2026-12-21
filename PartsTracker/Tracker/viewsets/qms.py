@@ -2044,6 +2044,17 @@ class HeatMapAnnotationsViewSet(TenantScopedMixin, ListMetadataMixin, DataExport
                 "evidence. Only the quality team can delete it.")
         super().perform_destroy(instance)
 
+    def perform_update(self, serializer):
+        # Judged on the annotation as it stands, before the edit: relinking it to a
+        # draft report would otherwise make it look like a draft.
+        from rest_framework.exceptions import PermissionDenied
+        from Tracker.services.qms.annotations import can_change
+        if not can_change(serializer.instance, self.request.user):
+            raise PermissionDenied(
+                "This annotation is on a finished inspection record, so it is inspection "
+                "evidence. Only the quality team can change it.")
+        super().perform_update(serializer)
+
     @extend_schema(
         parameters=[
             OpenApiParameter(name='model', type=str, description='Filter by 3D model UUID'),

@@ -1338,14 +1338,23 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         ser = RejectLotSerializer(data=request.data or {})
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
+        # A SCAR is a CAPA: asked for here, it needs the same permission as raise_scar —
+        # checked before anything is rejected.
+        if v['raise_scar'] and not request.user.has_tenant_perm('initiate_capa'):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Raising a SCAR needs permission to initiate a CAPA.")
         try:
             rejected, disposition, outcome = reject_lot(
                 report, request.user, disposition_type=v['disposition_type'],
                 rejected_quantity=v.get('rejected_quantity'), whole_lot=v['whole_lot'],
-                description=v.get('description', ''), severity=v['severity'])
+                description=v.get('description', ''), severity=v['severity'],
+                raise_scar=v['raise_scar'])
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         rejected.refresh_from_db()
+        disposition.refresh_from_db()
+        from Tracker.services.qms.scar import open_scar_on_lot
+        scar = open_scar_on_lot(rejected) if v['raise_scar'] and outcome != 'WHOLE_LOT_REQUESTED' else None
         return Response(RejectLotResponseSerializer({
             'outcome': outcome,
             'lot': rejected,
@@ -1353,6 +1362,8 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
             'disposition_number': disposition.disposition_number,
             'ncr_id': str(disposition.ncr_id) if disposition.ncr_id else None,
             'ncr_number': disposition.ncr.ncr_number if disposition.ncr_id else None,
+            'scar_number': scar.capa_number if scar else None,
+            'scar_on_confirm': disposition.scar_on_confirm,
         }, context={'request': request}).data)
 
     @extend_schema(

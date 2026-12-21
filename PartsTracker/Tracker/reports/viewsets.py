@@ -377,7 +377,8 @@ class ReportViewSet(viewsets.GenericViewSet):
         if status_filter:
             queryset = queryset.filter(status=status_filter)
 
-        limit = int(request.query_params.get("limit", 50))
+        from Tracker.viewsets.base import query_int
+        limit = query_int(request, "limit", 50)
         queryset = queryset[:limit]
 
         serializer = GeneratedReportSerializer(

@@ -25,7 +25,7 @@ from Tracker.serializers.training import (
 )
 from Tracker.services.training import build_training_matrix
 from Tracker.services.core.clock import tenant_today
-from .base import TenantScopedMixin
+from .base import TenantScopedMixin, query_int
 from .core import ListMetadataMixin
 from .qms import _require_step_content_editable
 
@@ -254,7 +254,7 @@ class TrainingRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin
     @action(detail=False, methods=['get'], url_path='expiring-soon')
     def expiring_soon(self, request):
         """Return training records expiring within N days."""
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         today = tenant_today(self.tenant)
         cutoff = today + timedelta(days=days)
 

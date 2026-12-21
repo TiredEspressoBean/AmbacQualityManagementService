@@ -16,7 +16,7 @@ from Tracker.serializers.calibration import (
     CalibrationStatsSerializer,
 )
 from Tracker.services.core.clock import tenant_today
-from .base import TenantScopedMixin
+from .base import TenantScopedMixin, query_int
 from .core import ListMetadataMixin
 from Tracker.serializers.csv_import import (
     BaseCSVImportSerializer, create_import_serializer_for_model,
@@ -165,7 +165,7 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
     @action(detail=False, methods=['get'], url_path='due-soon')
     def due_soon(self, request):
         """Return calibration records due within N days (latest per equipment)."""
-        days = int(request.query_params.get('days', 30))
+        days = query_int(request, 'days', 30)
         today = tenant_today(self.tenant)
         cutoff = today + timedelta(days=days)
 
@@ -290,8 +290,8 @@ class CalibrationRecordViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMi
     def my_gauge_nag(self, request):
         """Equipment I used recently with calibration due soon / overdue."""
         from Tracker.services.qms.gauge_nag import my_gauge_nag
-        used_within = int(request.query_params.get('used_within', 7))
-        due_within = int(request.query_params.get('due_within', 7))
+        used_within = query_int(request, 'used_within', 7)
+        due_within = query_int(request, 'due_within', 7)
         return Response(my_gauge_nag(request.user, used_within, due_within, tenant=request.tenant))
 
     def _exposure(self):

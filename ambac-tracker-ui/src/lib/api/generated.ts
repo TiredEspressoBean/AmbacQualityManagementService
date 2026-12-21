@@ -17675,6 +17675,12 @@ export type RejectLotRequest = Partial<{
    * @default false
    */
   whole_lot: boolean;
+  /**
+   * Raise a SCAR on the supplier (needs initiate_capa). On a whole-lot request it is raised when the reject is confirmed, and not if it is declined.
+   *
+   * @default false
+   */
+  raise_scar: boolean;
 }>;
 export type RejectLotResponse = {
   outcome: RejectLotResponseOutcomeEnum;
@@ -17686,6 +17692,8 @@ export type RejectLotResponse = {
   disposition_number: string;
   ncr_id: string | null;
   ncr_number: string | null;
+  scar_number: string | null;
+  scar_on_confirm: boolean;
 };
 export type RejectLotResponseOutcomeEnum =
   /**
@@ -24134,6 +24142,7 @@ const RejectLotRequest = z
       .regex(/^-?\d{0,8}(?:\.\d{0,4})?$/)
       .nullable(),
     whole_lot: z.boolean().default(false),
+    raise_scar: z.boolean().default(false),
   })
   .partial();
 const RejectLotResponseOutcomeEnum = z.enum([
@@ -24148,6 +24157,8 @@ const RejectLotResponse = z.object({
   disposition_number: z.string(),
   ncr_id: z.string().nullable(),
   ncr_number: z.string().nullable(),
+  scar_number: z.string().nullable(),
+  scar_on_confirm: z.boolean(),
 });
 const LotDecisionRequest = z.object({
   disposition_type:

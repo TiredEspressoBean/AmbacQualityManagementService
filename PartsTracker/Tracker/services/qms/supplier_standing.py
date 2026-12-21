@@ -81,22 +81,32 @@ def review_and_notify(supplier) -> StandingRecommendation:
     `supplier.standing_review` event (notification-rule eligible). Recommend-only —
     never transitions the qualification. Returns the recommendation."""
     rec = evaluate_supplier_standing(supplier)
+    since = _record_spell(supplier, rec)
     if rec.recommended_action != ACTION_NONE:
-        _emit_standing_review(supplier, rec)
+        _emit_standing_review(supplier, rec, since)
     return rec
 
 
-def _standing_episode(supplier) -> str:
-    """When the supplier's qualifications last changed: the standing a recommendation is
-    about."""
-    from django.db.models import Max
-    from Tracker.models import SupplierQualification
-    last = (SupplierQualification.objects.filter(archived=False, supplier=supplier)  # tenant-safe: .objects auto-scopes
-            .aggregate(m=Max('updated_at'))['m'])
-    return last.isoformat() if last else ''
+def _record_spell(supplier, rec: StandingRecommendation):
+    """The supplier's standing spell (SupplierStanding): the same recommendation on the
+    same qualification statuses continues it. A different recommendation — none
+    included, a recovery — or a change of status (suspended, restored, between two
+    reviews) starts a new one now; an edit that changes neither doesn't. Returns when
+    the spell in force began (None with no recommendation)."""
+    from django.utils import timezone
+    from Tracker.models import SupplierStanding
+    action = '' if rec.recommended_action == ACTION_NONE else rec.recommended_action
+    statuses = ','.join(sorted(rec.current_statuses))
+    state, _ = SupplierStanding.objects.get_or_create(  # tenant-safe: .objects auto-scopes; keyed to a scoped supplier
+        supplier=supplier, defaults={'tenant': supplier.tenant})
+    if (state.action, state.statuses) != (action, statuses):
+        state.since = timezone.now() if action else None
+        state.action, state.statuses = action, statuses
+        state.save(update_fields=['action', 'statuses', 'since', 'updated_at'])
+    return state.since
 
 
-def _emit_standing_review(supplier, rec: StandingRecommendation) -> None:
+def _emit_standing_review(supplier, rec: StandingRecommendation, since) -> None:
     from Tracker.services.core.notifications import emit
     from Tracker.services.qms.events import SupplierStandingReviewPayload
 
@@ -114,10 +124,9 @@ def _emit_standing_review(supplier, rec: StandingRecommendation) -> None:
         tenant=supplier.tenant,
         payload=payload,
         correlation_id=f"supplier:{supplier.id}",
-        # Keyed by action so a *changed* recommendation re-notifies, but a repeat
-        # of the same recommendation doesn't spam — within one standing: once the
-        # qualifications change (suspended, restored), the same recommendation is news
-        # again (sibling sweep 12/15, 11: a second breach after a restore never notified).
+        # One notice per spell of one recommendation (_record_spell): a repeat doesn't
+        # re-send, an edit that changes nothing doesn't either, and a fresh breach after a
+        # recovery (or a restore) is a new spell, so it notifies.
         idempotency_key=(f"supplier.standing_review:{supplier.id}:{rec.recommended_action}:"
-                         f"{_standing_episode(supplier)}"),
+                         f"{since.isoformat() if since else ''}"),
     )

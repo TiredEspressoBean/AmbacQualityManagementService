@@ -60,16 +60,17 @@ def open_scar(*, supplier, problem_statement, severity="MAJOR",
     return capa
 
 
-def _inspection_lot_ids(lot) -> list:
-    """The lot and the delivery it was split from: a split-off lot of bad pieces shares
-    its parent's receiving inspection, and so its SCAR."""
-    return [lot.pk] + ([lot.parent_lot_id] if lot.parent_lot_id else [])
+def _inspection_lot_ids(lot) -> set:
+    """The lot's whole delivery (inventory.delivery_family_ids from its root): a piece
+    split off it, at any depth, shares its receiving inspection, and so its SCAR."""
+    from Tracker.services.mes.inventory import delivery_family_ids, delivery_roots
+    return delivery_family_ids({delivery_roots([lot.pk])[lot.pk]})
 
 
 def lot_scars(lot):
     """The SCARs raised on this lot, deleted ones aside: linked through a receiving
-    report of the lot (or the delivery it was split from), or through a disposition on
-    either — a dock-to-stock lot has no report. The one lookup for "this lot's SCAR"."""
+    report or a disposition anywhere in its delivery (_inspection_lot_ids) — a
+    dock-to-stock lot has no report. The one lookup for "this lot's SCAR"."""
     from django.db.models import Q
     from Tracker.models import CAPA
     ids = _inspection_lot_ids(lot)
@@ -88,17 +89,20 @@ def open_scar_on_lot(lot):
 
 def open_scar_for_lot(lot, user=None, severity="MAJOR"):
     """Convenience: raise a SCAR for a rejected/received lot's supplier, linked to its
-    receiving inspection (the live report of the lot, or of the delivery it was split
-    from) and to the lot's open disposition. One open SCAR per lot: if one is already
+    receiving inspection (the live report of the lot, or of the delivery it came from)
+    and to the lot's open disposition. One open SCAR per delivery: if one is already
     open it is returned rather than a second raised."""
     if lot.supplier_id is None:
         raise ValueError("Lot has no supplier; cannot raise a SCAR.")
     existing = open_scar_on_lot(lot)
     if existing is not None:
         return existing
-    from Tracker.models import QuarantineDisposition
+    from Tracker.models import MaterialLot, QuarantineDisposition
+    from Tracker.services.mes.inventory import delivery_roots
     from Tracker.services.qms.receiving_inspection import current_report
-    report = current_report(lot) or (current_report(lot.parent_lot) if lot.parent_lot_id else None)
+    root_id = delivery_roots([lot.pk])[lot.pk]
+    report = current_report(lot) or (
+        current_report(MaterialLot.objects.get(pk=root_id)) if root_id != lot.pk else None)  # tenant-safe: the lot's own root
     disposition = (QuarantineDisposition.objects.open()  # tenant-safe: scoped by the lot FK
                    .filter(material_lot=lot).order_by("-created_at").first())
     problem = (

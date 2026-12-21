@@ -65,12 +65,16 @@ def _lot_rows(user=None):
 
 def _shipment_rows(user=None):
     from Tracker.models import OutsideProcessShipment
+    from Tracker.services.core.clock import plant_date, plant_tz
     qs = (visible(OutsideProcessShipment, user)
           .filter(archived=False)  # exclude soft-deleted (voided) shipments
           .filter(status__in=["SENT", "RETURNED"])
           .select_related("supplier", "step"))
+    tz = plant_tz()
     for s in qs:
-        when = s.returned_at or s.shipped_at
+        # The plant's day of the return (or send), as a lot row carries its received day:
+        # an evening return in New York is already tomorrow in UTC.
+        when = plant_date(s.returned_at or s.shipped_at, tz=tz)
         yield {
             "source": "OUTSIDE_PROCESS",
             "id": str(s.id),

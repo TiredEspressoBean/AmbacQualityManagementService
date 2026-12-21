@@ -42,6 +42,19 @@ from Tracker.viewsets.mixins import CSVImportMixin, DataExportMixin
 from rest_framework.exceptions import APIException
 
 
+def query_int(request, name: str, default: int) -> int:
+    """An integer query parameter, `default` when absent. Not a whole number: a 400
+    naming it, not a 500."""
+    from rest_framework.exceptions import ValidationError
+    raw = request.query_params.get(name)
+    if raw in (None, ''):
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError({name: f"'{raw}' isn't a whole number."})
+
+
 class ApprovalLocked(APIException):
     """A client edit refused by the approval lock — 400 with the reason as detail."""
     status_code = 400

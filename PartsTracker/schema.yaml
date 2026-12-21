@@ -83167,6 +83167,11 @@ components:
           default: false
           description: Reject the whole lot back to the vendor. Needs reject_whole_lot;
             without it the lot is held as a request for someone who has it.
+        raise_scar:
+          type: boolean
+          default: false
+          description: Raise a SCAR on the supplier (needs initiate_capa). On a whole-lot
+            request it is raised when the reject is confirmed, and not if it is declined.
     RejectLotResponse:
       type: object
       properties:
@@ -83187,6 +83192,11 @@ components:
         ncr_number:
           type: string
           nullable: true
+        scar_number:
+          type: string
+          nullable: true
+        scar_on_confirm:
+          type: boolean
       required:
       - disposition_id
       - disposition_number
@@ -83194,6 +83204,8 @@ components:
       - ncr_id
       - ncr_number
       - outcome
+      - scar_number
+      - scar_on_confirm
     RejectLotResponseOutcomeEnum:
       enum:
       - PARTIAL

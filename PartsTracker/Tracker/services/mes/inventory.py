@@ -91,6 +91,41 @@ def _delivery_pieces(lot) -> list:
     return out
 
 
+def delivery_roots(lot_ids) -> dict:
+    """{lot id: the delivery it came from} — the top of its split tree, up every
+    parent_lot (a piece of a piece of a delivery: two location moves, then a reject)."""
+    from Tracker.models import MaterialLot
+    parent = {}
+    frontier = set(lot_ids)
+    while frontier:
+        rows = dict(MaterialLot.all_tenants  # tenant-safe: ids of the caller's scoped lots and their parents
+                    .filter(pk__in=frontier).values_list('id', 'parent_lot_id'))
+        parent.update(rows)
+        frontier = {p for p in rows.values() if p is not None and p not in parent}
+
+    def root(lot_id):
+        seen = set()
+        while parent.get(lot_id) is not None and lot_id not in seen:
+            seen.add(lot_id)
+            lot_id = parent[lot_id]
+        return lot_id
+    return {lid: root(lid) for lid in lot_ids}
+
+
+def delivery_family_ids(root_ids) -> set:
+    """The deliveries `root_ids` and every lot split off them, down the tree, however
+    each piece was decided — one delivery's family, for what belongs to the delivery as
+    a whole (its receiving outcome, its SCAR)."""
+    from Tracker.models import MaterialLot
+    family = set(root_ids)
+    frontier = set(root_ids)
+    while frontier:
+        frontier = set(MaterialLot.all_tenants  # tenant-safe: children of the caller's scoped lots
+                       .filter(parent_lot_id__in=frontier).values_list('id', flat=True)) - family
+        family |= frontier
+    return family
+
+
 def empty_delivery(lot, transition):
     """Carry the delivery ``lot`` heads out with ``transition`` (scrap_lot,
     mark_lot_returned) and empty it — its own remaining and every following piece's.
