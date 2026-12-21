@@ -604,6 +604,12 @@ Materials row menu, in red, rejects the **unconsumed remainder** of an accepted 
 a reason and a destination. Anything already used is not reversed. It always
 opens a new NCR for the lot.
 
+When the lot has a supplier, the dialog also asks **Did &lt;supplier&gt; cause
+this?**, and you must answer either *Yes — a supplier defect* or *No — expiry,
+damage here, or other*. The lot passed receiving, so the reject counts against
+the supplier's scorecard only if they caused it. The answer is shown on the
+disposition.
+
 ### Sending it back
 
 A rejected lot waiting to go back shows **Ship back**. The dialog offers **Print
@@ -828,7 +834,7 @@ with your mix of free-issue work and bulk stock.
 | Metric | Shows |
 |--------|-------|
 | **Lots received** | Volume — the deliveries, not the pieces later split off them |
-| **Accepted** / **Rejected** | How each lot's inspection came out, wherever the lot is now. **Rejected** is a lot with a reject decision on it or on pieces split off it — return, scrap, or use as is on a concession — or one still rejected or returned. **Accepted** is the rest that passed: accepted, in use, consumed or shipped |
+| **Accepted** / **Rejected** | How each lot's inspection came out, wherever the lot is now. **Rejected** is a lot with a reject decision on it or on pieces split off it — return, scrap, or use as is on a concession — or one still rejected or returned. **Accepted** is the rest that passed: accepted, in use, consumed or shipped, and also held later or rejected after acceptance for a reason that wasn't the supplier's. A reject after acceptance counts as **Rejected** only if it was marked supplier-caused. Lots of cores a customer or supplier sent in aren't scored |
 | **Reject rate** | Rejected out of accepted + rejected |
 | **CoC compliance** | Whether certificates of conformance arrived |
 | **On-time delivery** | Delivery performance |
