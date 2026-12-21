@@ -162,16 +162,24 @@ def apply_training_record_defaults(record) -> None:
             record.expires_date = expiry
 
 
-def save_training_record(record, certified_by=None):
+# What a certification is: the completion, who trained, the assessed result. Recording or
+# changing these is certifying; a note or a typo fix isn't.
+CERTIFYING_FIELDS = frozenset({'completed_date', 'trainer', 'level'})
+
+
+def save_training_record(record, certified_by=None, *, certifying=True):
     """Fill defaults, mark self-certification, then save. The one write path for a
-    TrainingRecord. `certified_by` is who is recording it (the request user)."""
+    TrainingRecord. `certified_by` is who is recording it (the request user);
+    `certifying` is whether this write records the certification (a create, or a change
+    to CERTIFYING_FIELDS)."""
     apply_training_record_defaults(record)
-    # Self-certified: the trainee is the trainer, or recorded their own completion.
+    # Self-certified: the trainee is the trainer, or certified their own completion.
     # Allowed any time; always marked, and the mark stays once set (ruling 2026-12-17).
+    own = certified_by is not None and getattr(certified_by, 'pk', None) == record.user_id
     record.self_certified = bool(
         record.self_certified
         or (record.trainer_id is not None and record.trainer_id == record.user_id)
-        or (certified_by is not None and getattr(certified_by, 'pk', None) == record.user_id))
+        or (certifying and own))
     record.save()
     return record
 
@@ -183,10 +191,13 @@ def create_training_record(certified_by=None, **fields):
 
 
 def update_training_record(record, certified_by=None, **changes):
-    """Apply `changes` to a record, fill defaults, and save."""
+    """Apply `changes` to a record, fill defaults, and save. Only a change to what the
+    certification is (CERTIFYING_FIELDS) by the trainee marks it self-certified."""
+    certifying = any(name in CERTIFYING_FIELDS and getattr(record, name) != value
+                     for name, value in changes.items())
     for name, value in changes.items():
         setattr(record, name, value)
-    return save_training_record(record, certified_by=certified_by)
+    return save_training_record(record, certified_by=certified_by, certifying=certifying)
 
 
 def upsert_training_record(*, defaults=None, **lookup):

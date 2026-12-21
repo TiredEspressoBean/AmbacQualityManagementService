@@ -3203,6 +3203,8 @@ paths:
                         type: integer
                       CLOSED:
                         type: integer
+                      CANCELLED:
+                        type: integer
                   by_severity:
                     type: object
                     properties:
@@ -54666,7 +54668,9 @@ components:
         bom_type:
           $ref: '#/components/schemas/BOMTypeEnum'
         status:
-          $ref: '#/components/schemas/BOMStatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/BOMStatusEnum'
+          readOnly: true
         description:
           type: string
         effective_date:
@@ -54721,6 +54725,7 @@ components:
       - part_type
       - part_type_name
       - revision
+      - status
       - updated_at
       - version
     BOMLine:
@@ -54985,8 +54990,6 @@ components:
           maxLength: 10
         bom_type:
           $ref: '#/components/schemas/BOMTypeEnum'
-        status:
-          $ref: '#/components/schemas/BOMStatusEnum'
         description:
           type: string
         archived:
@@ -69727,7 +69730,9 @@ components:
           readOnly: true
         archived:
           type: boolean
+          readOnly: true
       required:
+      - archived
       - created_at
       - id
       - quantity
@@ -69774,8 +69779,6 @@ components:
           maxLength: 120
         notes:
           type: string
-        archived:
-          type: boolean
       required:
       - step
       - supplier
@@ -74259,8 +74262,6 @@ components:
           maxLength: 10
         bom_type:
           $ref: '#/components/schemas/BOMTypeEnum'
-        status:
-          $ref: '#/components/schemas/BOMStatusEnum'
         description:
           type: string
         archived:
@@ -76102,8 +76103,6 @@ components:
           maxLength: 120
         notes:
           type: string
-        archived:
-          type: boolean
     PatchedOvertimeWindowRequest:
       type: object
       description: |-
@@ -77428,16 +77427,6 @@ components:
           type: integer
           nullable: true
           description: Operator who completed this step
-        next_step:
-          type: string
-          format: uuid
-          nullable: true
-          description: The step this part moved to (for audit trail)
-        decision_result:
-          type: string
-          description: 'Result of decision: ''PASS'', ''FAIL'', measurement value,
-            etc.'
-          maxLength: 50
         status:
           $ref: '#/components/schemas/StepExecutionStatusEnum'
         archived:
@@ -87047,13 +87036,14 @@ components:
         next_step:
           type: string
           format: uuid
+          readOnly: true
           nullable: true
           description: The step this part moved to (for audit trail)
         decision_result:
           type: string
+          readOnly: true
           description: 'Result of decision: ''PASS'', ''FAIL'', measurement value,
             etc.'
-          maxLength: 50
         status:
           $ref: '#/components/schemas/StepExecutionStatusEnum'
         is_active:
@@ -87087,10 +87077,12 @@ components:
       - assigned_to_info
       - completed_by_info
       - created_at
+      - decision_result
       - duration_seconds
       - entered_at
       - id
       - is_active
+      - next_step
       - part_info
       - repair_result_offered
       - step
@@ -87140,16 +87132,6 @@ components:
           type: integer
           nullable: true
           description: Operator who completed this step
-        next_step:
-          type: string
-          format: uuid
-          nullable: true
-          description: The step this part moved to (for audit trail)
-        decision_result:
-          type: string
-          description: 'Result of decision: ''PASS'', ''FAIL'', measurement value,
-            etc.'
-          maxLength: 50
         status:
           $ref: '#/components/schemas/StepExecutionStatusEnum'
         archived:
@@ -87440,16 +87422,6 @@ components:
           type: integer
           nullable: true
           description: Operator who completed this step
-        next_step:
-          type: string
-          format: uuid
-          nullable: true
-          description: The step this part moved to (for audit trail)
-        decision_result:
-          type: string
-          description: 'Result of decision: ''PASS'', ''FAIL'', measurement value,
-            etc.'
-          maxLength: 50
         status:
           $ref: '#/components/schemas/StepExecutionStatusEnum'
         archived:

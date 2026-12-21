@@ -1936,6 +1936,14 @@ class StepExecutionSerializer(SecureModelMixin):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         attrs.pop('equipment', None)
+        # A visit's status moves only through its actions (start, complete, reassign…),
+        # which run the gates and the routing decision. A create may open it started —
+        # the Start Work funnel posts status=IN_PROGRESS, gated in the viewset — but an
+        # edit can't move it.
+        if (self.instance is not None and 'status' in attrs
+                and attrs['status'] != self.instance.status):
+            raise serializers.ValidationError(
+                {'status': "A visit's status changes through its start and complete actions."})
         return attrs
 
     class Meta:
@@ -1956,9 +1964,11 @@ class StepExecutionSerializer(SecureModelMixin):
             # Server-computed competence snapshot / override log — never client-set.
             'training_authorization',
             # Who holds the visit is set by its start (to whoever starts it) or by the
-            # supervised reassign action — a write here handed work to someone else
-            # with no supervisor (gate review 2026-11-11).
+            # supervised reassign action, never written here.
             'assigned_to',
+            # Routing: the branch a staged unit takes is decided by resolve_step_decision
+            # or its QA result, never written by a client; a resume reads it.
+            'next_step', 'decision_result',
         )
 
 
@@ -2873,6 +2883,9 @@ class OutsideProcessShipmentSerializer(SecureModelMixin):
             'shipment_number', 'shipped_at', 'shipped_by', 'returned_at', 'returned_by',
             'status', 'created_at', 'updated_at',
             'supplier_name', 'step_name', 'status_display', 'quantity',
+            # The record of parts away at a vendor: removed only by DELETE, which refuses
+            # while parts are still out.
+            'archived',
         )
 
 

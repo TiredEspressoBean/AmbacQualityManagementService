@@ -30,16 +30,16 @@ from django.db import transaction
 
 
 def production_link(execution):
-    """The visit's production machine link (StepExecutionEquipment, role PRODUCTION):
-    the newest recorded, if the machine changed during the visit. The start gate and
-    the FPI scope each took an arbitrary one (batch 61, 9)."""
+    """The visit's primary production link (StepExecutionEquipment, role PRODUCTION).
+    A visit has one: arrival stamps the planned machine and Start Work
+    (gates.record_machine) replaces it with the machine actually used. Gauges and
+    tools sit alongside under their own roles. Every reader goes through here."""
     from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
     if execution is None or not execution.pk:
         return None
     return (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
             .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
-            # A plain through table (no created_at): its auto id is the order recorded.
-            .select_related('equipment').order_by('-id').first())
+            .select_related('equipment').first())
 
 
 def create_new_equipment_version(equipment, *, user=None, change_description=None,

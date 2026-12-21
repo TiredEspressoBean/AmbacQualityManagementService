@@ -714,7 +714,7 @@ export type BOM = {
    */
   revision: string;
   bom_type?: BOMTypeEnum | undefined;
-  status?: BOMStatusEnum | undefined;
+  status: BOMStatusEnum;
   description?: string | undefined;
   effective_date: string | null;
   obsolete_date: string | null;
@@ -925,7 +925,6 @@ export type BOMRequest = {
    */
   revision: string;
   bom_type?: BOMTypeEnum | undefined;
-  status?: BOMStatusEnum | undefined;
   description?: string | undefined;
   archived?: boolean | undefined;
 };
@@ -6773,7 +6772,7 @@ export type OutsideProcessShipment = {
   notes?: string | undefined;
   created_at: string;
   updated_at: string;
-  archived?: boolean | undefined;
+  archived: boolean;
 };
 export type OutsideProcessShipmentStatusEnum =
   /**
@@ -11056,18 +11055,14 @@ export type StepExecution = {
     (number | null)
     | undefined;
   completed_by_info: {};
-  next_step?:
-    | /**
-     * The step this part moved to (for audit trail)
-     */
-    (string | null)
-    | undefined;
-  decision_result?: /**
-   * Result of decision: 'PASS', 'FAIL', measurement value, etc.
-   *
-   * @maxLength 50
+  /**
+   * The step this part moved to (for audit trail)
    */
-  string | undefined;
+  next_step: string | null;
+  /**
+   * Result of decision: 'PASS', 'FAIL', measurement value, etc.
+   */
+  decision_result: string;
   status?: StepExecutionStatusEnum | undefined;
   is_active: boolean;
   /**
@@ -14043,7 +14038,6 @@ export type PatchedBOMRequest = Partial<{
    */
   revision: string;
   bom_type: BOMTypeEnum;
-  status: BOMStatusEnum;
   description: string;
   archived: boolean;
 }>;
@@ -15956,16 +15950,6 @@ export type PatchedStepExecutionRequest = Partial<{
    * Operator who completed this step
    */
   completed_by: number | null;
-  /**
-   * The step this part moved to (for audit trail)
-   */
-  next_step: string | null;
-  /**
-   * Result of decision: 'PASS', 'FAIL', measurement value, etc.
-   *
-   * @maxLength 50
-   */
-  decision_result: string;
   status: StepExecutionStatusEnum;
   archived: boolean;
   /**
@@ -18687,18 +18671,6 @@ export type StepExecutionCreateRequest = {
      */
     (number | null)
     | undefined;
-  next_step?:
-    | /**
-     * The step this part moved to (for audit trail)
-     */
-    (string | null)
-    | undefined;
-  decision_result?: /**
-   * Result of decision: 'PASS', 'FAIL', measurement value, etc.
-   *
-   * @maxLength 50
-   */
-  string | undefined;
   status?: StepExecutionStatusEnum | undefined;
   archived?: boolean | undefined;
   equipment?: /**
@@ -18740,18 +18712,6 @@ export type StepExecutionRequest = {
      */
     (number | null)
     | undefined;
-  next_step?:
-    | /**
-     * The step this part moved to (for audit trail)
-     */
-    (string | null)
-    | undefined;
-  decision_result?: /**
-   * Result of decision: 'PASS', 'FAIL', measurement value, etc.
-   *
-   * @maxLength 50
-   */
-  string | undefined;
   status?: StepExecutionStatusEnum | undefined;
   archived?: boolean | undefined;
   equipment?: /**
@@ -20823,7 +20783,6 @@ const BOMRequest = z.object({
   part_type: z.string().uuid(),
   revision: z.string().min(1).max(10),
   bom_type: BOMTypeEnum.optional(),
-  status: BOMStatusEnum.optional(),
   description: z.string().optional(),
   archived: z.boolean().optional(),
 });
@@ -20833,7 +20792,7 @@ const BOM = z.object({
   part_type_name: z.string().nullable(),
   revision: z.string().max(10),
   bom_type: BOMTypeEnum.optional(),
-  status: BOMStatusEnum.optional(),
+  status: BOMStatusEnum,
   description: z.string().optional(),
   effective_date: z.string().nullable(),
   obsolete_date: z.string().nullable(),
@@ -20851,7 +20810,6 @@ const PatchedBOMRequest = z
     part_type: z.string().uuid(),
     revision: z.string().min(1).max(10),
     bom_type: BOMTypeEnum,
-    status: BOMStatusEnum,
     description: z.string(),
     archived: z.boolean(),
   })
@@ -25175,7 +25133,7 @@ const OutsideProcessShipment = z.object({
   notes: z.string().optional(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
-  archived: z.boolean().optional(),
+  archived: z.boolean(),
 });
 const PaginatedOutsideProcessShipmentList = z.object({
   count: z.number().int(),
@@ -25190,7 +25148,6 @@ const OutsideProcessShipmentRequest = z.object({
   reference: z.string().max(120).optional(),
   return_reference: z.string().max(120).optional(),
   notes: z.string().optional(),
-  archived: z.boolean().optional(),
 });
 const PatchedOutsideProcessShipmentRequest = z
   .object({
@@ -25200,7 +25157,6 @@ const PatchedOutsideProcessShipmentRequest = z
     reference: z.string().max(120),
     return_reference: z.string().max(120),
     notes: z.string(),
-    archived: z.boolean(),
   })
   .partial();
 const ReadyToShipPart = z.object({
@@ -27848,8 +27804,6 @@ const StepExecutionCreateRequest = z.object({
   visit_number: z.number().int().gte(0).lte(2147483647).optional(),
   exited_at: z.string().datetime({ offset: true }).nullish(),
   completed_by: z.number().int().nullish(),
-  next_step: z.string().uuid().nullish(),
-  decision_result: z.string().max(50).optional(),
   status: StepExecutionStatusEnum.optional(),
   archived: z.boolean().optional(),
   equipment: z.string().uuid().optional(),
@@ -27871,8 +27825,8 @@ const StepExecution = z.object({
   assigned_to_info: z.object({}).partial().passthrough().nullable(),
   completed_by: z.number().int().nullish(),
   completed_by_info: z.object({}).partial().passthrough().nullable(),
-  next_step: z.string().uuid().nullish(),
-  decision_result: z.string().max(50).optional(),
+  next_step: z.string().uuid().nullable(),
+  decision_result: z.string(),
   status: StepExecutionStatusEnum.optional(),
   is_active: z.boolean(),
   training_authorization: z.unknown().nullable(),
@@ -27887,8 +27841,6 @@ const StepExecutionRequest = z.object({
   visit_number: z.number().int().gte(0).lte(2147483647).optional(),
   exited_at: z.string().datetime({ offset: true }).nullish(),
   completed_by: z.number().int().nullish(),
-  next_step: z.string().uuid().nullish(),
-  decision_result: z.string().max(50).optional(),
   status: StepExecutionStatusEnum.optional(),
   archived: z.boolean().optional(),
   equipment: z.string().uuid().optional(),
@@ -27900,8 +27852,6 @@ const PatchedStepExecutionRequest = z
     visit_number: z.number().int().gte(0).lte(2147483647),
     exited_at: z.string().datetime({ offset: true }).nullable(),
     completed_by: z.number().int().nullable(),
-    next_step: z.string().uuid().nullable(),
-    decision_result: z.string().max(50),
     status: StepExecutionStatusEnum,
     archived: z.boolean(),
     equipment: z.string().uuid(),
@@ -36353,6 +36303,7 @@ capa_type, status, severity, …) so a scoped list and its stat cards agree.`,
             IN_PROGRESS: z.number().int(),
             PENDING_VERIFICATION: z.number().int(),
             CLOSED: z.number().int(),
+            CANCELLED: z.number().int(),
           })
           .partial(),
         by_severity: z

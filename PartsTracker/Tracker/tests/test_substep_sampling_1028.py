@@ -21,7 +21,8 @@ class SubstepSamplingRuleTests(TenantTestCase):
         again = create_substep_rule(self.step, "EVERY_NTH_PART", 5)
         self.assertEqual(again.ruleset_id, rule.ruleset_id)  # one set per step
         # The step's own plan never resolves to it.
-        self.assertIsNone(self.step.get_active_sampling_ruleset(self.pt))
+        from Tracker.services.mes.sampling_rules import primary_ruleset
+        self.assertIsNone(primary_ruleset(self.step))
         self.assertFalse(SamplingRuleSet.objects.filter(step=self.step, active=True).exists())
 
     def test_bad_types_and_values_are_refused(self):

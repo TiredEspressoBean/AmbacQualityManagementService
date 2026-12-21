@@ -60,9 +60,8 @@ def open_scar_on_lot(lot):
     reports), or None. Closed and cancelled ones don't count — a recurrence after
     closure is a new SCAR."""
     from Tracker.models import CAPA
-    return (CAPA.objects.filter(tenant_id=lot.tenant_id, capa_type="SUPPLIER",
-                                quality_reports__in=lot.quality_reports.all())
-            .exclude(status__in=["CLOSED", "CANCELLED"])
+    return (CAPA.objects.open().filter(tenant_id=lot.tenant_id, capa_type="SUPPLIER",
+                                       quality_reports__in=lot.quality_reports.all())
             .order_by("created_at").first())
 
 

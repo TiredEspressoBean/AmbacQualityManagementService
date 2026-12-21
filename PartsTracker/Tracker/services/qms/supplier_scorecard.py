@@ -99,8 +99,8 @@ def compute_supplier_scorecard(supplier) -> SupplierScorecard:
                .filter(received_date__lte=F("_first_promise")).count())
 
     open_scars = (
-        CAPA.objects.filter(archived=False, supplier=supplier, capa_type="SUPPLIER")  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
-        .exclude(status__in=["CLOSED", "CANCELLED"]).count()
+        CAPA.objects.open().filter(archived=False, supplier=supplier, capa_type="SUPPLIER")  # tenant-safe: runs in request/tenant_context; SecureManager auto-scopes
+        .count()
     )
 
     reject_rate = (rejected / inspected) if inspected else 0.0

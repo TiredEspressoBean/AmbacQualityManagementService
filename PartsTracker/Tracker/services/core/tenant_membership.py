@@ -134,18 +134,37 @@ def is_tenant_user(user, tenant) -> bool:
     return User.objects.filter(tenant_user_q(tenant), pk=user.pk).exists()
 
 
-def active_staff(tenant):
-    """The tenant's working staff: active internal users, not suspended here, and not an
-    outside contact (`contact_role` set) — who an "all staff" requirement or recipient
-    means. A queryset of Users."""
-    from Tracker.models import TenantMembership, User
-
+def active_member_q(tenant, path: str = ''):
+    """A Q selecting users who belong to *tenant* and are not suspended here — a member
+    (tenant_user_q: a membership, or the home tenant before the row heals) whose row
+    here isn't SUSPENDED. The one rule for picking a person to act in this tenant: a
+    removed user keeps their roles and stays is_active, so only the suspension marks
+    them as gone."""
+    from django.db.models import Q
+    from Tracker.models import TenantMembership
+    if tenant is None:
+        return Q(pk__in=[])
     tenant_id = getattr(tenant, 'pk', tenant)
     suspended = TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
         tenant_id=tenant_id, status=TenantMembership.Status.SUSPENDED).values('user_id')
-    return (User.objects.filter(tenant_id=tenant_id, user_type='INTERNAL', is_active=True,  # tenant-safe: explicit tenant filter
+    return tenant_user_q(tenant_id, path) & ~Q(**{f'{path}id__in': suspended})
+
+
+def active_staff(tenant):
+    """The tenant's working staff: active internal members, not suspended here, and not
+    an outside contact (`contact_role` set) — who an "all staff" requirement or
+    recipient means, and who may be handed work. Members by membership, not only by home
+    tenant. A queryset of Users."""
+    from Tracker.models import User
+
+    return (User.objects.filter(active_member_q(tenant), user_type='INTERNAL', is_active=True,  # tenant-safe: membership filter
                                 contact_role='')
-            .exclude(id__in=suspended))
+            .distinct())
+
+
+def is_active_staff(user, tenant) -> bool:
+    """`user` is in active_staff(tenant)."""
+    return user is not None and active_staff(tenant).filter(pk=user.pk).exists()
 
 
 def active_role_members(tenant, role_name):

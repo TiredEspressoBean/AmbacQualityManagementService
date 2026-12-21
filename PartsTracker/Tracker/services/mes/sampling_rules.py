@@ -13,11 +13,13 @@ from __future__ import annotations
 _ANY_SUPPLIER = object()
 
 
-def primary_ruleset(step, supplier=_ANY_SUPPLIER):
+def primary_ruleset(step, supplier=_ANY_SUPPLIER, *, exact=False):
     """The step's primary (non-fallback) rule set in force: live, active, the highest
     version. For a receiving step, pass its `supplier`: that supplier's own first, else
     the supplier-agnostic one (a lot with no supplier gets the agnostic one). A
-    production step passes none. None when the step has none."""
+    production step passes none. `exact`: that supplier's own only (None = the
+    agnostic one) — the plan editor, so per-supplier plans don't collide. None when the
+    step has none."""
     from Tracker.models import SamplingRuleSet
     if step is None:
         return None
@@ -26,6 +28,8 @@ def primary_ruleset(step, supplier=_ANY_SUPPLIER):
             .order_by('-version', '-created_at', '-pk'))
     if supplier is _ANY_SUPPLIER:
         return base.first()
+    if exact:
+        return base.filter(supplier=supplier).first()
     own = base.filter(supplier=supplier).first() if supplier is not None else None
     return own or base.filter(supplier__isnull=True).first()
 

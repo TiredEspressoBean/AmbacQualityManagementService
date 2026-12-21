@@ -815,12 +815,10 @@ def check_capa_reminders():
         today = tenant_today(tenant)  # this plant's day, not the UTC day
         with tenant_context(tenant.id):
             # Get open CAPAs with due dates and assigned users
-            open_capas = CAPA.objects.filter(
+            open_capas = CAPA.objects.open().filter(   # CapaQuerySet.open — the one rule
                 tenant=tenant,
                 assigned_to__isnull=False,
                 due_date__isnull=False,
-            ).exclude(
-                status__in=['CLOSED', 'CANCELLED']
             ).select_related('assigned_to')
 
             for capa in open_capas:

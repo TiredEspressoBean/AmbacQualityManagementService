@@ -79,7 +79,9 @@ class TimeEntryApprovalTests(TenantTestCase):
         self._as_lead(['view_timeentry', 'change_timeentry'])
         resp = self.client.patch(f"/api/TimeEntries/{self.entry.id}/",
                                  {"start_time": self.entry.start_time.isoformat(), "notes": "ok"}, format="json")
-        self.assertEqual(resp.status_code, 200, resp.content)   # unchanged times: a notes edit
+        # Unchanged times aren't a clock correction: refused only as someone else's entry.
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.assertIn("your own time entry", resp.json()["detail"])
         resp = self.client.patch(f"/api/TimeEntries/{self.entry.id}/",
                                  {"end_time": timezone.now().isoformat(), "edit_reason": "x"}, format="json")
         self.assertEqual(resp.status_code, 403, resp.content)

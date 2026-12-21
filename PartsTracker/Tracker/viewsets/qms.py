@@ -1364,6 +1364,7 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
                             'IN_PROGRESS': {'type': 'integer'},
                             'PENDING_VERIFICATION': {'type': 'integer'},
                             'CLOSED': {'type': 'integer'},
+                            'CANCELLED': {'type': 'integer'},
                         }
                     },
                     'by_severity': {
@@ -1403,9 +1404,10 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             'IN_PROGRESS': 0,
             'PENDING_VERIFICATION': 0,
             'CLOSED': 0,
+            # A cancelled CAPA has its own bucket, so total == the sum.
+            'CANCELLED': 0,
         }
-        # Keyed by the stored severity, as the schema and the page read it. Lowercase
-        # keys never matched a CAPA, so the severity bar never rendered (hunt #11).
+        # Keyed by the stored severity, as the schema and the page read it.
         by_severity = {
             'CRITICAL': 0,
             'MAJOR': 0,
@@ -1424,6 +1426,8 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
                 by_status['PENDING_VERIFICATION'] += 1
             elif computed_status == CapaStatus.CLOSED:
                 by_status['CLOSED'] += 1
+            elif computed_status == CapaStatus.CANCELLED:
+                by_status['CANCELLED'] += 1
 
             # Severity counts (ALL CAPAs, not just non-closed)
             severity = capa.severity
@@ -1449,7 +1453,7 @@ class CAPAViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
     def my_assigned(self, request):
         """Get all CAPAs assigned to current user"""
         user = request.user
-        assigned_capas = self.qs_for_user(CAPA).filter(assigned_to=user).exclude(status='CLOSED')
+        assigned_capas = self.qs_for_user(CAPA).open().filter(assigned_to=user)   # open: not closed or cancelled
 
         page = self.paginate_queryset(assigned_capas)
         if page is not None:

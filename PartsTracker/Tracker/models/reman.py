@@ -360,13 +360,13 @@ class Core(SecureModel):
     @classmethod
     def generate_core_number(cls, tenant=None):
         """Next `CORE-YYYY-####` for this tenant, race-safe."""
-        from django.utils import timezone as _tz
+        from Tracker.services.core.clock import plant_year
         from Tracker.utils.sequences import generate_next_sequence
 
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='core_number',
-            prefix=f"CORE-{_tz.now().year}-",
+            prefix=f"CORE-{plant_year(tenant)}-",   # the plant's year, not UTC's
             padding=4,
             tenant=tenant,
         )

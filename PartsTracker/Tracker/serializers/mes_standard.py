@@ -1191,6 +1191,9 @@ class BOMSerializer(SecureModelMixin):
         read_only_fields = (
             'created_at', 'updated_at', 'approved_by', 'approved_at',
             'effective_date', 'obsolete_date', 'version',
+            # Released only through release_bom (which obsoletes its predecessor) and
+            # obsoleted through its action.
+            'status',
         )
 
     @extend_schema_field(serializers.IntegerField())

@@ -3832,8 +3832,8 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         # Flipping an existing row to IN_PROGRESS is the same "operator takes up the
         # work" transition as claim, so it IS that transition: lifecycle.start_execution
         # — the start decision, the reassignment it may make, and the start's side
-        # effects (work order started, teardown begun, load carried). It used to run
-        # the decision and skip the rest.
+        # effects (work order started, teardown begun, load carried). Any other status
+        # change is refused by the serializer: visits move through their actions.
         from Tracker.services.mes.lifecycle import start_execution
         execution = self.get_object()
         new_status = str(request.data.get('status', '')).upper()
@@ -3873,6 +3873,7 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         Shows how many parts are pending vs in-progress at each step.
         """
         from django.db.models import Count, Q
+        from Tracker.models import ProcessStep
 
         process_id = request.query_params.get('process')
         if not process_id:
@@ -4608,9 +4609,7 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
             part__part_type=part_type,
         ).count()
 
-        open_capas = self.qs_for_user(CAPA).filter(
-            part__part_type=part_type,
-        ).exclude(status__in=['CLOSED', 'CANCELLED']).count()
+        open_capas = self.qs_for_user(CAPA).open().filter(part__part_type=part_type).count()
 
         # Defect Pareto (top 8) — error types on FAIL reports for this part type.
         defect_counts = self.qs_for_user(QualityErrorsList).filter(
@@ -5036,6 +5035,13 @@ class OutsideProcessShipmentViewSet(TenantScopedMixin, DataExportMixin, viewsets
     # so it stays non-exempt (add_ is correct there).
     crud_exempt_actions = {'receive_back', 'accept', 'reject', 'accept_incomplete',
                            'record_bulk', 'record_units'}
+
+    def perform_destroy(self, instance):
+        refusal = outside_process.delete_refusal(instance)
+        if refusal:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'detail': refusal})
+        super().perform_destroy(instance)
 
     def _qr_response(self, report, status_code=status.HTTP_200_OK):
         return Response(QualityReportsSerializer(report, context={'request': self.request}).data,

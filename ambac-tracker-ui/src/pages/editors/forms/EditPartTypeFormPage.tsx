@@ -45,7 +45,8 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {BomLineDialog, type BomLine} from "@/components/bom/BomLineDialog";
-import {useCreateBom, useReleaseBom, useCreateBomRevision, useDeleteBomLine} from "@/hooks/useBom";
+import {useCreateBom, useReleaseBom, useCreateBomRevision, useDeleteBomLine,
+    bomsListOptions, pickEffectiveBom} from "@/hooks/useBom";
 import {useRetrieveSteps} from "@/hooks/useRetrieveSteps";
 import {DataIOButtons} from "@/components/data-io-buttons";
 import {hasEndpoint} from "@/lib/api/endpoint-fn";
@@ -63,16 +64,6 @@ const supplierPickerOptions = () =>
         queryFn: () => api.api_Companies_list({queries: {limit: 500, ordering: "name", is_supplier: true}}) as Promise<{
             results?: Array<{ id: string | number; name: string }>
         }>,
-    });
-
-const bomListOptions = (partTypeId: string) =>
-    queryOptions({
-        // The assembly BOM only: a core's DISASSEMBLY BOM isn't what it's built to.
-        queryKey: ["BOMs", "list", {part_type: partTypeId, bom_type: "ASSEMBLY"}] as const,
-        queryFn: () =>
-            api.api_BOMs_list({queries: {part_type: partTypeId, bom_type: "ASSEMBLY", limit: 100}}) as Promise<
-                z.infer<typeof schemas.PaginatedBOMListList>
-            >,
     });
 
 const bomDetailOptions = (bomId: string | undefined) =>
@@ -561,27 +552,13 @@ export default function PartTypeFormPage() {
 //   * fetches the chosen BOM's detail (with nested lines) to render the table.
 // ---------------------------------------------------------------------------
 
-type BomListItem = z.infer<typeof schemas.BOMList>;
 type BomDetail = z.infer<typeof schemas.BOM>;
 
-function pickBom(boms: BomListItem[]): BomListItem | undefined {
-    if (boms.length === 0) return undefined;
-    // Newest version first. Not by revision: a new version copies the revision text, so
-    // "highest revision" picked the superseded BOM (batch 61).
-    const byVersionDesc = (a: BomListItem, b: BomListItem) => (b.version ?? 0) - (a.version ?? 0);
-    // Prefer an editable DRAFT (that's what you'd be working on), then the
-    // one in force (RELEASED), then whatever's newest.
-    const draft = boms.filter((b) => b.status === "DRAFT").sort(byVersionDesc);
-    if (draft.length > 0) return draft[0];
-    const released = boms.filter((b) => b.status === "RELEASED").sort(byVersionDesc);
-    if (released.length > 0) return released[0];
-    return [...boms].sort(byVersionDesc)[0];
-}
-
 function BomPanel({partTypeId}: {partTypeId: string}) {
-    const {data: bomList, isLoading: listLoading} = useQuery(bomListOptions(partTypeId));
+    // The one list query and picker (hooks/useBom), as the flow editor reads them.
+    const {data: bomList, isLoading: listLoading} = useQuery(bomsListOptions(partTypeId));
 
-    const chosen = pickBom(bomList?.results ?? []);
+    const chosen = pickEffectiveBom(bomList?.results ?? []);
 
     const {data: bom, isLoading: detailLoading} = useQuery(bomDetailOptions(chosen?.id));
 

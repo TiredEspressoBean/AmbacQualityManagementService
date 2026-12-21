@@ -23094,7 +23094,7 @@ export interface components {
             readonly part_type_name: string | null;
             revision: string;
             bom_type?: components["schemas"]["BOMTypeEnum"];
-            status?: components["schemas"]["BOMStatusEnum"];
+            readonly status: components["schemas"]["BOMStatusEnum"];
             description?: string;
             /** Format: date */
             readonly effective_date: string | null;
@@ -23255,7 +23255,6 @@ export interface components {
             part_type: string;
             revision: string;
             bom_type?: components["schemas"]["BOMTypeEnum"];
-            status?: components["schemas"]["BOMStatusEnum"];
             description?: string;
             archived?: boolean;
         };
@@ -30027,7 +30026,7 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
-            archived?: boolean;
+            readonly archived: boolean;
         };
         /**
          * @description Outside-process (subcontract) shipment — the Flow B send/return aggregate.
@@ -30052,7 +30051,6 @@ export interface components {
             /** @description Inbound packing-slip reference on return. */
             return_reference?: string;
             notes?: string;
-            archived?: boolean;
         };
         /**
          * @description * `SENT` - Sent Out
@@ -32647,7 +32645,6 @@ export interface components {
             part_type?: string;
             revision?: string;
             bom_type?: components["schemas"]["BOMTypeEnum"];
-            status?: components["schemas"]["BOMStatusEnum"];
             description?: string;
             archived?: boolean;
         };
@@ -33708,7 +33705,6 @@ export interface components {
             /** @description Inbound packing-slip reference on return. */
             return_reference?: string;
             notes?: string;
-            archived?: boolean;
         };
         /**
          * @description Additive shop-open time — an extra run of a `shift` (its hours + crew). ONCE runs
@@ -34526,13 +34522,6 @@ export interface components {
             exited_at?: string | null;
             /** @description Operator who completed this step */
             completed_by?: number | null;
-            /**
-             * Format: uuid
-             * @description The step this part moved to (for audit trail)
-             */
-            next_step?: string | null;
-            /** @description Result of decision: 'PASS', 'FAIL', measurement value, etc. */
-            decision_result?: string;
             status?: components["schemas"]["StepExecutionStatusEnum"];
             archived?: boolean;
             /**
@@ -39273,9 +39262,9 @@ export interface components {
              * Format: uuid
              * @description The step this part moved to (for audit trail)
              */
-            next_step?: string | null;
+            readonly next_step: string | null;
             /** @description Result of decision: 'PASS', 'FAIL', measurement value, etc. */
-            decision_result?: string;
+            readonly decision_result: string;
             status?: components["schemas"]["StepExecutionStatusEnum"];
             readonly is_active: boolean;
             /** @description Snapshot of the operator's training authorization at work start (audit trail). Includes the supervisor override, if one was used. */
@@ -39323,13 +39312,6 @@ export interface components {
             exited_at?: string | null;
             /** @description Operator who completed this step */
             completed_by?: number | null;
-            /**
-             * Format: uuid
-             * @description The step this part moved to (for audit trail)
-             */
-            next_step?: string | null;
-            /** @description Result of decision: 'PASS', 'FAIL', measurement value, etc. */
-            decision_result?: string;
             status?: components["schemas"]["StepExecutionStatusEnum"];
             archived?: boolean;
             /**
@@ -39496,13 +39478,6 @@ export interface components {
             exited_at?: string | null;
             /** @description Operator who completed this step */
             completed_by?: number | null;
-            /**
-             * Format: uuid
-             * @description The step this part moved to (for audit trail)
-             */
-            next_step?: string | null;
-            /** @description Result of decision: 'PASS', 'FAIL', measurement value, etc. */
-            decision_result?: string;
             status?: components["schemas"]["StepExecutionStatusEnum"];
             archived?: boolean;
             /**
@@ -45971,6 +45946,7 @@ export interface operations {
                             IN_PROGRESS?: number;
                             PENDING_VERIFICATION?: number;
                             CLOSED?: number;
+                            CANCELLED?: number;
                         };
                         by_severity?: {
                             CRITICAL?: number;

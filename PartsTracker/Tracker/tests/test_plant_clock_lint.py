@@ -203,8 +203,9 @@ ALLOWED_DATE: dict = {
         "a far-future sort sentinel for an undated due date",
 }
 
+# `.now().year` under any alias (`timezone`, `_tz`, …).
 NAIVE_NOW = re.compile(r"(?<![\w.])datetime\.(?:today|now)\(\)|(?<![\w.])datetime\.datetime\.(?:today|now)\(\)"
-                       r"|timezone\.now\(\)\.year\b|(?<![\w.])date\.today\(\)\.year\b")
+                       r"|\.now\(\)\.year\b|(?<![\w.])date\.today\(\)\.year\b")
 
 
 def _batch61_files():

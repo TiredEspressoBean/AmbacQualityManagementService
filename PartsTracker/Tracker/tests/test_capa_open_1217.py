@@ -1,9 +1,5 @@
-"""Batch 60 — a cancelled CAPA is over (2026-12-17). Each test failed on the code before
-its change (batch 59's, fddf381f): CAPA.computed_status — the status every page shows —
-had no CANCELLED branch, so a cancelled CAPA read Open or In progress, and the four
-overdue readers (is_overdue, the list's overdue filter, the stats, the hourly reminder)
-each spelled "still open" their own way and counted it overdue.
-"""
+"""A cancelled CAPA is over: it reads Cancelled, is never overdue, and every "still
+open" reader (CapaQuerySet.open, CAPA.is_open) leaves it out."""
 from datetime import timedelta
 
 from django.utils import timezone
@@ -53,3 +49,27 @@ class CancelledCapaTests(TenantTestCase):
         stats = self.client.get("/api/CAPAs/stats/").json()
         self.assertEqual(stats["total"], 1)   # it is seen — and not counted overdue
         self.assertEqual(stats["overdue"], 0)
+
+    def test_the_stats_give_it_its_own_bucket(self):
+        self._capa("CAPA-60-6", CapaStatus.CANCELLED)
+        self._capa("CAPA-60-7", CapaStatus.OPEN)
+        self._as_qa()
+        stats = self.client.get("/api/CAPAs/stats/").json()
+        self.assertEqual(stats["by_status"]["CANCELLED"], 1)
+        self.assertEqual(sum(stats["by_status"].values()), stats["total"])
+
+    def test_the_dashboard_counts_it_neither_active_nor_overdue(self):
+        self._capa("CAPA-60-8", CapaStatus.CANCELLED)
+        self._capa("CAPA-60-9", CapaStatus.OPEN)
+        self._as_qa()
+        kpis = self.client.get("/api/dashboard/kpis/").json()
+        self.assertEqual((kpis["active_capas"], kpis["overdue_capas"]), (1, 1))
+        self.assertEqual(self.client.get("/api/dashboard/capa-status/").json()["total"], 1)
+
+    def test_my_assigned_leaves_it_out(self):
+        self._capa("CAPA-60-10", CapaStatus.CANCELLED)
+        mine = self._capa("CAPA-60-11", CapaStatus.OPEN)
+        self._as_qa()
+        body = self.client.get("/api/CAPAs/my-assigned/").json()
+        rows = body.get("results", body) if isinstance(body, dict) else body
+        self.assertEqual([str(r["id"]) for r in rows], [str(mine.id)])

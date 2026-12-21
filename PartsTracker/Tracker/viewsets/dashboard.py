@@ -104,24 +104,16 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         today = tenant_today(self.tenant)
         seven_days_ago = today - timedelta(days=7)
 
-        # Active CAPAs (not closed)
-        active_capas = self.qs_for_user(CAPA).filter(
-            archived=False
-        ).exclude(
-            status='CLOSED'
-        ).count()
+        # Active CAPAs: open — neither closed nor cancelled (CapaQuerySet.open)
+        active_capas = self.qs_for_user(CAPA).open().filter(archived=False).count()
 
         # Open NCRs — the same count NCR aging buckets and the needs-attention NCR item
         # use: NCRs, however many parts each covers.
         open_ncrs = self.qs_for_user(NCR).filter(archived=False, state='OPEN').count()
 
-        # Overdue CAPAs
-        overdue_capas = self.qs_for_user(CAPA).filter(
-            archived=False,
-            due_date__lt=today,
-        ).exclude(
-            status='CLOSED'
-        ).count()
+        # Overdue CAPAs: open and past due (a cancelled one isn't overdue)
+        overdue_capas = self.qs_for_user(CAPA).open().filter(
+            archived=False, due_date__lt=today).count()
 
         # Parts in quarantine: status Quarantined — the one definition the home tile, the
         # needs-attention item and the Quarantined Parts page all use.
@@ -354,10 +346,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "total": 8
         }
         """
-        status_counts = self.qs_for_user(CAPA).filter(
+        status_counts = self.qs_for_user(CAPA).open().filter(
             archived=False
-        ).exclude(
-            status='CLOSED'
         ).values('status').annotate(
             value=Count('id')
         ).order_by('status')
@@ -420,10 +410,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         limit = int(request.query_params.get('limit', 10))
 
-        capas = self.qs_for_user(CAPA).filter(
+        capas = self.qs_for_user(CAPA).open().filter(
             archived=False
-        ).exclude(
-            status='CLOSED'
         ).select_related(
             'assigned_to'
         ).order_by('due_date', '-created_at')[:limit]
@@ -994,13 +982,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'linkParams': {'state': 'OPEN', 'created_at__lt': ncr_cutoff.isoformat()},
             })
 
-        # 2. Overdue CAPAs
-        overdue_capas = self.qs_for_user(CAPA).filter(
-            archived=False,
-            due_date__lt=today,
-        ).exclude(
-            status='CLOSED'
-        ).count()
+        # 2. Overdue CAPAs: open and past due (CapaQuerySet.open)
+        overdue_capas = self.qs_for_user(CAPA).open().filter(
+            archived=False, due_date__lt=today).count()
 
         if overdue_capas > 0:
             data.append({
@@ -1038,11 +1022,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'link': '/production/dispositions',
             })
 
-        # 5. CAPAs pending verification
-        pending_verification = self.qs_for_user(CAPA).filter(
-            archived=False,
-            status='PENDING_VERIFICATION',
-        ).count()
+        # 5. CAPAs pending verification, as the CAPA page shows them (computed status)
+        from Tracker.models import CapaStatus
+        pending_verification = (self.qs_for_user(CAPA).filter(archived=False)
+                                .annotate(shown_status=CAPA.computed_status_annotation())
+                                .filter(shown_status=CapaStatus.PENDING_VERIFICATION).count())
 
         if pending_verification > 0:
             data.append({

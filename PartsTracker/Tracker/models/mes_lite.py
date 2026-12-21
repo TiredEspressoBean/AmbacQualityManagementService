@@ -497,9 +497,9 @@ class Processes(SecureModel):
 
     def get_entry_process_step(self):
         """Where a unit enters this route: its authored entry point, else its first step
-        by order. The one rule — make-up units, a new work order's units, a teardown,
-        the reman route and the labour estimate each had their own (one ignored the
-        entry point, one had no fallback; batch 61, 9)."""
+        by order. This is the one rule every caller (make-up units, a new work order's
+        units, a teardown, the reman route, the labour estimate) must use, rather than
+        each re-deriving its own notion of entry step."""
         rows = self.process_steps.select_related('step')
         return (rows.filter(is_entry_point=True).order_by('order').first()
                 or rows.order_by('order').first())
@@ -603,8 +603,7 @@ class MeasurementDefinition(SecureModel):
     @property
     def limits(self):
         """(lower, upper) spec limits — nominal ∓ its tolerance — each None when that
-        tolerance isn't set: a one-sided tolerance has one limit, never a made-up 0
-        (quality hunt 2026-12-09, D)."""
+        tolerance isn't set: a one-sided tolerance has one limit, never a made-up 0."""
         if self.nominal is None:
             return None, None
         lower = self.nominal - self.lower_tol if self.lower_tol is not None else None
@@ -671,9 +670,9 @@ class Steps(SecureModel):
     _is_versioned = True  # ISO 9001 4.4, MIL-STD-31000
 
     # Which versions of a step line are in force, for SecureModel.get_version_history
-    # (user ruling 2026-12-10; change-control round 6, 6): one used by an in-force process
-    # version, or one that isn't a fork of an open draft (used by no draft process). An
-    # open draft's step fork showed up as the step's history.
+    # (user ruling 2026-12-10): one used by an in-force process version, or one that
+    # isn't a fork of an open draft (used by no draft process) — otherwise an open
+    # draft's step fork would show up as the step's history.
     VERSION_IN_FORCE = (
         models.Q(process_memberships__process__status__in=Processes.IN_FORCE_STATUSES)
         | ~models.Q(process_memberships__process__status='DRAFT'))
@@ -1125,11 +1124,11 @@ class Steps(SecureModel):
         ``supplier`` scopes which (step, supplier) ruleset to resolve — used by the
         Receiving Inspection Plan editor so per-supplier plans don't collide. Default
         (unset) keeps the supplier-agnostic behavior every other caller relies on."""
-        # Get active primary ruleset
-        qs = self.sampling_ruleset.filter(is_fallback=False, active=True)
-        if supplier is not _SAMPLING_SUPPLIER_UNSET:
-            qs = qs.filter(supplier=supplier)
-        primary_ruleset = qs.order_by("-version").first()
+        # The primary ruleset in force, through the one resolver (live, active, highest
+        # version). An explicit supplier means exactly that supplier's plan.
+        from Tracker.services.mes.sampling_rules import primary_ruleset as _primary
+        primary_ruleset = (_primary(self) if supplier is _SAMPLING_SUPPLIER_UNSET
+                           else _primary(self, supplier, exact=True))
 
         fallback_ruleset = None
         if primary_ruleset and primary_ruleset.fallback_ruleset:
@@ -1201,8 +1200,8 @@ class Steps(SecureModel):
     def can_advance_step(self, work_order, step):
         """Fixed method with proper field references"""
         # The live cohort, as the lot advancer counts it: a terminal part left at the
-        # step (scrapped, cancelled…) or one split off the lot is never "ready", and
-        # counting it kept ready/total under the pass threshold for good (hunt 2026-11-05).
+        # step (scrapped, cancelled…) or one split off the lot is never "ready" —
+        # counting it would hold ready/total under the pass threshold permanently.
         from Tracker.services.mes.parts import TERMINAL_PART_STATUSES
         parts = (Parts.objects.live().filter(work_order=work_order, step=step,
                                              split_from_lot=False)
@@ -1219,13 +1218,13 @@ class Steps(SecureModel):
         if ready_for_next / total < step.pass_threshold:
             return False
 
-        # QA sign-off and the first piece, judged for each part in its own context (its
-        # shift, its machine) and its own setup — never the clock's shift, which left a
-        # lot finished after a shift change waiting on a first piece that could never
-        # exist (gate review 2026-11-11).
+        # QA sign-off and the first piece are judged for each part in its own context
+        # (its shift, its machine) and its own setup — never the clock's shift, which
+        # could leave a lot finished after a shift change waiting on a first piece
+        # that can never exist.
         # The units about to move — the ready ones (a threshold below 1 leaves stragglers
-        # behind, judged when they come) — each released by sign-off or by an approved
-        # bypass of its visit, as the per-unit release gate honours (shop-floor round 2).
+        # behind, judged when they come) — must each be released by sign-off or by an
+        # approved bypass of its visit, honouring the per-unit release gate.
         if step.requires_qa_signoff or step.requires_first_piece_inspection:
             from Tracker.services.mes.step_override import released_for_lot
             ready = parts.filter(part_status=PartsStatus.READY_FOR_NEXT_STEP)
@@ -1264,11 +1263,6 @@ class Steps(SecureModel):
         if not self.requires_first_piece_inspection:
             return False
         return self.get_fpi_status(work_order, part=part)['status'] not in ('PASSED', 'WAIVED')
-
-    def get_active_sampling_ruleset(self, part_type):
-        """Get the currently active ruleset for this step"""
-        return SamplingRuleSet.objects.filter(step=self, part_type=part_type, active=True, is_fallback=False).order_by(
-            "version").last()
 
     def validate_sampling_coverage(self, work_order):
         """Delegate to services.mes.steps.validate_step_sampling_coverage."""
@@ -1601,7 +1595,7 @@ class StepEdge(models.Model):
 
 
 class StepExecutionQuerySet(SecureQuerySet):
-    """Row selection on a visit's own fields (pattern search 12/17, batch 58)."""
+    """Row selection on a visit's own fields."""
 
     def open(self):
         """Visits still open: not exited, not deleted — the one reading of "the unit is
@@ -1681,8 +1675,8 @@ class StepExecution(SecureModel):
 
     # Why the visit was opened, recorded by whoever opened it (services/mes/parts.
     # open_visit): the traveler reads revisits from it rather than guessing from the
-    # status of a neighbouring visit (reports hunt round 4, 1). Blank on visits opened
-    # before it was recorded: those read as plain visits.
+    # status of a neighbouring visit. Blank on visits opened before it was recorded:
+    # those read as plain visits.
     opened_by_cause = models.CharField(
         max_length=12, choices=OpenedBy.choices, blank=True, default='',
         help_text="Why the visit was opened: arrival, rollback, rework or a correction.")
@@ -2058,7 +2052,7 @@ class OutsideProcessShipment(SecureModel, VoidableModel):
         """Auto-generate shipment number: OSP-YYYY-######."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
+        year = plant_year(tenant)   # the plant's year, not UTC's
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='shipment_number',
@@ -2133,7 +2127,7 @@ class CustomerShipment(SecureModel, VoidableModel):
         """Auto-generate shipment number: SHP-YYYY-######."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
+        year = plant_year(tenant)   # the plant's year, not UTC's
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='shipment_number',
@@ -2245,7 +2239,7 @@ class CustomerReturn(SecureModel):
         """Auto-generate return number: RMA-YYYY-####."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
+        year = plant_year(tenant)   # the plant's year, not UTC's
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='return_number',
@@ -2484,8 +2478,8 @@ class Orders(SecureModel):
         default=False,
         help_text="Units on this order that are not returned to the customer must be "
                   "destroyed (the customer's contract). Every unit on the order inherits it.")
-    """Contract destruction (batch 34b, 2026-12-15): a unit its customer releases is
-    destroyed, never harvested, and the destruction is recorded."""
+    """Contract destruction: a unit its customer releases is destroyed, never
+    harvested, and the destruction is recorded."""
 
     class Meta:
         verbose_name = 'Order'
@@ -2540,7 +2534,7 @@ class Orders(SecureModel):
         from django.utils import timezone
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
+        year = plant_year(tenant)   # the plant's year, not UTC's
         prefix = f"ORD-{year}-"
         return generate_next_sequence(
             queryset=cls.objects,
@@ -2557,7 +2551,7 @@ class Orders(SecureModel):
         queryset = self.parts.all()
         if exclude_completed:
             # Units still in the work: an ended one (shipped, in stock, scrapped…) isn't
-            # at a step any more — COMPLETED alone left them counted there (batch 59).
+            # at a step any more — COMPLETED alone would leave them counted there.
             queryset = queryset.exclude(part_status__in=status_meaning.ENDED)
 
         step_counts = queryset.values("step_id").annotate(count=Count("id"))
@@ -2701,9 +2695,9 @@ class Orders(SecureModel):
         for part in parts_to_advance:
             try:
                 result = part.increment_step(operator=operator)
-                # What advance_part_step returns when the part moved on. It used to
-                # count two names it never returns, so a bulk advance read "0 advanced"
-                # while the parts had gone. "marked_ready" waits for its lot: not moved.
+                # What advance_part_step returns when the part moved on — must match the
+                # actual return values or a bulk advance reads "0 advanced" while the
+                # parts had gone. "marked_ready" waits for its lot: not moved.
                 if result in ("advanced", "completed", "escalated"):
                     advanced += 1
             except Exception as e:

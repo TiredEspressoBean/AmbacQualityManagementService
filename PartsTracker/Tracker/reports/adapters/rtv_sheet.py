@@ -75,11 +75,14 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
         .order_by("-created_at").first())
     # A split-off lot of bad pieces shares its parent's inspection, and so its SCAR.
     lot_ids = [lot.id] + ([lot.parent_lot_id] if lot.parent_lot_id else [])
-    # Printed as the SCAR names itself (CAPA.scar_number, K5); a cancelled or deleted one
-    # isn't "sent separately".
+    # Printed as the SCAR names itself (CAPA.scar_number); a cancelled or deleted one
+    # isn't "sent separately". Cancelled as the SCAR's page shows it (computed status).
+    from Tracker.models import CapaStatus
     scars = sorted({c.scar_number for c in CAPA.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, capa_type="SUPPLIER", archived=False,
-        quality_reports__material_lot_id__in=lot_ids).exclude(status="CANCELLED")})
+        quality_reports__material_lot_id__in=lot_ids)
+        .annotate(shown_status=CAPA.computed_status_annotation())
+        .exclude(shown_status=CapaStatus.CANCELLED)})
     name = None
     if user is not None:
         name = (user.get_full_name() or "").strip() or getattr(user, "email", None)

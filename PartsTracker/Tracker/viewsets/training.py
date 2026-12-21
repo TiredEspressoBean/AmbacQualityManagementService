@@ -113,7 +113,9 @@ class _TrainingRecordImport(BaseCSVImportSerializer):
         from Tracker.services.training import create_training_record
         if self.tenant:
             data['tenant'] = self.tenant
-        return create_training_record(**data)
+        # Who loads the sheet certifies the rows: their own record is self-certified, as
+        # on the form.
+        return create_training_record(certified_by=self.user, **data)
 
     def update_instance(self, instance, data):
         if any(getattr(instance, f, None) != v for f, v in data.items()):

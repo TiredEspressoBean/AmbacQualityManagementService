@@ -6,27 +6,32 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 
+type BomPick = { status?: string | null; version?: number | null };
+
 /** Pick the BOM to work on for a part type: an editable DRAFT if one exists, else the
- *  effective RELEASED, else the latest. (Same rule as the Part Type BOM panel.) */
-function pickEffectiveBom(boms: any[]): any | undefined {
+ *  one in force (RELEASED, newest version — the server's BOM.in_force), else the newest.
+ *  By version, never by revision: a new version copies the revision text, so the
+ *  revision can't tell a BOM from its successor. The one picker — the Part Type BOM
+ *  panel reads it too. */
+export function pickEffectiveBom<T extends BomPick>(boms: T[]): T | undefined {
   if (!boms.length) return undefined;
-  const byRevDesc = (a: any, b: any) =>
-    (b.revision ?? "").localeCompare(a.revision ?? "", undefined, { numeric: true });
-  const draft = boms.filter((b) => b.status === "DRAFT").sort(byRevDesc);
+  const byVersionDesc = (a: T, b: T) => (b.version ?? 0) - (a.version ?? 0);
+  const draft = boms.filter((b) => b.status === "DRAFT").sort(byVersionDesc);
   if (draft.length) return draft[0];
-  const released = boms.filter((b) => b.status === "RELEASED").sort(byRevDesc);
+  const released = boms.filter((b) => b.status === "RELEASED").sort(byVersionDesc);
   if (released.length) return released[0];
-  return [...boms].sort(byRevDesc)[0];
+  return [...boms].sort(byVersionDesc)[0];
 }
 
 const BOMS_KEY = "BOMs" as const;
 
+/** A part type's ASSEMBLY BOMs — what it's built to. A core's DISASSEMBLY BOM isn't. */
 export const bomsListOptions = (partTypeId?: string | null) =>
   queryOptions({
-    queryKey: [BOMS_KEY, "list", { part_type: partTypeId }] as const,
+    queryKey: [BOMS_KEY, "list", { part_type: partTypeId, bom_type: "ASSEMBLY" }] as const,
     // partTypeId! is safe: every caller gates on `enabled: !!partTypeId`.
     queryFn: () =>
-      api.api_BOMs_list({ queries: { part_type: partTypeId!, limit: 100 } }),
+      api.api_BOMs_list({ queries: { part_type: partTypeId!, bom_type: "ASSEMBLY", limit: 100 } }),
   });
 
 export const bomDetailOptions = (id?: string) =>
@@ -61,7 +66,7 @@ export function useCreateBom() {
   return useMutation({
     mutationFn: (partTypeId: string) =>
       api.api_BOMs_create({
-        part_type: partTypeId, bom_type: "ASSEMBLY", status: "DRAFT", revision: "A",
+        part_type: partTypeId, bom_type: "ASSEMBLY", revision: "A",
       }),
     onSuccess: () => { invalidate(); toast.success("Draft BOM created"); },
     onError: (e: any) => toast.error(apiErrorMessage(e) ?? "Couldn't create BOM"),

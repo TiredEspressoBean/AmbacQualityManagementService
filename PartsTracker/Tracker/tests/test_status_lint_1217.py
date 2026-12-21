@@ -116,6 +116,64 @@ class CapaStatusListLintTests(SimpleTestCase):
         self.assertFalse(_flags("T = {CapaStatus.OPEN: [CapaStatus.IN_PROGRESS, CapaStatus.CANCELLED]}\n", capa))
 
 
+def _capa_status_filters(text):
+    """Lines filtering or excluding a CAPA queryset on its stored `status` — a
+    hand-written "CAPA open" (or closed) rule. CAPA's codes are shared with other enums,
+    so the code engine can't see these; the CAPA query root can."""
+    import ast as _ast
+    out = []
+    lines = text.splitlines()
+
+    def rooted_at_capa(node):
+        while True:
+            if isinstance(node, _ast.Call):
+                f = node.func
+                if (isinstance(f, _ast.Attribute) and f.attr == "qs_for_user" and node.args
+                        and isinstance(node.args[0], _ast.Name) and node.args[0].id == "CAPA"):
+                    return True
+                node = f.value if isinstance(f, _ast.Attribute) else None
+            elif isinstance(node, _ast.Attribute):
+                if (isinstance(node.value, _ast.Name) and node.value.id == "CAPA"
+                        and node.attr in ("objects", "unscoped", "all_tenants")):
+                    return True
+                node = node.value
+            else:
+                return False
+
+    for n in _ast.walk(_ast.parse(text)):
+        if (isinstance(n, _ast.Call) and isinstance(n.func, _ast.Attribute)
+                and n.func.attr in ("filter", "exclude")
+                and any(k.arg in ("status", "status__in") for k in n.keywords)
+                and rooted_at_capa(n.func.value)):
+            out.append(f"{n.lineno}: {lines[n.lineno - 1].strip()}")
+    return out
+
+
+class CapaStoredStatusLintTests(SimpleTestCase):
+    """Batch 62: "CAPA open" filters by stored status excluded CLOSED only — a cancelled
+    CAPA counted active and overdue on the dashboard, in My Assigned and the reminders.
+    The rule is CAPA.objects…open() (stored and computed status)."""
+
+    def test_no_capa_status_filter_outside_the_model(self):
+        from Tracker.tests.status_lint import _app_files
+        found = []
+        for rel, text in _app_files():
+            if rel == "models/qms.py":
+                continue   # the home: CapaQuerySet.open
+            found += [f"{rel}:{h}" for h in _capa_status_filters(text)]
+        self.assertEqual(found, [], "A CAPA status filter by hand — use CAPA.objects…open()")
+
+    def test_it_sees_the_shapes_it_replaced(self):
+        for src in (
+            "x = self.qs_for_user(CAPA).filter(archived=False).exclude(status='CLOSED').count()\n",
+            "x = CAPA.objects.filter(tenant=t).exclude(status__in=['CLOSED', 'CANCELLED'])\n",
+            "x = CAPA.all_tenants.filter(status='OPEN')\n",
+        ):
+            self.assertTrue(_capa_status_filters(src), src)
+        self.assertFalse(_capa_status_filters("x = CAPA.objects.open().filter(assigned_to=u)\n"))
+        self.assertFalse(_capa_status_filters("x = NCR.objects.filter(status='CLOSED')\n"))
+
+
 def _flags(src, family, rel="services/example.py"):
     return offences_in_source(rel, textwrap.dedent(src), family)
 

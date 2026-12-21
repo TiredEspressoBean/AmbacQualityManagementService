@@ -100,9 +100,8 @@ def _hold(part, from_step, description, *, supersede_rework=False):
     # The rework decision this escalation ends: its part never returns to the check
     # that would close it, so close it here, pointing at the decision that replaces it.
     reworks = (QuarantineDisposition.objects.none() if not supersede_rework else
-               QuarantineDisposition.objects  # tenant-safe: scoped by the part FK
-               .filter(part=part, archived=False, current_state='IN_PROGRESS',
-                       disposition_type__in=('REWORK', 'REPAIR'))
+               QuarantineDisposition.objects.open()  # tenant-safe: scoped by the part FK
+               .filter(part=part, disposition_type__in=('REWORK', 'REPAIR'))
                .exclude(pk=disposition.pk))
     for open_rework in reworks:
         note = (f"Superseded: the part reached the visit cap at {from_step.name} and "

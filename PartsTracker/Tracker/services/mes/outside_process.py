@@ -92,8 +92,8 @@ def build_ready_to_ship_groups():
 
     by_step = defaultdict(list)
     # Not one whose open visit here already went out on a shipment: accepted back and
-    # held for QA it's IN_PROGRESS again, but it has been — it reappeared here, and Send
-    # out took its execution off the closed shipment (supply round 1, S18).
+    # held for QA it's IN_PROGRESS again, but it has been; sending it again would take
+    # its execution off the closed shipment.
     from django.db.models import Exists, OuterRef
     from Tracker.models import StepExecution
     been_out = StepExecution.objects.filter(  # tenant-safe: correlated to the scoped outer part
@@ -234,12 +234,23 @@ def send_parts_out(*, step, parts, supplier=None, reference="", user=None):
 
 # ── Inbound leg + return inspection ──────────────────────────────────────────
 
+def delete_refusal(shipment) -> str | None:
+    """Why `shipment` can't be deleted, or None: while any of its parts is still away at
+    the vendor (AT_OUTSIDE_PROCESS), the shipment is the only record of where they are."""
+    from Tracker.models import PartsStatus
+    away, _ = _shipped_parts(shipment, PartsStatus.AT_OUTSIDE_PROCESS)
+    if away:
+        return (f"{len(away)} part(s) on {shipment.shipment_number or 'this shipment'} are "
+                "still at the vendor; receive them back first.")
+    return None
+
+
 def _shipped_parts(shipment, expected):
     """The shipment's parts split into those still in the outside-process flow (status
     `expected`: AT_OUTSIDE_PROCESS on the way back, AWAITING_QA at the return inspection)
     and the rest — scrapped, quarantined or otherwise decided while at the vendor, which
-    the return leaves as they are (pattern search 12/17, 7: a unit scrapped at the vendor
-    came back alive, a held one lost its hold). Returns (parts, skipped notes)."""
+    the return leaves as they are: a unit scrapped at the vendor stays scrapped, a held
+    one stays held. Returns (parts, skipped notes)."""
     parts, skipped = [], []
     for ex in shipment.step_executions.select_related("part"):
         part = ex.part
@@ -365,11 +376,9 @@ def accept_return(report, user=None, *, incomplete_approved=False):
     runs with ``incomplete_approved`` and the report keeps no verdict — never PASS.
 
     Each part goes through the advancement engine like any other completion, so its
-    route, batch completion and gates all apply. This used to mark the parts
-    READY_FOR_NEXT_STEP and close their executions by hand, with no advance — and a
-    part with no open execution can't be advanced by anything, so every accepted
-    return stranded its parts at the OSP step. READY_FOR_NEXT_STEP stays what the batch
-    path means by it (staged for the cohort), set by the engine, not here.
+    route, batch completion and gates all apply; a part with no open execution can't
+    be advanced by anything, so the engine, not this, closes it. READY_FOR_NEXT_STEP
+    stays what the batch path means by it (staged for the cohort), set by the engine.
 
     A part the engine refuses (a gate on the OSP step itself) is left IN_PROGRESS with
     its execution open, so the step's normal Complete step can finish it. Returns the
@@ -384,8 +393,8 @@ def accept_return(report, user=None, *, incomplete_approved=False):
         raise ValueError("Report is not an outside-process return inspection.")
 
     # The plan's verdict on what was recorded, then: a return that failed its plan is
-    # rejected, not accepted — accepting it advanced the parts past a FAIL with its NCR
-    # open (DWI hunt round 2, D3). Its disposition can still decide use-as-is.
+    # rejected, not accepted — accepting would advance the parts past a FAIL with its
+    # NCR open. Its disposition can still decide use-as-is.
     evaluate_return_acceptance(report)
     if report.status == "FAIL":
         raise ValueError(
@@ -445,10 +454,14 @@ def reject_return(report, user=None):
         raise ValueError("Report is not an outside-process return inspection.")
 
     from Tracker.services.qms.quality_report import claim_inspection
+    from Tracker.services.qms.receiving_inspection import _cancel_accept_incomplete_requests
     with transaction.atomic():
         claim_inspection(report, user)
-        # Only the parts at the return inspection: a unit scrapped while away was
-        # quarantined back to life (pattern search 12/17, 7).
+        # Decided another way: a request to accept it unfinished has nothing left to
+        # decide (as receiving_inspection.reject does).
+        _cancel_accept_incomplete_requests(report)
+        # Only the parts at the return inspection: a unit scrapped or held while away
+        # stays as it is.
         back, skipped = _shipped_parts(shipment, PartsStatus.AWAITING_QA)
         from Tracker.services.mes.part_status import quarantine
         for _ex, part in back:
@@ -458,9 +471,8 @@ def reject_return(report, user=None):
                            shipment.pk, "; ".join(skipped))
         _finalize_return_execution(shipment, user)
         # The reject is the inspector's explicit FAIL, and the worst verdict wins
-        # (resolve_report_status). Set only from PENDING, a report the DWI rollup had
-        # already PASSed on flush stayed PASS on a rejected return (DWI hunt
-        # 2026-12-09, P1).
+        # (resolve_report_status): set whatever the status, since the DWI rollup may
+        # already have PASSed it on flush.
         if report.explicit_status != "FAIL":
             report.explicit_status = "FAIL"
             report.save(update_fields=["explicit_status"])

@@ -1698,6 +1698,11 @@ class TimeEntryViewSet(TenantScopedMixin, DataExportMixin, viewsets.ModelViewSet
                      and serializer.validated_data[f] != getattr(serializer.instance, f)]
             if moved:
                 raise PermissionDenied("Correcting clock times is for whoever approves hours (a lead).")
+        # The other fields (notes) are the owner's edit: someone else's needs the lead's
+        # approve_timeentry too.
+        if (serializer.instance.user_id != self.request.user.pk
+                and not self.request.user.has_tenant_perm('approve_timeentry')):
+            raise PermissionDenied("You can edit only your own time entry.")
         serializer.save()
 
     @extend_schema(request=ClockInSerializer, responses={201: TimeEntrySerializer})
