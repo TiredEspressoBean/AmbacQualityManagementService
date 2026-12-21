@@ -569,6 +569,14 @@ that NCR; containment is recorded on the NCR.
 If the sample wasn't finished, the inspection is recorded as **failed**: the
 reject decided it. The lot still counts toward the supplier's Z1.4 severity.
 
+Tick **Raise SCAR** in the reject dialog to open a supplier corrective action
+with the reject. The confirmation then names it (*… · SCAR &lt;number&gt;*). On a
+whole-lot **request**, the SCAR waits for the reject: it is raised if QA
+confirms (*… · SCAR raised if QA confirms*) and dropped if they decline. Raising
+a SCAR needs permission to initiate a CAPA; without it the reject is refused,
+with *Raising a SCAR needs permission to initiate a CAPA.*, and nothing is
+rejected.
+
 !!! note "Rejecting part of a delivery is the normal case"
     The default assumes a delivery is mostly good, because it usually is. The
     split lot keeps the bad pieces identifiable and traceable without holding up
