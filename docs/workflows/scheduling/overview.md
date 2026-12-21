@@ -156,6 +156,10 @@ it is approved: change the time, give a **reason**, and the hours recalculate. E
 change and its reason are kept on the entry. Correct first, approve second: an
 approved entry leaves this card, and can't be corrected here.
 
+Everyone else's time entries are a lead's to change. Editing someone else's
+entry, even just its notes, needs `approve_timeentry`; without it you get
+*You can edit only your own time entry.*
+
 ## Requirements
 
 **What open demand needs — material to buy, components to build, tooling to

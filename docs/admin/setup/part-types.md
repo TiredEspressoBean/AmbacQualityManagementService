@@ -169,7 +169,10 @@ preselection for the teardown dialog.
 The **Bill of Materials** card on the part type lists what goes into one unit:
 each line a component or material, its quantity, whether it's made or bought, and
 the step it's **consumed at**. A released bill is read-only; **New revision**
-opens a draft to edit, which you release when it's right.
+opens a draft to edit, which you release when it's right. Releasing the new
+revision makes the previous one **Obsolete**, so only one bill is in force. A
+bill's status changes only through **Release** and **Obsolete**, never by
+editing it.
 
 **Bought parts leave stock at their step.** As each unit leaves the step a line is
 consumed at, that line's quantity is drawn from its lot (the lot staged for the

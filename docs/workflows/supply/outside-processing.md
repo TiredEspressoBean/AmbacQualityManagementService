@@ -49,6 +49,8 @@ A part already sent out and received back for this step doesn't return to
 out and back for this step (&lt;shipment&gt;)."*
 
 The parts move to **At vendor**, and the schedule reflects that they're off-site.
+A shipment can't be deleted while any of its parts is still at the vendor:
+receive them back first.
 
 ## Getting parts back
 

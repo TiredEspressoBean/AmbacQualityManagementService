@@ -28,7 +28,9 @@ signed off is still refused the work until their record exists.
     yourself as the trainer. A new system needs this, because nobody is there
     yet to sign off the first trainer. Such a record is marked
     **Self-certified** on screen and on the printed training record, so an
-    auditor can see it. The mark stays once it is set.
+    auditor can see it. The same applies to your own rows in a training
+    import. The mark stays once it is set, but editing only a record's notes
+    doesn't set it.
 
 ### Competency levels
 
