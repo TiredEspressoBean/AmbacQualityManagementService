@@ -53,7 +53,9 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
     # started: the latest visit per part and step, a finished row first.
     started: dict[tuple, object] = {}
     in_window = Q(actual_start__gte=since) | Q(
-        actual_start__isnull=False, actual_end__isnull=True, schedule__is_active=True)
+        actual_start__isnull=False, actual_end__isnull=True,
+        # The schedule in force (ScheduleResult.in_force), across the FK.
+        schedule__in=ScheduleResult.objects.in_force().filter(tenant=tenant))
     for t in base.filter(in_window).order_by('actual_start', 'schedule__created_at'):
         key = (t.part_id, t.step_id)
         held = started.get(key)

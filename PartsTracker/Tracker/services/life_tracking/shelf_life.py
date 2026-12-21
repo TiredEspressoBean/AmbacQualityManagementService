@@ -76,6 +76,9 @@ def resolve_lot_shelf_life_definition(lot):
             definition__archived=False,
         )
         .select_related("definition")
+        # Deterministic if a part type ever carries two calendar limits (which should
+        # win is an open question — the same one each time, meanwhile).
+        .order_by("definition__name", "pk")
         .first()
     )
     return link.definition if link else None

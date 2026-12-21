@@ -2896,10 +2896,10 @@ class ApprovalRequest(SecureModel):
 
         Uses SELECT FOR UPDATE to prevent race conditions under concurrent load.
         """
-        from datetime import datetime
+        from Tracker.services.core.clock import plant_year
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = datetime.now().year
+        year = plant_year(tenant)   # the plant's year, not the server's (batch 61, 6)
         prefix = f"APR-{year}-"
 
         return generate_next_sequence(

@@ -48,8 +48,7 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
     # timeout still yields a plan).
     quick = None
     if (tasks and not solved and cp_status == cp_model.UNKNOWN
-            and (draft or not ScheduleResult.objects.filter(
-                tenant=tenant, is_active=True, is_draft=False).exists())):
+            and (draft or not ScheduleResult.objects.in_force().filter(tenant=tenant).exists())):
         quick = {id(t): pos for t, pos in shop.greedy_plan(tasks)}
     placed = solved or quick is not None
 

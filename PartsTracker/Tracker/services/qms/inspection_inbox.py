@@ -134,8 +134,7 @@ def _receiving_rows(user=None):
     # queue can't disagree (core lots showed in the chip and not the queue).
     qs = (awaiting_inspection(visible(MaterialLot, user))
           .select_related("material_type", "material", "supplier"))
-    from datetime import datetime, time
-    from Tracker.services.core.clock import plant_tz
+    from Tracker.services.core.clock import plant_midnight, plant_tz
     zones: dict = {}
     for lot in qs:
         received_dt = None
@@ -144,8 +143,7 @@ def _receiving_rows(user=None):
             # York lot read five hours older than it was.
             if lot.tenant_id not in zones:
                 zones[lot.tenant_id] = plant_tz(lot.tenant_id)
-            received_dt = timezone.make_aware(datetime.combine(lot.received_date, time.min),
-                                              zones[lot.tenant_id])
+            received_dt = plant_midnight(lot.received_date, tz=zones[lot.tenant_id])
         age = _hours_since(received_dt)
         blocked = lot.hold_reason if lot.status == "QUARANTINE" else None
         item = lot.item_name

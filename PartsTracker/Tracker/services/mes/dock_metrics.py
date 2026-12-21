@@ -24,7 +24,7 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     from django.contrib.contenttypes.models import ContentType
     from django.db.models import Count, Sum
     from Tracker.models import MaterialLot, QuarantineDisposition, RecordEdit, StepExecution
-    from Tracker.services.core.clock import tenant_today
+    from Tracker.services.core.clock import plant_date, plant_midnight, plant_tz, tenant_today
 
     today = today or tenant_today(tenant)
     start = today - timedelta(days=days - 1)
@@ -60,12 +60,18 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # Time from inspection opened to decision, for runs decided in the window.
     runs = list(StepExecution.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, subject_content_type=lot_ct, exited_at__isnull=False,
-        exited_at__date__gte=start, exited_at__date__lte=today)
+        # The plant's days, as instants: `__date` reads the active zone (UTC outside a
+        # request or tenant_context).
+        exited_at__gte=plant_midnight(start, tenant),
+        exited_at__lt=plant_midnight(today + timedelta(days=1), tenant))
         .values_list("entered_at", "exited_at", "subject_id"))
     inspect_hours = [(out - inn).total_seconds() / 3600 for inn, out, _ in runs if inn and out]
     received_on = dict(lots.filter(id__in=[s for _, _, s in runs])
                        .values_list("id", "received_date"))
-    dock_days = [(out.date() - received_on[s]).days for _, out, s in runs
+    # The plant's day it left the dock, against the plant's day it arrived: UTC's day of
+    # an evening decision in New York counted a day too many (batch 61, 4).
+    tz = plant_tz(tenant)
+    dock_days = [(plant_date(out, tz=tz) - received_on[s]).days for _, out, s in runs
                  if out and received_on.get(s) is not None]
 
     # Holds: what's held now, by reason; and how many were released in the window.

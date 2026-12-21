@@ -133,11 +133,12 @@ class TrainingRecordSerializer(SecureModelMixin):
         fields = [
             'id', 'user', 'user_info', 'training_type', 'training_type_info',
             'completed_date', 'level', 'level_display', 'expires_date',
-            'trainer', 'trainer_info',
+            'trainer', 'trainer_info', 'self_certified',
             'notes', 'status', 'is_current', 'edit_reason',
             'created_at', 'updated_at', 'archived'
         ]
-        read_only_fields = ('id', 'level_display', 'status', 'is_current', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'level_display', 'status', 'is_current', 'self_certified',
+                            'created_at', 'updated_at')
 
     @extend_schema_field(serializers.CharField())
     def get_level_display(self, obj) -> str:
@@ -150,7 +151,8 @@ class TrainingRecordSerializer(SecureModelMixin):
     def create(self, validated_data):
         from Tracker.services.training import create_training_record
         validated_data.pop('edit_reason', None)
-        return create_training_record(**validated_data)
+        request = self.context.get('request')
+        return create_training_record(certified_by=getattr(request, 'user', None), **validated_data)
 
     def update(self, instance, validated_data):
         from Tracker.services.core import reasoned_edit
@@ -161,7 +163,8 @@ class TrainingRecordSerializer(SecureModelMixin):
             why = reasoned_edit.require_reason(changes, why)
         except ValueError as e:
             raise serializers.ValidationError({'edit_reason': str(e)})
-        record = update_training_record(instance, **validated_data)
+        record = update_training_record(
+            instance, certified_by=self.context['request'].user, **validated_data)
         reasoned_edit.record(record, changes, why, self.context['request'].user)
         return record
 

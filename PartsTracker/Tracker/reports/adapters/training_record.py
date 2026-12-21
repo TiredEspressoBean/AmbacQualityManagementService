@@ -42,6 +42,7 @@ class TrainingRecordEntry(BaseModel):
     level_display: str                # e.g. "Level 3 — Qualified (independent)"
     expires_date: Optional[date]      # None = never expires
     trainer: str                      # trainer full name / email, or empty string
+    self_certified: bool = False      # certified by the trainee themselves (always shown)
     status: str                       # CURRENT / EXPIRED / EXPIRING_SOON / RENEWED
     notes: str
 
@@ -185,6 +186,7 @@ class TrainingRecordAdapter(ReportAdapter):
                 level_display=rec.get_level_display(),
                 expires_date=rec.expires_date,
                 trainer=_user_display(rec.trainer),
+                self_certified=rec.self_certified,
                 status=status,
                 notes=rec.notes or "",
             ))

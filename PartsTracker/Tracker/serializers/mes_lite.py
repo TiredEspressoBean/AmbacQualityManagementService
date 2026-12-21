@@ -1736,6 +1736,12 @@ class StepsSerializer(_StepGateFieldsMixin, SecureModelMixin):
         if 'part_type' in attrs and attrs['part_type'] is None:
             if self.instance is None or self.instance.material_id is None:
                 raise serializers.ValidationError({'part_type': 'A step needs its part type.'})
+        from rest_framework.exceptions import PermissionDenied
+        from Tracker.services.mes.steps import sampling_change_refusal
+        request = self.context.get('request')
+        refusal = sampling_change_refusal(getattr(request, 'user', None), self.instance, attrs)
+        if refusal:
+            raise PermissionDenied(refusal)
         return attrs
 
     @extend_schema_field(StepProcessRefSerializer(many=True))
@@ -2417,6 +2423,32 @@ class ProcessWithStepsSerializer(SecureModelMixin):
         ]
         read_only_fields = ["approved_at", "approved_by", "version", "previous_version", "is_current_version",
                             "is_temporary", "temporary_until"]
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # A node carries step fields, the sampling settings among them: the sampling
+        # permission's, as on the Steps PATCH (ruling 2026-12-17).
+        from rest_framework.exceptions import PermissionDenied
+        from Tracker.models import Steps
+        from Tracker.services.mes.steps import sampling_change_refusal
+        user = getattr(self.context.get('request'), 'user', None)
+        nodes = attrs.get('nodes') or []
+        # A new node carries a temp id (zero or negative); an existing one its step's id.
+        import uuid
+
+        def _step_id(value):
+            try:
+                return str(uuid.UUID(str(value)))
+            except (TypeError, ValueError, AttributeError):
+                return None   # a temp id (zero or negative) — a new step
+
+        ids = [i for i in (_step_id(n.get('id')) for n in nodes) if i]
+        existing = {str(s.pk): s for s in Steps.objects.filter(pk__in=ids)}  # tenant-safe: .objects auto-scopes to the request tenant
+        for node in nodes:
+            refusal = sampling_change_refusal(user, existing.get(_step_id(node.get('id'))), node)
+            if refusal:
+                raise PermissionDenied(refusal)
+        return attrs
 
     def create(self, validated_data):
         from Tracker.services.mes.processes import create_process_with_steps

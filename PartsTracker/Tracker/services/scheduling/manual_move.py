@@ -16,7 +16,7 @@ for exactly that reason.
 """
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -54,12 +54,11 @@ class MoveRejected(Exception):
     """A drag-drop violated a cheap local constraint; the move is refused."""
 
 
-def _aware_start_of_day(d) -> datetime:
-    """Midnight on date `d`, tz-aware (matching the schedule's datetimes)."""
-    dt = datetime.combine(d, time.min)
-    if timezone.is_naive(dt):
-        dt = timezone.make_aware(dt, timezone.get_current_timezone())
-    return dt
+def _aware_start_of_day(d, tenant=None) -> datetime:
+    """Midnight on date `d` on the plant's clock (clock.plant_midnight) — the active
+    zone was UTC outside a request, putting a New York midnight at 19:00."""
+    from Tracker.services.core.clock import plant_midnight
+    return plant_midnight(d, tenant)
 
 
 def _unit_sibling_tasks(task):
@@ -175,7 +174,7 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
     wo = getattr(unit, 'work_order', None) if unit else None
 
     # 2) Earliest-release gate: nothing starts before its work order is released.
-    if wo and wo.expected_start and new_start < _aware_start_of_day(wo.expected_start):
+    if wo and wo.expected_start and new_start < _aware_start_of_day(wo.expected_start, wo.tenant_id):
         raise MoveRejected(
             f"That start is before the work order's release date ({wo.expected_start:%b %d})."
         )

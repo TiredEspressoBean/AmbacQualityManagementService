@@ -258,10 +258,8 @@ export const partIncrementMutationOptions = (queryClient: QueryClient) =>
     mutationOptions<unknown, unknown, string>({
         mutationKey: partsMutationKeys.increment,
         mutationFn: (id) =>
-            // Empty body, not absent: the action's `decision` field is optional,
-            // so the schema legitimately declares a body. `{}` is what this call
-            // has always sent on the wire.
-            api.api_Parts_increment_create({}, {
+            // No body: a force advance never takes a routing decision (batch 61).
+            api.api_Parts_increment_create(undefined, {
                 params: { id },
                 headers: csrfHeaders(),
             }),

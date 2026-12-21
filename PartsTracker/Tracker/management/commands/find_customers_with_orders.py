@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.db.models import Count, Q
 from Tracker.models import User, Orders, OrdersStatus
+from Tracker.services.core.clock import plant_date
 
 
 class Command(BaseCommand):
@@ -98,7 +99,7 @@ class Command(BaseCommand):
                 parts_count = order.parts.count()
                 self.stdout.write(
                     f"    - {order.name} ({order.get_order_status_display()}) "
-                    f"- {parts_count} parts - Created: {order.created_at.date()}"
+                    f"- {parts_count} parts - Created: {plant_date(order.created_at, order.tenant_id)}"
                 )
             
             if orders.count() > 5:

@@ -28,7 +28,7 @@ def record_execution_actuals(step_execution) -> None:
     No-op when there is no live schedule or no matching task. Bulk `.update()`
     (so no ScheduledTask post_save / auditlog / staleness) — capture only.
     """
-    from Tracker.models.scheduling import ScheduledTask
+    from Tracker.models.scheduling import ScheduledTask, ScheduleResult
 
     tenant_id = step_execution.tenant_id
     if not tenant_id or not step_execution.step_id:
@@ -42,7 +42,8 @@ def record_execution_actuals(step_execution) -> None:
     # drafts are what-ifs. A revisit (rework) overwrites with the latest times.
     live = ScheduledTask.all_tenants.filter(
         tenant_id=tenant_id, step_id=step_execution.step_id,
-        schedule__is_active=True, schedule__is_draft=False, **unit,
+        # The schedule in force (ScheduleResult.in_force), across the FK.
+        schedule__in=ScheduleResult.all_tenants.in_force().filter(tenant_id=tenant_id), **unit,
     )
     started = execution_start(step_execution)
     live.update(actual_start=started, actual_end=step_execution.exited_at)

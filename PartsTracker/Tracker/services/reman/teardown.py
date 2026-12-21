@@ -167,15 +167,10 @@ def _entry_step(process):
     """Where a unit enters this route: its authored entry point, else its first step
     by order — the rule ordinary work orders use. A teardown once linked its cores to
     the work order with NO step, which left the DWI runtime nothing to open."""
-    from Tracker.models import ProcessStep
-    entry = process.get_entry_step()
-    if entry is not None:
-        return entry
-    first = (ProcessStep.objects.filter(process=process)  # tenant-safe: scoped by `process` FK
-             .select_related('step').order_by('order').first())
-    if first is None:
+    entry = process.get_entry_step()   # entry point, else first by order (the one rule)
+    if entry is None:
         raise ValueError(f"Process {process} has no steps to tear down on")
-    return first.step
+    return entry
 
 
 def _create_teardown_work_order(tenant, core_type, process, quantity, *, status,

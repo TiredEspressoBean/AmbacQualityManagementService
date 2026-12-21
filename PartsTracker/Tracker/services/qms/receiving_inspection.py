@@ -67,10 +67,11 @@ def resolve_receiving_step_for_lot(lot):
 
 def resolve_sampling_ruleset(step, supplier):
     """Active sampling ruleset for (step, supplier), falling back to the
-    supplier-agnostic ruleset for the step."""
-    from Tracker.models import SamplingRuleSet
-    base = SamplingRuleSet.objects.filter(archived=False, step=step, active=True)
-    return base.filter(supplier=supplier).first() or base.filter(supplier__isnull=True).first()
+    supplier-agnostic ruleset for the step — the primary one, the highest version
+    (sampling_rules.primary_ruleset). Unordered and fallbacks included, it could return
+    the FALLBACK rule set by its uuid7 order (batch 61, 9)."""
+    from Tracker.services.mes.sampling_rules import primary_ruleset
+    return primary_ruleset(step, supplier)
 
 
 # ── Receiving Inspection Plans (RIPs) — purchased material, process-free ──────
@@ -774,7 +775,19 @@ def assert_recordable(report) -> None:
     """Readings go on a lot still under inspection. Once it has left — accepted,
     rejected, held, returned — a reading re-ran the verdict over a decision already
     taken and flipped the report under it (quality hunt 2 round 3, 6). A FAIL can still
-    be corrected while the lot is under inspection."""
+    be corrected while the lot is under inspection.
+
+    An outside-process return is recorded the same way while it is back and under
+    inspection (RETURNED): the inspector finishes its sample with the lot's tools —
+    per-unit readings or a bulk defectives count (user decision 2026-12-21)."""
+    if report.osp_shipment_id is not None:
+        shipment = report.osp_shipment
+        shipment.refresh_from_db(fields=["status"])
+        if shipment.status != "RETURNED":
+            raise ValueError(f"{shipment.shipment_number or 'The shipment'} is "
+                             f"{shipment.get_status_display().lower()}; its return inspection "
+                             f"is decided, so it takes no more readings.")
+        return
     if report.material_lot_id is None:
         raise ValueError("Report is not a receiving inspection (no material_lot).")
     lot = report.material_lot
@@ -1077,6 +1090,13 @@ def can_accept_incomplete(user, tenant=None) -> bool:
                 and user.has_tenant_perm(ACCEPT_INCOMPLETE_PERMISSION, tenant))
 
 
+def current_report(lot):
+    """The lot's receiving inspection: its newest LIVE report. A superseded one (its
+    capture voided) or a deleted one is not the inspection to decide — the lot actions
+    read the newest of any kind (batch 61, 9)."""
+    return lot.quality_reports.all().live().order_by('-created_at').first()
+
+
 def pending_accept_incomplete(report):
     """The accept-incomplete request waiting on this report, if any."""
     from django.contrib.contenttypes.models import ContentType
@@ -1109,6 +1129,16 @@ def _cancel_accept_incomplete_requests(report):
 
 
 def _accept_incomplete_refusal(report) -> str | None:
+    shipment = report.osp_shipment if report.osp_shipment_id else None
+    if shipment is not None:
+        # An outside-process return takes the same route (ruling 2026-12-17).
+        if shipment.status != "RETURNED":
+            return (f"{shipment.shipment_number or 'The shipment'} is "
+                    f"{shipment.get_status_display().lower()}; its return is not under inspection.")
+        if report.status != "PENDING":
+            return (f"The return inspection has its verdict ({report.get_status_display()}); "
+                    f"accept or reject it on that.")
+        return None
     lot = report.material_lot
     if lot.status != "AWAITING_INSPECTION":
         return f"Lot {lot.lot_number} is {lot.get_status_display().lower()}; it is not under inspection."
@@ -1127,19 +1157,20 @@ def request_accept_incomplete(report, user, reason: str):
     from Tracker.services.core.approval import (
         add_approver, notify_approvers, submit_approval_response)
 
-    if report.material_lot_id is None:
-        raise ValueError("Report is not a receiving inspection (no material_lot).")
+    if report.material_lot_id is None and report.osp_shipment_id is None:
+        raise ValueError("Report is not a receiving or outside-process return inspection.")
+    what = (f"Lot {report.material_lot.lot_number}" if report.material_lot_id
+            else report.osp_shipment.shipment_number or "The return")
     reason = (reason or "").strip()
     if len(reason) < 10:
-        raise ValueError("Say why the lot should be accepted with its sample unfinished "
+        raise ValueError("Say why it should be accepted with its sample unfinished "
                          "(at least 10 characters).")
     refusal = _accept_incomplete_refusal(report)
     if refusal:
         raise ValueError(refusal)
     if pending_accept_incomplete(report) is not None:
-        raise ValueError(f"Lot {report.material_lot.lot_number} is already waiting for "
-                         f"approval to accept it unfinished.")
-    if hold_if_expired(report.material_lot):
+        raise ValueError(f"{what} is already waiting for approval to accept it unfinished.")
+    if report.material_lot_id and hold_if_expired(report.material_lot):
         raise ValueError(
             f"Lot {report.material_lot.lot_number} is shelf-life expired; it was "
             f"quarantined instead of accepted. Extend the shelf life or dispose it.")
@@ -1181,6 +1212,10 @@ def complete_accept_incomplete(report, approver):
         # Decided some other way while the request waited — nothing to accept.
         logger.info("Accept-incomplete approved for report %s, not applied: %s", report.pk, refusal)
         return report
+    if report.osp_shipment_id:
+        # The return's parts advance; the report keeps no verdict (never PASS).
+        from Tracker.services.mes.outside_process import accept_return
+        return accept_return(report, approver, incomplete_approved=True)
     if hold_if_expired(report.material_lot):
         return report
     inventory.mark_lot_accepted(report.material_lot)

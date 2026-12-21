@@ -127,6 +127,10 @@ class SecurityLintTests(SimpleTestCase):
                     continue
                 if any(k.arg and ('tenant' in k.arg or 'member' in k.arg) for k in n.keywords):
                     continue
+                # Membership through the one rule: `filter(tenant_user_q(tenant), …)`.
+                if any(isinstance(a, ast.Call) and getattr(a.func, 'id', getattr(a.func, 'attr', ''))
+                       == 'tenant_user_q' for a in n.args):
+                    continue
                 # The mark on the call's lines or the two above it.
                 if any(_MARK in lines[i] for i in range(max(0, n.lineno - 3), n.end_lineno)):
                     continue

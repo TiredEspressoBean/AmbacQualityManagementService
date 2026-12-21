@@ -209,7 +209,8 @@ def reject_lot(report, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
 
 
 def _open_report(lot):
-    return lot.quality_reports.all().live().order_by("-created_at").first()
+    from Tracker.services.qms.receiving_inspection import current_report
+    return current_report(lot)
 
 
 def is_whole_lot_request_open(lot) -> bool:
@@ -328,7 +329,7 @@ def reject_remainder(lot, user, *, disposition_type: str = "RETURN_TO_SUPPLIER",
         else:
             inventory.reject_from_stock(lot)
         lot.refresh_from_db()
-        report = lot.quality_reports.order_by("-created_at").first()
+        report = _open_report(lot)
         # Escalated after the fact: a new nonconformance, whatever the lot's earlier
         # reject still has open.
         disposition = _open_disposition(

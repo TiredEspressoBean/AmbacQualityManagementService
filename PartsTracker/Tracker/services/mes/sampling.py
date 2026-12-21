@@ -17,8 +17,6 @@ from __future__ import annotations
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
-from Tracker.models import SamplingTriggerState
-
 
 def update_sampling_trigger_state(part, status: str):
     """Record a PASS/FAIL result against the active sampling trigger
@@ -27,11 +25,8 @@ def update_sampling_trigger_state(part, status: str):
 
     No-op when no active trigger state exists.
     """
-    active_state = SamplingTriggerState.objects.filter(archived=False,
-        step=part.step,
-        work_order=part.work_order,
-        active=True,
-    ).order_by('-triggered_at').first()
+    from Tracker.services.mes.sampling_rules import active_fallback_state
+    active_state = active_fallback_state(part.step, part.work_order)
 
     if not active_state:
         return

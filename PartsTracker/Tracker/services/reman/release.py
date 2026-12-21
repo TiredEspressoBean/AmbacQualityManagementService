@@ -34,13 +34,11 @@ def teardown_segment(process) -> list:
     DISASSEMBLED (core_steps.finish_route) and the release picks up after it
     (_first_rebuild_step). Repair branches (ALTERNATE edges) and the rebuild steps past
     it aren't in it."""
-    from Tracker.models import ProcessStep, StepEdge
+    from Tracker.models import StepEdge
     from Tracker.models.mes_lite import EdgeType
-    rows = list(ProcessStep.objects.filter(process=process)  # tenant-safe: scoped by the process FK
-                .select_related('step').order_by('order'))
-    if not rows:
+    entry = process.get_entry_step()   # entry point, else first by order (the one rule)
+    if entry is None:
         return []
-    entry = next((r for r in rows if r.is_entry_point), rows[0]).step
     nxt = {e.from_step_id: e.to_step for e in (StepEdge.objects  # tenant-safe: scoped by the process FK
            .filter(process=process, edge_type=EdgeType.DEFAULT).select_related('to_step'))}
     segment, seen, step = [], set(), entry

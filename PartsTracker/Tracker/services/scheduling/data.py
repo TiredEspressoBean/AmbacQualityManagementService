@@ -15,7 +15,7 @@ from uuid import UUID
 from django.db.models import Q
 from django.utils import timezone
 
-from Tracker.services.core.clock import plant_tz
+from Tracker.services.core.clock import plant_midnight, plant_tz
 from Tracker.models import part_status_meaning as status_meaning
 from Tracker.models import core_stage_meaning, order_status_meaning
 from Tracker.services.scheduling.calendars import (
@@ -103,6 +103,29 @@ class HorizonData:
     end: datetime
     frozen_end: datetime
     slushy_end: datetime
+    # The plant's zone. The bounds are aware UTC instants: `.date()` on one is UTC's
+    # day, a New York evening already tomorrow. Read the plant's days below instead
+    # (batch 61) — None falls back to the current tenant's zone.
+    tz: object = None
+
+    @property
+    def start_day(self):
+        """The plant's day the horizon starts on."""
+        from Tracker.services.core.clock import plant_date
+        return plant_date(self.start, tz=self.tz)
+
+    @property
+    def end_day(self):
+        """The plant's day the horizon ends on."""
+        from Tracker.services.core.clock import plant_date
+        return plant_date(self.end, tz=self.tz)
+
+    def releases_within(self, day) -> bool:
+        """Whether work released on the plant's `day` can be placed in this window: an
+        undated release (as soon as possible), or one on or before the end day — whose
+        plant midnight is still inside it. The one rule the solve's work-order set and
+        the diagnostics' 'outside the horizon' read (they disagreed on the end day)."""
+        return day is None or day <= self.end_day
 
 
 @dataclass(frozen=True)
@@ -456,6 +479,7 @@ def get_schedule_horizon(tenant, horizon_days: int | None = None) -> HorizonData
         end=start + timedelta(days=horizon_days),
         frozen_end=start + timedelta(days=frozen_days),
         slushy_end=start + timedelta(days=frozen_days + slushy_days),
+        tz=plant_tz(tenant),
     )
 
 
@@ -550,7 +574,7 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
     past the solver's horizon, and the filter below is a solver-arithmetic guard, not
     a statement that far-dated work is unreal. See the comment on the filter."""
     from Tracker.models import (
-        StepExecution, WorkOrder, WorkOrderStatus,
+        StepExecution, WorkOrder,
     )
     from Tracker.models.scheduling import ReleaseMode
 
@@ -589,9 +613,10 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
     # and applying it there hid far-dated work from the one layer meant to carry it —
     # worse for CTP, which then promised capacity it had not counted the load against.
     if within_horizon:
-        horizon_end_date = get_schedule_horizon(tenant).end.date()
+        # HorizonData.releases_within, in SQL: undated, or on/before the plant's end day.
+        horizon_end_day = get_schedule_horizon(tenant).end_day
         wos = wos.filter(
-            Q(expected_start__isnull=True) | Q(expected_start__lt=horizon_end_date))
+            Q(expected_start__isnull=True) | Q(expected_start__lte=horizon_end_day))
 
     # In-progress signal: a STARTED StepExecution not yet exited means work has physically
     # begun on that part's current step. `started_at` is the actual start; elapsed is
@@ -699,11 +724,10 @@ def _calibration_expiry(equipment, horizon: HorizonData, tz) -> datetime:
     midnight (`tz`), not the server's."""
     if not equipment.is_calibration_current:
         return horizon.start
-    from datetime import time as _time
     due = equipment.next_calibration_due  # a date, or None
     if due is None:
         return horizon.start
-    return timezone.make_aware(datetime.combine(due + timedelta(days=1), _time.min), tz)
+    return plant_midnight(due + timedelta(days=1), tz=tz)
 
 
 def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]:
@@ -826,10 +850,16 @@ def get_unrunnable_steps(tenant, horizon: HorizonData) -> dict:
                     tenant=tenant).values_list('id', 'name'))
             reasons = []
             for e in eligible:
-                ev = (DowntimeEvent.objects.filter(  # tenant-safe: explicit tenant filter
-                          archived=False, tenant=tenant, equipment_id=e,
-                          start_time__lt=horizon.end)
-                      .order_by('-start_time').first())
+                events = DowntimeEvent.objects.filter(  # tenant-safe: explicit tenant filter
+                    archived=False, tenant=tenant, equipment_id=e, start_time__lt=horizon.end)
+                # The event the machine is down for at the start: covering the horizon's
+                # start, an open-ended one first. The latest-starting one could be a
+                # planned stop weeks out, named as why it's down now (batch 61, 9).
+                from django.db.models import F
+                ev = (events.filter(start_time__lte=horizon.start)
+                      .filter(Q(end_time__isnull=True) | Q(end_time__gt=horizon.start))
+                      .order_by(F('end_time').desc(nulls_first=True), '-start_time', '-pk').first()
+                      or events.order_by('-start_time', '-pk').first())
                 why = f" ({ev.reason})" if ev is not None and ev.reason else ""
                 until = (f" until {timezone.localtime(ev.end_time, plant_tz(tenant)):%b %d}"
                          if ev is not None and ev.end_time else "")
@@ -891,15 +921,13 @@ def get_deviation_ends(tenant, wos) -> dict:
     `wo_id -> datetime`, the start of the day after `temporary_until` — the start gate
     allows work through that date and refuses it after (change_control.temporary).
     Only work orders whose process is temporary with an end date."""
-    from datetime import time as _time
     from Tracker.models import Processes
 
     by_process = {p_id: until for p_id, until in Processes.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, id__in={w.process_id for w in wos if w.process_id},
         is_temporary=True, temporary_until__isnull=False).values_list('id', 'temporary_until')}
     tz = plant_tz(tenant)   # "through that date" is the plant's day
-    return {w.wo_id: timezone.make_aware(datetime.combine(by_process[w.process_id] + timedelta(days=1),
-                                                          _time.min), tz)
+    return {w.wo_id: plant_midnight(by_process[w.process_id] + timedelta(days=1), tz=tz)
             for w in wos if w.process_id in by_process}
 
 
@@ -909,7 +937,6 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
     judged on today, so without this an operator whose cert expires next week could be
     planned onto the step the week after. Valid through the expiry date; lapsed from
     the next day — the same convention as machine calibration."""
-    from datetime import time as _time
     from Tracker.models import Steps, TrainingRecord
     from Tracker.services.core.clock import tenant_today
     from Tracker.services.training import (
@@ -943,7 +970,7 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
             for uid, d in best.items():
                 if d is None:
                     continue
-                lapse = timezone.make_aware(datetime.combine(d + timedelta(days=1), _time.min), tz)
+                lapse = plant_midnight(d + timedelta(days=1), tz=tz)
                 if lapse >= horizon.end:
                     continue
                 prev = out.setdefault(step.id, {}).get(uid)
@@ -1013,8 +1040,7 @@ def get_material_gates(tenant, horizon: HorizonData):
     consumed_at_step authored). tenant-safe: all .objects calls auto-scope to the tenant.
     """
     from collections import defaultdict
-    from datetime import datetime as _dt, time as _time
-    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder, WorkOrderStatus
+    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder
     from Tracker.services.mes.bom import (
         buy_item_from_values, planned_share, values_row_allows_recovery,
     )
@@ -1055,8 +1081,7 @@ def get_material_gates(tenant, horizon: HorizonData):
             # Latest RELEASED — not is_current_version: an open draft revision flips the
             # released row non-current but the floor still builds to it, so the material
             # gate must keep seeing it (else drafting a rev silently drops the gate).
-            bom = (BOM.objects.filter(archived=False, part_type_id=pt_id, bom_type='ASSEMBLY',
-                   status='RELEASED').order_by('-version').first())
+            bom = BOM.objects.in_force().filter(part_type_id=pt_id).first()
             # tenant-safe: `bom` is a tenant-scoped row; its lines belong to the same tenant.
             bom_cache[pt_id] = (
                 list(BOMLine.objects.filter(archived=False, bom=bom).values(
@@ -1135,7 +1160,7 @@ def get_material_gates(tenant, horizon: HorizonData):
             late = (f" — receipt late (was due {max(overdue):%b %d})" if overdue else "")
             if future:
                 d = min(future)
-                aware = timezone.make_aware(_dt.combine(d, _time.min), tz)
+                aware = plant_midnight(d, tz=tz)
                 rmin = max(0, int((aware - horizon.start).total_seconds() // 60))
                 # Capped at the horizon end, as `_release_minutes` caps a start date: the
                 # model's start variables stop at 3 × the horizon, so a receipt promised
@@ -1193,10 +1218,7 @@ def get_previous_schedule(tenant) -> PreviousScheduleData | None:
     solver must keep fixed. None when no active schedule exists yet."""
     from Tracker.models import ScheduleResult
 
-    sched = (
-        ScheduleResult.objects.filter(archived=False, tenant=tenant, is_active=True)
-        .order_by('-created_at').first()
-    )
+    sched = ScheduleResult.objects.in_force().filter(tenant=tenant).first()
     if sched is None:
         return None
     tasks = tuple(

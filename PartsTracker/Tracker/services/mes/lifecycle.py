@@ -426,6 +426,12 @@ def reassign_execution(execution, *, by, to, reason):
         raise ValidationError("Say why the step is changing hands.")
     if execution.status not in REASSIGNABLE_STATUSES or execution.exited_at is not None:
         raise ValidationError("Only a step still in progress can change hands.")
+    # Only to someone who does floor work here: a customer-portal account or a
+    # read-only role was offered nothing in the list but taken by the API (batch 61, 17).
+    from Tracker.services.mes.in_flight import takes_floor_work
+    if not takes_floor_work(to, execution.tenant):
+        raise ValidationError(f"{_person(to)} doesn't record shop-floor work here; "
+                              f"pick someone who does.")
     # Already theirs: nothing to move — unless the part is in an open load whose other
     # visits aren't, which is taking over the load (carried below).
     already = execution.assigned_to_id == to.id

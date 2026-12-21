@@ -73,13 +73,11 @@ def machine_of(part, step):
     if part is None:
         return None
     from Tracker.models import StepExecution
-    from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
     se = StepExecution.get_current_execution(part)
     if se is None or str(se.step_id) != str(step.id):
         return None
-    link = (StepExecutionEquipment.objects
-            .filter(step_execution=se, role=EquipmentRole.PRODUCTION)
-            .select_related('equipment').first())
+    from Tracker.services.mes.equipment import production_link
+    link = production_link(se)
     return link.equipment if link else None
 
 

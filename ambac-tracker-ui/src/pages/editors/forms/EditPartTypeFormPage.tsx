@@ -67,9 +67,10 @@ const supplierPickerOptions = () =>
 
 const bomListOptions = (partTypeId: string) =>
     queryOptions({
-        queryKey: ["BOMs", "list", {part_type: partTypeId}] as const,
+        // The assembly BOM only: a core's DISASSEMBLY BOM isn't what it's built to.
+        queryKey: ["BOMs", "list", {part_type: partTypeId, bom_type: "ASSEMBLY"}] as const,
         queryFn: () =>
-            api.api_BOMs_list({queries: {part_type: partTypeId, limit: 100}}) as Promise<
+            api.api_BOMs_list({queries: {part_type: partTypeId, bom_type: "ASSEMBLY", limit: 100}}) as Promise<
                 z.infer<typeof schemas.PaginatedBOMListList>
             >,
     });
@@ -555,8 +556,8 @@ export default function PartTypeFormPage() {
 
 // ---------------------------------------------------------------------------
 // Bill of Materials panel — read-only view of the part type's BOM.
-//   * lists BOMs for the part type, picks the RELEASED one (highest revision),
-//     else falls back to the latest BOM regardless of status;
+//   * lists the part type's ASSEMBLY BOMs, picks an open DRAFT, else the one in force
+//     (RELEASED, newest version — the server's BOM.in_force), else the newest;
 //   * fetches the chosen BOM's detail (with nested lines) to render the table.
 // ---------------------------------------------------------------------------
 
@@ -565,16 +566,16 @@ type BomDetail = z.infer<typeof schemas.BOM>;
 
 function pickBom(boms: BomListItem[]): BomListItem | undefined {
     if (boms.length === 0) return undefined;
-    // Highest revision first (revisions are short strings, e.g. "A", "B", "10").
-    const byRevisionDesc = (a: BomListItem, b: BomListItem) =>
-        (b.revision ?? "").localeCompare(a.revision ?? "", undefined, { numeric: true });
+    // Newest version first. Not by revision: a new version copies the revision text, so
+    // "highest revision" picked the superseded BOM (batch 61).
+    const byVersionDesc = (a: BomListItem, b: BomListItem) => (b.version ?? 0) - (a.version ?? 0);
     // Prefer an editable DRAFT (that's what you'd be working on), then the
-    // effective RELEASED, then whatever's latest.
-    const draft = boms.filter((b) => b.status === "DRAFT").sort(byRevisionDesc);
+    // one in force (RELEASED), then whatever's newest.
+    const draft = boms.filter((b) => b.status === "DRAFT").sort(byVersionDesc);
     if (draft.length > 0) return draft[0];
-    const released = boms.filter((b) => b.status === "RELEASED").sort(byRevisionDesc);
+    const released = boms.filter((b) => b.status === "RELEASED").sort(byVersionDesc);
     if (released.length > 0) return released[0];
-    return [...boms].sort(byRevisionDesc)[0];
+    return [...boms].sort(byVersionDesc)[0];
 }
 
 function BomPanel({partTypeId}: {partTypeId: string}) {

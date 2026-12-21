@@ -22,6 +22,11 @@ import { advanceOutcome } from "@/lib/advanceOutcome";
 import { useQueryClient } from "@tanstack/react-query";
 import type { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useOspSamplePlan } from "@/hooks/useReceivingMutations";
+import { apiErrorMentions, describeApiError } from "@/lib/api-error";
 import { Check, ArrowRight, Loader2 } from "lucide-react";
 import { useSubmitSubstep, type Substep } from "@/hooks/useSubsteps";
 import { useCompleteStep } from "@/hooks/parts";
@@ -403,45 +408,50 @@ const PART_COMPLETION: CompletionAdapter = {
 // RECEIVING — lot acceptance + guided disposition, in-runtime
 // ---------------------------------------------------------------------------
 
-function ReceivingCompletionFooter({ ctx }: { ctx: CompletionContext }) {
-    const [advancing, setAdvancing] = useState(false);
-    const moreUnits = ctx.unitMode && ctx.unit < ctx.unitCount;
-    const flush = (sampleNumber?: number | null) =>
-        flushSubstepCaptures({
-            substeps: ctx.substeps,
-            responsesBySubstepId: ctx.responsesBySubstepId,
-            stepExecutionId: ctx.stepExecutionId,
-            submit: ctx.submit,
-            requestSignature: ctx.requestSignature,
-            sampleNumber,
-        });
+/** Flush the runtime's captures, stamped with the sampled unit in unit mode. */
+const sampleFlush = (ctx: CompletionContext) => (sampleNumber?: number | null) =>
+    flushSubstepCaptures({
+        substeps: ctx.substeps,
+        responsesBySubstepId: ctx.responsesBySubstepId,
+        stepExecutionId: ctx.stepExecutionId,
+        submit: ctx.submit,
+        requestSignature: ctx.requestSignature,
+        sampleNumber,
+    });
 
-    if (moreUnits) {
-        // More sampled units to read before the verdict — record this one, advance.
-        return (
-            <div className="flex items-center justify-end gap-3 border-t pt-4">
-                <Button
-                    size="lg"
-                    className="h-14 min-w-64 text-base font-semibold"
-                    disabled={advancing}
-                    onClick={async () => {
-                        setAdvancing(true);
-                        const ok = await flush(ctx.unit);
-                        if (!ok) { toast.error("Could not record this unit"); setAdvancing(false); return; }
-                        ctx.navigate({
-                            to: "/operator/steps/$stepId/substeps",
-                            params: { stepId: ctx.stepId },
-                            search: { ...ctx.search, unit: ctx.unit + 1, at: 0 },
-                        });
-                    }}
-                >
-                    {advancing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-5 w-5" />}
-                    Record unit {ctx.unit} of {ctx.unitCount} → next unit
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-            </div>
-        );
-    }
+/** More sampled units to read before the verdict — record this one, advance. A lot's
+ *  sample and an outside-process return's are read the same way (2026-12-21). */
+function NextUnitFooter({ ctx }: { ctx: CompletionContext }) {
+    const [advancing, setAdvancing] = useState(false);
+    const flush = sampleFlush(ctx);
+    return (
+        <div className="flex items-center justify-end gap-3 border-t pt-4">
+            <Button
+                size="lg"
+                className="h-14 min-w-64 text-base font-semibold"
+                disabled={advancing}
+                onClick={async () => {
+                    setAdvancing(true);
+                    const ok = await flush(ctx.unit);
+                    if (!ok) { toast.error("Could not record this unit"); setAdvancing(false); return; }
+                    ctx.navigate({
+                        to: "/operator/steps/$stepId/substeps",
+                        params: { stepId: ctx.stepId },
+                        search: { ...ctx.search, unit: ctx.unit + 1, at: 0 },
+                    });
+                }}
+            >
+                {advancing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-5 w-5" />}
+                Record unit {ctx.unit} of {ctx.unitCount} → next unit
+                <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+        </div>
+    );
+}
+
+function ReceivingCompletionFooter({ ctx }: { ctx: CompletionContext }) {
+    const flush = sampleFlush(ctx);
+    if (ctx.unitMode && ctx.unit < ctx.unitCount) return <NextUnitFooter ctx={ctx} />;
 
     // Final unit (or single-pass): decide the lot in-runtime.
     return (
@@ -467,23 +477,62 @@ const RECEIVING_COMPLETION: CompletionAdapter = {
 // ---------------------------------------------------------------------------
 
 function OutsideProcessCompletionFooter({ ctx }: { ctx: CompletionContext }) {
-    const [busy, setBusy] = useState<"accept" | "reject" | null>(null);
+    const [busy, setBusy] = useState<"accept" | "reject" | "incomplete" | null>(null);
+    // An unfinished sample isn't accepted as PASS: it goes the purchased lot's
+    // accept-incomplete route, on a reason that needs approving (ruling 2026-12-17).
+    const [incomplete, setIncomplete] = useState(false);
+    const [reason, setReason] = useState("");
     const qc = useQueryClient();
     const shipmentId = ctx.ospShipmentId as string;
+    // The return's sample is finished with the lot's tools (user decision 2026-12-21):
+    // a variables plan reads unit by unit (NextUnitFooter), an attribute plan records
+    // the defectives found across its sample here.
+    const { data: plan } = useOspSamplePlan(shipmentId);
+    const sampleSize = plan?.sample_size ?? 0;
+    const attributeSample = !ctx.unitMode && plan?.k == null && sampleSize > 0;
+    const [defectives, setDefectives] = useState("0");
+
+    const leave = () => {
+        // Terminal action moved parts off the OSP surfaces — refresh them before leaving.
+        const keys = ["ospReadyToShip", "ospShipments", "parts", "incomingInspection"];
+        qc.invalidateQueries({ predicate: (q) => keys.includes(q.queryKey[0] as string) });
+        ctx.navigate({ to: "/production/outside-processing" });
+    };
+
+    const acceptIncomplete = async () => {
+        setBusy("incomplete");
+        try {
+            const headers = { "X-CSRFToken": getCookie("csrftoken") ?? "" };
+            const res = await api.api_OutsideProcessShipments_accept_incomplete_create(
+                { reason: reason.trim() }, { params: { id: shipmentId }, headers });
+            if (res.outcome === "ACCEPTED") {
+                toast.success("Accepted with the sample unfinished — parts advanced.");
+                leave();
+            } else {
+                toast.info(`Sent for approval (${res.approval_number}). The return waits until it's decided.`);
+                setIncomplete(false);
+            }
+        } catch (e) {
+            toast.error(describeApiError(e));
+        } finally {
+            setBusy(null);
+        }
+    };
 
     const decide = async (decision: "accept" | "reject") => {
         setBusy(decision);
-        // Flush the inspector's captures to the shipment's return-inspection report first.
-        const ok = await flushSubstepCaptures({
-            substeps: ctx.substeps,
-            responsesBySubstepId: ctx.responsesBySubstepId,
-            stepExecutionId: ctx.stepExecutionId,
-            submit: ctx.submit,
-            requestSignature: ctx.requestSignature,
-        });
+        // Flush the inspector's captures to the shipment's return-inspection report first
+        // (stamped with the last sampled unit in unit mode).
+        const ok = await sampleFlush(ctx)(ctx.unitMode ? ctx.unit : undefined);
         if (!ok) { toast.error("Could not record the inspection"); setBusy(null); return; }
         try {
             const headers = { "X-CSRFToken": getCookie("csrftoken") ?? "" };
+            if (attributeSample) {
+                // The sample's tally, then the verdict reads it (as a lot's bulk count).
+                await api.api_OutsideProcessShipments_record_bulk_create(
+                    { defectives_found: Math.max(0, Number(defectives) || 0) },
+                    { params: { id: shipmentId }, headers });
+            }
             if (decision === "accept") {
                 await api.api_OutsideProcessShipments_accept_create(undefined, { params: { id: shipmentId }, headers });
                 toast.success("Accepted — parts advanced past the outside-process step.");
@@ -491,19 +540,48 @@ function OutsideProcessCompletionFooter({ ctx }: { ctx: CompletionContext }) {
                 await api.api_OutsideProcessShipments_reject_create(undefined, { params: { id: shipmentId }, headers });
                 toast.warning("Rejected — parts quarantined for disposition.");
             }
-            // Terminal action moved parts off the OSP surfaces — refresh them before leaving.
-            const keys = ["ospReadyToShip", "ospShipments", "parts", "incomingInspection"];
-            qc.invalidateQueries({ predicate: (q) => keys.includes(q.queryKey[0] as string) });
-            ctx.navigate({ to: "/production/outside-processing" });
-        } catch {
-            toast.error(`Couldn't ${decision} the shipment.`);
+            leave();
+        } catch (e) {
+            if (decision === "accept" && apiErrorMentions(e, /sample isn't complete/i)) {
+                setIncomplete(true);   // offer the accept-incomplete route below
+            }
+            toast.error(describeApiError(e));
         } finally {
             setBusy(null);
         }
     };
 
+    // More sampled units to read before the verdict (a variables plan).
+    if (ctx.unitMode && ctx.unit < ctx.unitCount) return <NextUnitFooter ctx={ctx} />;
+
     return (
-        <div className="flex items-center justify-end gap-3 border-t pt-4">
+        <div className="space-y-3 border-t pt-4">
+        {attributeSample && (
+            <div className="flex items-center justify-end gap-3">
+                <Label htmlFor="osp-defectives" className="text-sm">
+                    Defectives found in the sample of {sampleSize}
+                </Label>
+                <Input id="osp-defectives" type="number" min={0} className="w-24"
+                    value={defectives} onChange={(e) => setDefectives(e.target.value)} />
+            </div>
+        )}
+        {incomplete && (
+            <div className="space-y-2 rounded-md border p-3">
+                <p className="text-sm text-muted-foreground">
+                    The sample isn't finished. Finish it, or give the reason to accept the
+                    return as it stands — that needs approving by someone with the authority.
+                </p>
+                <Textarea value={reason} onChange={(e) => setReason(e.target.value)}
+                    placeholder="Why accept it unfinished (at least 10 characters)" />
+                <div className="flex justify-end">
+                    <Button disabled={reason.trim().length < 10 || busy !== null} onClick={acceptIncomplete}>
+                        {busy === "incomplete" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Accept unfinished
+                    </Button>
+                </div>
+            </div>
+        )}
+        <div className="flex items-center justify-end gap-3">
             <Button size="lg" variant="outline" className="h-14 min-w-40 text-base"
                 disabled={busy !== null} onClick={() => decide("reject")}>
                 {busy === "reject" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -514,6 +592,7 @@ function OutsideProcessCompletionFooter({ ctx }: { ctx: CompletionContext }) {
                 {busy === "accept" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-5 w-5" />}
                 Accept return
             </Button>
+        </div>
         </div>
     );
 }

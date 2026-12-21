@@ -29,6 +29,7 @@ from Tracker.models import (
     UserWorkCenterMembership,
 )
 from Tracker.serializers.mes_standard import (
+    AcceptIncompleteRequestSerializer, AcceptIncompleteResponseSerializer,
     WorkCenterSerializer, WorkCenterSelectSerializer,
     UserWorkCenterMembershipSerializer,
     ShiftSerializer,
@@ -1171,7 +1172,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         # variables_characteristic isn't on the SamplePlan DTO (lot-level); pull it
         # from the resolved ruleset so the UI knows which characteristic to capture.
         rs = receiving_inspection.resolve_sampling_ruleset(step, lot.supplier) if step else None
-        report = lot.quality_reports.filter(archived=False).order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         waiting = receiving_inspection.pending_accept_incomplete(report) if report else None
         plan = dict(sp.__dict__)
         if report is not None and report.sample_size is not None:
@@ -1217,7 +1218,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['post'], parser_classes=_JSON_ONLY)
     def record_inspection(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1234,7 +1235,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['post'], parser_classes=_JSON_ONLY)
     def record_units(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1251,7 +1252,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['post'])
     def record_bulk(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1268,7 +1269,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['post'])
     def accept(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1279,13 +1280,8 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         return self._qr_response(report)
 
     @extend_schema(
-        request=inline_serializer('AcceptIncompleteRequest', fields={
-            'reason': serializers.CharField(min_length=10),
-        }),
-        responses={200: inline_serializer('AcceptIncompleteResponse', fields={
-            'outcome': serializers.ChoiceField(choices=['ACCEPTED', 'REQUESTED']),
-            'approval_number': serializers.CharField(),
-        })},
+        request=AcceptIncompleteRequestSerializer,
+        responses={200: AcceptIncompleteResponseSerializer},
         description="Accept a lot whose inspection sample isn't finished, on a reason. "
                     "Needs approving by someone with accept_incomplete_sample: a holder's "
                     "own is approved at once (ACCEPTED); anyone else's waits (REQUESTED). "
@@ -1294,7 +1290,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['post'], parser_classes=_JSON_ONLY)
     def accept_incomplete(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1335,7 +1331,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         reject_whole_lot, and without it holds the lot as a request."""
         from Tracker.services.qms.lot_reject import reject_lot
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1446,7 +1442,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
     @action(detail=True, methods=['get'])
     def evaluate_receiving(self, request, pk=None):
         lot = self.get_object()
-        report = lot.quality_reports.order_by('-created_at').first()
+        report = receiving_inspection.current_report(lot)
         if report is None:
             return Response({'detail': 'No open inspection for this lot.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -1733,6 +1729,11 @@ class TimeEntryViewSet(TenantScopedMixin, DataExportMixin, viewsets.ModelViewSet
     def clock_out(self, request, pk=None):
         """End a time entry"""
         entry = self.get_object()
+        # Your own entry, or a lead's correction (approve_timeentry): anyone with
+        # change_timeentry could end another person's clock (batch 61, 14).
+        if entry.user_id != request.user.pk and not request.user.has_tenant_perm('approve_timeentry'):
+            return Response({'detail': "You can clock out only your own time entry."},
+                            status=status.HTTP_403_FORBIDDEN)
         if entry.end_time:
             return Response({'detail': 'Already clocked out'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1756,13 +1757,13 @@ class TimeEntryViewSet(TenantScopedMixin, DataExportMixin, viewsets.ModelViewSet
         """The signed-in person's hours this plant week (Monday to now), from the same
         labour logic Operator Hours uses, so the operator sees what the lead sees; plus
         how many of their finished attendance entries this week await approval. Read-only."""
-        from datetime import datetime, time, timedelta
-        from Tracker.services.core.clock import plant_tz, tenant_today
+        from datetime import timedelta
+        from Tracker.services.core.clock import plant_midnight, tenant_today
         from Tracker.services.mes.labor_report import ATTENDANCE_TYPES, operator_hours
 
         today = tenant_today(self.tenant)
         week_start = today - timedelta(days=today.weekday())
-        start_dt = timezone.make_aware(datetime.combine(week_start, time.min), plant_tz(self.tenant))
+        start_dt = plant_midnight(week_start, self.tenant)
         end_dt = start_dt + timedelta(days=7)
         rows = operator_hours(self.tenant, start_dt, end_dt, user_ids={request.user.id})
         row = rows[0] if rows else {}
@@ -1802,8 +1803,9 @@ class BOMViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     serializer_class = BOMSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_fields = ['part_type', 'bom_type', 'status']
-    ordering_fields = ['part_type__name', 'revision', 'effective_date']
-    ordering = ['part_type__name', '-revision']
+    ordering_fields = ['part_type__name', 'revision', 'version', 'effective_date']
+    # Newest version first: `revision` is a text a new version copies (batch 61, 7).
+    ordering = ['part_type__name', '-version', '-created_at']
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -1816,16 +1818,13 @@ class BOMViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     )
     @action(detail=True, methods=['post'])
     def release(self, request, pk=None):
-        """Release a BOM for production use"""
+        """Release a BOM for production use; the one it supersedes goes OBSOLETE."""
+        from Tracker.services.mes.bom import release_bom
         bom = self.get_object()
-        if bom.status != 'DRAFT':
-            return Response({'detail': 'Only draft BOMs can be released'}, status=status.HTTP_400_BAD_REQUEST)
-
-        bom.status = 'RELEASED'
-        bom.effective_date = tenant_today(self.tenant)
-        bom.approved_by = request.user
-        bom.approved_at = timezone.now()
-        bom.save()
+        try:
+            release_bom(bom, request.user)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(BOMSerializer(bom, context={'request': request}).data)
 
     @extend_schema(

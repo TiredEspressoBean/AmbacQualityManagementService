@@ -366,10 +366,8 @@ def start_machine(step, part, execution=None, chosen=None):
         return chosen
     link = None
     if execution is not None and execution.pk:
-        from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
-        link = (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
-                .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
-                .select_related('equipment').first())
+        from Tracker.services.mes.equipment import production_link
+        link = production_link(execution)
         if link is not None and execution.status == 'IN_PROGRESS':
             return link.equipment
     from Tracker.services.mes.parts import planned_production_machine

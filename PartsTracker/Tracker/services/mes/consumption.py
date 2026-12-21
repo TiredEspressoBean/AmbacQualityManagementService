@@ -62,8 +62,7 @@ def _released_bom_lines(part_type_id, cache: dict) -> list:
     if part_type_id not in cache:
         from Tracker.models import BOM, BOMLine
 
-        bom = (BOM.objects.filter(archived=False, part_type_id=part_type_id, bom_type='ASSEMBLY',
-                                  status='RELEASED').order_by('-version').first())
+        bom = BOM.objects.in_force().filter(part_type_id=part_type_id).first()
         if not bom:
             cache[part_type_id] = []
         else:

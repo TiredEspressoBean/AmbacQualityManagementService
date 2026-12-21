@@ -33,7 +33,10 @@ def attribute_late_causes(schedule) -> int:
     if not tasks:
         return 0
 
-    horizon_start_date = schedule.horizon_start.date()
+    # The plant's day the schedule starts on — UTC's is already tomorrow on a New York
+    # evening (batch 61, 2; line ~75 below already read the end this way).
+    from Tracker.services.core.clock import plant_date
+    horizon_start_date = plant_date(schedule.horizon_start, schedule.tenant)
 
     # A start tried and refused (a gate held it) is the plainest reason it runs late:
     # the refusal kept on the open visit (services/mes/start_refusals.py; item 11).

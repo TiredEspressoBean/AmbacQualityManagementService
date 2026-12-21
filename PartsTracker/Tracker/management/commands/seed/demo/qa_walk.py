@@ -541,6 +541,11 @@ class DemoQaWalkSeeder(BaseSeeder):
         inspection = outside_process._return_execution(shipment)
         for ss in self._substeps(step, scope='sampled'):
             self._submit(ss, step_execution=inspection, signer=self.sarah)
+        # The sample inspected as a batch, nothing defective: a finished sample. An
+        # unfinished one is refused at accept (ruling 2026-12-17, batch 61).
+        from Tracker.services.qms.receiving_inspection import record_bulk
+        record_bulk(report, 0, self.sarah)
+        report.refresh_from_db()
         outside_process.accept_return(report, user=self.sarah)
         for p in parts:
             p.refresh_from_db()

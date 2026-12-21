@@ -100,6 +100,32 @@ def buy_item_from_values(row) -> tuple | None:
     return None
 
 
+def release_bom(bom: BOM, user) -> BOM:
+    """Release a DRAFT BOM for production, and obsolete the one it supersedes: every other
+    RELEASED BOM of the same part type and type. Releasing left the predecessor RELEASED,
+    so two BOMs read as in force and the panel showed the superseded one (batch 61, 7).
+    Raises ValueError for a BOM that isn't a draft."""
+    from django.db import transaction
+    from django.utils import timezone
+    from Tracker.services.core.clock import tenant_today
+
+    if bom.status != 'DRAFT':
+        raise ValueError('Only draft BOMs can be released')
+    today = tenant_today(bom.tenant)
+    with transaction.atomic():
+        for old in (BOM.objects.in_force(bom.bom_type)  # tenant-safe: .objects auto-scopes; same part type
+                    .filter(part_type_id=bom.part_type_id).exclude(pk=bom.pk)):
+            old.status = 'OBSOLETE'
+            old.obsolete_date = today
+            old.save(update_fields=['status', 'obsolete_date', 'updated_at'])
+        bom.status = 'RELEASED'
+        bom.effective_date = today
+        bom.approved_by = user
+        bom.approved_at = timezone.now()
+        bom.save()
+    return bom
+
+
 def create_new_bom_version(
     bom: BOM,
     *,

@@ -1722,11 +1722,11 @@ class CycleCount(SecureModel):
     def save(self, *args, **kwargs):
         """Auto-fill count_number (CC-YYYY-####) on creation."""
         if not self.count_number:
-            from django.utils import timezone
+            from Tracker.services.core.clock import plant_year
             from Tracker.utils.sequences import generate_next_sequence
             self.count_number = generate_next_sequence(
                 queryset=type(self).objects, number_field='count_number',
-                prefix=f"CC-{timezone.now().year}-", padding=4, tenant=self.tenant)
+                prefix=f"CC-{plant_year(self.tenant_id)}-", padding=4, tenant=self.tenant)
         super().save(*args, **kwargs)
 
     @property
@@ -2634,6 +2634,37 @@ class TimeEntry(SecureModel):
         return None
 
 
+class BOMQuerySet(SecureQuerySet):
+    def in_force(self, bom_type='ASSEMBLY'):
+        """The BOMs the floor builds to: RELEASED and live, newest version first (then
+        newest made). Not `is_current_version` — an open draft revision makes the released
+        row non-current while it is still what's built — and not by `revision`, a text a
+        new version copies (batch 61, 7: the BOM panel showed the superseded one).
+        `.first()` on it, filtered to a part type, is THE in-force BOM."""
+        return (self.filter(archived=False, status='RELEASED', bom_type=bom_type)
+                .order_by('-version', '-created_at'))
+
+
+def _bom_queryset(qs):
+    return BOMQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class BOMManager(SecureManager):
+    def get_queryset(self):
+        return _bom_queryset(super().get_queryset())
+
+    def in_force(self, bom_type='ASSEMBLY'):
+        return self.get_queryset().in_force(bom_type)
+
+
+class UnscopedBOMManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _bom_queryset(super().get_queryset())
+
+    def in_force(self, bom_type='ASSEMBLY'):
+        return self.get_queryset().in_force(bom_type)
+
+
 class BOM(SecureModel):
     """
     Bill of Materials - design-level assembly structure.
@@ -2643,6 +2674,11 @@ class BOM(SecureModel):
     """
 
     _is_versioned = True  # ISO 9001 4.4, MIL-STD-31000
+
+    # The same managers as every SecureModel, carrying BOMQuerySet's `.in_force()`.
+    objects = BOMManager()
+    unscoped = UnscopedBOMManager()
+    all_tenants = UnscopedBOMManager()
 
     BOM_TYPE_CHOICES = [
         ('ASSEMBLY', 'Assembly'),
@@ -2679,9 +2715,14 @@ class BOM(SecureModel):
     approved_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        # Its own managers above: SecureModel's manager names restated (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name = 'Bill of Materials'
         verbose_name_plural = 'Bills of Materials'
-        ordering = ['part_type', '-revision']
+        # Newest version first — `revision` is a text a new version copies, so it can't
+        # tell a superseded BOM from its successor (batch 61, 7).
+        ordering = ['part_type', '-version', '-created_at']
         constraints = [
             # Partial: only enforced for current versions so historical
             # versions can coexist with the same natural key. (Migration 0024

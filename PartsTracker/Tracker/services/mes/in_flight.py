@@ -301,6 +301,17 @@ class HandOffCandidate:
     at_station: bool  # rostered at the step's work center
 
 
+def takes_floor_work(user, tenant) -> bool:
+    """Whether `user` can be handed a step in `tenant`: an active internal account that
+    records substeps here — not a customer-portal account, not a read-only role. The one
+    rule for the hand-off list and the reassign itself (batch 61, 17)."""
+    from Tracker.models import User
+    return bool(user is not None and user.is_active
+                and user.user_type == User.UserType.INTERNAL
+                and user.has_tenant_perm('add_substepcompletion', tenant)
+                and not user.is_customer(tenant))
+
+
 def hand_off_candidates(execution) -> list[HandOffCandidate]:
     """Who a supervisor can hand a step to: the tenant's own active staff who record
     substeps (not customer-portal accounts, not read-only roles), minus its holder.
@@ -317,10 +328,13 @@ def hand_off_candidates(execution) -> list[HandOffCandidate]:
         station = set(UserWorkCenterMembership.objects
                       .filter(tenant=tenant, work_center_id=step.work_center_id, archived=False)
                       .values_list('user_id', flat=True))
+    from Tracker.services.core.tenant_membership import tenant_user_q
     out = []
-    for u in (User.objects.filter(tenant=tenant, is_active=True, user_type=User.UserType.INTERNAL)
+    # The tenant's members (not only accounts whose home tenant it is: 57b).
+    for u in (User.objects.filter(tenant_user_q(tenant), is_active=True,
+                                  user_type=User.UserType.INTERNAL).distinct()
               .exclude(pk=execution.assigned_to_id).order_by('first_name', 'last_name', 'username')):
-        if not u.has_tenant_perm('add_substepcompletion', tenant) or u.is_customer(tenant):
+        if not takes_floor_work(u, tenant):
             continue
         out.append(HandOffCandidate(
             user_id=u.id, name=_name(u),

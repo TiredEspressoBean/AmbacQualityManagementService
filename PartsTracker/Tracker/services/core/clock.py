@@ -66,6 +66,32 @@ def plant_date(moment, tenant=None, tz=None):
     return moment.astimezone(tz or plant_tz(tenant)).date()
 
 
+def plant_year(tenant=None) -> int:
+    """This year, on the plant's clock — what a record number's year prefix reads. UTC's
+    year turns at 19:00 on Dec 31 in New York, and numbers took next year's prefix
+    (batch 61, 6)."""
+    return tenant_today(tenant).year
+
+
+def plant_at(day, t, tenant=None, tz=None) -> datetime:
+    """The instant of wall-clock time `t` on the plant's `day`, aware. The zone is
+    attached rather than applied with `make_aware`, so zoneinfo resolves the offset for
+    that wall time: a 06:00 shift stays 06:00 across a DST change."""
+    return datetime.combine(day, t).replace(tzinfo=tz or plant_tz(tenant))
+
+
+def plant_midnight(day, tenant=None, tz=None) -> datetime:
+    """The instant the plant's `day` begins: midnight on its wall clock, aware. The one
+    home for `make_aware(datetime.combine(day, time.min), plant_tz(...))` and its local
+    copies (batch 61) — combined in the server zone, a New York midnight was 19:00 the
+    evening before. `day` may be a date, or an aware datetime (its PLANT day is taken)."""
+    from datetime import time
+    zone = tz or plant_tz(tenant)
+    if isinstance(day, datetime):
+        day = day.astimezone(zone).date() if day.tzinfo else day.date()
+    return plant_at(day, time.min, tz=zone)
+
+
 def _resolve(tenant):
     """A Tenant from a Tenant, an id, or the current tenant ContextVar."""
     if tenant is not None and hasattr(tenant, 'default_timezone'):

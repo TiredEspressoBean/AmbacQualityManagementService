@@ -4,7 +4,7 @@ import time
 import logging
 from typing import List, Dict, Any
 
-from Tracker.services.core.clock import plant_datetime, plant_tz, tenant_today
+from Tracker.services.core.clock import plant_datetime, plant_midnight, plant_tz, tenant_today
 from Tracker.utils.tenant_context import (
     tenant_context,
     get_tenant_for_object,
@@ -390,11 +390,12 @@ def _prepare_order_data(orders):
                         progress = int(round(100 * (avg_order / max_step)))
 
         # Get current stage
+        # The live parts, as the counts above read them: a deleted part's step was
+        # reported as the order's stage to the customer (batch 61, 8).
         current_stage = "Not Started"
-        if order.parts.exists():
-            first_part = order.parts.first()
-            if first_part and first_part.step:
-                current_stage = first_part.step.name
+        first_part = parts_qs.order_by('created_at', 'pk').first()
+        if first_part and first_part.step:
+            current_stage = first_part.step.name
 
         gate_info = order.get_gate_info()
 
@@ -873,10 +874,7 @@ def check_capa_reminders():
                     interval_type='DEADLINE_BASED',
                     # The due date's start on the plant's clock: in the server zone it
                     # was 19:00 the evening before in New York.
-                    deadline=timezone.make_aware(
-                        timezone.datetime.combine(capa.due_date, timezone.datetime.min.time()),
-                        plant_tz(tenant),
-                    ) if capa.due_date else None,
+                    deadline=plant_midnight(capa.due_date, tenant) if capa.due_date else None,
                     status='PENDING',
                     next_send_at=timezone.now(),
                     related_content_type=capa_ct,
@@ -1061,7 +1059,6 @@ def escalate_approvals():
     """
     from .models import ApprovalRequest, Approval_Status_Type, NotificationTask as NotificationTaskModel, Tenant
     from django.contrib.contenttypes.models import ContentType
-    from datetime import datetime, time
     from django.utils import timezone
 
     created_count = 0
@@ -1074,7 +1071,7 @@ def escalate_approvals():
         today = tenant_today(tenant)  # this plant's day, not the UTC day
         # "Already sent today" = since midnight on the plant's clock (a `__date`
         # lookup would take the day in the server's timezone instead).
-        day_start = datetime.combine(today, time.min, tzinfo=plant_tz(tenant))
+        day_start = plant_midnight(today, tenant)
         with tenant_context(tenant.id):
             escalation_approvals = ApprovalRequest.objects.filter(
                 status=Approval_Status_Type.PENDING,
@@ -1559,7 +1556,8 @@ from Tracker.services.mes.andon import notify_start_refused  # noqa: E402, F401
 
 # Thresholds. Not tenant-configurable yet — feature-flag when a real tenant asks.
 WORK_ORDER_HOLD_THRESHOLD_HOURS = 48
-WORK_ORDER_OVERDUE_THRESHOLD_HOURS = 0
+# Overdue has no grace: a work order is overdue once its expected completion is before
+# the plant's today (scan_work_order_holds_and_overdue).
 
 
 @shared_task(bind=True)
@@ -1649,7 +1647,7 @@ def scan_work_order_holds_and_overdue():
     """
     from datetime import timedelta
     from django.utils import timezone
-    from Tracker.models import Tenant, WorkOrder, WorkOrderHold, WorkOrderStatus
+    from Tracker.models import Tenant, WorkOrder, WorkOrderHold
     from Tracker.models.order_status_meaning import WO_ENDED
     from Tracker.services.core.notifications import emit
     from Tracker.services.mes.events import (
@@ -1659,7 +1657,6 @@ def scan_work_order_holds_and_overdue():
 
     now = timezone.now()
     hold_cutoff = now - timedelta(hours=WORK_ORDER_HOLD_THRESHOLD_HOURS)
-    overdue_cutoff = now - timedelta(hours=WORK_ORDER_OVERDUE_THRESHOLD_HOURS)
 
     # tenant-safe: deliberate cross-tenant sweep; per-row processing
     # below wraps each hold in tenant_context(h['tenant_id']) before
@@ -1698,12 +1695,20 @@ def scan_work_order_holds_and_overdue():
             ))
             held_emitted += 1
 
+    # Overdue: past its expected completion day on ITS plant's clock — due < today, as
+    # events and the attention feed read it. The UTC day and `<=` read a New York order
+    # overdue all day on its due date, and from 19:00 the evening before (batch 61, 1).
+    # Prefiltered to the widest span any plant can be on, then judged per row.
+    _, latest_day = _plant_day_bounds()
+    today_for = _plant_today_by_tenant()
     overdue = WorkOrder.all_tenants.open().filter(
-        expected_completion__lte=overdue_cutoff.date(),
+        expected_completion__lt=latest_day,
     ).values('id', 'tenant_id', 'expected_completion')
 
     overdue_emitted = 0
     for row in overdue:
+        if not row['expected_completion'] or row['expected_completion'] >= today_for(row['tenant_id']):
+            continue
         with tenant_context(row['tenant_id']):
             wo = WorkOrder.objects.filter(id=row['id']).first()
             if wo is None:

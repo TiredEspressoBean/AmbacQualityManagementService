@@ -49,9 +49,13 @@ def _accepted_return_completions(step_execution, substep_ids) -> dict:
     shipment = getattr(step_execution, 'outside_process_shipment', None)
     if shipment is None:
         return {}
-    accepted = QualityReports.objects.live().filter(  # tenant-safe: scoped by the shipment FK
-        osp_shipment=shipment, step=step_execution.step, status='PASS',
-    ).exists()
+    reports = QualityReports.objects.live().filter(  # tenant-safe: scoped by the shipment FK
+        osp_shipment=shipment, step=step_execution.step)
+    # Accepted: PASS, or accepted on an approved unfinished sample (its report keeps no
+    # verdict — receiving_inspection.request_accept_incomplete, ruling 2026-12-17).
+    from Tracker.services.qms.receiving_inspection import accepted_incomplete_approval
+    accepted = reports.filter(status='PASS').exists() or any(
+        accepted_incomplete_approval(r) is not None for r in reports.filter(status='PENDING'))
     if not accepted:
         return {}
     ct = ContentType.objects.get_for_model(shipment.__class__)

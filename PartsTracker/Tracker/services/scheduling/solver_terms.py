@@ -5,10 +5,10 @@ the CP-SAT model. Everything is integer minutes from the horizon start.
 from __future__ import annotations
 
 from collections import defaultdict, namedtuple
-from datetime import datetime, time as dtime
+from datetime import time as dtime
 from decimal import Decimal
 
-from django.utils import timezone
+from Tracker.services.core.clock import plant_at, plant_midnight
 
 _PENALTY_FIELD = {1: 'late_penalty_urgent', 2: 'late_penalty_high',
                   3: 'late_penalty_normal', 4: 'late_penalty_low'}
@@ -140,7 +140,7 @@ def _due_minutes(due_date, horizon_start, H, tz) -> int | None:
     """Minutes to the end of the due date — the PLANT's day (`tz`), not the server's."""
     if due_date is None:
         return None
-    due_dt = timezone.make_aware(datetime.combine(due_date, dtime.max), tz)
+    due_dt = plant_at(due_date, dtime.max, tz=tz)
     minutes = int((due_dt - horizon_start).total_seconds() // 60)
     return max(-H, minutes)
 
@@ -150,7 +150,7 @@ def _release_minutes(start_date, horizon_start, H, tz) -> int:
     zone (`tz`), clamped to [0, H]. 0 (already releasable) when unset or in the past."""
     if start_date is None:
         return 0
-    rel_dt = timezone.make_aware(datetime.combine(start_date, dtime.min), tz)
+    rel_dt = plant_midnight(start_date, tz=tz)
     return max(0, min(H, int((rel_dt - horizon_start).total_seconds() // 60)))
 
 

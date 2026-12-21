@@ -690,7 +690,8 @@ class QualityReports(SecureModel):
         """
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        from Tracker.services.core.clock import plant_year
+        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
         prefix = f"QR-{year}-"
 
         return generate_next_sequence(
@@ -1071,13 +1072,14 @@ class NCR(SecureModel):
 
     def save(self, *args, **kwargs):
         if not self.ncr_number:
+            from Tracker.services.core.clock import plant_year
             from Tracker.utils.sequences import generate_next_sequence
             # Numbered within its own tenant: with the tenant known, scope by it rather
             # than by the request's context (a beat task or fixture has none).
             self.ncr_number = generate_next_sequence(
                 queryset=NCR.unscoped if self.tenant_id else NCR.objects,  # tenant-safe: filtered by tenant below
                 number_field='ncr_number',
-                prefix=f'NCR-{timezone.now().year}-', padding=6,
+                prefix=f'NCR-{plant_year(self.tenant_id)}-', padding=6,   # the plant's year
                 tenant=self.tenant if self.tenant_id else None)
         super().save(*args, **kwargs)
 
@@ -1353,7 +1355,8 @@ class QuarantineDisposition(SecureModel):
         """
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        from Tracker.services.core.clock import plant_year
+        year = plant_year(self.tenant_id)   # the plant's year, not UTC's (batch 61, 6)
         prefix = f'DISP-{year}-'
 
         return generate_next_sequence(
@@ -1622,7 +1625,8 @@ class SupplierQualification(SecureModel):
 
     def _generate_number(self):
         from Tracker.utils.sequences import generate_next_sequence
-        year = timezone.now().year
+        from Tracker.services.core.clock import plant_year
+        year = plant_year(self.tenant_id)   # the plant's year, not UTC's (batch 61, 6)
         return generate_next_sequence(
             queryset=SupplierQualification.objects,
             number_field='qualification_number',
@@ -1707,7 +1711,8 @@ class PartApproval(SecureModel):
 
     def _generate_number(self):
         from Tracker.utils.sequences import generate_next_sequence
-        year = timezone.now().year
+        from Tracker.services.core.clock import plant_year
+        year = plant_year(self.tenant_id)   # the plant's year, not UTC's (batch 61, 6)
         return generate_next_sequence(
             queryset=PartApproval.objects,
             number_field='approval_number',
@@ -3042,6 +3047,11 @@ class TrainingRecord(SecureModel):
         related_name='trainings_given',
         help_text="Person who conducted the training"
     )
+    # Certified by the trainee themselves — they trained themselves, or recorded their
+    # own completion. Allowed (a new plant has nobody else to certify), always marked:
+    # set by services.training.save_training_record, shown on the API, the UI and the
+    # printed training record (user ruling 2026-12-17).
+    self_certified = models.BooleanField(default=False, editable=False)
 
     notes = models.TextField(blank=True)
 

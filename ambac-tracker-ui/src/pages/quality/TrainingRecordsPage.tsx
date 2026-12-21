@@ -108,7 +108,14 @@ export function TrainingRecordsPage() {
                     header: "Trainer",
                     renderCell: (record) => {
                         const info = record.trainer_info as { full_name?: string; username?: string } | null | undefined;
-                        return info?.full_name || info?.username || <span className="text-muted-foreground">—</span>;
+                        const name = info?.full_name || info?.username || <span className="text-muted-foreground">—</span>;
+                        // Certified by the trainee themselves: always shown (ruling 2026-12-17).
+                        return record.self_certified ? (
+                            <span className="inline-flex items-center gap-2">
+                                {name}
+                                <Badge variant="outline">Self-certified</Badge>
+                            </span>
+                        ) : name;
                     },
                 }),
             ]}

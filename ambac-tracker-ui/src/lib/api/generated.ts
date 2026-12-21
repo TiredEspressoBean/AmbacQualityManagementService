@@ -907,6 +907,12 @@ export type BOMList = {
    * @maxLength 10
    */
   revision: string;
+  version?: /**
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  number | undefined;
+  is_current_version?: boolean | undefined;
   bom_type?: BOMTypeEnum | undefined;
   status?: BOMStatusEnum | undefined;
   line_count: number;
@@ -3027,7 +3033,7 @@ export type CustomerShipment = {
   void_reason: string;
   created_at: string;
   updated_at: string;
-  archived?: boolean | undefined;
+  archived: boolean;
 };
 export type ShipmentPart = {
   id: string;
@@ -12881,6 +12887,7 @@ export type TrainingRecord = {
     (number | null)
     | undefined;
   trainer_info: {};
+  self_certified: boolean;
   notes?: string | undefined;
   status: string;
   is_current: boolean;
@@ -20800,6 +20807,8 @@ const BOMList = z.object({
   part_type: z.string().uuid(),
   part_type_name: z.string().nullable(),
   revision: z.string().max(10),
+  version: z.number().int().gte(0).lte(2147483647).optional(),
+  is_current_version: z.boolean().optional(),
   bom_type: BOMTypeEnum.optional(),
   status: BOMStatusEnum.optional(),
   line_count: z.number().int(),
@@ -22102,7 +22111,7 @@ const CustomerShipment = z.object({
   void_reason: z.string(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
-  archived: z.boolean().optional(),
+  archived: z.boolean(),
 });
 const ReceiveReturnRequestRequest = z.object({
   part: z.string().uuid(),
@@ -22124,7 +22133,6 @@ const PatchedCustomerShipmentRequest = z
     reference: z.string().max(120),
     expected_delivery: z.string().nullable(),
     notes: z.string(),
-    archived: z.boolean(),
   })
   .partial();
 const VoidShipmentRequestRequest = z.object({ reason: z.string().min(1) });
@@ -25659,9 +25667,6 @@ const PartHistoryPage = z.object({
   count: z.number().int(),
   results: z.array(PartHistoryEntry),
 });
-const PartIncrementInputRequest = z
-  .object({ decision: z.string().min(1) })
-  .partial();
 const PartsRejoinToLotInputRequest = z.object({ notes: z.string() }).partial();
 const PartsRejoinToLotResponse = z.object({
   part_id: z.string(),
@@ -29568,6 +29573,7 @@ const TrainingRecord = z.object({
   expires_date: z.string().nullish(),
   trainer: z.number().int().nullish(),
   trainer_info: z.object({}).partial().passthrough().nullable(),
+  self_certified: z.boolean(),
   notes: z.string().optional(),
   status: z.string(),
   is_current: z.boolean(),
@@ -32790,7 +32796,6 @@ export const schemas = {
   PartHistoryChange,
   PartHistoryEntry,
   PartHistoryPage,
-  PartIncrementInputRequest,
   PartsRejoinToLotInputRequest,
   PartsRejoinToLotResponse,
   ResolveDecisionInputRequest,
@@ -35432,7 +35437,7 @@ substep isn&#x27;t done, or if membership crosses WO boundaries.`,
     method: "post",
     path: "/api/BOMs/:id/release/",
     alias: "api_BOMs_release_create",
-    description: `Release a BOM for production use`,
+    description: `Release a BOM for production use; the one it supersedes goes OBSOLETE.`,
     requestFormat: "json",
     parameters: [
       {
@@ -50035,6 +50040,26 @@ to the shipment and runs the same DWI receiving runtime as incoming lots.`,
   },
   {
     method: "post",
+    path: "/api/OutsideProcessShipments/:id/accept-incomplete/",
+    alias: "api_OutsideProcessShipments_accept_incomplete_create",
+    description: `Accept a return whose inspection sample isn&#x27;t finished, on a reason — the purchased lot&#x27;s route. A holder of accept_incomplete_sample approves their own (ACCEPTED); anyone else&#x27;s waits (REQUESTED). The report keeps no verdict.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: z.object({ reason: z.string().min(10) }),
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: AcceptIncompleteResponse,
+  },
+  {
+    method: "post",
     path: "/api/OutsideProcessShipments/:id/accept/",
     alias: "api_OutsideProcessShipments_accept_create",
     description: `Outside-processing (subcontract) shipments — Flow B.
@@ -50060,6 +50085,46 @@ to the shipment and runs the same DWI receiving runtime as incoming lots.`,
     description: `Receive the shipment back and open its return inspection.`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: QualityReports,
+  },
+  {
+    method: "post",
+    path: "/api/OutsideProcessShipments/:id/record_bulk/",
+    alias: "api_OutsideProcessShipments_record_bulk_create",
+    description: `Record the return sample&#x27;s defectives found, as a batch (attribute plans) — the purchased lot&#x27;s bulk tally.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: z.object({ defectives_found: z.number().int().gte(0) }),
+      },
+      {
+        name: "id",
+        type: "Path",
+        schema: z.string().uuid(),
+      },
+    ],
+    response: QualityReports,
+  },
+  {
+    method: "post",
+    path: "/api/OutsideProcessShipments/:id/record_units/",
+    alias: "api_OutsideProcessShipments_record_units_create",
+    description: `Record the return sample&#x27;s readings unit by unit (variables plans) — the purchased lot&#x27;s per-unit grid.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "body",
+        type: "Body",
+        schema: RecordUnitsRequestRequest,
+      },
       {
         name: "id",
         type: "Path",
@@ -51112,21 +51177,13 @@ automatically; no manual pick).`,
     method: "post",
     path: "/api/Parts/:id/increment/",
     alias: "api_Parts_increment_create",
-    description: `Advance part to next step.
+    description: `Force-advance a part to its next step (force_advance_part, as bulk_increment).
 
-For decision point steps, provide the decision parameter:
-- qa_result decisions: &#x27;pass&#x27; or &#x27;fail&#x27;
-- manual decisions: &#x27;default&#x27; or &#x27;alternate&#x27;
-- measurement decisions: the measurement value (will be compared to threshold)
-
-If no decision is provided for qa_result decisions, the latest QualityReport status is used.`,
+Never takes a routing decision: a decision step&#x27;s branch is resolved where it is
+decided (resolve_step_decision) or from its QA result — a &#x60;decision&#x60; sent here
+let anyone pick a MANUAL branch (batch 61, 15).`,
     requestFormat: "json",
     parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: z.object({ decision: z.string().min(1) }).partial(),
-      },
       {
         name: "id",
         type: "Path",
@@ -53091,7 +53148,10 @@ Lifecycle endpoints:
       },
     ],
     response: ProcessChangeOrder,
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "patch",
     path: "/api/process-change-orders/:id/",
@@ -53169,10 +53229,7 @@ the PCR diff). Drives the &#x60;MIGRATE_SELECTED&#x60; picker.`,
       },
     ],
     response: AffectedWorkordersResponse,
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "post",
     path: "/api/process-change-orders/:id/approve/",
@@ -58519,7 +58576,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: Shift,
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "put",
     path: "/api/Shifts/:id/",
@@ -58586,10 +58646,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: z.void(),
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "get",
     path: "/api/Shifts/:id/version-history/",
@@ -64268,7 +64325,10 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: PaginatedThreeDModelList,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "post",
     path: "/api/ThreeDModels/",
@@ -64318,10 +64378,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: ThreeDModel,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "patch",
     path: "/api/ThreeDModels/:id/",

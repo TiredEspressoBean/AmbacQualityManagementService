@@ -2003,7 +2003,8 @@ class DocumentViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
             'by_classification': {},
             'by_status': {},
             'recent_count': queryset.filter(
-                upload_date__gte=timezone.now() - timezone.timedelta(days=30)
+                # A DateField: the plant's day, not the server's (batch 61).
+                upload_date__gte=tenant_today(self.tenant) - timezone.timedelta(days=30)
             ).count(),
             # DMS Compliance stats
             'due_for_review': due_for_review_count,

@@ -26,6 +26,8 @@ from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
+from Tracker.services.core.clock import plant_midnight
+
 from Tracker.services.scheduling import calendars
 from Tracker.models import order_status_meaning
 from Tracker.services.scheduling import data as sched_data
@@ -157,14 +159,6 @@ def load_and_capacity(tenant, bucket: Bucket) -> dict:
     }
 
 
-def _as_aware(when: date | datetime, tz) -> datetime:
-    """A date/datetime as an aware datetime, matching the bucket boundaries: a date is
-    its midnight in `tz`, the plant's zone the buckets are cut in. The server zone
-    (UTC) put a New York midnight at 19:00 the evening before."""
-    dt = when if isinstance(when, datetime) else datetime(when.year, when.month, when.day)
-    return timezone.make_aware(dt, tz) if timezone.is_naive(dt) else dt
-
-
 def _window_hours(tenant, bucket: Bucket, win_start: datetime,
                   win_end: datetime) -> tuple[float, float]:
     """`(working, calendar)` hours of `bucket` intersected with [win_start, win_end).
@@ -192,7 +186,11 @@ def _bucket_index(buckets: list[Bucket], when: date | datetime) -> int | None:
     """Index of the bucket containing `when`, or None if outside the horizon. A date is
     the plant's day: the buckets' own zone, not the server's — in UTC a New York date on
     the 1st landed in the previous month."""
-    dt = _as_aware(when, buckets[0].start.tzinfo)
+    tz = buckets[0].start.tzinfo
+    if not isinstance(when, datetime):
+        dt = plant_midnight(when, tz=tz)
+    else:
+        dt = timezone.make_aware(when, tz) if timezone.is_naive(when) else when
     for i, b in enumerate(buckets):
         if b.start <= dt < b.end:
             return i
@@ -1234,7 +1232,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         return {'feasible': False, 'reason': 'Target date is outside the planning horizon.'}
 
     # The promise is measured to the END of the due date, not to month-end.
-    target_end = _as_aware(target_date + timedelta(days=1), buckets[0].start.tzinfo)
+    target_end = plant_midnight(target_date + timedelta(days=1), tz=buckets[0].start.tzinfo)
     fits, binding = _fits(tgt, target_end)
     # Earliest fit: cumulative free capacity only grows with time, so scan forward for
     # the first bucket whose running total absorbs the order. Measured to each

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 GOOD_RESULTS = ('PASS', 'LIMITED')
 
@@ -78,7 +78,7 @@ def exposure_for(record) -> CalibrationExposure:
     calibration and this one. Raises NotFoundUnfit for a calibration that found the gauge
     fit for use."""
     from Tracker.models import CalibrationRecord, QualityReportEquipment, QualityReports
-    from Tracker.services.core.clock import plant_tz
+    from Tracker.services.core.clock import plant_midnight, plant_tz
 
     if not is_found_unfit(record):
         raise NotFoundUnfit(
@@ -97,9 +97,8 @@ def exposure_for(record) -> CalibrationExposure:
                  .first())
 
     tz = plant_tz(record.tenant)
-    end = datetime.combine(record.calibration_date + timedelta(days=1), time.min, tzinfo=tz)
-    start = (datetime.combine(last_good.calibration_date, time.min, tzinfo=tz)
-             if last_good else None)
+    end = plant_midnight(record.calibration_date + timedelta(days=1), tz=tz)
+    start = plant_midnight(last_good.calibration_date, tz=tz) if last_good else None
     # A gauge picked on a measurement node in the operator's instructions is recorded on
     # the reading (StepExecutionMeasurement.equipment), not as an equipment link on a
     # report — those readings were left off the suspect list (hunt 2026-11-05). Reports

@@ -20,8 +20,7 @@ def _latest_draft(tenant):
 
 def _active(tenant):
     from Tracker.models.scheduling import ScheduleResult
-    return (ScheduleResult.objects.filter(archived=False, tenant=tenant, is_active=True)
-            .order_by('-created_at').first())
+    return ScheduleResult.objects.in_force().filter(tenant=tenant).first()
 
 
 def _lock(tenant) -> None:

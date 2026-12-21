@@ -42,8 +42,7 @@ def staging_list(tenant, work_center_id=None, hours: int = DEFAULT_WINDOW_HOURS)
     now = timezone.now()
     until = now + timedelta(hours=hours)
 
-    schedule = (ScheduleResult.objects.filter(archived=False, tenant=tenant, is_active=True)
-                .order_by('-created_at').first())
+    schedule = ScheduleResult.objects.in_force().filter(tenant=tenant).first()
     if schedule is None:
         return _empty(now, until, hours, "No active schedule — solve first.")
 

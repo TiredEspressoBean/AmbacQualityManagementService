@@ -83,6 +83,9 @@ class CustomerShipmentSerializer(SecureModelMixin):
         read_only_fields = (
             'shipment_number', 'customer', 'shipped_at', 'shipped_by',
             'is_voided', 'voided_at', 'void_reason', 'created_at', 'updated_at',
+            # Never deleted: voiding is the way out. A PATCH {archived: true} hid a
+            # shipment and its units' delivery record (batch 61, 16).
+            'archived',
         )
 
     @extend_schema_field(serializers.CharField(allow_null=True))

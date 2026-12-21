@@ -26,6 +26,25 @@ from Tracker.models.qms import TrainingRequirement
 from Tracker.services.mes.sampling_applier import SamplingFallbackApplier
 
 
+# A step's sampling settings are the sampling permission's to change, on every path —
+# the sampling-rules endpoint, the Steps PATCH and a process save's nodes (user ruling
+# 2026-12-17). Gated by the permission, never a role: who holds it is tenant config.
+SAMPLING_FIELDS = {"sampling_required": False, "min_sampling_rate": 0.0}
+SAMPLING_PERMISSION = "change_samplingruleset"
+
+
+def sampling_change_refusal(user, step, values: dict) -> str | None:
+    """Why ``user`` may not set ``values`` on ``step`` (None for a new step), or None.
+    Only the sampling fields that actually change count; a new step is measured against
+    the defaults."""
+    changed = [f for f, default in SAMPLING_FIELDS.items()
+               if f in values and values[f] != (getattr(step, f) if step is not None else default)]
+    if not changed or (user is not None and user.has_tenant_perm(SAMPLING_PERMISSION)):
+        return None
+    return (f"Changing a step's {' and '.join(changed)} needs the sampling permission "
+            f"({SAMPLING_PERMISSION}).")
+
+
 def add_step_to_process(
     process: Processes,
     *,
@@ -486,12 +505,9 @@ def update_step_sampling_rules(
     Returns the new primary SamplingRuleSet.
     """
     with transaction.atomic():
-        primary_ruleset = SamplingRuleSet.objects.filter(archived=False,
-            step=step,
-            part_type=step.part_type,
-            active=True,
-            is_fallback=False,
-        ).first()
+        # The one resolver: keyed by the step, the highest version (batch 61, 9).
+        from Tracker.services.mes.sampling_rules import primary_ruleset as _primary
+        primary_ruleset = _primary(step)
 
         if primary_ruleset:
             new_ruleset = primary_ruleset.supersede_with(

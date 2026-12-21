@@ -234,17 +234,10 @@ class PickListAdapter(ReportAdapter):
             # revision text, any BOM type, picked a superseded or non-assembly BOM
             # (supply round 1, S15).
             bom = (
-                BOM.objects
-                .filter(
-                    tenant=tenant,
-                    part_type=part_type,
-                    status="RELEASED",
-                    bom_type="ASSEMBLY",
-                    archived=False,
-                )
+                BOM.objects.in_force()
+                .filter(tenant=tenant, part_type=part_type)
                 .prefetch_related("lines__component_type", "lines__material",
                                   "lines__consumed_at_step")
-                .order_by("-version")
                 .first()
             )
 

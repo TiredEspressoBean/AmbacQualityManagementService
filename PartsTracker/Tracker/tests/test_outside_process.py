@@ -161,6 +161,12 @@ class OutsideProcessInspectionTests(_OSPFixtureMixin, TenantTestCase):
             title="Verify hardness", is_inspection_point=True)
         self.shipment = osp.send_parts_out(step=self.osp_step, parts=self.parts, user=self.user_a)
         self.report = osp.receive_parts_back(self.shipment, self.user_a)
+        # This suite is about what accepting does: the plan asks no sample, so accepting
+        # isn't refused as unfinished (that rule — never PASS on an unfinished sample,
+        # 2026-12-17 — is test_batch61_1221.OspReturnTests).
+        from Tracker.models import QualityReports
+        QualityReports.objects.filter(pk=self.report.pk).update(sample_size=0)
+        self.report.refresh_from_db()
 
     def _return_execution(self):
         return osp._return_execution(self.shipment)

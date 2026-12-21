@@ -285,6 +285,17 @@ class DowntimeEventSerializer(SecureModelMixin):
         return None
 
 
+class AcceptIncompleteRequestSerializer(serializers.Serializer):
+    """Accept an inspection whose sample isn't finished, on a reason — a purchased lot's
+    or an outside-process return's (one contract for both actions)."""
+    reason = serializers.CharField(min_length=10)
+
+
+class AcceptIncompleteResponseSerializer(serializers.Serializer):
+    outcome = serializers.ChoiceField(choices=['ACCEPTED', 'REQUESTED'])
+    approval_number = serializers.CharField()
+
+
 class DowntimeBucketSerializer(serializers.Serializer):
     key = serializers.CharField(allow_blank=True)
     label = serializers.CharField()
@@ -1201,7 +1212,10 @@ class BOMListSerializer(SecureModelMixin):
 
     class Meta:
         model = BOM
-        fields = ('id', 'part_type', 'part_type_name', 'revision', 'bom_type', 'status', 'line_count')
+        # version / is_current_version: the revision text is copied to a new version, so
+        # a page picking "the" BOM by it picked the superseded one (batch 61, 7).
+        fields = ('id', 'part_type', 'part_type_name', 'revision', 'version', 'is_current_version',
+                  'bom_type', 'status', 'line_count')
 
     @extend_schema_field(serializers.IntegerField())
     def get_line_count(self, obj):

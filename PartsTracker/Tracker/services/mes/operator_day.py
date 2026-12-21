@@ -17,13 +17,11 @@ def my_first_pieces(tenant, user) -> list[dict]:
     `FPIRecord.performed_by` is only filled on a QA co-sign, so a pending record has no
     sender of its own. Oldest open first, then the decided ones newest first.
     """
-    from datetime import datetime, time
     from django.db.models import Exists, OuterRef, Q
-    from django.utils import timezone
     from Tracker.models import FPIRecord, FPIStatus, StepExecution
-    from Tracker.services.core.clock import plant_tz, tenant_today
+    from Tracker.services.core.clock import plant_midnight, tenant_today
 
-    start = timezone.make_aware(datetime.combine(tenant_today(tenant), time.min), plant_tz(tenant))
+    start = plant_midnight(tenant_today(tenant), tenant)
     my_run = StepExecution.objects.filter(
         tenant=tenant, part_id=OuterRef('designated_part_id'), step_id=OuterRef('step_id'),
     ).filter(Q(assigned_to=user) | Q(completed_by=user))
@@ -53,12 +51,11 @@ def my_first_pieces(tenant, user) -> list[dict]:
 
 
 def my_day(tenant, user) -> dict:
-    from datetime import datetime, time, timedelta
-    from django.utils import timezone
+    from datetime import timedelta
     from Tracker.models import QualityReports, StepExecution
-    from Tracker.services.core.clock import plant_tz, tenant_today
+    from Tracker.services.core.clock import plant_midnight, tenant_today
 
-    start = timezone.make_aware(datetime.combine(tenant_today(tenant), time.min), plant_tz(tenant))
+    start = plant_midnight(tenant_today(tenant), tenant)
     end = start + timedelta(days=1)
     mine = StepExecution.objects.filter(tenant=tenant, completed_by=user, status='COMPLETED',
                                         exited_at__isnull=False)

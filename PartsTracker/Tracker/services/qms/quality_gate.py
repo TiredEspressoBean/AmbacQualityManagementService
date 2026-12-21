@@ -22,7 +22,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 
-from Tracker.models import GateAction, GateMetric, GateWindow, SamplingRuleSet, StepGateFiring
+from Tracker.models import GateAction, GateMetric, GateWindow, StepGateFiring
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +30,12 @@ _Q3 = Decimal("0.001")
 
 
 def gate_ruleset_for_step(step, part_type):
-    """The active primary (gate-bearing) ruleset for a (step, part_type)."""
-    return (
-        SamplingRuleSet.objects
-        .filter(archived=False, step=step, part_type=part_type, active=True, is_fallback=False)
-        .order_by("version")
-        .last()
-    )
+    """The active primary (gate-bearing) ruleset for a step — sampling_rules.primary_ruleset,
+    keyed by the step alone (user decision 2026-10-29): matching the part type too lost
+    the gate for a step copied to another part type (batch 61, 9). `part_type` is kept
+    for the callers' signature."""
+    from Tracker.services.mes.sampling_rules import primary_ruleset
+    return primary_ruleset(step)
 
 
 def evaluate_step_gate(*, ruleset, work_order=None, material_lot=None,

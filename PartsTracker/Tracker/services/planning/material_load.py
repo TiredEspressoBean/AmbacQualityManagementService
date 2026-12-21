@@ -71,9 +71,7 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
         if part_type_id not in bom_lines:
             # Latest RELEASED, not is_current_version — an open DRAFT revision must not
             # hide the BOM the floor is actually building to.
-            bom = (BOM.objects.filter(archived=False, tenant=tenant, part_type_id=part_type_id,
-                                      bom_type='ASSEMBLY', status='RELEASED')
-                   .order_by('-version').first())
+            bom = BOM.objects.in_force().filter(tenant=tenant, part_type_id=part_type_id).first()
             # tenant-safe: `bom` is a tenant-scoped row; its lines belong to the same tenant.
             bom_lines[part_type_id] = list(
                 BOMLine.objects.filter(archived=False, bom=bom)

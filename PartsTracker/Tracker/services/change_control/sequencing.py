@@ -17,7 +17,6 @@ from __future__ import annotations
 from uuid import UUID
 
 from django.db import transaction
-from django.utils import timezone
 
 from Tracker.models import ArtifactSequence
 
@@ -33,7 +32,7 @@ def next_artifact_number(
     Args:
         tenant_id: Tenant UUID. Required — sequences are tenant-scoped.
         artifact_type: Prefix string (e.g. 'PCR', 'PCO', 'PCN', 'DCR').
-        year: 4-digit year. Defaults to current UTC year.
+        year: 4-digit year. Defaults to this year on the plant's clock.
 
     Returns:
         Formatted artifact number string, e.g. 'PCR-2026-0001'.
@@ -45,7 +44,9 @@ def next_artifact_number(
     if not artifact_type:
         raise ValueError('artifact_type is required')
 
-    year = year or timezone.now().year
+    if not year:
+        from Tracker.services.core.clock import plant_year
+        year = plant_year(tenant_id)
 
     with transaction.atomic():
         # tenant-safe: cross-tenant access is intentional — sequencing

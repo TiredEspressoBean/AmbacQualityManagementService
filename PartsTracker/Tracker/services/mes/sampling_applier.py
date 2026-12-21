@@ -110,8 +110,6 @@ class SamplingFallbackApplier:
         self.part_type = part.part_type
 
     def evaluate(self):
-        from Tracker.models import SamplingRuleSet, SamplingTriggerState
-
         if not self.step or not self.part_type:
             return {"requires_sampling": False}
 
@@ -128,11 +126,8 @@ class SamplingFallbackApplier:
             }
 
         # Fallback rules take priority if present
-        active_fallback = SamplingTriggerState.objects.filter(archived=False,
-            step=self.step,
-            work_order=self.work_order,
-            active=True
-        ).first()
+        from Tracker.services.mes.sampling_rules import active_fallback_state, primary_ruleset
+        active_fallback = active_fallback_state(self.step, self.work_order)
 
         if active_fallback:
             ruleset = active_fallback.ruleset
@@ -143,11 +138,7 @@ class SamplingFallbackApplier:
             # it — a duplicate's included — and its rule set carries the part type the
             # step was authored for. Matching on the part's type too dropped sampling,
             # silently, for a copy moved to another part type (user decision 2026-10-29).
-            ruleset = SamplingRuleSet.objects.filter(archived=False,
-                step=self.step,
-                active=True,
-                is_fallback=False
-            ).order_by("version").last()
+            ruleset = primary_ruleset(self.step)
             context_info = "Using primary ruleset"
             ruleset_type = "PRIMARY"
 

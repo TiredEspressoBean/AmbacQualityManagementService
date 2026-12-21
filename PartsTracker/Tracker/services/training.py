@@ -162,24 +162,31 @@ def apply_training_record_defaults(record) -> None:
             record.expires_date = expiry
 
 
-def save_training_record(record):
-    """Fill defaults, then save. The one write path for a TrainingRecord."""
+def save_training_record(record, certified_by=None):
+    """Fill defaults, mark self-certification, then save. The one write path for a
+    TrainingRecord. `certified_by` is who is recording it (the request user)."""
     apply_training_record_defaults(record)
+    # Self-certified: the trainee is the trainer, or recorded their own completion.
+    # Allowed any time; always marked, and the mark stays once set (ruling 2026-12-17).
+    record.self_certified = bool(
+        record.self_certified
+        or (record.trainer_id is not None and record.trainer_id == record.user_id)
+        or (certified_by is not None and getattr(certified_by, 'pk', None) == record.user_id))
     record.save()
     return record
 
 
-def create_training_record(**fields):
+def create_training_record(certified_by=None, **fields):
     """Create a TrainingRecord, its expiry defaulted from the training type."""
     from Tracker.models import TrainingRecord
-    return save_training_record(TrainingRecord(**fields))
+    return save_training_record(TrainingRecord(**fields), certified_by=certified_by)
 
 
-def update_training_record(record, **changes):
+def update_training_record(record, certified_by=None, **changes):
     """Apply `changes` to a record, fill defaults, and save."""
     for name, value in changes.items():
         setattr(record, name, value)
-    return save_training_record(record)
+    return save_training_record(record, certified_by=certified_by)
 
 
 def upsert_training_record(*, defaults=None, **lookup):

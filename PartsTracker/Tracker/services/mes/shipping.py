@@ -369,7 +369,8 @@ def void_shipment(shipment, *, user, reason: str) -> None:
     # on that unit — the shipment it left on stands (customer returns, 2026-11-30).
     came_back = (Parts.objects  # tenant-safe: keyed to a scoped shipment
                  .filter(returned_from__customer_shipment=shipment)
-                 .select_related("customer_return", "returned_from").first())
+                 .select_related("customer_return", "returned_from")
+                 .order_by("created_at", "pk").first())   # any one refuses; the same one each time
     if came_back is not None:
         raise ValueError(f"{came_back.returned_from.ERP_id} came back as a return "
                          f"({came_back.customer_return.return_number}); the shipment it left on stands.")

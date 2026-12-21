@@ -98,10 +98,17 @@
       } else {
         text(fill: muted, style: "italic")[—]
       },
-      if rec.trainer != "" {
-        text(fill: muted)[#rec.trainer]
-      } else {
-        text(fill: muted, style: "italic")[—]
+      {
+        if rec.trainer != "" {
+          text(fill: muted)[#rec.trainer]
+        } else {
+          text(fill: muted, style: "italic")[—]
+        }
+        // Certified by the trainee themselves: always printed (ruling 2026-12-17).
+        if rec.at("self_certified", default: false) {
+          linebreak()
+          text(size: 7pt, weight: "bold")[Self-certified]
+        }
       },
       status-badge(rec.status),
     )),

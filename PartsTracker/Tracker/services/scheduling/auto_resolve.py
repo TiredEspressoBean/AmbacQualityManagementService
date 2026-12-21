@@ -70,10 +70,9 @@ def due_auto_resolve_tenant_ids():
         # a stale flag that flipped seconds after the solve doesn't re-solve at once.
         cutoff = now - interval
         schedule = (
-            ScheduleResult.all_tenants.filter(
-                tenant_id=cfg.tenant_id, is_active=True, is_draft=False,
-                created_at__lte=cutoff,
-            ).order_by('-created_at').first()
+            ScheduleResult.all_tenants.in_force().filter(
+                tenant_id=cfg.tenant_id, created_at__lte=cutoff,
+            ).first()
         )
         if schedule is None:
             continue

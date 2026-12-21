@@ -9,7 +9,7 @@ Provides comprehensive API endpoints for the Analysis/Dashboard page:
 - Recent failed inspections
 - Open dispositions
 """
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 from collections import defaultdict
 
 from django.db.models import Count, Q, F
@@ -34,7 +34,7 @@ from Tracker.models import (
     Steps,
     PartTypes,
 )
-from Tracker.services.core.clock import plant_tz, tenant_today
+from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
 from .base import TenantAwareMixin
 
 
@@ -44,15 +44,10 @@ def _short(text, n=50):
     return text[:n] + '...' if len(text) > n else (text or 'N/A')
 
 
-def _day_start(day, tz):
-    """Midnight starting `day` on the plant's clock, as an aware datetime.
-
-    The date-range endpoints bound `created_at` with these rather than with
-    `created_at__date`, which buckets on the server's (UTC) day: a report made at
-    7:30 pm in a UTC-5 plant is "tomorrow" in UTC and fell outside a range that
-    ends today on the plant's clock.
-    """
-    return datetime.combine(day, time.min, tzinfo=tz)
+# The date-range endpoints bound `created_at` with clock.plant_midnight rather than
+# with `created_at__date`, which buckets on the server's (UTC) day: a report made at
+# 7:30 pm in a UTC-5 plant is "tomorrow" in UTC and fell outside a range that ends
+# today on the plant's clock.
 
 
 
@@ -136,7 +131,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: it is left
         # out of FPY on both sides and reported as its own rate.
         inspected = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=_day_start(seven_days_ago, tz),
+            created_at__gte=plant_midnight(seven_days_ago, tz=tz),
             archived=False,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         )
@@ -196,8 +191,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
 
         # Get daily counts
         daily_stats = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=_day_start(start_date, tz),
-            created_at__lt=_day_start(end_date + timedelta(days=1), tz),
+            created_at__gte=plant_midnight(start_date, tz=tz),
+            created_at__lt=plant_midnight(end_date + timedelta(days=1), tz=tz),
             archived=False,
             customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         # Planned repairs aren't first-pass failures, and PENDING has no result yet.
@@ -234,8 +229,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'total': total,
                 'passed': passed,
                 # The plant's midnight: naive, .timestamp() read it in the machine's zone.
-                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time(),
-                                                    tzinfo=day_tz).timestamp() * 1000),
+                'ts': int(plant_midnight(current_date, tz=day_tz).timestamp() * 1000),
             })
             current_date += timedelta(days=1)
 
@@ -753,8 +747,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         tz = plant_tz(self.tenant)
         end_date = tenant_today(self.tenant)
         start_date = end_date - timedelta(days=days - 1)
-        range_start = _day_start(start_date, tz)
-        range_end = _day_start(end_date + timedelta(days=1), tz)
+        range_start = plant_midnight(start_date, tz=tz)
+        range_end = plant_midnight(end_date + timedelta(days=1), tz=tz)
 
         # NCRs opened per day
         created_by_day = self.qs_for_user(NCR).filter(
@@ -984,7 +978,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         data = []
 
         # 1. NCRs open > 7 days
-        ncr_cutoff = _day_start(today - timedelta(days=7), tz)
+        ncr_cutoff = plant_midnight(today - timedelta(days=7), tz=tz)
         old_ncrs = self.qs_for_user(NCR).filter(
             archived=False, state='OPEN', created_at__lt=ncr_cutoff,
         ).count()
@@ -1690,8 +1684,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
 
         # Get daily defect counts
         trend_qs = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=_day_start(start_date, tz),
-            created_at__lt=_day_start(end_date + timedelta(days=1), tz),
+            created_at__gte=plant_midnight(start_date, tz=tz),
+            created_at__lt=plant_midnight(end_date + timedelta(days=1), tz=tz),
             status='FAIL',
             archived=False,
         )
@@ -1740,8 +1734,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'label': current_date.strftime('%b %d'),
                 'count': count,
                 # The plant's midnight: naive, .timestamp() read it in the machine's zone.
-                'ts': int(timezone.datetime.combine(current_date, timezone.datetime.min.time(),
-                                                    tzinfo=day_tz).timestamp() * 1000),
+                'ts': int(plant_midnight(current_date, tz=day_tz).timestamp() * 1000),
             })
             current_date += timedelta(days=1)
             day_index += 1

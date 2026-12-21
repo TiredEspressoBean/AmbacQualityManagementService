@@ -334,9 +334,10 @@ class PlantClockBucketTests(_NewYorkTenant, TestCase):
         self.assertEqual(rccp._bucket_index(buckets, first_of_next), 1)
 
     def test_a_date_is_made_aware_at_plant_midnight(self):
-        """#11: the CTP window for a due date ended at UTC midnight."""
-        from Tracker.services.planning import rccp
-        self.assertEqual(rccp._as_aware(date(2027, 3, 10), NY),
+        """#11: the CTP window for a due date ended at UTC midnight. The conversion's
+        home is clock.plant_midnight now (batch 61: rccp's local copy moved onto it)."""
+        from Tracker.services.core.clock import plant_midnight
+        self.assertEqual(plant_midnight(date(2027, 3, 10), tz=NY),
                          datetime(2027, 3, 10, tzinfo=NY))
 
 

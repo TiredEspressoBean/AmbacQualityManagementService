@@ -654,9 +654,9 @@ class Command(BaseCommand):
         # Training status summary
         current = TrainingRecord.all_tenants.all()
         if current.exists():
-            from django.utils import timezone
             from datetime import timedelta
-            today = timezone.now().date()
+            from Tracker.services.core.clock import tenant_today
+            today = tenant_today()   # the plant's day (the current tenant's)
             soon_threshold = today + timedelta(days=30)
 
             expired = sum(1 for r in current if r.expires_date and r.expires_date < today)
@@ -671,9 +671,9 @@ class Command(BaseCommand):
         # Calibration status summary
         cal_records = CalibrationRecord.all_tenants.all()
         if cal_records.exists():
-            from django.utils import timezone
             from datetime import timedelta
-            today = timezone.now().date()
+            from Tracker.services.core.clock import tenant_today
+            today = tenant_today()   # the plant's day (the current tenant's)
             soon_threshold = today + timedelta(days=30)
 
             overdue = sum(1 for r in cal_records if r.due_date < today and r.result != 'FAIL')

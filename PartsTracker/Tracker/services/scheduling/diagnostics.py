@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from Tracker.services.core.clock import plant_datetime
+from Tracker.services.core.clock import plant_date, plant_datetime
 
 # Fix-this-first order. Earlier entries shadow later ones for the same work order.
 REASON_ORDER = (
@@ -79,11 +79,13 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
     from Tracker.services.scheduling.preflight import find_unstaffable_steps
     from Tracker.services.scheduling.routing import resolve_route
 
-    schedule = (ScheduleResult.objects.filter(archived=False, tenant=tenant, is_active=True)
-                .order_by('-created_at').first())
+    schedule = ScheduleResult.objects.in_force().filter(tenant=tenant).first()
 
     horizon = data.get_schedule_horizon(tenant, horizon_days)
-    horizon_end_date = (schedule.horizon_end if schedule else horizon.end).date()
+    # The end of the window the active schedule was solved over (else this one), on the
+    # plant's day — HorizonData.releases_within's boundary, as the solve applies it.
+    horizon_end_date = (plant_date(schedule.horizon_end, tz=horizon.tz) if schedule
+                        else horizon.end_day)
 
     # Units the active schedule actually placed, per work order.
     # (A reman core is a part, so it is counted here with the rest.)
@@ -224,7 +226,7 @@ def _lapsing_in_horizon(tenant, horizon, route_step_ids: set) -> list[dict]:
     if not route_step_ids:
         return []
     today = tenant_today(tenant)
-    end = horizon.end.date()
+    end = horizon.end_day
     step_names = dict(Steps.objects.filter(tenant=tenant, id__in=route_step_ids)  # tenant-safe: explicit tenant filter
                       .values_list('id', 'name'))
     out: dict = {}
@@ -387,7 +389,7 @@ def _classify(wo, open_parts, open_units, covered, schedule, horizon_end_date,
 
     # Release date beyond the horizon is a harder cause than a material gate: the work
     # has nowhere to go regardless of stock, so report it first.
-    if wo.expected_start and wo.expected_start > horizon_end_date:
+    if wo.expected_start and wo.expected_start > horizon_end_date:   # releases_within, inverted
         return ('outside_horizon',
                 f"Releases {wo.expected_start:%b %d}, past the "
                 f"{horizon_end_date:%b %d} horizon.",

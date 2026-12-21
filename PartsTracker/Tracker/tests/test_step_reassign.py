@@ -25,9 +25,12 @@ class StepReassignTests(TenantContextMixin, VectorTestCase):
         mk = lambda name: User.objects.create_user(  # noqa: E731
             username=name, email=f"{name}@r.test", password="x", tenant=self.tenant)
         self.lead, self.op, self.op2 = mk("lead"), mk("op"), mk("op2")
+        # Whoever is handed a step records its substeps (in_flight.takes_floor_work —
+        # batch 61): the lead taking over and op2 hold it as the floor does.
         self._grant(self.lead, "reassign_stepexecution", "override_training_gate",
-                    "view_stepexecution", "full_tenant_access")
+                    "view_stepexecution", "add_substepcompletion", "full_tenant_access")
         self._grant(self.op, "view_stepexecution", "add_substepcompletion", "full_tenant_access")
+        self._grant(self.op2, "add_substepcompletion")
         pt = PartTypes.objects.create(tenant=self.tenant, name="Injector")
         process = Processes.objects.create(tenant=self.tenant, name="P", part_type=pt)
         self.step = Steps.objects.create(tenant=self.tenant, part_type=pt, name="Lap", step_type="TASK")
@@ -103,8 +106,7 @@ class StepReassignTests(TenantContextMixin, VectorTestCase):
         self._grant(viewer, "view_stepexecution")
         trained = User.objects.create_user(username="trained", email="t@r.test", password="x",
                                            tenant=self.tenant)
-        self._grant(trained, "add_substepcompletion")
-        self._grant(self.op2, "add_substepcompletion")
+        self._grant(trained, "add_substepcompletion")   # op2 holds it from setUp
         tt = TrainingType.objects.create(tenant=self.tenant, name="Lapping")
         TrainingRequirement.objects.create(tenant=self.tenant, training_type=tt, step=self.step)
         from Tracker.models import TrainingRecord

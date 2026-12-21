@@ -51,7 +51,7 @@ def substep_refusal(step, body, *, optional=False) -> str | None:
     from Tracker.models import Processes
     shared = (Processes.objects  # tenant-safe: .objects auto-scopes; FK-correlated to a scoped step
               .filter(process_steps__step=step, is_remanufactured=False, archived=False)
-              .first())
+              .order_by('name', 'pk').first())   # any one names it; the same one each time
     return _message(labels[0], shared.name) if shared else None
 
 

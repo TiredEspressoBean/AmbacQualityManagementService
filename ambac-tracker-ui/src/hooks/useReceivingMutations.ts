@@ -404,6 +404,19 @@ export const samplePlanOptions = (lotId: string | undefined) =>
 export const useSamplePlan = (lotId: string | undefined) =>
     useQuery({ ...samplePlanOptions(lotId), enabled: !!lotId });
 
+/** An outside-process return's sample plan — the same shape as a lot's: a return is
+ *  finished with the lot's tools (per-unit readings or a bulk count; 2026-12-21). */
+export const ospSamplePlanOptions = (shipmentId: string | undefined) =>
+    queryOptions({
+        queryKey: ["osp-sample-plan", shipmentId],
+        queryFn: () =>
+            api.api_OutsideProcessShipments_sample_plan_retrieve({ params: { id: shipmentId! } }),
+        enabled: !!shipmentId,
+    });
+
+export const useOspSamplePlan = (shipmentId: string | undefined) =>
+    useQuery(ospSamplePlanOptions(shipmentId));
+
 /** One lot's detail row. ReceivingInspectionPage and ReceivingAcceptanceStage
  *  both read it and had declared this key and queryFn separately, character for
  *  character — two writers on one cache entry, which is the drift this factory

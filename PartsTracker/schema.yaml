@@ -2234,7 +2234,7 @@ paths:
   /api/BOMs/{id}/release/:
     post:
       operationId: api_BOMs_release_create
-      description: Release a BOM for production use
+      description: Release a BOM for production use; the one it supersedes goes OBSOLETE.
       parameters:
       - in: path
         name: id
@@ -21842,6 +21842,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/QualityReports'
           description: ''
+  /api/OutsideProcessShipments/{id}/accept-incomplete/:
+    post:
+      operationId: api_OutsideProcessShipments_accept_incomplete_create
+      description: Accept a return whose inspection sample isn't finished, on a reason
+        — the purchased lot's route. A holder of accept_incomplete_sample approves
+        their own (ACCEPTED); anyone else's waits (REQUESTED). The report keeps no
+        verdict.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Outside Process Shipment.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptIncompleteRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AcceptIncompleteRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AcceptIncompleteRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptIncompleteResponse'
+          description: ''
   /api/OutsideProcessShipments/{id}/receive_back/:
     post:
       operationId: api_OutsideProcessShipments_receive_back_create
@@ -21861,6 +21900,80 @@ paths:
       - tokenAuth: []
       responses:
         '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityReports'
+          description: ''
+  /api/OutsideProcessShipments/{id}/record_bulk/:
+    post:
+      operationId: api_OutsideProcessShipments_record_bulk_create
+      description: Record the return sample's defectives found, as a batch (attribute
+        plans) — the purchased lot's bulk tally.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Outside Process Shipment.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordBulkRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RecordBulkRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RecordBulkRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityReports'
+          description: ''
+  /api/OutsideProcessShipments/{id}/record_units/:
+    post:
+      operationId: api_OutsideProcessShipments_record_units_create
+      description: Record the return sample's readings unit by unit (variables plans)
+        — the purchased lot's per-unit grid.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Outside Process Shipment.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordUnitsRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RecordUnitsRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RecordUnitsRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
           content:
             application/json:
               schema:
@@ -24506,14 +24619,11 @@ paths:
     post:
       operationId: api_Parts_increment_create
       description: |-
-        Advance part to next step.
+        Force-advance a part to its next step (force_advance_part, as bulk_increment).
 
-        For decision point steps, provide the decision parameter:
-        - qa_result decisions: 'pass' or 'fail'
-        - manual decisions: 'default' or 'alternate'
-        - measurement decisions: the measurement value (will be compared to threshold)
-
-        If no decision is provided for qa_result decisions, the latest QualityReport status is used.
+        Never takes a routing decision: a decision step's branch is resolved where it is
+        decided (resolve_step_decision) or from its QA result — a `decision` sent here
+        let anyone pick a MANUAL branch (batch 61, 15).
       parameters:
       - in: path
         name: id
@@ -24533,17 +24643,6 @@ paths:
         style: form
       tags:
       - api
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PartIncrementInputRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PartIncrementInputRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PartIncrementInputRequest'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -53027,6 +53126,9 @@ components:
         * `C` - C
     AcceptIncompleteRequestRequest:
       type: object
+      description: |-
+        Accept an inspection whose sample isn't finished, on a reason — a purchased lot's
+        or an outside-process return's (one contract for both actions).
       properties:
         reason:
           type: string
@@ -54846,6 +54948,12 @@ components:
         revision:
           type: string
           maxLength: 10
+        version:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        is_current_version:
+          type: boolean
         bom_type:
           $ref: '#/components/schemas/BOMTypeEnum'
         status:
@@ -59236,7 +59344,9 @@ components:
           readOnly: true
         archived:
           type: boolean
+          readOnly: true
       required:
+      - archived
       - certifiable_items
       - created_at
       - customer
@@ -72755,14 +72865,6 @@ components:
       required:
       - count
       - results
-    PartIncrementInputRequest:
-      type: object
-      properties:
-        decision:
-          type: string
-          minLength: 1
-          description: 'Decision result for branching steps: ''pass'', ''fail'', ''default'',
-            ''alternate'', or measurement value'
     PartRollbackDone:
       type: object
       properties:
@@ -74646,8 +74748,6 @@ components:
           nullable: true
         notes:
           type: string
-        archived:
-          type: boolean
     PatchedDisassemblyBOMLineRequest:
       type: object
       description: |-
@@ -92433,6 +92533,9 @@ components:
           additionalProperties: {}
           nullable: true
           readOnly: true
+        self_certified:
+          type: boolean
+          readOnly: true
         notes:
           type: string
         status:
@@ -92457,6 +92560,7 @@ components:
       - id
       - is_current
       - level_display
+      - self_certified
       - status
       - trainer_info
       - training_type

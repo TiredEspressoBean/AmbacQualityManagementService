@@ -628,7 +628,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Release a BOM for production use */
+        /** @description Release a BOM for production use; the one it supersedes goes OBSOLETE. */
         post: operations["api_BOMs_release_create"];
         delete?: never;
         options?: never;
@@ -8668,6 +8668,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/OutsideProcessShipments/{id}/accept-incomplete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Accept a return whose inspection sample isn't finished, on a reason — the purchased lot's route. A holder of accept_incomplete_sample approves their own (ACCEPTED); anyone else's waits (REQUESTED). The report keeps no verdict. */
+        post: operations["api_OutsideProcessShipments_accept_incomplete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/OutsideProcessShipments/{id}/receive_back/": {
         parameters: {
             query?: never;
@@ -8679,6 +8696,40 @@ export interface paths {
         put?: never;
         /** @description Receive the shipment back and open its return inspection. */
         post: operations["api_OutsideProcessShipments_receive_back_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/OutsideProcessShipments/{id}/record_bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record the return sample's defectives found, as a batch (attribute plans) — the purchased lot's bulk tally. */
+        post: operations["api_OutsideProcessShipments_record_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/OutsideProcessShipments/{id}/record_units/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record the return sample's readings unit by unit (variables plans) — the purchased lot's per-unit grid. */
+        post: operations["api_OutsideProcessShipments_record_units_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9743,14 +9794,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Advance part to next step.
+         * @description Force-advance a part to its next step (force_advance_part, as bulk_increment).
          *
-         *     For decision point steps, provide the decision parameter:
-         *     - qa_result decisions: 'pass' or 'fail'
-         *     - manual decisions: 'default' or 'alternate'
-         *     - measurement decisions: the measurement value (will be compared to threshold)
-         *
-         *     If no decision is provided for qa_result decisions, the latest QualityReport status is used.
+         *     Never takes a routing decision: a decision step's branch is resolved where it is
+         *     decided (resolve_step_decision) or from its QA result — a `decision` sent here
+         *     let anyone pick a MANUAL branch (batch 61, 15).
          */
         post: operations["api_Parts_increment_create"];
         delete?: never;
@@ -22371,6 +22419,10 @@ export interface components {
          * @enum {string}
          */
         AbcClassEnum: "A" | "B" | "C";
+        /**
+         * @description Accept an inspection whose sample isn't finished, on a reason — a purchased lot's
+         *     or an outside-process return's (one contract for both actions).
+         */
         AcceptIncompleteRequestRequest: {
             reason: string;
         };
@@ -23185,6 +23237,8 @@ export interface components {
             part_type: string;
             readonly part_type_name: string | null;
             revision: string;
+            version?: number;
+            is_current_version?: boolean;
             bom_type?: components["schemas"]["BOMTypeEnum"];
             status?: components["schemas"]["BOMStatusEnum"];
             readonly line_count: number;
@@ -25193,7 +25247,7 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
-            archived?: boolean;
+            readonly archived: boolean;
         };
         /**
          * @description A count of one location. Started by POST (location, blind); counted, submitted and
@@ -31951,10 +32005,6 @@ export interface components {
             count: number;
             results: components["schemas"]["PartHistoryEntry"][];
         };
-        PartIncrementInputRequest: {
-            /** @description Decision result for branching steps: 'pass', 'fail', 'default', 'alternate', or measurement value */
-            decision?: string;
-        };
         PartRollbackDone: {
             detail: string;
             success: boolean;
@@ -32871,7 +32921,6 @@ export interface components {
             /** Format: date */
             expected_delivery?: string | null;
             notes?: string;
-            archived?: boolean;
         };
         /**
          * @description Disassembly BOM line serializer.
@@ -41997,6 +42046,7 @@ export interface components {
             readonly trainer_info: {
                 [key: string]: unknown;
             } | null;
+            readonly self_certified: boolean;
             notes?: string;
             readonly status: string;
             readonly is_current: boolean;
@@ -59917,6 +59967,34 @@ export interface operations {
             };
         };
     };
+    api_OutsideProcessShipments_accept_incomplete_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Outside Process Shipment. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIncompleteRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AcceptIncompleteRequestRequest"];
+                "multipart/form-data": components["schemas"]["AcceptIncompleteRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptIncompleteResponse"];
+                };
+            };
+        };
+    };
     api_OutsideProcessShipments_receive_back_create: {
         parameters: {
             query?: never;
@@ -59930,6 +60008,62 @@ export interface operations {
         requestBody?: never;
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReports"];
+                };
+            };
+        };
+    };
+    api_OutsideProcessShipments_record_bulk_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Outside Process Shipment. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBulkRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RecordBulkRequestRequest"];
+                "multipart/form-data": components["schemas"]["RecordBulkRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReports"];
+                };
+            };
+        };
+    };
+    api_OutsideProcessShipments_record_units_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this Outside Process Shipment. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordUnitsRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RecordUnitsRequestRequest"];
+                "multipart/form-data": components["schemas"]["RecordUnitsRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -61879,13 +62013,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PartIncrementInputRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PartIncrementInputRequest"];
-                "multipart/form-data": components["schemas"]["PartIncrementInputRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

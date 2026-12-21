@@ -75,7 +75,8 @@ def open_scar_for_lot(lot, user=None, severity="MAJOR"):
     existing = open_scar_on_lot(lot)
     if existing is not None:
         return existing
-    report = lot.quality_reports.order_by("-created_at").first()
+    from Tracker.services.qms.receiving_inspection import current_report
+    report = current_report(lot)   # the live one (batch 61, 9)
     problem = (
         f"Receiving inspection issue on lot {lot.lot_number} "
         f"({lot.item_name})."

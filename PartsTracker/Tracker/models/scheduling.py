@@ -26,7 +26,7 @@ from django.db import models
 # __str__ is what history and pickers print: labels, not codes.
 from Tracker.utils.str_display import label as _label
 
-from .core import SecureModel
+from .core import SecureManager, SecureModel, SecureQuerySet, UnscopedSecureManager
 
 
 class AttentionType(models.TextChoices):
@@ -502,10 +502,45 @@ class SolverStatus(models.TextChoices):
     QUICK = 'QUICK', 'Quick plan (rule-based)'
 
 
+class ScheduleResultQuerySet(SecureQuerySet):
+    def in_force(self):
+        """The schedule in force: live, active, not a draft — newest first. A draft is a
+        what-if until committed (committing promotes it); the readers spelled this
+        three ways, two letting a draft or a deleted schedule through (batch 61, 9).
+        `.first()` on it, for a tenant, is THE active schedule."""
+        return (self.filter(archived=False, is_active=True, is_draft=False)
+                .order_by('-created_at', '-pk'))
+
+
+def _schedule_queryset(qs):
+    return ScheduleResultQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
+
+
+class ScheduleResultManager(SecureManager):
+    def get_queryset(self):
+        return _schedule_queryset(super().get_queryset())
+
+    def in_force(self):
+        return self.get_queryset().in_force()
+
+
+class UnscopedScheduleResultManager(UnscopedSecureManager):
+    def get_queryset(self):
+        return _schedule_queryset(super().get_queryset())
+
+    def in_force(self):
+        return self.get_queryset().in_force()
+
+
 class ScheduleResult(SecureModel):
     """One run of the solver over a horizon. Holds the solve metadata; the tasks
     hang off it. `is_active` marks the schedule currently in force; `is_stale`
     marks one superseded by new demand/actuals."""
+
+    # The same managers as every SecureModel, carrying `.in_force()`.
+    objects = ScheduleResultManager()
+    unscoped = UnscopedScheduleResultManager()
+    all_tenants = UnscopedScheduleResultManager()
 
     horizon_start = models.DateTimeField()
     horizon_end = models.DateTimeField()
@@ -605,6 +640,9 @@ class ScheduleResult(SecureModel):
     )
 
     class Meta:
+        # Its own managers above: SecureModel's manager names restated (test_manager_scoping).
+        base_manager_name = 'unscoped'
+        default_manager_name = 'unscoped'
         verbose_name = 'Schedule Result'
         verbose_name_plural = 'Schedule Results'
         ordering = ['-created_at']

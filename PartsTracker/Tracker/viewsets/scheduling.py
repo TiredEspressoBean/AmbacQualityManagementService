@@ -452,9 +452,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         """(start_date, end_date, start_dt, end_dt) for the hours reports, from ?start /
         ?end. The range is plant days: "today" and each day's midnight bounds are on the
         plant's clock, so a shift clocked at 7 pm in a UTC-5 plant counts today."""
-        from datetime import date, datetime, time, timedelta
-        from django.utils import timezone
-        from Tracker.services.core.clock import plant_tz, tenant_today
+        from datetime import date, timedelta
+        from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
 
         def _parse(s, default):
             if not s:
@@ -468,8 +467,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         today = tenant_today(self.tenant)
         start_d = _parse(request.query_params.get('start'), today - timedelta(days=7))
         end_d = _parse(request.query_params.get('end'), today)
-        start_dt = timezone.make_aware(datetime.combine(start_d, time.min), tz)
-        end_dt = timezone.make_aware(datetime.combine(end_d + timedelta(days=1), time.min), tz)
+        start_dt = plant_midnight(start_d, tz=tz)
+        end_dt = plant_midnight(end_d + timedelta(days=1), tz=tz)
         return start_d, end_d, start_dt, end_dt
 
     @extend_schema(
@@ -1133,7 +1132,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
     action_permissions = {
         'pin': ['change_scheduledtask'], 'move': ['change_scheduledtask'],
         'move_batch': ['change_scheduledtask'], 'pin_batch': ['change_scheduledtask'],
-        'batch_membership': ['change_parts'],
+        # A schedule edit like its siblings — not a part edit (batch 61, 13).
+        'batch_membership': ['change_scheduledtask'],
         'reassign_machine': ['change_scheduledtask'],
         'reassign_operator': ['change_scheduledtask'],
         'bulk_reassign_machine': ['change_scheduledtask'],

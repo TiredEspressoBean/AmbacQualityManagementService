@@ -222,9 +222,7 @@ def plan_work_order(
         if started != quantity:
             yield_summary = {'target_good': good_quantity, 'started': started}
         quantity = started
-    first_ps = (
-        ProcessStep.objects.filter(process=process).order_by('order').first()
-    )
+    first_ps = process.get_entry_process_step()   # the route's start (entry point first)
     if first_ps is None:
         raise ValueError("process has no steps to schedule")
 
@@ -337,7 +335,7 @@ def increase_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=
     process = work_order.process
     if process is None or process.part_type_id is None:
         raise ValueError("The work order has no process with a part type to add units of.")
-    first = ProcessStep.objects.filter(process=process).order_by('order').select_related('step').first()
+    first = process.get_entry_process_step()   # the route's start (entry point first)
     if first is None:
         raise ValueError("The process has no steps.")
     part_type = process.part_type
@@ -1355,8 +1353,7 @@ def split_work_order(
 
         from Tracker.models import ProcessStep
         from Tracker.services.mes.parts import end_open_executions, place_part_at_step
-        first_ps = (ProcessStep.objects.filter(process=target_process).order_by('order')
-                    .select_related('step').first())
+        first_ps = target_process.get_entry_process_step() if target_process else None   # the route's start
 
         # Reassign per-instance via save() rather than a bulk .update(): bulk update
         # fires no signals, so django-auditlog would record NO LogEntry for parts moving
@@ -1523,8 +1520,8 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
         # Per-instance save() so django-auditlog logs each part's return to the parent
         # (bulk .update() would bypass the signal and leave the move untraced).
         from Tracker.services.mes.parts import place_part_at_step
-        parent_first = (ProcessStep.objects.filter(process=parent_wo.process).order_by('order')
-                        .select_related('step').first())
+        parent_first = (parent_wo.process.get_entry_process_step()   # the route's start
+                        if parent_wo.process_id else None)
         for p in child_parts:
             p.work_order = parent_wo
             p.updated_at = now

@@ -346,7 +346,7 @@ def _finalize_return_execution(shipment, user):
         ex.exited_at = timezone.now()
         # Completed by who inspected the return (the traveler prints it as "inspected
         # by") — its holder, else the report's inspector — not who pressed Accept/Reject.
-        report = shipment.quality_reports.order_by("-created_at").first()
+        report = shipment.quality_reports.all().live().order_by("-created_at").first()
         who = ex.assigned_to or (report.primary_detector if report else None)
         if who is None and user is not None and user.is_authenticated:
             who = user
@@ -355,9 +355,14 @@ def _finalize_return_execution(shipment, user):
         ex.save(update_fields=["status", "exited_at", "completed_by", "updated_at"])
 
 
-def accept_return(report, user=None):
+def accept_return(report, user=None, *, incomplete_approved=False):
     """Accept a return inspection: advance the shipped parts past the OSP step and
     finalize the batch inspection execution.
+
+    A sample not finished is refused, as a purchased lot's is (ruling 2026-11-10, N14;
+    for OSP 2026-12-17): it goes the accept-incomplete approval route
+    (receiving_inspection.request_accept_incomplete), and when that is approved this
+    runs with ``incomplete_approved`` and the report keeps no verdict — never PASS.
 
     Each part goes through the advancement engine like any other completion, so its
     route, batch completion and gates all apply. This used to mark the parts
@@ -387,16 +392,19 @@ def accept_return(report, user=None):
             f"{report.report_number or 'This return inspection'} failed its sampling plan; "
             "reject the return. Its disposition can still decide to use the parts as they are.")
 
+    if report.status == "PENDING" and not incomplete_approved:
+        raise ValueError(
+            f"{report.report_number or 'This return inspection'}'s sample isn't complete. "
+            "Finish it, or give the reason to accept it as it stands — that needs approving.")
+
     held = []
     from Tracker.services.qms.quality_report import claim_inspection
+    from Tracker.services.qms.receiving_inspection import _cancel_accept_incomplete_requests
     with transaction.atomic():
         claim_inspection(report, user)
-        # The verdict first: the step's own gate reads the inspection. A sample not
-        # finished is the inspector's call to accept, as before.
-        if report.status == "PENDING":
-            report.status = "PASS"
-            report.save(update_fields=["status"])
         _finalize_return_execution(shipment, user)
+        if not incomplete_approved:
+            _cancel_accept_incomplete_requests(report)
         # Only the parts at the return inspection; one decided meanwhile is left as it is.
         back, skipped = _shipped_parts(shipment, PartsStatus.AWAITING_QA)
         held.extend(skipped)

@@ -80,9 +80,8 @@ def _released_bom(part_type):
     """
     from Tracker.models import BOM
     return (
-        BOM.objects.filter(archived=False,   # tenant-safe: .objects auto-scopes to the request tenant
-            part_type=part_type, bom_type='ASSEMBLY', status='RELEASED')
-        .order_by('-version').first()
+        BOM.objects.in_force().filter(   # tenant-safe: .objects auto-scopes to the request tenant
+            part_type=part_type).first()
     )
 
 

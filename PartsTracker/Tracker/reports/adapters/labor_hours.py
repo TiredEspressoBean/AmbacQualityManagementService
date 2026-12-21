@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from rest_framework import serializers
 
 from Tracker.reports.adapters.base import ReportAdapter
-from Tracker.services.core.clock import plant_tz, tenant_today
+from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
 
 
 class LaborHoursRow(BaseModel):
@@ -61,7 +61,6 @@ class LaborHoursAdapter(ReportAdapter):
     param_serializer_class = LaborHoursParamsSerializer
 
     def build_context(self, validated_params, user, tenant) -> LaborHoursContext:
-        from django.utils import timezone
         from Tracker.services.mes.labor_report import operator_hours
 
         start_d: datetime.date = validated_params["start"]
@@ -69,9 +68,8 @@ class LaborHoursAdapter(ReportAdapter):
         # operator_hours takes aware datetimes; cover the full end day. The days are
         # plant days, so midnight is the plant's midnight, not UTC's.
         tz = plant_tz(tenant)
-        start_dt = timezone.make_aware(datetime.datetime.combine(start_d, datetime.time.min), tz)
-        end_dt = timezone.make_aware(
-            datetime.datetime.combine(end_d + datetime.timedelta(days=1), datetime.time.min), tz)
+        start_dt = plant_midnight(start_d, tz=tz)
+        end_dt = plant_midnight(end_d + datetime.timedelta(days=1), tz=tz)
 
         rows_raw = operator_hours(tenant, start_dt, end_dt)
         rows = [LaborHoursRow(name=r["name"], on_shift_hours=r["on_shift_hours"],

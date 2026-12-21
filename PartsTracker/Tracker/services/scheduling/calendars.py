@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 
-from Tracker.services.core.clock import plant_tz
+from Tracker.services.core.clock import plant_at, plant_tz
 
 
 # --- Interval arithmetic ------------------------------------------------------
@@ -53,14 +53,8 @@ def _subtract_intervals(base: list[tuple], holes: list[tuple]) -> list[tuple]:
 
 # --- Shifts -------------------------------------------------------------------
 
-def _combine_in(tz, day, t):
-    """A wall-clock (date, time) in `tz`, as an aware datetime.
-
-    Built with the zone attached rather than via `make_aware`, so zoneinfo resolves the
-    offset for that wall time — which is what makes a 06:00 shift stay 06:00 across a
-    DST change instead of drifting an hour.
-    """
-    return datetime.combine(day, t).replace(tzinfo=tz)
+# A shift's wall-clock times in the plant's zone: clock.plant_at (zone attached, so a
+# 06:00 shift stays 06:00 across a DST change).
 
 
 def _parse_days(raw: str) -> set:
@@ -91,9 +85,9 @@ def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tupl
             active_days = _parse_days(sh.days_of_week)
             if active_days and weekday not in active_days:
                 continue
-            w_start = _combine_in(tz, day, sh.start_time)
+            w_start = plant_at(day, sh.start_time, tz=tz)
             end_day = day + timedelta(days=1) if sh.end_time <= sh.start_time else day
-            w_end = _combine_in(tz, end_day, sh.end_time)
+            w_end = plant_at(end_day, sh.end_time, tz=tz)
             w_start = max(w_start, start)
             w_end = min(w_end, end)
             if w_start < w_end:
@@ -200,10 +194,10 @@ def _overtime_intervals(o, shift, horizon, tz=None) -> list[tuple]:
     windows = []
     d = o.start_date
     while d <= o.end_date:
-        w_start = _combine_in(_tz, d, shift.start_time)
+        w_start = plant_at(d, shift.start_time, tz=_tz)
         end_day = d + timedelta(days=1) if shift.end_time <= shift.start_time else d
         w_start = max(w_start, horizon.start)
-        w_end = min(_combine_in(_tz, end_day, shift.end_time), horizon.end)
+        w_end = min(plant_at(end_day, shift.end_time, tz=_tz), horizon.end)
         if w_start < w_end:
             windows.append((w_start, w_end))
         d += timedelta(days=1)

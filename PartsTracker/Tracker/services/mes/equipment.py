@@ -29,6 +29,19 @@ from __future__ import annotations
 from django.db import transaction
 
 
+def production_link(execution):
+    """The visit's production machine link (StepExecutionEquipment, role PRODUCTION):
+    the newest recorded, if the machine changed during the visit. The start gate and
+    the FPI scope each took an arbitrary one (batch 61, 9)."""
+    from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
+    if execution is None or not execution.pk:
+        return None
+    return (StepExecutionEquipment.objects  # tenant-safe: FK-correlated to a scoped visit
+            .filter(step_execution=execution, role=EquipmentRole.PRODUCTION)
+            # A plain through table (no created_at): its auto id is the order recorded.
+            .select_related('equipment').order_by('-id').first())
+
+
 def create_new_equipment_version(equipment, *, user=None, change_description=None,
                                  **field_updates):
     """Create a new version of an Equipments row and carry its configuration.

@@ -90,15 +90,14 @@ def work_order_material_requirements(work_order) -> dict:
     # The effective production BOM is the latest RELEASED one — NOT gated on
     # is_current_version, since an open DRAFT revision makes the released row
     # non-current while it's still what the floor builds to.
-    bom = (BOM.objects.filter(archived=False, part_type_id=pt_id, bom_type='ASSEMBLY',
-           status='RELEASED').order_by('-version').first())
+    bom = BOM.objects.in_force().filter(part_type_id=pt_id).first()
     if bom is None:
         return {'rows': []}
 
     # For "when to order" on short BUY lines: need-by = the live schedule's start of the
     # consuming step (else WO start, else horizon), order-by = need-by − purchase lead time.
     tenant = work_order.tenant
-    h_date = get_schedule_horizon(tenant).start.date()
+    h_date = get_schedule_horizon(tenant).start_day   # the plant's day, not UTC's
     sched = _active_schedule_starts(tenant)
     wo_need = sched.get((work_order.id, None)) or work_order.expected_start or h_date
 
@@ -239,8 +238,7 @@ def _active_schedule_starts(tenant):
     """{(work_order_id, step_id): earliest scheduled start date} on the live schedule."""
     from Tracker.models import ScheduledTask, ScheduleResult
 
-    active = (ScheduleResult.objects.filter(archived=False, tenant=tenant, is_active=True, is_draft=False)
-              .order_by('-created_at').first())
+    active = ScheduleResult.objects.in_force().filter(tenant=tenant).first()
     if active is None:
         return {}
     from Tracker.services.core.clock import plant_tz
@@ -267,7 +265,7 @@ def sourcing_requirements(tenant) -> dict:
     from Tracker.services.scheduling.data import get_schedule_horizon
 
     horizon = get_schedule_horizon(tenant)
-    h_date = horizon.start.date()
+    h_date = horizon.start_day   # the plant's day, not UTC's
     sched = _active_schedule_starts(tenant)
 
     def order_by(need_by, lead_days):
@@ -319,8 +317,7 @@ def sourcing_requirements(tenant) -> dict:
         if pt_id not in bom_cache:
             # Latest RELEASED — not is_current_version (an open draft revision must not
             # hide the in-force production BOM). See work_order_material_requirements.
-            bom = (BOM.objects.filter(archived=False, part_type_id=pt_id, bom_type='ASSEMBLY',
-                   status='RELEASED').order_by('-version').first())
+            bom = BOM.objects.in_force().filter(part_type_id=pt_id).first()
             bom_cache[pt_id] = list(
                 BOMLine.objects.filter(archived=False, bom=bom)  # tenant-safe: `bom` is tenant-scoped; its lines share its tenant
                 .select_related('material', 'component_type')

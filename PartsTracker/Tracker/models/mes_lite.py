@@ -121,6 +121,7 @@ class PartsStatus(models.TextChoices):
 # (Steps.terminal_status); short-close counts a banked unit as delivered (2026-12-09).
 from Tracker.models import part_status_meaning as status_meaning  # noqa: E402
 from Tracker.models import order_status_meaning  # noqa: E402
+from Tracker.services.core.clock import plant_year  # noqa: E402
 
 PROGRESS_DONE_STATUSES = tuple(sorted(status_meaning.PROGRESS_DONE))
 
@@ -494,9 +495,18 @@ class Processes(SecureModel):
             process_memberships__process=self
         ).order_by('process_memberships__order')
 
+    def get_entry_process_step(self):
+        """Where a unit enters this route: its authored entry point, else its first step
+        by order. The one rule — make-up units, a new work order's units, a teardown,
+        the reman route and the labour estimate each had their own (one ignored the
+        entry point, one had no fallback; batch 61, 9)."""
+        rows = self.process_steps.select_related('step')
+        return (rows.filter(is_entry_point=True).order_by('order').first()
+                or rows.order_by('order').first())
+
     def get_entry_step(self):
-        """Get the entry point step for this process."""
-        ps = self.process_steps.filter(is_entry_point=True).first()
+        """The step a unit enters this route at (`get_entry_process_step`), or None."""
+        ps = self.get_entry_process_step()
         return ps.step if ps else None
 
     def get_step_edges_from(self, step):
@@ -2048,7 +2058,7 @@ class OutsideProcessShipment(SecureModel, VoidableModel):
         """Auto-generate shipment number: OSP-YYYY-######."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='shipment_number',
@@ -2123,7 +2133,7 @@ class CustomerShipment(SecureModel, VoidableModel):
         """Auto-generate shipment number: SHP-YYYY-######."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='shipment_number',
@@ -2235,7 +2245,7 @@ class CustomerReturn(SecureModel):
         """Auto-generate return number: RMA-YYYY-####."""
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
         return generate_next_sequence(
             queryset=cls.objects,
             number_field='return_number',
@@ -2530,7 +2540,7 @@ class Orders(SecureModel):
         from django.utils import timezone
         from Tracker.utils.sequences import generate_next_sequence
 
-        year = timezone.now().year
+        year = plant_year(tenant)   # the plant's year, not UTC's (batch 61, 6)
         prefix = f"ORD-{year}-"
         return generate_next_sequence(
             queryset=cls.objects,
@@ -2800,7 +2810,7 @@ class Orders(SecureModel):
         Returns list of (step, order) tuples, or empty list if no edges defined.
         """
         # Get entry step
-        entry_ps = process.process_steps.filter(is_entry_point=True).select_related('step').first()
+        entry_ps = process.get_entry_process_step()   # entry point, else first by order
         if not entry_ps:
             return []
 
@@ -3527,7 +3537,10 @@ class WorkOrder(SecureModel):
         for fmt in date_formats:
             try:
                 dt = datetime.strptime(str(date_string).strip(), fmt)
-                today = datetime.today()
+                # The plant's today (the import's tenant): the server's turned the year
+                # over at 19:00 on Dec 31 in New York (batch 61, 6).
+                from Tracker.services.core.clock import tenant_today
+                today = tenant_today()
                 year = today.year
 
                 # For formats without year, assume next year if date has passed
@@ -4303,10 +4316,8 @@ class Parts(SecureModel):
             # Check if we're at the first step
             first_step = None
             if self.part_type and self.work_order and self.work_order.process:
-                # Get first step via ProcessStep ordering
-                first_process_step = ProcessStep.objects.filter(
-                    process=self.work_order.process
-                ).order_by('order').first()
+                # The route's start: entry point, else first by order (the one rule)
+                first_process_step = self.work_order.process.get_entry_process_step()
                 if first_process_step:
                     first_step = first_process_step.step
 

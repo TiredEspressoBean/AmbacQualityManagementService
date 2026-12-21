@@ -61,9 +61,8 @@ def late_deliveries(tenant, today=None) -> list[dict]:
     # Latest RELEASED production BOM per part type — the in-force one, as the
     # requirements report reads it (an open draft revision must not hide it).
     latest_bom: dict = {}
-    for bom_id, pt_id in (BOM.objects.filter(  # tenant-safe: explicit tenant filter
-            tenant=tenant, archived=False, status="RELEASED", bom_type="ASSEMBLY")
-            .order_by("part_type_id", "-version").values_list("id", "part_type_id")):
+    for bom_id, pt_id in (BOM.objects.in_force().filter(tenant=tenant)  # tenant-safe: explicit tenant filter
+            .order_by("part_type_id", "-version", "-created_at").values_list("id", "part_type_id")):
         latest_bom.setdefault(pt_id, bom_id)
 
     needed_by: dict = {}   # item key -> set of assembly part-type ids that call for it

@@ -77,7 +77,7 @@ import {
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/generated";
 import { type CapturedMeasurement } from "@/components/dwi/ReceivingAcceptanceStage";
-import { useSamplePlan } from "@/hooks/useReceivingMutations";
+import { useOspSamplePlan, useSamplePlan } from "@/hooks/useReceivingMutations";
 import {
     resolveCompletion,
     advanceToNextQueuedPart,
@@ -232,10 +232,14 @@ export function OperatorSubstepRuntimePage() {
     // readings, so the operator walks the substeps once per sampled unit and
     // each pass stamps its sample_number. Attribute plans stay single-pass
     // (aggregate defectives count on the acceptance stage).
+    // An outside-process return is sampled the same way (user decision 2026-12-21).
     const isReceiving = Boolean(search.material_lot);
-    const { data: recvPlan } = useSamplePlan(isReceiving ? search.material_lot : undefined);
+    const isOspReturn = Boolean(search.osp_shipment);
+    const { data: lotPlan } = useSamplePlan(isReceiving ? search.material_lot : undefined);
+    const { data: ospPlan } = useOspSamplePlan(isOspReturn ? search.osp_shipment : undefined);
+    const recvPlan = isReceiving ? lotPlan : ospPlan;
     const unitCount = recvPlan?.sample_size ?? 1;
-    const isUnitMode = isReceiving && recvPlan?.k != null && unitCount > 1;
+    const isUnitMode = (isReceiving || isOspReturn) && recvPlan?.k != null && unitCount > 1;
     const currentUnit = Math.max(1, Number(search.unit ?? 1));
 
     // Fresh capture state per unit — clear when the unit index changes.
@@ -594,7 +598,7 @@ export function OperatorSubstepRuntimePage() {
                     <div className="shrink-0 border-b bg-muted/30 px-6 py-2 text-sm">
                         <span className="font-medium">Sampled unit {currentUnit} of {unitCount}</span>
                         <span className="ml-2 text-muted-foreground">
-                            Record this unit's reading, then continue to the next — the lot verdict is computed from all {unitCount}.
+                            Record this unit's reading, then continue to the next — the verdict is computed from all {unitCount}.
                         </span>
                     </div>
                 )}

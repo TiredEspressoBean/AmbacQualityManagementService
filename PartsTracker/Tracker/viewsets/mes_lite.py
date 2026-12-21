@@ -19,6 +19,9 @@ from Tracker.models import part_status_meaning as status_meaning
 from Tracker.serializers.fields import TenantScopedPrimaryKeyRelatedField
 from Tracker.serializers.locations import MovePartsRequestSerializer, MovePartsResultSerializer
 from Tracker.serializers.reman import core_scrap_fields, core_scrap_input
+from Tracker.serializers.mes_standard import (
+    AcceptIncompleteRequestSerializer, AcceptIncompleteResponseSerializer,
+)
 
 from Tracker.filters import PartFilter, OrderFilter
 from Tracker.models import (
@@ -49,6 +52,7 @@ from Tracker.serializers.mes_lite import (
 from Tracker.serializers.qms import (
     StepSamplingRulesUpdateSerializer, StepWithResolvedRulesSerializer,
     QualityReportsSerializer, SamplePlanResponseSerializer,
+    RecordBulkRequestSerializer, RecordUnitsRequestSerializer,
 )
 from Tracker.services.mes import outside_process
 from Tracker.services.mes.lifecycle import override_summary
@@ -316,8 +320,10 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         'hold': ['change_parts'],
         'release': ['clear_workorder_hold'],
         'correct_status': ['correct_part_status'],
-        # Force advance: a lead's, gated like any advance (ruling 2026-11-30).
+        # Force advance: a lead's, gated like any advance (ruling 2026-11-30). The
+        # single-part increment is the same move (batch 61, 15).
         'bulk_increment': ['force_advance_part'],
+        'increment': ['force_advance_part'],
     }
 
     @extend_schema(request=None, responses={200: dict},
@@ -395,38 +401,20 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             'error_reports', 'work_order__process__process_steps',
         )
 
-    @extend_schema(
-        request=inline_serializer(
-            name="PartIncrementInput",
-            fields={
-                "decision": serializers.CharField(
-                    required=False,
-                    help_text="Decision result for branching steps: 'pass', 'fail', 'default', 'alternate', or measurement value"
-                )
-            }
-        ),
-        responses={200: dict}
-    )
+    @extend_schema(request=None, responses={200: dict})
     @action(detail=True, methods=["post"])
     def increment(self, request, pk=None):
         """
-        Advance part to next step.
+        Force-advance a part to its next step (force_advance_part, as bulk_increment).
 
-        For decision point steps, provide the decision parameter:
-        - qa_result decisions: 'pass' or 'fail'
-        - manual decisions: 'default' or 'alternate'
-        - measurement decisions: the measurement value (will be compared to threshold)
-
-        If no decision is provided for qa_result decisions, the latest QualityReport status is used.
+        Never takes a routing decision: a decision step's branch is resolved where it is
+        decided (resolve_step_decision) or from its QA result — a `decision` sent here
+        let anyone pick a MANUAL branch (batch 61, 15).
         """
         part = self.get_object()
-        decision_result = request.data.get('decision')
 
         try:
-            result = part.increment_step(
-                operator=request.user,
-                decision_result=decision_result
-            )
+            result = part.increment_step(operator=request.user)
             return Response({
                 "detail": f"Step {result}.",
                 "result": result,
@@ -1825,7 +1813,11 @@ class OrdersViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataEx
 
     # Taking parts off an order changes the order — it fell back to the POST default,
     # add_orders, which made it a creation right.
-    action_permissions = {'bulk_remove_parts': ['change_orders']}
+    action_permissions = {
+        'bulk_remove_parts': ['change_orders'],
+        # Advances every part at a step: a force advance, as Parts bulk_increment (batch 61, 15).
+        'increment_parts_step': ['force_advance_part'],
+    }
     crud_exempt_actions = {'bulk_remove_parts'}
 
     def get_queryset(self):
@@ -4019,8 +4011,12 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         from Tracker.models import User
         from Tracker.services.mes.lifecycle import NotQualified, reassign_execution
 
+        from Tracker.services.core.tenant_membership import tenant_user_q
         execution = self.get_object()
-        to = User.objects.filter(pk=request.data.get('to'), tenant=self.tenant, is_active=True).first()
+        # A member of this tenant (not only by home tenant: 57b); reassign_execution
+        # checks they do floor work here.
+        to = User.objects.filter(tenant_user_q(self.tenant), pk=request.data.get('to'),
+                                 is_active=True).first()
         if to is None:
             return Response({'detail': "Pick who takes the step."}, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -4641,14 +4637,13 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
 
         # 30-day FPY trend (one point per day; null fpy on days with no data).
         # Plant days: bounded and bucketed on the plant's clock, not UTC's.
-        from datetime import datetime as _dt, time as _time
-        from Tracker.services.core.clock import plant_tz, tenant_today
+        from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
         tz = plant_tz(self.tenant)
         end_date = tenant_today(self.tenant)
         start_date = end_date - timedelta(days=29)
         daily = reports.filter(
-            created_at__gte=_dt.combine(start_date, _time.min, tzinfo=tz),
-            created_at__lt=_dt.combine(end_date + timedelta(days=1), _time.min, tzinfo=tz),
+            created_at__gte=plant_midnight(start_date, tz=tz),
+            created_at__lt=plant_midnight(end_date + timedelta(days=1), tz=tz),
         ).annotate(date=TruncDate('created_at', tzinfo=tz)).values('date').annotate(
             t=Count('id'), p=Count('id', filter=Q(status='PASS')),
         )
@@ -5027,20 +5022,28 @@ class OutsideProcessShipmentViewSet(TenantScopedMixin, DataExportMixin, viewsets
     action_permissions = {
         'send_out': ['add_outsideprocessshipment'],
         'receive_back': ['change_outsideprocessshipment'],
-        'accept': ['change_outsideprocessshipment'],
-        'reject': ['change_outsideprocessshipment'],
+        # A return's accept / reject is a receiving inspection decision: the inspector's
+        # permission, as for a purchased lot (ruling 2026-12-17).
+        'accept': ['change_outsideprocessshipment', 'inspect_materiallot'],
+        'reject': ['change_outsideprocessshipment', 'inspect_materiallot'],
+        'accept_incomplete': ['change_outsideprocessshipment', 'inspect_materiallot'],
+        # Finishing the return's sample with the lot's tools (user decision 2026-12-21).
+        'record_bulk': ['change_outsideprocessshipment', 'inspect_materiallot'],
+        'record_units': ['change_outsideprocessshipment', 'inspect_materiallot'],
     }
     # receive_back/accept/reject mutate an existing shipment → gated solely by
     # change_ (above), not the POST→add CRUD default. send_out genuinely creates,
     # so it stays non-exempt (add_ is correct there).
-    crud_exempt_actions = {'receive_back', 'accept', 'reject'}
+    crud_exempt_actions = {'receive_back', 'accept', 'reject', 'accept_incomplete',
+                           'record_bulk', 'record_units'}
 
     def _qr_response(self, report, status_code=status.HTTP_200_OK):
         return Response(QualityReportsSerializer(report, context={'request': self.request}).data,
                         status=status_code)
 
     def _return_report(self, shipment):
-        return shipment.quality_reports.order_by('-created_at').first()
+        # The live one: a superseded or archived report isn't the inspection to decide.
+        return shipment.quality_reports.all().live().order_by('-created_at').first()
 
     @extend_schema(
         request=inline_serializer(name="SendPartsOutRequest", fields={
@@ -5157,3 +5160,68 @@ class OutsideProcessShipmentViewSet(TenantScopedMixin, DataExportMixin, viewsets
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return self._qr_response(report)
+
+    @extend_schema(request=RecordBulkRequestSerializer, responses={200: QualityReportsSerializer},
+                   description="Record the return sample's defectives found, as a batch "
+                               "(attribute plans) — the purchased lot's bulk tally.")
+    @action(detail=True, methods=['post'], url_path='record_bulk')
+    def record_bulk(self, request, pk=None):
+        from Tracker.services.qms import receiving_inspection
+        shipment = self.get_object()
+        report = self._return_report(shipment)
+        if report is None:
+            return Response({'detail': 'No return inspection for this shipment.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        ser = RecordBulkRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            report = receiving_inspection.record_bulk(
+                report, ser.validated_data['defectives_found'], request.user)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return self._qr_response(report)
+
+    @extend_schema(request=RecordUnitsRequestSerializer, responses={200: QualityReportsSerializer},
+                   description="Record the return sample's readings unit by unit (variables "
+                               "plans) — the purchased lot's per-unit grid.")
+    @action(detail=True, methods=['post'], url_path='record_units')
+    def record_units(self, request, pk=None):
+        from Tracker.services.qms import receiving_inspection
+        shipment = self.get_object()
+        report = self._return_report(shipment)
+        if report is None:
+            return Response({'detail': 'No return inspection for this shipment.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        ser = RecordUnitsRequestSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            report = receiving_inspection.record_sample_units(
+                report, ser.validated_data['units'], request.user)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return self._qr_response(report)
+
+    @extend_schema(
+        # The purchased lot's request and response (MaterialLotViewSet.accept_incomplete):
+        # one contract, one set of schema components.
+        request=AcceptIncompleteRequestSerializer,
+        responses={200: AcceptIncompleteResponseSerializer},
+        description="Accept a return whose inspection sample isn't finished, on a reason — "
+                    "the purchased lot's route. A holder of accept_incomplete_sample "
+                    "approves their own (ACCEPTED); anyone else's waits (REQUESTED). The "
+                    "report keeps no verdict.",
+    )
+    @action(detail=True, methods=['post'], url_path='accept-incomplete')
+    def accept_incomplete(self, request, pk=None):
+        from Tracker.services.qms import receiving_inspection
+        shipment = self.get_object()
+        report = self._return_report(shipment)
+        if report is None:
+            return Response({'detail': 'No return inspection for this shipment.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            outcome, approval = receiving_inspection.request_accept_incomplete(
+                report, request.user, request.data.get('reason', ''))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'outcome': outcome, 'approval_number': approval.approval_number})

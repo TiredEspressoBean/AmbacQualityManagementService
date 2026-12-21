@@ -64,7 +64,7 @@ def create_makeup_parts(work_order, user=None) -> dict:
     part_type = process.part_type if process else None
     if part_type is None:
         raise ValueError("work order has no process/part type to make up against")
-    first_ps = ProcessStep.objects.filter(process=process).order_by('order').first()
+    first_ps = process.get_entry_process_step()   # the route's start (entry point first)
     if first_ps is None:
         raise ValueError("process has no steps")
 
