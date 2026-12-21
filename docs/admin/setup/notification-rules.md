@@ -87,7 +87,7 @@ A tenant is seeded in two passes when it is created.
 | Step failure | QA Manager and QA Inspector |
 | CAPA assigned or reassigned | The assignee |
 | CAPA ready for effectiveness verification | QA Manager |
-| Work order overdue | Production Manager |
+| Work order overdue — from the day after its expected completion date, on the plant's clock | Production Manager |
 | Work order held too long | Production Manager |
 | Training expiring soon | QA Manager, Production Manager, and the operator |
 | Training expired | QA Manager, Production Manager, and the operator |
