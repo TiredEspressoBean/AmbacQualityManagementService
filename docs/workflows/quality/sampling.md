@@ -331,6 +331,11 @@ result is not in the log; it is on the part's inspection record.
 | `add_samplingruleset` / `change_samplingruleset` | Author the sets and their plan parameters | **QA Manager, QA Inspector, Tenant Admin** |
 | `delete_samplingrule` / `delete_samplingruleset` | Remove one | **Tenant Admin, QA Manager** |
 
+A step's own sampling settings, **Sampling required** and its minimum
+sampling rate, take `change_samplingruleset` too, wherever they're changed:
+on the sampling rules screen, in the process editor, or in a step edit. Other
+step edits don't need it.
+
 *Held by* is the groups that hold it when an organisation is created. Group permissions can be changed, so check your own in [Roles & Groups](../../admin/users/roles.md).
 
 !!! note "This is a quality decision, not an administrative one"

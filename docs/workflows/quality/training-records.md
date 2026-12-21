@@ -23,6 +23,13 @@ signed off is still refused the work until their record exists.
 | **Trainer** | Whoever conducted and assessed it |
 | **Notes** | What was assessed and how, if your procedure asks for it |
 
+!!! note "Recording your own training"
+    You may record your own training, either as the trainee or by naming
+    yourself as the trainer. A new system needs this, because nobody is there
+    yet to sign off the first trainer. Such a record is marked
+    **Self-certified** on screen and on the printed training record, so an
+    auditor can see it. The mark stays once it is set.
+
 ### Competency levels
 
 | Level | Means |

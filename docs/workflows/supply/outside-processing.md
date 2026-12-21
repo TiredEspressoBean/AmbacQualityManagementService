@@ -62,7 +62,17 @@ When a shipment comes back, use **Receive back** on its row under **At vendor**
 The inspection itself is the same one purchased material gets, and if you
 leave it, it waits for you in **Supply** > **Incoming inspection** — both kinds
 of arrival share one queue and one inspection runtime. See
-[Supply](overview.md#incoming-inspection).
+[Supply](overview.md#incoming-inspection). As with a purchased lot:
+
+- An attribute plan asks for **Defectives found in the sample of N**. A
+  variables plan steps through the sample with **Record unit i of N → next
+  unit**, and the verdict is computed from all N readings.
+- **Accept return** and **Reject** need the receiving-inspection permission.
+- **Accept return** is refused while the sample isn't finished. Either finish
+  it, or give a reason (at least 10 characters) and press **Accept
+  unfinished**. That needs approval: if you hold the authority yourself, the
+  parts advance straight away; otherwise it is sent for approval and the return
+  waits until it is decided.
 
 !!! note "Send-out is not an operator's job"
     It belongs to whoever ships — shipping, materials or a lead — which is why
