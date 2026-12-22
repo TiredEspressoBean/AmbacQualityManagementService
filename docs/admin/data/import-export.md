@@ -125,8 +125,19 @@ Sheet: PartTypes
 Columns with constrained values have dropdown lists:
 
 - **Foreign Key fields**: Select from reference sheet values
-- **Status fields**: Select from valid statuses (e.g., PENDING, IN_PROGRESS, COMPLETE)
+- **Status fields**: Select from the statuses that import can set. The code
+  (`IN_PROGRESS`) or the label as shown on screen (*In progress*) both work. A
+  value that is neither is refused, never quietly set to a default.
 - **Boolean fields**: Select True or False
+- **Whole-number fields**: refuse a fraction (*'2.5' isn't a whole number.*)
+  rather than round it
+
+#### File encoding
+
+Save CSV files as **CSV UTF-8 (Comma delimited)** from Excel. A plain *CSV
+(Comma delimited)* file also reads correctly, including Ø, ½, ° and µ. A file
+whose text can't be read cleanly is refused, with *This file's text encoding
+couldn't be read cleanly*, and nothing is imported.
 
 #### Linked records: an ID and a name
 
