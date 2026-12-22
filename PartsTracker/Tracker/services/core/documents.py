@@ -508,9 +508,10 @@ def embed_document_inline(document) -> bool:
     if not settings.AI_EMBED_ENABLED:
         return False
 
-    if not document.file or not os.path.exists(document.file.path):
+    # Through the storage, not a local path: on S3 a stored file has none.
+    if not document.file or not document.file.storage.exists(document.file.name):
         return False
-    if os.path.getsize(document.file.path) > settings.AI_EMBED_MAX_FILE_BYTES:
+    if document.file.size > settings.AI_EMBED_MAX_FILE_BYTES:
         return False
 
     text = document._extract_text_from_file()

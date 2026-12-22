@@ -31,62 +31,48 @@ DATE_FORMATS = [
 ]
 
 
+# What a shop's files are: UTF-8 (with or without Excel's BOM), else Excel's "CSV (Comma
+# delimited)" on Windows — Windows-1252. Both are tried strictly, in that order, before
+# any guess: a detector's guess (cp1250, cp1006, big5…) decodes Ø, ½, ° and µ without
+# error into other characters, and a name-matched import then creates duplicates.
+_KNOWN_ENCODINGS = ("utf-8-sig", "windows-1252")
+
+
 def detect_encoding(file_bytes: bytes) -> str:
-    """
-    Detect the encoding of a byte string using charset_normalizer.
-
-    Args:
-        file_bytes: Raw bytes from file
-
-    Returns:
-        Detected encoding string (defaults to 'utf-8' if detection fails)
-    """
-    result = from_bytes(file_bytes).best()
-    if result is None:
-        return "utf-8"
-
-    encoding = result.encoding
-
-    # Handle common mis-detections
-    if encoding.lower() in ("ascii", "iso-8859-1", "windows-1252"):
-        # Try UTF-8 first for these
+    """The encoding `file_bytes` decode in cleanly: UTF-8, else Windows-1252, else
+    charset_normalizer's guess. Raises ValueError when nothing decodes them cleanly."""
+    for enc in _KNOWN_ENCODINGS:
         try:
-            file_bytes.decode("utf-8")
-            return "utf-8"
+            file_bytes.decode(enc)
         except UnicodeDecodeError:
+            continue
+        # utf-8-sig reads a file with or without Excel's BOM; named for what it is.
+        if enc == "utf-8-sig" and not file_bytes.startswith(b"\xef\xbb\xbf"):
+            return "utf-8"
+        return enc
+    result = from_bytes(file_bytes).best()
+    if result is not None:
+        try:
+            file_bytes.decode(result.encoding)
+            return result.encoding
+        except (UnicodeDecodeError, LookupError):
             pass
-
-    return encoding
+    raise ValueError(
+        "This file's text encoding couldn't be read cleanly. Save it as "
+        "\"CSV UTF-8 (Comma delimited)\" from Excel and upload it again.")
 
 
 def decode_file_content(file_bytes: bytes, encoding: Optional[str] = None) -> str:
-    """
-    Decode file bytes to string with fallback encodings.
-
-    Args:
-        file_bytes: Raw bytes from file
-        encoding: Optional explicit encoding to use
-
-    Returns:
-        Decoded string content
-
-    Raises:
-        UnicodeDecodeError: If all decode attempts fail
-    """
-    if encoding:
-        encodings_to_try = [encoding, "utf-8", "windows-1252", "latin-1"]
-    else:
-        detected = detect_encoding(file_bytes)
-        encodings_to_try = [detected, "utf-8", "windows-1252", "latin-1"]
-
-    for enc in encodings_to_try:
-        try:
-            return file_bytes.decode(enc)
-        except (UnicodeDecodeError, LookupError):
-            continue
-
-    # Last resort: decode with errors='replace'
-    return file_bytes.decode("utf-8", errors="replace")
+    """The file's text, decoded strictly (detect_encoding) — never with characters
+    replaced or guessed. `encoding`, when given, must decode it. Raises ValueError when
+    it can't be read cleanly."""
+    enc = encoding or detect_encoding(file_bytes)
+    try:
+        return file_bytes.decode(enc)
+    except (UnicodeDecodeError, LookupError):
+        raise ValueError(
+            f"This file isn't valid {enc} text. Save it as \"CSV UTF-8 (Comma delimited)\" "
+            "from Excel and upload it again.")
 
 
 def normalize_header(header: str) -> str:
@@ -185,9 +171,11 @@ def remap_row(row: Dict[str, Any], field_mapping: Dict[str, str]) -> Dict[str, A
         except (TypeError, ValueError):
             pass  # a list-like value; not a blank cell
 
-        # Trim string values
+        # Trim string values, and take off the formula guard an export put on
+        # (spreadsheet_safety.csv_unguard) — the one place every import reads a cell.
         if isinstance(value, str):
-            value = value.strip()
+            from Tracker.services.spreadsheet_safety import csv_unguard
+            value = csv_unguard(value.strip())
             # Convert empty strings to None
             if not value:
                 value = None
@@ -472,35 +460,37 @@ def parse_boolean(value: Any) -> Optional[bool]:
 
 
 def parse_integer(value: Any) -> Optional[int]:
-    """
-    Parse an integer value.
-
-    Args:
-        value: Numeric value or string
-
-    Returns:
-        Integer or None
-    """
-    if value is None or value == "":
+    """A whole number from a cell, or None — for a blank, and for anything that isn't a
+    whole number: "2.0" (a spreadsheet's float) is 2, "2.5" is not, and is never cut to
+    2. The one parser for whole-number columns; callers refuse a None they needed."""
+    if value is None or value == "" or isinstance(value, bool):
         return None
-
     if isinstance(value, int):
         return value
-
-    if isinstance(value, float):
-        return int(value)
-
     if isinstance(value, str):
         value = value.strip()
         if not value:
             return None
-        try:
-            # Handle floats represented as strings
-            return int(float(value))
-        except ValueError:
-            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if number.is_integer() else None
 
-    return None
+
+def parse_choice(value: Any, choices, what: str) -> str:
+    """The code of a choice field from what a sheet says: the code itself, or its label
+    ("In progress" → IN_PROGRESS), any case, spaces or underscores. Raises ValueError
+    naming the labels for anything else — never a quiet default. The one parser for
+    choice columns."""
+    def key(s):
+        return " ".join(str(s).replace("_", " ").split()).lower()
+    text = key(value)
+    for code, label in choices:
+        if text in (key(code), key(label)):
+            return code
+    raise ValueError(f"'{value}' isn't a {what} — use one of: "
+                     f"{', '.join(str(label) for _, label in choices)}.")
 
 
 def parse_decimal(value: Any) -> Optional[float]:

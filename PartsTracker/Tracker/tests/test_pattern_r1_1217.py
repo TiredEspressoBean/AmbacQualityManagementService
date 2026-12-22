@@ -226,10 +226,11 @@ class PlausibleTests(_AtAStep):
             split_material_lot(self._lot("L-57-9S"), Decimal(10))
 
     def test_the_import_template_offers_what_the_import_takes(self):
+        # The live Parts template: the model's columns, with the importer's choices.
+        from Tracker.serializers.csv_import import PartsCSVImportSerializer
         from Tracker.services.mes.part_status import IMPORTABLE_STATUSES
-        from Tracker.services.template_generator import get_parts_template
-        field = next(f for f in get_parts_template().fields if f.name == "part_status")
-        self.assertEqual(set(field.choices), set(IMPORTABLE_STATUSES))
+        wanted = PartsCSVImportSerializer.Meta.import_column_choices['part_status']
+        self.assertEqual(set(wanted()), set(IMPORTABLE_STATUSES))
 
     def test_the_order_book_counts_installed_units_as_done(self):
         from Tracker.services.mes.order_book import DONE_STATUSES, IN_WORK_STATUSES

@@ -630,47 +630,6 @@ def _importable_part_statuses() -> list[str]:
     return [s for s in PartsStatus.values if s in IMPORTABLE_STATUSES]   # in the enum's order
 
 
-def get_parts_template(part_types_model=None, orders_model=None) -> TemplateGenerator:
-    """Get template generator for Parts import."""
-    from Tracker.models import PartTypes, Orders
-
-    return TemplateGenerator(
-        model_name="Parts",
-        description="Import individual parts. Use part_type name or ERP_id to link to part types.",
-        fields=[
-            TemplateField(
-                "ERP_id",
-                description="Part ID (auto-generated if blank)",
-                example="PRT-00001"
-            ),
-            TemplateField(
-                "part_type", required=True,
-                description="Part type name or ERP_id",
-                example="Widget Assembly",
-                fk_model=PartTypes,
-                fk_display_field="name",
-                fk_value_field="name"
-            ),
-            TemplateField(
-                "order",
-                description="Order name or ID",
-                example="ORD-2024-0001",
-                fk_model=Orders,
-                fk_display_field="name",
-                fk_value_field="name"
-            ),
-            TemplateField(
-                "part_status",
-                description="Current status",
-                example="PENDING",
-                # What the import takes (part_status.IMPORTABLE_STATUSES): it offered
-                # statuses the import refuses (pattern search 12/17).
-                choices=_importable_part_statuses()
-            ),
-        ]
-    )
-
-
 def get_orders_template() -> TemplateGenerator:
     """Get template generator for Orders import."""
     from Tracker.models import Companies

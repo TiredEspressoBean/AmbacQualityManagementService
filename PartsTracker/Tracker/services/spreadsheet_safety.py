@@ -29,6 +29,41 @@ def csv_safe(value):
     return value
 
 
+def csv_unguard(value):
+    """csv_safe undone, for an import: the one leading apostrophe it adds — before text
+    that would start a formula — comes off, so an exported file loads back unchanged
+    (`'-40 SEAL` is `-40 SEAL`). Any other apostrophe is the user's and stays."""
+    if isinstance(value, str) and value.startswith("'"):
+        rest = value[1:]
+        if rest.startswith(_FORMULA_START) and not _PLAIN_NUMBER.match(rest):
+            return rest
+    return value
+
+
+def xlsx_bytes(df, sheet_name: str) -> bytes:
+    """A pandas DataFrame as an .xlsx file, every data cell written by write_cell — the
+    xlsx rule (text forced where it would start a formula), not csv_safe's apostrophe,
+    which a spreadsheet shows literally in an xlsx."""
+    import io
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_name[:31]
+    for c, name in enumerate(df.columns, start=1):
+        write_cell(ws, 1, c, name)
+    import pandas as pd
+    for r, row in enumerate(df.itertuples(index=False), start=2):
+        for c, value in enumerate(row, start=1):
+            try:
+                blank = pd.isna(value)
+            except (TypeError, ValueError):
+                blank = False
+            write_cell(ws, r, c, None if blank is True else value)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def write_cell(ws, row: int, column: int, value):
     """`ws.cell(row, column, value)` that never turns DATA into a formula.
 

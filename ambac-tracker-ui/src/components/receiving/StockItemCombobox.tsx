@@ -29,10 +29,11 @@ export function stockItemFields(value: string | null | undefined): { material?: 
     return item.kind === "material" ? { material: item.id } : { material_type: item.id };
 }
 
-/** Options and a name → value lookup, for pasting a spreadsheet of item names. */
+/** Options and a name → value lookup, for pasting a spreadsheet of item names. Part
+ *  types we buy only (can_buy): a made part is a unit, not stock — the import's rule. */
 export function useStockItems() {
     const materials = useMaterialOptions();
-    const partTypes = useRetrievePartTypes({ limit: 500 });
+    const partTypes = useRetrievePartTypes({ limit: 500, can_buy: true });
     return useMemo(() => {
         const mats = materials.data?.results ?? [];
         const parts = partTypes.data?.results ?? [];

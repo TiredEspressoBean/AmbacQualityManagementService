@@ -144,8 +144,14 @@ def _apply(tenant, fields: dict, user=None) -> str:
     from Tracker.services.life_tracking.shelf_life import attach_shelf_life
 
     needs_inspection = fields.pop("needs_inspection", False)
-    existing = MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, lot_number__iexact=fields["lot_number"]).first()
+    # The live lot (a deleted one isn't stock); a deleted lot keeps its number, so it's
+    # named rather than silently "updated" out of sight.
+    same_number = MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, lot_number__iexact=fields["lot_number"])
+    existing = same_number.filter(archived=False).first()
+    if existing is None and same_number.filter(archived=True).exists():
+        raise ValueError(f"Lot number '{fields['lot_number']}' belongs to a deleted lot — "
+                         "restore it on its page, or give this lot another number")
     if fields.get("received_date") is None:
         if existing is None:
             from Tracker.services.core.clock import tenant_today
@@ -183,14 +189,16 @@ def _apply(tenant, fields: dict, user=None) -> str:
     # record now.
     untouched = (existing.status == "ACCEPTED" and not existing.erp_po_number
                  and existing.quantity_remaining == existing.quantity)
+    changes = {k: v for k, v in fields.items()
+               if k != "lot_number" and getattr(existing, k) != v}
+    if not changes:
+        # The row says what was loaded: unchanged, wherever the lot has gone since —
+        # inspected, used (user ruling 2026-12-21).
+        return UNCHANGED
     if needs_inspection and existing.status == "ACCEPTED":
         # Inspection is decided when the lot is first loaded, not by a re-upload.
         raise ValueError("Already loaded as accepted stock; to stop it being used, "
                          "place a hold on the lot's page")
-    changes = {k: v for k, v in fields.items()
-               if k != "lot_number" and getattr(existing, k) != v}
-    if not changes:
-        return UNCHANGED
     if not untouched:
         return IN_USE
     if "expiration_date" in changes or "manufacture_date" in changes:

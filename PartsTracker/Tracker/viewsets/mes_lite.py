@@ -4523,7 +4523,8 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
     ordering_fields = ['created_at', 'name', 'updated_at', 'ID_prefix']
     ordering = ['-created_at']
     search_fields = ["name", "ID_prefix"]
-    filterset_fields = ['name', 'requires_supplier_qualification', 'requires_part_approval']
+    filterset_fields = ['name', 'requires_supplier_qualification', 'requires_part_approval',
+                        'can_buy']
 
     @extend_schema(request=PartTypeSourcingSerializer, responses={200: PartTypesSerializer},
                    description=("A part type's preferred supplier, its lead time and the "

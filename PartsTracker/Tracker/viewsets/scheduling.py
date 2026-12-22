@@ -559,9 +559,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             content = df.map(csv_safe).to_csv(index=False).encode('utf-8-sig')
             content_type = 'text/csv'
         else:
-            buf = io.BytesIO()
-            df.map(csv_safe).to_excel(buf, index=False, sheet_name='Work order hours')
-            content = buf.getvalue()
+            from Tracker.services.spreadsheet_safety import xlsx_bytes
+            content = xlsx_bytes(df, 'Work order hours')
             content_type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         response = HttpResponse(content, content_type=content_type)
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
@@ -1015,9 +1014,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             content = df.map(csv_safe).to_csv(index=False).encode('utf-8-sig')
             content_type = 'text/csv'
         else:
-            buf = io.BytesIO()
-            df.map(csv_safe).to_excel(buf, index=False, sheet_name='Material outlook')
-            content = buf.getvalue()
+            from Tracker.services.spreadsheet_safety import xlsx_bytes
+            content = xlsx_bytes(df, 'Material outlook')
             content_type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         response = HttpResponse(content, content_type=content_type)
         response['Content-Disposition'] = f'attachment; filename="{filename}"'

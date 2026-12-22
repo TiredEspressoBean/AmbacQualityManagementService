@@ -61196,6 +61196,7 @@ export interface operations {
     api_PartTypes_list: {
         parameters: {
             query?: {
+                can_buy?: boolean;
                 /** @description Number of results to return per page. */
                 limit?: number;
                 name?: string;
@@ -61424,6 +61425,7 @@ export interface operations {
     api_PartTypes_version_history_list: {
         parameters: {
             query?: {
+                can_buy?: boolean;
                 name?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -61650,6 +61652,7 @@ export interface operations {
     api_PartTypes_select_list: {
         parameters: {
             query?: {
+                can_buy?: boolean;
                 name?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;

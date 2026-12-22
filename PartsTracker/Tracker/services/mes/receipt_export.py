@@ -31,8 +31,6 @@ COLUMNS = [
 
 READY, NOT_READY, POSTED, CHANGED = "Ready to post", "Awaiting decision", "Posted", "Changed since posted"
 
-# Where a lot's pieces stand, for the counts.
-from Tracker.models.lot_status_meaning import REJECTION_ENDS as _REJECTED  # noqa: E402
 # Awaiting a decision: still at the dock (MaterialLot.is_at_dock). A lot held after it
 # was accepted reads as accepted — its receipt was decided.
 _SHORT = {"BACKORDERED": "More coming", "CLOSED": "That's all"}
@@ -81,16 +79,23 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
             by_parent.setdefault(k.parent_lot_id, []).append(k)
         frontier = [k.id for k in kids]
 
+    # Rejected is the receiving outcome (supplier_scorecard.piece_rejected), not where a
+    # piece is now: accepted stock scrapped later, not the supplier's doing, was accepted.
+    from Tracker.services.qms.supplier_scorecard import piece_rejected
+    family_ids = [d.id for d in deliveries] + [k.id for kids in by_parent.values() for k in kids]
+    rejected_ids = set(MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, pk__in=family_ids).filter(piece_rejected()).values_list("pk", flat=True))
+
     rows = []
     for d in deliveries:
         # Each lot in the family owns what it was received or split with, less what was
         # split off it in turn (a split lowers what's left, not the quantity), and that
-        # share counts as its status says. Used-up stock was accepted stock.
+        # share counts as its receiving outcome says. Used-up stock was accepted stock.
         accepted = rejected = pending = Decimal("0")
         for piece in _family(d, by_parent):
             share = piece.quantity - sum((k.quantity for k in by_parent.get(piece.id, ())),
                                          Decimal("0"))
-            if piece.status in _REJECTED:
+            if piece.id in rejected_ids:
                 rejected += share
             elif piece.is_at_dock:
                 pending += share

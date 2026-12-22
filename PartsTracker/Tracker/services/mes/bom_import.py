@@ -132,8 +132,10 @@ def _line_values(row: dict) -> dict:
     for f in ('unit_of_measure', 'find_number', 'reference_designator', 'notes'):
         if not _blank(row.get(f)):
             vals[f] = str(row[f]).strip()
-    if not _blank(row.get('source')):
-        vals['source'] = str(row['source']).strip().upper()
+    # The effective source — blank is the model's BUY — goes through BOMLineSerializer's
+    # validation like a typed one: a blank on a part we don't buy is refused there, not
+    # silently made BUY.
+    vals['source'] = str(row['source']).strip().upper() if not _blank(row.get('source')) else 'BUY'
     if not _blank(row.get('consumed_at_step')):
         vals['consumed_at_step'] = resolve_step_ref(row['consumed_at_step'], 'consumed_at_step')
     if not _blank(row.get('is_optional')):
@@ -153,11 +155,12 @@ def _line_values(row: dict) -> dict:
                 {'usage_percent': "A usage % is for an optional line."})
         vals['usage_percent'] = pct
     if not _blank(row.get('line_number')):
-        try:
-            vals['line_number'] = int(float(str(row['line_number'])))
-        except ValueError:
+        from Tracker.services.csv_utils import parse_integer
+        number = parse_integer(row['line_number'])   # the one whole-number parser
+        if number is None:
             raise serializers.ValidationError(
                 {'line_number': f"'{row['line_number']}' isn't a line number."})
+        vals['line_number'] = number
     return vals
 
 
@@ -202,7 +205,10 @@ def import_bom_rows(rows, *, tenant, user, context=None) -> dict:
     from Tracker.serializers.mes_standard import BOMLineSerializer
     from Tracker.services.mes.bom import create_new_bom_version
 
+    bom_types = {code for code, _ in BOM._meta.get_field('bom_type').choices}
     result = ImportResult()
+    # One BOM per part type + BOM type: its rows may give the revision once or on every
+    # row, but not two different ones.
     groups: "OrderedDict[tuple, list]" = OrderedDict()
     for i, raw in enumerate(rows, start=1):
         row = _canonical(raw)
@@ -211,13 +217,24 @@ def import_bom_rows(rows, *, tenant, user, context=None) -> dict:
         if _blank(row.get('part_type')):
             result.add_error(i, {'part_type': "Every row names its BOM's part type."})
             continue
-        key = (str(row['part_type']).strip().lower(),
-               str(row.get('revision') or '').strip(),
-               str(row.get('bom_type') or 'ASSEMBLY').strip().upper())
+        bom_type = str(row.get('bom_type') or 'ASSEMBLY').strip().upper()
+        if bom_type not in bom_types:
+            result.add_error(i, {'bom_type': (f"'{row.get('bom_type')}' isn't a BOM type — "
+                                              f"use {', '.join(sorted(bom_types))}.")})
+            continue
+        key = (str(row['part_type']).strip().lower(), bom_type)
         groups.setdefault(key, []).append((i, row))
 
-    for (_, revision, bom_type), members in groups.items():
+    for (_, bom_type), members in groups.items():
         row_numbers = [i for i, _ in members]
+        revisions = {str(r.get('revision')).strip() for _, r in members if not _blank(r.get('revision'))}
+        if len(revisions) > 1:
+            for i in row_numbers:
+                result.add_error(i, {'revision': (
+                    f"This BOM's rows give different revisions ({', '.join(sorted(revisions))}); "
+                    "give one.")})
+            continue
+        revision = next(iter(revisions), '')
         sid = transaction.savepoint()
         try:
             parent = _part_type(members[0][1]['part_type'], 'part_type')

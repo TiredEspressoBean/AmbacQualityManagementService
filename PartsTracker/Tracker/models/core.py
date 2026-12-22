@@ -3538,29 +3538,27 @@ class Documents(SecureModel):
         """
         import os
 
-        file_path = self.file.path
-        file_ext = os.path.splitext(file_path)[1].lower()
+        # Through the storage, not a local path: on S3 a stored file has none.
+        file_ext = os.path.splitext(self.file.name)[1].lower()
 
         try:
-            if file_ext == '.pdf':
-                return self._extract_pdf_text(file_path)
-            else:
+            with self.file.open('rb') as fileobj:
+                if file_ext == '.pdf':
+                    return self._extract_pdf_text(fileobj)
                 # Handle as text file
-                return self._extract_text_file(file_path)
+                return self._extract_text_file(fileobj)
         except Exception:
             return ""
 
-    def _extract_pdf_text(self, file_path: str) -> str:
-        """Extract text from PDF file using PyPDF2"""
+    def _extract_pdf_text(self, fileobj) -> str:
+        """Extract text from an open PDF file using PyPDF2"""
         try:
             import PyPDF2
             text = ""
-            with open(file_path, 'rb') as file:
-                pdf_reader = PyPDF2.PdfReader(file)
-                for page in pdf_reader.pages:
-                    page_text = page.extract_text()
-                    if page_text:
-                        text += page_text + "\n"
+            for page in PyPDF2.PdfReader(fileobj).pages:
+                page_text = page.extract_text()
+                if page_text:
+                    text += page_text + "\n"
 
             # Remove null bytes that cause PostgreSQL issues
             text = text.replace('\x00', '')
@@ -3572,12 +3570,11 @@ class Documents(SecureModel):
             # PDF extraction failed
             return ""
 
-    def _extract_text_file(self, file_path: str) -> str:
-        """Extract text from regular text files"""
+    def _extract_text_file(self, fileobj) -> str:
+        """Extract text from an open text file"""
         try:
             from django.conf import settings
-            with open(file_path, "rb") as f:
-                data = f.read(settings.AI_EMBED_MAX_FILE_BYTES + 1)
+            data = fileobj.read(settings.AI_EMBED_MAX_FILE_BYTES + 1)
 
             text = data.decode("utf-8", errors="ignore")
             # Remove null bytes that cause PostgreSQL issues

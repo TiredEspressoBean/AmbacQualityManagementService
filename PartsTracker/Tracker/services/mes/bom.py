@@ -126,6 +126,23 @@ def release_bom(bom: BOM, user) -> BOM:
     return bom
 
 
+def discard_bom(bom: BOM) -> None:
+    """Delete (archive) a BOM. A discarded draft revision hands "current" back to the
+    version it was made from: making the draft flipped that one non-current, and left so,
+    the part type read as having no BOM (active_current) while its released one stood."""
+    from django.db import transaction
+    with transaction.atomic():
+        hand_back = bom.status == 'DRAFT' and bom.is_current_version and bom.previous_version_id
+        if hand_back:
+            # Not current first: the predecessor often has the same revision, and only one
+            # current BOM may hold it (bom_tenant_parttype_rev_type_uniq).
+            bom.is_current_version = False
+        bom.delete()
+        if hand_back:
+            BOM.objects.filter(  # tenant-safe: the draft's own predecessor
+                pk=bom.previous_version_id, archived=False).update(is_current_version=True)
+
+
 def create_new_bom_version(
     bom: BOM,
     *,
@@ -184,6 +201,7 @@ def create_new_bom_version(
     existing_draft = BOM.all_tenants.filter(
         previous_version=bom,
         status='DRAFT',
+        archived=False,   # a discarded draft is gone; it doesn't block the next one
     ).first()
     if existing_draft:
         raise ValueError(

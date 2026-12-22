@@ -70,11 +70,12 @@ def _milestone_values(row: dict, position: int) -> dict:
             'is_active': True if _blank(row.get('is_active')) else bool(parse_boolean(row['is_active'])),
             'display_order': position}
     if not _blank(row.get('display_order')):
-        try:
-            vals['display_order'] = int(float(str(row['display_order']).strip()))
-        except ValueError:
+        from Tracker.services.csv_utils import parse_integer
+        number = parse_integer(row['display_order'])   # the one whole-number parser
+        if number is None:
             raise serializers.ValidationError(
                 {'display_order': f"'{row['display_order']}' isn't a whole number."})
+        vals['display_order'] = number
     return vals
 
 
@@ -123,8 +124,10 @@ def import_milestone_rows(rows, *, tenant, user, context=None) -> dict:
                 vals_list.append((i, vals))
             wanted = _signature(v for _, v in vals_list)
 
+            # The live current template of the name; a deleted one only when no live one
+            # has it (then refused below, named).
             current = (MilestoneTemplate.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-                name__iexact=name, is_current_version=True).first())
+                name__iexact=name, is_current_version=True).order_by('archived').first())
             if current is not None and current.archived:
                 raise serializers.ValidationError({'template': (
                     f"'{current.name}' is archived. Restore it before importing into it.")})

@@ -30,7 +30,6 @@ from Tracker.services.mes import material_lot as lot_svc
 # back-ordered remainder to the full order on re-import.)
 TEMPLATE_COLUMNS = ["PO Number*", "PO Line*", "Item*", "Open Quantity*", "Promised Date*",
                     "Supplier", "Unit"]
-TEMPLATE_EXAMPLE = ["4500123", "10", "SHIM-0.010", "5000", "2026-10-15", "Acme Seals", "EA"]
 
 # Normalized header -> row key. Common spellings of the same column are accepted.
 FIELD_MAP = {
@@ -47,8 +46,9 @@ FIELD_MAP = {
 def template_csv() -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
+    # The header only: a sample row left in loads as a real PO line. `*` marks a
+    # required column.
     w.writerow(TEMPLATE_COLUMNS)
-    w.writerow(TEMPLATE_EXAMPLE)
     return "﻿" + buf.getvalue()  # BOM so Excel opens it as UTF-8
 
 
@@ -61,6 +61,21 @@ def _text(value) -> str:
     return str(value).strip()
 
 
+# What stock (a lot) can be OF: an active material, or a part type we buy. A shop's own
+# made parts are units (Parts), not lots; returned cores are a lot of their own kind. The
+# one rule resolve_item reads, and the master workbook's export of lots.
+STOCK_MATERIAL = {"is_active": True, "archived": False}
+STOCK_PART_TYPE = {"can_buy": True}
+
+
+def stock_item_lots(lots):
+    """`lots` (MaterialLots) of a stock item (STOCK_MATERIAL / STOCK_PART_TYPE) — the
+    ones an import can name again."""
+    from django.db.models import Q
+    return lots.filter(Q(**{f"material__{k}": v for k, v in STOCK_MATERIAL.items()})
+                       | Q(**{f"material_type__{k}": v for k, v in STOCK_PART_TYPE.items()}))
+
+
 def resolve_item(tenant, text: str):
     """(material, part_type) for what a buyer typed — exactly one set — or ValueError."""
     from Tracker.models import Material, PartTypes
@@ -68,9 +83,9 @@ def resolve_item(tenant, text: str):
     text = (text or "").strip()
     if not text:
         raise ValueError("No item given")
-    mats = Material.objects.filter(tenant=tenant, is_active=True)  # tenant-safe: explicit tenant filter
+    mats = Material.objects.filter(tenant=tenant, **STOCK_MATERIAL)  # tenant-safe: explicit tenant filter
     pts = PartTypes.objects.active_current().filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, can_buy=True)
+        tenant=tenant, **STOCK_PART_TYPE)
     mat = list(mats.filter(part_number__iexact=text)[:2]) or list(mats.filter(name__iexact=text)[:2])
     pt = list(pts.filter(ERP_id__iexact=text)[:2]) or list(pts.filter(name__iexact=text)[:2])
     if len(mat) + len(pt) == 0:
@@ -81,15 +96,8 @@ def resolve_item(tenant, text: str):
 
 
 def _resolve_supplier(tenant, text: str):
-    from Tracker.models import Companies
-    if not text:
-        return None
-    found = list(Companies.objects.filter(tenant=tenant, name__iexact=text)[:2])  # tenant-safe: explicit tenant filter
-    if not found:
-        raise ValueError(f"No company named '{text}'")
-    if len(found) > 1:
-        raise ValueError(f"More than one company named '{text}'")
-    return found[0]
+    from Tracker.services.core.companies import company_by_name
+    return company_by_name(tenant, text)
 
 
 def _reopened_note(tenant, po, line, quantity) -> str:

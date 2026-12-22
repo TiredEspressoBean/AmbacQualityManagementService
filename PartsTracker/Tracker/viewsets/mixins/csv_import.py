@@ -132,15 +132,23 @@ class CSVImportMixin:
         if generator is not None:
             # A column the importer reads its own way explains itself (`Meta.import_column_help`)
             # — the model's help text says what the field is, not how an import fills it.
+            # And a column whose import takes fewer choices than the model has states them
+            # (`Meta.import_column_choices`), so the dropdown offers only what loads.
             importer = self.get_csv_import_serializer()
-            help_text = getattr(getattr(importer, 'Meta', None), 'import_column_help', {}) or {}
-            if help_text:
+            meta = getattr(importer, 'Meta', None)
+            help_text = getattr(meta, 'import_column_help', {}) or {}
+            choices = getattr(meta, 'import_column_choices', {}) or {}
+            if help_text or choices:
                 generator = copy.copy(generator)
                 fields = []
                 for f in generator.fields:
-                    if f.name in help_text:
+                    if f.name in help_text or f.name in choices:
                         f = copy.copy(f)
-                        f.description = help_text[f.name]
+                        if f.name in help_text:
+                            f.description = help_text[f.name]
+                        if f.name in choices:
+                            wanted = choices[f.name]
+                            f.choices = list(wanted() if callable(wanted) else wanted)
                     fields.append(f)
                 generator.fields = fields
         return generator
@@ -526,8 +534,12 @@ class CSVImportMixin:
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Get tenant and user
-        tenant = getattr(self, 'tenant', None) or getattr(request.user, 'tenant', None)
+        # The request's tenant only — never the user's home tenant, which is another
+        # tenant for a member who belongs to several.
+        tenant = getattr(self, 'tenant', None) or getattr(request, 'tenant', None)
+        if tenant is None:
+            return Response({"detail": "No tenant for this request."},
+                            status=status.HTTP_400_BAD_REQUEST)
         user = request.user
 
         # Large import -> queue to Celery
@@ -544,6 +556,8 @@ class CSVImportMixin:
         api_context = self.get_serializer_context()
         with transaction.atomic():
             for i, row in enumerate(rows, start=1):
+                if not any(v not in (None, '') for v in row.values()):
+                    continue   # a blank line in the sheet; numbering keeps its place
                 serializer = serializer_class(
                     data=row,
                     tenant=tenant,

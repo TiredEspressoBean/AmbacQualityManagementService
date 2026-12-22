@@ -226,7 +226,10 @@ def _service_rows(sheet: Sheet, request):
         return (columns, rows) if rows else None
     if not request.user.has_tenant_perm("view_materiallot"):
         return None
-    lots = MaterialLot.objects.filter(tenant=tenant, archived=False)  # tenant-safe: explicit tenant filter
+    # Only lots of what an import can name again (the stock-item rule), so the filled
+    # workbook loads back untouched.
+    from Tracker.services.mes.expected_receipt_import import stock_item_lots
+    lots = stock_item_lots(MaterialLot.objects.filter(tenant=tenant, archived=False))  # tenant-safe: explicit tenant filter
     item = lambda l: (l.material.part_number or l.material.name) if l.material_id else (
         (l.material_type.ERP_id or l.material_type.name) if l.material_type_id else "")
     company = lambda c: c.name if c is not None else ""
@@ -239,7 +242,10 @@ def _service_rows(sheet: Sheet, request):
                  l.heat_number, l.manufacture_date, l.expiration_date, company(l.owner)]
                 for l in on_hand]
     else:
-        on_order = (lots.filter(status="ON_ORDER").exclude(erp_po_number="")
+        # The On order import keys a delivery by PO + line and needs both; a receipt with
+        # no line (expected from shortages without one) isn't written until the line rule
+        # is settled with the scheduled-delivery design.
+        on_order = (lots.filter(status="ON_ORDER").exclude(erp_po_number="").exclude(erp_po_line="")
                     .select_related("material", "material_type", "supplier")
                     .order_by("erp_po_number", "erp_po_line"))
         rows = [[l.erp_po_number, l.erp_po_line, item(l), l.quantity, l.promised_date,
@@ -370,7 +376,10 @@ def read_workbook(file, request) -> tuple[dict[str, list[dict]], list[str]]:
         else:
             field_map = _service_columns(sheet)[2]
         rows, _ = parse_excel_file(io.BytesIO(data), field_map, sheet_name=title)
-        rows = [r for r in rows if any(v not in (None, "") for v in r.values())]
+        # Blank lines stay (each sheet skips them) so a row's index is still its place in
+        # the sheet and an error names the right row; only trailing blanks go.
+        while rows and not _filled(rows[-1]):
+            rows.pop()
         if rows:
             rows_by_sheet[title] = rows
             total += len(rows)
@@ -403,6 +412,11 @@ def _sheet_result(title, created=0, updated=0, unchanged=0, errors=0, rows=None,
 # A data row's spreadsheet row number: the header is row 1.
 def _excel_row(n: int) -> int:
     return n + 1
+
+
+def _filled(row: dict) -> bool:
+    """The row has something in it (a blank line in a sheet is skipped, not an error)."""
+    return any(v not in (None, "") for v in row.values())
 
 
 def _run_viewset_sheet(sheet, rows, request):
@@ -454,6 +468,8 @@ def _run_service_sheet(sheet, rows, request):
         counts = {"created": 0, "updated": 0, "unchanged": 0, "error": 0}
         problems = []
         for n, row in enumerate(rows, start=1):
+            if not _filled(row):
+                continue   # a blank line in the sheet
             # No invitations: staff are loaded ahead of go-live and invited then.
             out = reconcile_user_row(row=row, tenant=tenant, acting_user=user, invite=False)
             counts[out["outcome"]] = counts.get(out["outcome"], 0) + 1

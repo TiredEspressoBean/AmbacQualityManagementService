@@ -52043,6 +52043,11 @@ Import/Export endpoints (auto-configured from model):
     requestFormat: "json",
     parameters: [
       {
+        name: "can_buy",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
+      {
         name: "limit",
         type: "Query",
         schema: z.number().int().optional(),
@@ -52273,6 +52278,11 @@ Import/Export endpoints (auto-configured from model):
     requestFormat: "json",
     parameters: [
       {
+        name: "can_buy",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
+      {
         name: "id",
         type: "Path",
         schema: z.string().uuid(),
@@ -52459,6 +52469,11 @@ Import/Export endpoints (auto-configured from model):
     description: `Lightweight endpoint for dropdown/combobox selections`,
     requestFormat: "json",
     parameters: [
+      {
+        name: "can_buy",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
       {
         name: "name",
         type: "Query",

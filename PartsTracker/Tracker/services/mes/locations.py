@@ -77,6 +77,13 @@ def resolve_location(tenant, value, *, create: bool = False, parent=None):
             raise ValueError("Say where it's going.")
         if not create:
             raise ValueError(f"“{name}” isn't one of your locations.")
+        # A deleted location keeps its name (unique per tenant): it comes back, as the
+        # ReviveOnCreate viewsets do, rather than the create failing on the constraint.
+        deleted = StorageLocation.objects.filter(  # tenant-safe: explicit tenant filter
+            tenant=tenant, name__iexact=name[:100], archived=True).first()
+        if deleted is not None:
+            deleted.restore()
+            return deleted
         return StorageLocation.objects.create(tenant=tenant, name=name[:100], parent=parent)
     if not loc.is_active:
         raise ValueError(f"{loc.name} is no longer in use.")

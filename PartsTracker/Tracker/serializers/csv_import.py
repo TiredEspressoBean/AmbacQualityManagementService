@@ -260,7 +260,7 @@ class BaseCSVImportSerializer(serializers.Serializer):
                         uuid_val = UUID(str(value))
                         obj = qs.filter(id=uuid_val).first()
                         if obj:
-                            return obj
+                            return self._current_of(obj, qs)
                     except (ValueError, AttributeError):
                         continue
 
@@ -275,6 +275,17 @@ class BaseCSVImportSerializer(serializers.Serializer):
                 continue
 
         return None
+
+    @staticmethod
+    def _current_of(obj, qs):
+        """The current version of the line `obj` is on: an export written before an
+        edit carries the old version's ID, and it names the same entity (a version is the
+        same entity). None when the line's current version isn't a live candidate (it
+        was deleted since)."""
+        if getattr(obj, 'is_current_version', True):
+            return obj
+        current = obj.get_current_version()
+        return current if current is not None and qs.filter(pk=current.pk).exists() else None
 
     def _fk_by_id_if_it_agrees(self, field_name, row_id, named, model):
         """The row `row_id` names, if its name is `named`; else None.
@@ -935,9 +946,9 @@ class WorkOrderImport(PriorityReasonImport):
             raise serializers.ValidationError({'order_line_number': (
                 "An order line number needs the row's Related Order — a line is its "
                 "order plus its number.")})
-        try:
-            number = int(float(str(raw).strip()))
-        except ValueError:
+        from Tracker.services.csv_utils import parse_integer
+        number = parse_integer(raw)   # the one whole-number parser: 2.5 isn't line 2
+        if number is None:
             raise serializers.ValidationError({'order_line_number': f"'{raw}' isn't a line number."})
         line = OrderLine.objects.filter(  # tenant-safe: scoped by the order FK
             order=order, line_number=number, archived=False).first()
@@ -977,6 +988,12 @@ class PartTypesCSVImportSerializer(BaseCSVImportSerializer):
         required_fields = ['name']
 
 
+def _importable_part_statuses():
+    """The part statuses an import takes, in the enum's order (the template's dropdown)."""
+    from Tracker.services.template_generator import _importable_part_statuses as statuses
+    return statuses()
+
+
 class PartsCSVImportSerializer(BaseCSVImportSerializer):
     """CSV import serializer for Parts."""
 
@@ -1010,6 +1027,9 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             'part_status': ("Pending, In Progress, In Stock or Awaiting Pickup — current state "
                             "only; other statuses are set by their own actions."),
         }
+        # The template's dropdown: the statuses the import takes (part_status
+        # IMPORTABLE_STATUSES), in the enum's order — not all of them.
+        import_column_choices = {'part_status': lambda: _importable_part_statuses()}
 
     # Placing a part at its step is recorded as a move (services/mes/parts.
     # place_part_at_step): the open visit closed, one transition log naming who and why,
@@ -1092,18 +1112,16 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
         """Additional transformations for Parts."""
         result = super().transform_data({k: v for k, v in data.items() if k != 'step'})
 
-        # Handle part_status choices validation
+        # A status by code or label (csv_utils.parse_choice); anything else is refused, not
+        # quietly made Pending — a row that says a status nobody has is a mistake to fix.
         from Tracker.models import PartsStatus
-        if 'part_status' in result:
-            status_value = str(result['part_status']).upper()
-            valid_statuses = [s.value for s in PartsStatus]
-            if status_value in valid_statuses:
-                result['part_status'] = status_value
-            else:
-                # Refused, not quietly made Pending: a row that says a status nobody has
-                # is a mistake to fix, not a unit to start.
-                raise serializers.ValidationError(
-                    {'part_status': f"'{result['part_status']}' isn't a part status."})
+        from Tracker.services.csv_utils import parse_choice
+        if result.get('part_status') not in (None, ''):
+            try:
+                result['part_status'] = parse_choice(result['part_status'], PartsStatus.choices,
+                                                     "part status")
+            except ValueError as e:
+                raise serializers.ValidationError({'part_status': str(e)})
 
         return result
 
@@ -1182,16 +1200,16 @@ class OrdersCSVImportSerializer(BaseCSVImportSerializer):
         """Additional transformations for Orders."""
         result = super().transform_data(data)
 
-        # Handle order_status choices validation
+        # A status by code or label; anything else is refused — made PENDING with only a
+        # warning, it could move an order back.
         from Tracker.models import OrdersStatus
-        if 'order_status' in result:
-            status_value = str(result['order_status']).upper()
-            valid_statuses = [s.value for s in OrdersStatus]
-            if status_value in valid_statuses:
-                result['order_status'] = status_value
-            else:
-                self.warnings.append(f"Invalid order_status '{result['order_status']}', using PENDING")
-                result['order_status'] = OrdersStatus.PENDING
+        from Tracker.services.csv_utils import parse_choice
+        if result.get('order_status') not in (None, ''):
+            try:
+                result['order_status'] = parse_choice(result['order_status'], OrdersStatus.choices,
+                                                      "order status")
+            except ValueError as e:
+                raise serializers.ValidationError({'order_status': str(e)})
 
         return result
 

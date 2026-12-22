@@ -35,8 +35,13 @@ _WINDOW = 5
 _TIGHTENED_TO_NORMAL_ACCEPTS = 5
 _NORMAL_TO_REDUCED_ACCEPTS = 10
 _DISCONTINUE_TIGHTENED_REJECTS = 5   # lots not accepted, cumulative, on tightened
-# A lot whose rejection was decided (or carried out): it counts R whatever its sample says.
-from Tracker.models.lot_status_meaning import REJECTION_ENDS as _REJECTED_LOT  # noqa: E402
+def _lot_was_rejected(lot) -> bool:
+    """A lot whose rejection was decided (or carried out) counts R whatever its sample
+    says: the receiving outcome (supplier_scorecard.piece_rejected), not where it is now —
+    accepted stock scrapped later wasn't rejected."""
+    from Tracker.models import MaterialLot
+    from Tracker.services.qms.supplier_scorecard import piece_rejected
+    return MaterialLot.objects.filter(pk=lot.pk).filter(piece_rejected()).exists()  # tenant-safe: one scoped lot
 
 
 def effective_severity(step, supplier, ruleset) -> str:
@@ -117,7 +122,7 @@ def update_after_lot(report, outcome: str | None = None, user=None) -> None:
     previous = report.counted_outcome
     if previous == outcome:
         return
-    if previous == "R" and report.material_lot.status in _REJECTED_LOT:
+    if previous == "R" and _lot_was_rejected(report.material_lot):
         # The lot was rejected: a later evaluation of its sample doesn't un-reject it.
         return
     if previous and _tipped_the_switch(state, report):

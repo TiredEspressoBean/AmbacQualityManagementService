@@ -1829,6 +1829,11 @@ class BOMViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return BOMListSerializer
         return BOMSerializer
 
+    def perform_destroy(self, instance):
+        # A discarded draft hands "current" back to its predecessor (bom.discard_bom).
+        from Tracker.services.mes.bom import discard_bom
+        discard_bom(instance)
+
     @extend_schema(
         request=inline_serializer(name="ReleaseBOMInput", fields={}),
         responses={200: BOMSerializer}

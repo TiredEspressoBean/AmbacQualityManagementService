@@ -74,8 +74,5 @@ BANKABLE = PENDING_DECISION | ON_HAND
 STOCK_OR_USED_UP = ON_HAND | {CONSUMED}
 # Rejected: decided so, and still here or already sent back.
 REJECTED_OR_RETURNED = frozenset({REJECTED, RETURNED})
-# Where a rejected lot ends up — rejected, sent back, or scrapped. By status alone: a
-# scrapped lot may have been accepted stock first (the receiving outcome tells them apart).
-REJECTION_ENDS = REJECTED_OR_RETURNED | {SCRAPPED}
 # What may sit in a held-only location: under a hold, or rejected and waiting to go back.
 HELD_PLACE = having("held") | {REJECTED}

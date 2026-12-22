@@ -37,7 +37,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from Tracker.services.csv_utils import ImportResult
-from Tracker.services.mes.bom_import import _RowError, _blank, _part_type, _unique
+from Tracker.services.mes.bom_import import _RowError, _blank, _part_type
 
 # The columns, as an export writes them and an import reads them.
 COLUMNS = OrderedDict([
@@ -81,10 +81,11 @@ def _canonical(row: dict) -> dict:
 
 
 def _int(value, what):
-    try:
-        return int(float(str(value).strip()))
-    except ValueError:
+    from Tracker.services.csv_utils import parse_integer
+    number = parse_integer(value)   # the one whole-number parser: 2.5 isn't 2
+    if number is None:
         raise serializers.ValidationError({what: f"'{value}' isn't a whole number."})
+    return number
 
 
 def _supplier(value):
@@ -97,11 +98,12 @@ def _supplier(value):
             return found
     except ValueError:
         pass
-    current = qs.filter(is_current_version=True)
-    found = _unique(current, 'name', value, 'supplier') or _unique(qs, 'name', value, 'supplier')
-    if found:
-        return found
-    raise serializers.ValidationError({'supplier': f"No company matches '{value}'."})
+    # By name: the shared rule (live, current version).
+    from Tracker.services.core.companies import company_by_name
+    try:
+        return company_by_name(None, str(value))
+    except ValueError as e:
+        raise serializers.ValidationError({'supplier': str(e)})
 
 
 def _process_of(step_value):
@@ -144,13 +146,16 @@ def _new_draft(*, tenant, user, part_type, step, supplier, name, process, supers
     """An inactive ruleset — from `supersedes`'s settings when there is one."""
     from Tracker.models import SamplingRuleSet
     source = supersedes
+    if source is not None:
+        # `supersedes` is one-to-one, and a deleted draft doesn't hold it: released, the
+        # new draft takes the link — and the next upload finds it (the live draft).
+        SamplingRuleSet.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
+            supersedes=source, archived=True).update(supersedes=None)
     draft = SamplingRuleSet.create_with_rules(
         part_type=part_type, step=step, supplier=supplier, name=name,
         process=source.process if source is not None else process,
         is_fallback=source.is_fallback if source is not None else False,
         origin="spreadsheet-import", active=False, rules=[], created_by=user,
-        # `supersedes` is one-to-one: a predecessor whose (deleted) draft still holds
-        # the link gets a successor that names it by version only.
         supersedes=source if source is not None and not SamplingRuleSet.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
             supersedes=source).exists() else None,
     )
@@ -176,9 +181,10 @@ def import_sampling_rows(rows, *, tenant, user, context=None) -> dict:
         row = _canonical(raw)
         if all(_blank(v) for v in row.values()):
             continue
-        missing = [c for c in ('part_type', 'step', 'ruleset') if _blank(row.get(c))]
+        # The part type may be blank: a material's receiving plan has none (its step's).
+        missing = [c for c in ('step', 'ruleset') if _blank(row.get(c))]
         if missing:
-            result.add_error(i, {c: "Every row names its ruleset's part type, step and name."
+            result.add_error(i, {c: "Every row names its ruleset's step and name."
                                  for c in missing})
             continue
         key = tuple(str(row.get(c) or '').strip().lower()
@@ -190,8 +196,17 @@ def import_sampling_rows(rows, *, tenant, user, context=None) -> dict:
         first = members[0][1]
         sid = transaction.savepoint()
         try:
-            part_type = _part_type(first['part_type'], 'part_type')
             step = resolve_step_ref(first['step'], 'step')
+            # Keyed the way the plan is: a step's ruleset carries the step's part type —
+            # none for a material's receiving plan. A step with a part type needs it named.
+            if _blank(first.get('part_type')):
+                if step.part_type_id is not None:
+                    raise _RowError(members[0][0], {'part_type': (
+                        "Every row names its ruleset's part type (blank only for a "
+                        "material's receiving plan).")})
+                part_type = None
+            else:
+                part_type = _part_type(first['part_type'], 'part_type')
             supplier = None if _blank(first.get('supplier')) else _supplier(first['supplier'])
             name = str(first['ruleset']).strip()
 

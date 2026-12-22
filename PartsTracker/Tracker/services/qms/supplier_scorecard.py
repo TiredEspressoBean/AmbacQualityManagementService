@@ -60,6 +60,29 @@ def scored_lots(lots):
             .exclude(status__in=lot_status_meaning.NEVER_HERE))
 
 
+def _lot_decisions():
+    """Confirmed, live decisions that act on a lot: a reject (RETURN / SCRAP) or a
+    use-as-is concession. A whole-lot request nobody confirmed asks; it isn't one."""
+    from Tracker.models import QuarantineDisposition
+    return QuarantineDisposition.unscoped.filter(  # tenant-safe: callers correlate to scoped lots
+        disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
+        archived=False, decision_authorized_by__isnull=False)
+
+
+def piece_rejected():
+    """A Q over MaterialLots: this piece itself was rejected as supply — a decision on it
+    made at receiving inspection, or after acceptance marked supplier-caused (user ruling
+    2026-12-21); or REJECTED / RETURNED with no decision saying otherwise. Accepted stock
+    scrapped later, not the supplier's doing, isn't. The piece-level rule receiving_outcome
+    rolls up per delivery, and the ERP receipts sheet and Z1.4 switching read."""
+    from django.db.models import Exists, OuterRef, Q
+    decided = _lot_decisions()
+    theirs = decided.exclude(supplier_caused=False).filter(material_lot=OuterRef("pk"))
+    not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
+    return Q(Exists(theirs)) | (Q(status__in=lot_status_meaning.REJECTED_OR_RETURNED)
+                                & ~Exists(not_theirs))
+
+
 def receiving_outcome(lots):
     """(rejected, accepted): Q's over `lots` (scored_lots — deliveries) for their
     receiving OUTCOME, wherever the lot is now — accepted stock goes on to IN_USE /
@@ -75,20 +98,15 @@ def receiving_outcome(lots):
     from one (`held_from`), a live PASS report (stock since scrapped or returned), or a
     reject after acceptance not the supplier's."""
     from django.db.models import Exists, OuterRef, Q
-    from Tracker.models import QualityReports, QuarantineDisposition
+    from Tracker.models import MaterialLot, QualityReports
     from Tracker.models.mes_standard import MaterialLotQuerySet
     from Tracker.services.mes.inventory import delivery_family_ids, delivery_roots
-    decided = QuarantineDisposition.unscoped.filter(  # tenant-safe: limited to the caller's lots below
-        disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
-        archived=False, decision_authorized_by__isnull=False)
     family = delivery_family_ids(set(lots.values_list("pk", flat=True)))
-    rejected_pieces = set(decided.exclude(supplier_caused=False)
-                          .filter(material_lot_id__in=family)
-                          .values_list("material_lot_id", flat=True))
-    rejected_deliveries = set(delivery_roots(rejected_pieces).values())
-    not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
-    rejected = (Q(pk__in=rejected_deliveries)
-                | Q(status__in=lot_status_meaning.REJECTED_OR_RETURNED) & ~Exists(not_theirs))
+    # A delivery is rejected when any piece of it is (piece_rejected), at any depth.
+    rejected_pieces = set(MaterialLot.unscoped.filter(  # tenant-safe: ids of the caller's lots' family
+        pk__in=family).filter(piece_rejected()).values_list("pk", flat=True))
+    rejected = Q(pk__in=set(delivery_roots(rejected_pieces).values()))
+    not_theirs = _lot_decisions().filter(supplier_caused=False, material_lot=OuterRef("pk"))
     passed_report = QualityReports.unscoped.live().filter(  # tenant-safe: correlated to scoped lots
         material_lot=OuterRef("pk"), status="PASS")
     passed = (Q(status__in=lot_status_meaning.PASSED)

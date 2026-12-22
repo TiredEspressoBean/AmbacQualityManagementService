@@ -262,10 +262,12 @@ def process_3d_model(self, model_id: str):
         model.save(update_fields=['processing_status'])
 
         try:
+            import shutil
+            import tempfile
+
             # Store original file info
-            original_path = model.file.path
             original_name = model.file.name
-            original_ext = Path(original_path).suffix.lower()
+            original_ext = Path(original_name).suffix.lower()
 
             model.original_filename = Path(original_name).name
             model.original_format = original_ext.lstrip('.')
@@ -279,26 +281,26 @@ def process_3d_model(self, model_id: str):
                 angular_deflection=0.5,
             ))
 
-            result = processor.process(original_path)
+            # Through the storage, never a local path: on S3 (prod) a stored file has no
+            # path. Download it to a temp folder, process there, and save the .glb back
+            # through the storage.
+            with tempfile.TemporaryDirectory() as work:
+                local_in = Path(work) / f"in{original_ext}"
+                with model.file.open('rb') as src, open(local_in, 'wb') as dst:
+                    shutil.copyfileobj(src, dst)
+                local_out = Path(work) / "out.glb"
+                result = processor.process(str(local_in), str(local_out))
+                if not result.success:
+                    raise Exception(result.error)
+                with open(local_out, 'rb') as f:
+                    model.file.save(Path(original_name).stem + '.glb', ContentFile(f.read()), save=False)
 
-            if not result.success:
-                raise Exception(result.error)
-
-            # If conversion produced a new file, update the model
-            if result.output_path and result.output_path != original_path:
-                with open(result.output_path, 'rb') as f:
-                    new_filename = Path(original_name).stem + '.glb'
-                    model.file.save(new_filename, ContentFile(f.read()), save=False)
-
-                # Clean up temporary output file
-                Path(result.output_path).unlink(missing_ok=True)
-
-                # Also clean up original file if it was different
-                if Path(original_path).exists() and original_path != result.output_path:
-                    try:
-                        Path(original_path).unlink()
-                    except Exception as e:
-                        logger.warning(f"Could not delete original file {original_path}: {e}")
+            # The original goes once the .glb is stored (unless it was saved over it).
+            if model.file.name != original_name:
+                try:
+                    model.file.storage.delete(original_name)
+                except Exception as e:
+                    logger.warning(f"Could not delete original file {original_name}: {e}")
 
             # Update model with results
             model.file_type = 'glb'
@@ -1444,6 +1446,8 @@ def process_import_task(self, rows: List[Dict[str, Any]], model_name: str, mode:
 
         with transaction.atomic():
             for i, row in enumerate(rows, start=1):
+                if not any(v not in (None, '') for v in row.values()):
+                    continue   # a blank line in the sheet, as the inline import skips it
                 serializer = serializer_class(
                     data=row,
                     tenant=tenant,

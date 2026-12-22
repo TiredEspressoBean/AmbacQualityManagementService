@@ -23443,6 +23443,10 @@ paths:
         - POST /import/ - Import data from CSV/Excel file
         - GET /export/ - Export filtered data to CSV/Excel
       parameters:
+      - in: query
+        name: can_buy
+        schema:
+          type: boolean
       - name: limit
         required: false
         in: query
@@ -23768,6 +23772,10 @@ paths:
       operationId: api_PartTypes_version_history_list
       description: Every revision of this row, oldest first.
       parameters:
+      - in: query
+        name: can_buy
+        schema:
+          type: boolean
       - in: path
         name: id
         schema:
@@ -24045,6 +24053,10 @@ paths:
       operationId: api_PartTypes_select_list
       description: Lightweight endpoint for dropdown/combobox selections
       parameters:
+      - in: query
+        name: can_buy
+        schema:
+          type: boolean
       - in: query
         name: name
         schema:

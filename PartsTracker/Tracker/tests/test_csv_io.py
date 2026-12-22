@@ -77,11 +77,10 @@ class CsvUtilsTests(TestCase):
         decoded = decode_file_content(content)
         self.assertEqual(decoded, original)
 
-    def test_decode_file_content_with_fallback(self):
-        """Test decoding with fallback when encoding fails."""
-        content = b"Hello, World!"
-        decoded = decode_file_content(content, encoding="invalid-encoding")
-        self.assertIn("Hello", decoded)
+    def test_decode_file_content_refuses_rather_than_guesses(self):
+        """An encoding that can't read the file is refused, not silently replaced."""
+        with self.assertRaises(ValueError):
+            decode_file_content(b"Hello, World!", encoding="invalid-encoding")
 
     def test_normalize_header(self):
         """Test header normalization."""
@@ -160,8 +159,9 @@ class CsvUtilsTests(TestCase):
         """Test integer parsing."""
         self.assertEqual(parse_integer("100"), 100)
         self.assertEqual(parse_integer(100), 100)
-        self.assertEqual(parse_integer(100.5), 100)
-        self.assertEqual(parse_integer("100.5"), 100)
+        self.assertEqual(parse_integer("100.0"), 100)
+        self.assertIsNone(parse_integer(100.5))     # not a whole number: refused, not cut
+        self.assertIsNone(parse_integer("100.5"))
         self.assertIsNone(parse_integer(None))
         self.assertIsNone(parse_integer(""))
 
