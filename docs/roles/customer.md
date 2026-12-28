@@ -200,7 +200,9 @@ As a customer portal user:
     **respond to an approval** sent to you — which records an electronic signature
     against your name — and you can **invite another viewer** onto an order you
     can see, so a colleague can follow it too. Inviting them gives them a portal
-    account if they do not already have one, and sends them an invitation.
+    account in the **Customer** group if they do not already have one, and sends
+    them an invitation they can accept. If the organisation no longer has its
+    built-in Customer group, the invite is refused with a message saying so.
 
 ## Getting Help
 

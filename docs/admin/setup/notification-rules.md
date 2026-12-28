@@ -174,8 +174,12 @@ Individual users manage their personal rules and preferences from **My
 Notifications** in the sidebar profile menu (`/profile/notifications`), not from
 this page.
 
+A **customer** user's personal rules only notify them about records they can
+open: their own company's orders and what belongs to them.
+
 A **customer** user can also schedule a weekly digest of their own company's
-active orders there (**Schedule a digest**). It arrives in their notification
+active orders there (**Schedule a digest**). It lists only their own company's
+orders. It arrives in their notification
 feed, and by email where email is switched on. Staff aren't offered it: they
 have no "my orders". Training reminders can't be personal schedules, because
 they list other people's training; set them up under **Quality** >

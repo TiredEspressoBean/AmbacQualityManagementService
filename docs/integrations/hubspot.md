@@ -77,7 +77,7 @@ Order status reflects in HubSpot:
 |---------------|-------------|
 | Deal name | Order **name** |
 | Associated company | Company |
-| Associated contacts | Customer portal users |
+| Associated contacts | Customer portal users — matched by email in any case; a contact whose email belongs to someone outside this organisation is not linked |
 | Close date | Estimated completion |
 | Deal stage | Order **milestone** |
 

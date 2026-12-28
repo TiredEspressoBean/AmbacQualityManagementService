@@ -200,8 +200,8 @@ out of reach in the first place.
 | `export_auditlog` | Export the audit log to Excel or CSV — by default Tenant Admin and Document Controller |
 
 !!! note "Credentials are not recorded"
-    Passwords, API keys, integration secrets and invitation tokens are left out
-    of the audit trail. A password change still appears as a change to the
+    Passwords, API keys, integration secrets, invitation tokens, login tokens and
+    sessions are left out of the audit trail. A password change still appears as a change to the
     user, but without the field.
 
 ## Next Steps

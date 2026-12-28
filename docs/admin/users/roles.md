@@ -134,6 +134,8 @@ share a name, ignoring case.
 
 A built-in group keeps receiving its preset's new permissions after an update,
 whatever it is called. A custom group named after a preset receives none.
+Built-in groups are created once, with the organisation: one you rename or
+delete stays that way, and isn't recreated after an update.
 
 Reading the list of groups and their permissions needs `view_tenantgroup`;
 portal customers can't see it.

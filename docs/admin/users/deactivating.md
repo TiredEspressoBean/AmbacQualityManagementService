@@ -36,7 +36,8 @@ and use the bulk bar.
 !!! note "This is per organisation, not the whole account"
     Deactivating suspends their membership *here*. It does not disable the
     underlying account, and someone who belongs to another organisation keeps
-    their access there.
+    their access there. If their home organisation is the one suspended, they
+    land in their next open organisation when they sign in.
 
 ## What happens
 

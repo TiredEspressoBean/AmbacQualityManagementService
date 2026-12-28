@@ -104,7 +104,7 @@ Open the person's row menu in **User Management**:
 
 | Action | When it appears | What it does |
 |--------|-----------------|--------------|
-| **Copy access link** | For someone not yet set up | Creates an invitation, or returns the live one, and shows the signup link with a **Copy** button |
+| **Copy access link** | For someone not yet set up | Creates an invitation, or returns the live one if it would still work (otherwise a fresh one replaces it), and shows the signup link with a **Copy** button |
 | **Resend invitation** | Only while they are pending or expired | A new invitation; the old link stops working |
 | **Create reset link** | For someone already set up | A password reset link to hand over: see [Forgotten passwords](#forgotten-passwords) |
 
