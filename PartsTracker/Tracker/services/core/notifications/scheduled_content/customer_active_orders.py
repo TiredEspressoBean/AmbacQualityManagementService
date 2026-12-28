@@ -136,10 +136,11 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
             "total_orders": len(order_summaries),
         }
 
-        subject = render_to_string(
+        from Tracker.services.core.notifications.render import render_text_template
+        subject = render_text_template(
             "emails/weekly_customer_update_subject.txt", context,
         ).strip()
         html = render_to_string("emails/weekly_customer_update.html", context)
-        text = render_to_string("emails/weekly_customer_update.txt", context)
+        text = render_text_template("emails/weekly_customer_update.txt", context)
 
         return RenderedContent(subject=subject, html=html, text=text)

@@ -71,18 +71,25 @@ def dispatch_outbox_row(self, outbox_id: str) -> dict:
             try:
                 channel.send(row)
             except Exception as exc:  # noqa: BLE001 — channels signal retry via raise
-                row.status = NotificationStatus.RETRYING
-                row.retry_count = (row.retry_count or 0) + 1
-                row.error = str(exc)
-                row.save(update_fields=['status', 'retry_count', 'error', 'updated_at'])
-                logger.warning(
-                    "dispatch_outbox_row: channel %s raised; retrying (attempt %d)",
-                    row.channel, row.retry_count,
-                )
-                raise self.retry(exc=exc) from exc
+                failure = exc
+            else:
+                row.status = NotificationStatus.SENT
+                row.sent_at = timezone.now()
+                row.error = ''
+                row.save(update_fields=['status', 'sent_at', 'error', 'updated_at'])
+                return {'status': 'sent', 'outbox_id': str(outbox_id)}
 
-            row.status = NotificationStatus.SENT
-            row.sent_at = timezone.now()
-            row.error = ''
-            row.save(update_fields=['status', 'sent_at', 'error', 'updated_at'])
-            return {'status': 'sent', 'outbox_id': str(outbox_id)}
+        # Recorded outside the atomic block: the retry raises, which would roll back
+        # a save made inside it. The last attempt marks the row FAILED.
+        last = self.request.retries >= self.max_retries
+        row.status = NotificationStatus.FAILED if last else NotificationStatus.RETRYING
+        row.retry_count = (row.retry_count or 0) + 1
+        row.error = str(failure)
+        row.save(update_fields=['status', 'retry_count', 'error', 'updated_at'])
+    if last:
+        logger.error("dispatch_outbox_row: channel %s failed after %d attempts",
+                     row.channel, row.retry_count)
+        return {'status': 'failed', 'outbox_id': str(outbox_id), 'reason': 'retries-exhausted'}
+    logger.warning("dispatch_outbox_row: channel %s raised; retrying (attempt %d)",
+                   row.channel, row.retry_count)
+    raise self.retry(exc=failure) from failure

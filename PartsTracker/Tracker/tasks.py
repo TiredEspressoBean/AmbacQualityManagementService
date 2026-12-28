@@ -553,7 +553,8 @@ def send_invitation_email_task(self, invitation_id: int):
 
     try:
         html_content = render_to_string('emails/user_invitation.html', context)
-        text_content = render_to_string('emails/user_invitation.txt', context)
+        from Tracker.services.core.notifications.render import render_text_template
+        text_content = render_text_template('emails/user_invitation.txt', context)
     except Exception as e:
         logger.error(f"Error rendering invitation email templates for invitation {invitation_id}: {e}")
         return {'status': 'error', 'message': f'Template error: {str(e)}'}
@@ -1642,8 +1643,8 @@ def scan_work_order_holds_and_overdue():
     """Hourly scan: emit WORK_ORDER_HELD_TOO_LONG for stale holds and WORK_ORDER_OVERDUE for late WOs.
 
     Cross-tenant scan; `notify()` requires a per-tenant context so we wrap each
-    emission in `tenant_context()`. Rule-engine cooldown prevents re-firing on
-    every tick.
+    emission in `tenant_context()`. Each emit is keyed per (hold / work order, plant
+    day), so an hourly tick tells once a day, not 24 times.
     """
     from datetime import timedelta
     from django.utils import timezone
@@ -1671,6 +1672,9 @@ def scan_work_order_holds_and_overdue():
         'id', 'tenant_id', 'work_order_id', 'reason', 'placed_at',
     )
 
+    _, latest_day = _plant_day_bounds()
+    today_for = _plant_today_by_tenant()
+
     held_emitted = 0
     for h in stale_holds:
         with tenant_context(h['tenant_id']):
@@ -1684,7 +1688,7 @@ def scan_work_order_holds_and_overdue():
                 id=str(wo.id),
                 tenant_id=str(wo.tenant_id),
                 work_order_id=str(wo.id),
-                work_order_number=getattr(wo, 'order_number', '') or '',
+                work_order_number=wo.ERP_id or '',
                 hold_id=str(h['id']),
                 reason=h['reason'] or '',
                 placed_at=h['placed_at'],
@@ -1692,15 +1696,13 @@ def scan_work_order_holds_and_overdue():
                     (now - h['placed_at']).total_seconds() / 3600.0
                     if h['placed_at'] else None
                 ),
-            ))
+            ), idempotency_key=f"workorder.held:{h['id']}:{today_for(h['tenant_id']).isoformat()}")
             held_emitted += 1
 
     # Overdue: past its expected completion day on ITS plant's clock — due < today, as
     # events and the attention feed read it. The UTC day and `<=` read a New York order
     # overdue all day on its due date, and from 19:00 the evening before (batch 61, 1).
     # Prefiltered to the widest span any plant can be on, then judged per row.
-    _, latest_day = _plant_day_bounds()
-    today_for = _plant_today_by_tenant()
     overdue = WorkOrder.all_tenants.open().filter(
         expected_completion__lt=latest_day,
     ).values('id', 'tenant_id', 'expected_completion')
@@ -1720,12 +1722,12 @@ def scan_work_order_holds_and_overdue():
                 id=str(wo.id),
                 tenant_id=str(wo.tenant_id),
                 work_order_id=str(wo.id),
-                work_order_number=getattr(wo, 'order_number', '') or '',
+                work_order_number=wo.ERP_id or '',
                 expected_completion=(
                     row['expected_completion'].isoformat()
                     if row['expected_completion'] else None
                 ),
-            ))
+            ), idempotency_key=f"workorder.overdue:{wo.id}:{today_for(row['tenant_id']).isoformat()}")
             overdue_emitted += 1
 
     logger.info(

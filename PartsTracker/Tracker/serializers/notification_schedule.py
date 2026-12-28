@@ -215,9 +215,9 @@ class CustomerScheduleSerializer(_BaseScheduleSerializer):
         self._check_report(attrs, SCOPE_CUSTOMER)
         # Belt-and-suspenders cross-tenant guard: external contacts must
         # belong to the same customer as scope_customer (mirrors the
-        # customer rule serializer check).
-        external = attrs.get("recipient_external") or []
-        customer = attrs.get("scope_customer")
+        # customer rule serializer check), PATCH included.
+        from Tracker.serializers.notifications import customer_contact_pair
+        external, customer = customer_contact_pair(self.instance, attrs)
         if customer and external:
             mismatched = [c for c in external if c.customer_id != customer.id]
             if mismatched:

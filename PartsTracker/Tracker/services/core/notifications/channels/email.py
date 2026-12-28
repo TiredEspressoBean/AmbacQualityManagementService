@@ -32,18 +32,15 @@ class EmailChannel:
     code = 'email'
 
     def send(self, outbox_row: 'NotificationOutbox') -> None:
-        if not outbox_row.user_id:
-            # Phase 2 only delivers to internal users (have a User FK).
-            # ExternalContact recipients land with Phase 3.
-            logger.info('email channel: outbox %s has no user; skipping', outbox_row.id)
-            return
-
         from Tracker.models import TenantNotificationBranding
 
-        user = outbox_row.user
-        to_addr = user.email
+        # A row is for a user or a customer's external contact (one of the two).
+        recipient = outbox_row.user if outbox_row.user_id else outbox_row.external_contact
+        if recipient is None:
+            raise ValueError(f'outbox {outbox_row.id} has no recipient')
+        to_addr = recipient.email
         if not to_addr:
-            raise ValueError(f'user {user.id} has no email address')
+            raise ValueError(f'recipient of outbox {outbox_row.id} has no email address')
 
         # From-name from tenant branding, fall back to the registered Django default.
         branding = TenantNotificationBranding.objects.filter(tenant_id=outbox_row.tenant_id).first()

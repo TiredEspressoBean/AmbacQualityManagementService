@@ -196,9 +196,13 @@ def seed_system_rules_for_tenant(tenant) -> dict[str, int]:
 
     counts = {"created": 0, "skipped": 0, "errors": 0}
 
-    # Pre-fetch tenant groups by name for O(1) lookup.
+    # Specs name a built-in group by its preset's name; the group is found by its
+    # preset_key, so a renamed built-in group is still the one, and a custom group
+    # given a preset's name isn't (groups are renamable).
+    from Tracker.presets import GROUP_PRESETS
     groups_by_name: dict[str, TenantGroup] = {
-        g.name: g for g in TenantGroup.objects.filter(tenant=tenant)
+        GROUP_PRESETS[g.preset_key]["name"]: g
+        for g in TenantGroup.objects.filter(tenant=tenant, preset_key__in=list(GROUP_PRESETS))
     }
 
     # Pass 1: explicit starter rules.

@@ -164,6 +164,19 @@ def _persist_escalation(rule, escalation_data) -> None:
 _OMITTED = object()
 
 
+def customer_contact_pair(instance, attrs):
+    """(external contacts, scope customer) a customer-scoped rule or schedule will hold
+    after this write: each from `attrs` when sent, else the instance's stored value —
+    so a PATCH of just one is still checked against the other."""
+    external = attrs.get("recipient_external")
+    if external is None:
+        external = list(instance.recipient_external.all()) if instance is not None else []
+    customer = attrs.get("scope_customer")
+    if customer is None and instance is not None:
+        customer = instance.scope_customer
+    return external, customer
+
+
 # =============================================================================
 # Shared base — fields common to every rule scope.
 # =============================================================================
@@ -315,9 +328,9 @@ class CustomerRuleSerializer(_BaseRuleSerializer):
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_CUSTOMER
         # Belt-and-suspenders cross-tenant guard for external contacts:
-        # each must belong to the same customer as scope_customer.
-        external = attrs.get("recipient_external") or []
-        customer = attrs.get("scope_customer")
+        # each must belong to the same customer as scope_customer. A partial update
+        # carrying only one of the two is checked against the rule's stored other.
+        external, customer = customer_contact_pair(self.instance, attrs)
         if customer and external:
             mismatched = [c for c in external if c.customer_id != customer.id]
             if mismatched:
@@ -370,6 +383,19 @@ class PersonalRuleSerializer(_BaseRuleSerializer):
 
     def validate(self, attrs):
         attrs["scope_kind"] = SCOPE_PERSONAL
+        # "Forward when away" goes to staff only: a customer's portal person on a
+        # step would be told of records their company doesn't own. Delivery also
+        # checks each portal recipient against the record (audience.event_recipients).
+        from Tracker.services.core.user import is_portal_user
+        escalation = attrs.get("escalation")
+        for step in (escalation or {}).get("steps", []) if escalation is not _OMITTED else []:
+            members = list(step.get("recipient_users") or [])
+            for group in step.get("recipient_groups") or []:
+                members += [r.user for r in group.role_assignments.select_related("user") if r.user]
+            if any(is_portal_user(u) for u in members):
+                raise serializers.ValidationError({
+                    "escalation": "A personal rule forwards only to staff, not to customer portal accounts.",
+                })
         return attrs
 
     def create(self, validated_data):

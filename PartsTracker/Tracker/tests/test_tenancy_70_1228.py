@@ -59,18 +59,15 @@ class OrderInviteTests(TenantTestCase):
 class PortalOwnerTests(TenantTestCase):
 
     def test_a_portal_owner_hears_only_of_records_they_can_open(self):
-        from types import SimpleNamespace
         from django.contrib.contenttypes.models import ContentType
-        from Tracker.services.core.notifications.dispatcher import _personal_owner_may_see
+        from Tracker.services.core.notifications.audience import may_see_record
         portal = _user(self.tenant_a, "hfportal70", user_type="PORTAL")
         with tenant_context(self.tenant_a.id):
             other = Orders.objects.create(tenant=self.tenant_a, name="ORD-OTHER", order_status="PENDING")
-        rule = SimpleNamespace(is_personal=True, owner_user=portal)
         ct = ContentType.objects.get_for_model(Orders).id
-        self.assertFalse(_personal_owner_may_see(rule, self.tenant_a, ct, str(other.id)))
-        self.assertFalse(_personal_owner_may_see(rule, self.tenant_a, None, ""))
-        staff_rule = SimpleNamespace(is_personal=True, owner_user=self.user_a)
-        self.assertTrue(_personal_owner_may_see(staff_rule, self.tenant_a, None, ""))
+        self.assertFalse(may_see_record(portal, self.tenant_a, ct, str(other.id)))
+        self.assertFalse(may_see_record(portal, self.tenant_a, None, ""))
+        self.assertTrue(may_see_record(self.user_a, self.tenant_a, None, ""))
 
 
 class AccountFieldTests(TenantTestCase):

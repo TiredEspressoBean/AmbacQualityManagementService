@@ -264,9 +264,10 @@ def send_via_email(task, context: Dict[str, Any], template_base: str) -> bool:
         return SKIPPED
     try:
         # Render email templates
-        subject = render_to_string(f'{template_base}_subject.txt', context).strip()
+        from Tracker.services.core.notifications.render import render_text_template
+        subject = render_text_template(f'{template_base}_subject.txt', context).strip()
         html_content = render_to_string(f'{template_base}.html', context)
-        text_content = render_to_string(f'{template_base}.txt', context)
+        text_content = render_text_template(f'{template_base}.txt', context)
 
         # Send email
         send_mail(

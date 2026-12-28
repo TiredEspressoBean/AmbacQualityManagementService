@@ -84,11 +84,16 @@ class EmailChannelTests(TenantContextMixin, TestCase):
         self.assertIn('Acme QA', msg.from_email)
         self.assertIn('noreply@example.com', msg.from_email)
 
-    def test_skips_row_with_no_user(self):
-        """Phase 2 only delivers to internal users; rows without user are skipped, not raised."""
-        row = make_row(self.tenant, None)
+    def test_an_external_contact_row_is_emailed_to_the_contact(self):
+        """A customer's contact is emailed at their address — not skipped and then
+        marked sent."""
+        from Tracker.models import Companies, ExternalContact
+        acme = Companies.objects.create(tenant=self.tenant, name='Acme Ext')
+        contact = ExternalContact.objects.create(tenant=self.tenant, customer=acme,
+                                                 name='Buyer', email='buyer@acme.test')
+        row = make_row(self.tenant, None, external_contact=contact)
         self.channel.send(row)
-        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual([m.to for m in mail.outbox], [['buyer@acme.test']])
 
     def test_raises_when_user_has_no_email(self):
         self.user.email = ''

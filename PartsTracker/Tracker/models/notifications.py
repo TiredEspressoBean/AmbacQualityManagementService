@@ -209,8 +209,11 @@ class NotificationRule(SecureModel):
     )
     priority = models.IntegerField(default=0)
     enabled = models.BooleanField(default=True, db_index=True)
+    # Default 0: the cooldown is per (rule, recipient, channel), not per record, so a
+    # gap drops a second record's event inside the window (a subscription that sends
+    # none heard of one NCR an hour).
     min_gap_seconds = models.PositiveIntegerField(
-        default=3600,
+        default=0,
         help_text=(
             "Per-(rule, recipient) cooldown. Recipients will not receive "
             "another notification from this rule until this many seconds "

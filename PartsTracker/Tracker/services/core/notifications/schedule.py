@@ -298,6 +298,20 @@ def _render_and_deliver(
 def _resolve_recipients(
     sched: NotificationSchedule,
 ) -> Iterable[tuple[str, object]]:
+    """The schedule's recipients (_named_recipients), less any user who isn't a working
+    member of its tenant (audience.working_members): a suspended member keeps their
+    roles and their own schedules, so removal is applied here."""
+    from .audience import working_members
+    named = list(_named_recipients(sched))
+    working = {u.pk for u in working_members([r for k, r in named if k == "user"], sched.tenant)}
+    for kind, recipient in named:
+        if kind != "user" or recipient.pk in working:
+            yield kind, recipient
+
+
+def _named_recipients(
+    sched: NotificationSchedule,
+) -> Iterable[tuple[str, object]]:
     """Yield (kind, recipient_obj) tuples for the schedule.
 
     Personal scope: owner_user is the only recipient (yielded as 'user').

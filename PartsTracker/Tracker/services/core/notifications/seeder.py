@@ -37,8 +37,11 @@ def seed_tenant_notification_defaults(tenant) -> int:
     for event in EVENT_REGISTRY.values():
         # Anchor on the event's declared default_channels — those are the
         # channels the dispatcher will actually consider for this event.
-        # `enabled=True` for channels in default_channels; absent channels
-        # don't get a row (resolver falls through to registry default).
+        # Always enabled: an event that is "off by default" (default_on=False)
+        # reaches nobody until a rule asks for it, and a rule that asks delivers —
+        # a seeded off row here would veto every rule's channel, which nothing in
+        # the product can turn back on. Absent channels don't get a row (resolver
+        # falls through to registry default).
         for channel in event.default_channels:
             if (event.code, channel) in existing:
                 continue
@@ -47,7 +50,7 @@ def seed_tenant_notification_defaults(tenant) -> int:
                 event_code=event.code,
                 channel=channel,
                 role=None,
-                enabled=event.default_on,
+                enabled=True,
             ))
 
     if to_create:

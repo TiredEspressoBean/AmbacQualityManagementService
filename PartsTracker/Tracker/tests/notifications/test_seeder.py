@@ -39,8 +39,9 @@ class SeederTests(TenantContextMixin, TestCase):
         self.assertEqual(created, 0)
         self.assertEqual(before, after)
 
-    def test_seeded_rows_use_default_on_flag(self):
-        """Each seeded row's `enabled` mirrors its event's default_on."""
+    def test_seeded_rows_are_enabled_whatever_default_on_says(self):
+        """Every seeded row is enabled: a default-off event reaches nobody until a rule
+        asks, and a seeded off row would veto that rule (user ruling 12/28)."""
         for event in EVENT_REGISTRY.values():
             for channel in event.default_channels:
                 row = TenantNotificationDefault.objects.filter(
@@ -53,10 +54,7 @@ class SeederTests(TenantContextMixin, TestCase):
                     row,
                     f'missing seeded row for {event.code}/{channel}',
                 )
-                self.assertEqual(
-                    row.enabled, event.default_on,
-                    f'{event.code}/{channel}: enabled mismatch',
-                )
+                self.assertTrue(row.enabled, f'{event.code}/{channel}: seeded off')
 
     def test_seeder_only_writes_tenant_wide_rows(self):
         """No role-scoped rows should be seeded automatically."""

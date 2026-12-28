@@ -219,7 +219,8 @@ class SecurityLintTests(SimpleTestCase):
     _GROUP_NAME = re.compile(
         r"group__name(__in|__iexact)?\s*=|TenantGroup\.objects\.(get|filter|get_or_create)\([^)]*\bname(__iexact)?\s*=\s*['\"]"
         r"|==\s*['\"](Customer|Customers|Tenant Admin)['\"]|<=\s*\{['\"](Customer|Tenant Admin)"
-        r"|['\"](Customer|Customers|Tenant Admin)['\"]\s+(not\s+)?in\s")
+        r"|['\"](Customer|Customers|Tenant Admin)['\"]\s+(not\s+)?in\s"
+        r"|\b\w+\.name\s*:\s*\w+\s+for\s+\w+\s+in\s+TenantGroup\b")  # a lookup keyed on the name
 
     def test_l1_no_group_found_by_name(self):
         found = []

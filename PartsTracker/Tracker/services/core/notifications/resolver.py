@@ -29,14 +29,19 @@ def _cache_key(tenant_id, user_id: int, event_code: str) -> str:
     return f'notif:resolved:{tenant_id}:{user_id}:{event_code}'
 
 
-def resolve_default_channels(user, event_code: str) -> dict[str, bool]:
+def resolve_default_channels(user, event_code: str, *, tenant=None) -> dict[str, bool]:
     """Return {channel: enabled} for the given user on the given event.
 
     "Enabled" means "deliver via this channel at dispatch time." Callers
     intersect this with the event's registered `default_channels` to decide
     what to write to the outbox.
+
+    `tenant` is the EVENT's tenant: the roles and tenant defaults that apply are
+    that organisation's, not the user's home one (a member homed elsewhere).
+    Defaults to the user's home tenant for callers with no event.
     """
-    cache_key = _cache_key(user.tenant_id, user.id, event_code)
+    tenant_id = getattr(tenant, 'pk', tenant) or user.tenant_id
+    cache_key = _cache_key(tenant_id, user.id, event_code)
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -52,7 +57,9 @@ def resolve_default_channels(user, event_code: str) -> dict[str, bool]:
 
     # Pre-fetch the user's role ids once (User.get_tenant_groups() walks via UserRole).
     if hasattr(user, 'get_tenant_groups'):
-        user_role_ids = list(user.get_tenant_groups().values_list('id', flat=True))
+        from Tracker.models import Tenant
+        tenant_obj = tenant if hasattr(tenant, 'pk') else Tenant.objects.filter(pk=tenant_id).first()
+        user_role_ids = list(user.get_tenant_groups(tenant_obj).values_list('id', flat=True))
     else:
         user_role_ids = []
 
@@ -66,7 +73,7 @@ def resolve_default_channels(user, event_code: str) -> dict[str, bool]:
     # Pre-fetch all default rows for this (tenant, event) — small set.
     default_rows = list(
         TenantNotificationDefault.objects
-        .filter(tenant_id=user.tenant_id, event_code=event_code)
+        .filter(tenant_id=tenant_id, event_code=event_code)
         .values('channel', 'role_id', 'enabled')
     )
 

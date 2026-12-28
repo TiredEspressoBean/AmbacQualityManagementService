@@ -149,6 +149,8 @@ def render_outbox_row(row, payload_dict: dict, *, language: str = 'en') -> None:
             Template(template.action_url_template).render(Context(context_dict))
             if template.action_url_template else ''
         )
+        if row.channel == 'email':
+            action_url = _email_link(action_url)
         ctx = Context({**context_dict, 'action_url': action_url})
         # Subject and text body are plain text, shown by the UI (which escapes) and
         # sent as text/plain: escaping them here turned "Apex's" into "Apex&#x27;s" on
@@ -169,6 +171,29 @@ def render_outbox_row(row, payload_dict: dict, *, language: str = 'en') -> None:
         row.rendered_body_text = _payload_summary(payload_dict)
         row.rendered_body_html = ''
         row.rendered_action_url = ''
+
+
+def render_text_template(name: str, context: dict) -> str:
+    """Render a plain-text template file (a subject, a text/plain body) without HTML
+    escaping: render_to_string escapes every template, so "Smith & Co" read
+    "Smith &amp; Co" in a subject line. HTML bodies keep render_to_string."""
+    from django.template import Context
+    from django.template.loader import get_template
+    return get_template(name).template.render(Context(context, autoescape=False))
+
+
+def _email_link(path: str) -> str:
+    """An app path as a full address for an email: a relative href in a mail client
+    opens nothing. In-app rows keep the path (the app routes it). Left relative when
+    FRONTEND_URL isn't set."""
+    if not path.startswith('/'):
+        return path
+    from django.core.exceptions import ImproperlyConfigured
+    from Tracker.reports.services.barcodes import app_url
+    try:
+        return app_url(path)
+    except ImproperlyConfigured:
+        return path
 
 
 def _payload_summary(payload_dict: dict) -> str:

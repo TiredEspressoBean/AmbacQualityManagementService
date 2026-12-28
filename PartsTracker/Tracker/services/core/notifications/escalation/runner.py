@@ -126,6 +126,13 @@ def _process_instance(inst, *, tenant, now) -> str:
     rule = inst.policy.rule
     event_code = rule.event_code
 
+    # Turned off since it started: the rule disabled or deleted (an archive), or its
+    # escalation switched off. Read here, at each step, so every way of turning it off
+    # stops the chain.
+    if not inst.policy.enabled or not rule.enabled or rule.archived:
+        return _terminate(inst, EscalationStatus.CANCELLED, now=now,
+                          reason="turned_off")
+
     source = inst.source_record  # GenericForeignKey resolution
     if source is None:
         return _terminate(inst, EscalationStatus.CANCELLED, now=now,
@@ -198,10 +205,13 @@ def _fire_step(*, inst, rule, step, tenant, now) -> tuple[int, list[str]]:
     Returns (rows_written, outbox_ids_to_queue).
     """
     from Tracker.models import NotificationOutbox, NotificationStatus
+    from ..audience import event_recipients
+    from ..registry import get_event
     from ..render import render_outbox_row
     from ..resolver import resolve_default_channels
 
-    channels = rule.channels or []
+    # As the dispatcher: a rule with no channels uses the event's defaults.
+    channels = rule.channels or list(get_event(rule.event_code).default_channels)
     if not channels:
         logger.warning(
             "_fire_step: rule %s has no channels; instance %s step %s skipped",
@@ -225,14 +235,11 @@ def _fire_step(*, inst, rule, step, tenant, now) -> tuple[int, list[str]]:
     recipients = list(rule.effective_user_recipients(payload_dict)) + list(
         _step_extra_users(step)
     )
-    # Dedup users — owner_user, group expansion, and step extras may overlap.
-    seen_ids: set[int] = set()
-    distinct_users = []
-    for u in recipients:
-        if u.id in seen_ids:
-            continue
-        seen_ids.add(u.id)
-        distinct_users.append(u)
+    # Deduplicated (owner_user, group expansion and step extras may overlap); working
+    # members only, and a portal user only about a record they can open — a step's
+    # recipients are whoever the rule's author picked.
+    distinct_users = event_recipients(
+        recipients, tenant, inst.source_content_type_id, inst.source_object_id)
 
     # Apply the registered skip_recipient predicate (e.g., drop quorum-board
     # members who already responded). Default predicate is no-op, so this is
@@ -249,7 +256,7 @@ def _fire_step(*, inst, rule, step, tenant, now) -> tuple[int, list[str]]:
     outbox_ids: list[str] = []
 
     for user in distinct_users:
-        per_channel = resolve_default_channels(user, rule.event_code)
+        per_channel = resolve_default_channels(user, rule.event_code, tenant=tenant)
         for channel in channels:
             if not per_channel.get(channel, False):
                 continue
