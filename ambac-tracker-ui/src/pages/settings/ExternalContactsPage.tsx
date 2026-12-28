@@ -172,12 +172,19 @@ export function ExternalContactsPage() {
                         header: "Enabled",
                         priority: 1,
                         renderCell: (c) => (
-                            <Switch
-                                checked={c.enabled ?? true}
-                                disabled={!canChange || update.isPending}
-                                aria-label={`${c.enabled ? "Disable" : "Enable"} ${c.name}`}
-                                onCheckedChange={(enabled) => update.mutate({ id: c.id, data: { enabled } })}
-                            />
+                            <div className="flex items-center gap-2">
+                                <Switch
+                                    checked={c.enabled ?? true}
+                                    disabled={!canChange || update.isPending}
+                                    aria-label={`${c.enabled ? "Disable" : "Enable"} ${c.name}`}
+                                    onCheckedChange={(enabled) => update.mutate({ id: c.id, data: { enabled } })}
+                                />
+                                {!c.enabled && c.unsubscribed_at && (
+                                    <span className="text-xs text-muted-foreground">
+                                        Unsubscribed by the contact on {new Date(c.unsubscribed_at).toLocaleDateString()}
+                                    </span>
+                                )}
+                            </div>
                         ),
                     }),
                 ]}

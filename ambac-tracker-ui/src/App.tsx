@@ -6,7 +6,7 @@ import {TenantProvider} from "@/components/tenant-provider";
 import {Toaster} from "@/components/ui/sonner";
 import {QueryClientProvider} from "@tanstack/react-query";
 import {useEffect, useRef} from "react";
-import { queryClient } from '@/lib/queryClient'
+import { PUBLIC_PATHS, queryClient } from '@/lib/queryClient'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { api } from "@/lib/api/generated";
@@ -72,8 +72,8 @@ export default function App() {
                             predicate: (q) => !SIGNED_OUT_QUERIES.has(String(q.queryKey[0])),
                         });
 
-                        // Only redirect if not already on login/signup pages
-                        const publicPaths = ['/login', '/signup', '/password-reset-request', '/reset-password'];
+                        // Only redirect if not already on a public page (lib/queryClient)
+                        const publicPaths = PUBLIC_PATHS;
                         const isPublicPath = publicPaths.some(p => window.location.pathname.startsWith(p));
 
                         if (!isPublicPath) {

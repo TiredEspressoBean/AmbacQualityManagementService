@@ -386,6 +386,7 @@ REST_FRAMEWORK = {
         "signup": os.getenv("THROTTLE_SIGNUP", "5/hour"),
         "registration": os.getenv("THROTTLE_REGISTRATION", "5/hour"),
         "password_reset": os.getenv("THROTTLE_PASSWORD_RESET", "5/hour"),
+        "unsubscribe": os.getenv("THROTTLE_UNSUBSCRIBE", "20/hour"),
     },
 }
 
@@ -724,6 +725,10 @@ API_TOKEN_TTL_SECONDS = int(os.getenv("API_TOKEN_TTL_SECONDS", str(60 * 60)))  #
 # In Docker: service name like http://frontend:5173
 # In production: actual frontend URL
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+# The API's own public address (https://api.example.com), for links a mail client calls
+# directly — the one-click List-Unsubscribe POST. Unset, emails to contacts carry the
+# unsubscribe page link only (FRONTEND_URL), with no one-click header.
+PUBLIC_API_URL = os.environ.get("PUBLIC_API_URL", "").rstrip("/")
 
 # --- Email / SMTP ---
 # Fully env-driven SMTP. The same knobs serve any provider:

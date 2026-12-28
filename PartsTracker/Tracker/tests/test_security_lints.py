@@ -25,6 +25,7 @@ NEED = {'TenantModelPermissions', 'TenantAccessPermission'}
 _NO_MODEL = "tenant access checked; no model of its own for TenantModelPermissions"
 _AUDIT = "pre-existing, no TenantAccessPermission — listed for audit (hotfix 12/17)"
 ALLOWED_PERMISSIONS = {
+    'viewsets/notifications.py:ExternalContactUnsubscribeView': "public by design: a customer contact's unsubscribe link, no sign-in — the token is the credential",
     'viewsets/attention.py:NeedsYouView': _NO_MODEL,
     'viewsets/core.py:ContentTypeViewSet': _NO_MODEL,
     'viewsets/dashboard.py:DashboardViewSet': _NO_MODEL,

@@ -386,6 +386,9 @@ urlpatterns += [
     # /api/notifications/events/ below for the new frontend.
     path("api/NotificationEventTypes/", NotificationEventTypeCatalogView.as_view(), name="notification-event-types"),
     path("api/notifications/events/", NotificationEventTypeCatalogView.as_view(), name="notifications-events"),
+    # Public: a customer contact stops the emails with their link (the token is the credential).
+    path("api/notifications/unsubscribe/<str:token>/", ExternalContactUnsubscribeView.as_view(),
+         name="notifications-unsubscribe"),
     path(
         "api/notifications/schedules/providers/",
         ScheduledContentProviderCatalogView.as_view(),

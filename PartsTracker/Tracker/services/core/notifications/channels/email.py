@@ -55,11 +55,19 @@ class EmailChannel:
         body_text = outbox_row.rendered_body_text or ''
         body_html = outbox_row.rendered_body_html
 
+        # A customer's contact can stop these emails: a footer link and the
+        # List-Unsubscribe header (one-click when the API's address is known). Staff
+        # notifications carry neither — their settings are in the app.
+        headers = {}
+        if not outbox_row.user_id:
+            body_text, body_html, headers = self._unsubscribe_parts(recipient, outbox_row, body_text, body_html)
+
         msg = EmailMultiAlternatives(
             subject=subject,
             body=body_text,
             from_email=from_address,
             to=[to_addr],
+            headers=headers or None,
         )
         if body_html:
             msg.attach_alternative(body_html, 'text/html')
@@ -74,6 +82,34 @@ class EmailChannel:
 
         # send() raises on transport failure — propagate so the celery task retries.
         msg.send(fail_silently=False)
+
+    @staticmethod
+    def _unsubscribe_parts(contact, outbox_row, body_text, body_html):
+        """(text, html, headers) for an email to an external contact: the footer line
+        "You're receiving this because <tenant> lists you as a contact. Unsubscribe" and
+        List-Unsubscribe (+ List-Unsubscribe-Post when PUBLIC_API_URL is set)."""
+        from django.utils.html import escape
+        from Tracker.services.core.notifications.contacts import unsubscribe_link_token
+        from Tracker.services.core.notifications.render import _email_link
+
+        token = unsubscribe_link_token(contact)
+        page = _email_link(f'/unsubscribe/{token}')
+        org = getattr(outbox_row.tenant, 'name', '') or 'This organisation'
+        line = f"You're receiving this because {org} lists you as a contact."
+        text = f"{body_text}\n\n--\n{line} Unsubscribe: {page}\n"
+        html = body_html
+        if body_html:
+            footer = (f'<p style="color:#666;font-size:12px;margin-top:24px;">'
+                      f'{escape(line)} <a href="{escape(page)}">Unsubscribe</a></p>')
+            head, sep, tail = body_html.rpartition('</body>')
+            html = f'{head}{footer}{sep}{tail}' if sep else f'{body_html}{footer}'
+        api = (getattr(settings, 'PUBLIC_API_URL', '') or '').rstrip('/')
+        if api:
+            headers = {'List-Unsubscribe': f'<{api}/api/notifications/unsubscribe/{token}/>',
+                       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
+        else:
+            headers = {'List-Unsubscribe': f'<{page}>'}
+        return text, html, headers
 
     def supports_attachments(self) -> bool:
         return True

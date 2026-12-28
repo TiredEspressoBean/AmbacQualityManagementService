@@ -49932,6 +49932,67 @@ paths:
               schema:
                 $ref: '#/components/schemas/SchedulePreview'
           description: ''
+  /api/notifications/unsubscribe/{token}/:
+    get:
+      operationId: api_notifications_unsubscribe_retrieve
+      description: |-
+        GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+        fetching the link doesn't unsubscribe anyone (POST is also what a mail client's
+        one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+        once; rate-limited per client like the other public endpoints.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalContactUnsubscribe'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalContactUnsubscribeGone'
+          description: ''
+    post:
+      operationId: api_notifications_unsubscribe_create
+      description: |-
+        GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+        fetching the link doesn't unsubscribe anyone (POST is also what a mail client's
+        one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+        once; rate-limited per client like the other public endpoints.
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalContactUnsubscribe'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalContactUnsubscribeGonePost'
+          description: ''
   /api/orders/{order_id}/parts/:
     get:
       operationId: api_orders_parts_list
@@ -61980,6 +62041,13 @@ components:
           maxLength: 64
         enabled:
           type: boolean
+        unsubscribed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When the contact turned emails off with their unsubscribe link;
+            cleared when an admin switches them back on.
         created_at:
           type: string
           format: date-time
@@ -61994,6 +62062,7 @@ components:
       - email
       - id
       - name
+      - unsubscribed_at
       - updated_at
     ExternalContactRequest:
       type: object
@@ -62027,6 +62096,31 @@ components:
       - customer
       - email
       - name
+    ExternalContactUnsubscribe:
+      type: object
+      properties:
+        organization:
+          type: string
+        email:
+          type: string
+          format: email
+      required:
+      - email
+      - organization
+    ExternalContactUnsubscribeGone:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    ExternalContactUnsubscribeGonePost:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
     FPIGetOrCreateCreated:
       type: object
       properties:

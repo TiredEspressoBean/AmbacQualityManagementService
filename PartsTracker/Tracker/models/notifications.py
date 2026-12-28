@@ -468,6 +468,11 @@ class ExternalContact(SecureModel):
     )
     enabled = models.BooleanField(default=True)
     unsubscribe_token = models.CharField(max_length=128, blank=True)
+    unsubscribed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the contact turned emails off with their unsubscribe link; "
+                  "cleared when an admin switches them back on.",
+    )
 
     # The contacts a send may reach: switched on and not deleted (a deleted contact
     # keeps its rule/schedule links until unlinked). Every read through a link uses it.
@@ -483,6 +488,11 @@ class ExternalContact(SecureModel):
         indexes = [
             models.Index(fields=["tenant", "customer", "enabled"]),
         ]
+
+    def get_additional_data(self):
+        """What the audit entry records beside the change (django-auditlog reads it): who
+        made a change that no signed-in user made — the contact, by their link."""
+        return getattr(self, "_audit_by", None)
 
     def __str__(self) -> str:
         return f"{self.name} <{self.email}>"

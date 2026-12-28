@@ -431,6 +431,8 @@ def issue_unsubscribe_token_if_enabling(values: dict, was_enabled: bool | None) 
     enabling = values.get('enabled', True if was_enabled is None else was_enabled)
     if enabling and not was_enabled:
         values['unsubscribe_token'] = secrets.token_urlsafe(32)
+        # Switched back on (consent given again): no longer "unsubscribed by the contact".
+        values['unsubscribed_at'] = None
 
 
 class ExternalContactSerializer(serializers.ModelSerializer):
@@ -453,10 +455,13 @@ class ExternalContactSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "enabled",
+            # Set when the contact turned emails off with their link (shown as
+            # "Unsubscribed by the contact on …"); cleared when switched back on.
+            "unsubscribed_at",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at", "unsubscribed_at"]
 
     def create(self, validated_data):
         issue_unsubscribe_token_if_enabling(validated_data, was_enabled=None)

@@ -7586,6 +7586,10 @@ export type ExternalContact = {
    */
   string | undefined;
   enabled?: boolean | undefined;
+  /**
+   * When the contact turned emails off with their unsubscribe link; cleared when an admin switches them back on.
+   */
+  unsubscribed_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -30805,6 +30809,7 @@ const ExternalContact = z.object({
   email: z.string().max(254).email(),
   role: z.string().max(64).optional(),
   enabled: z.boolean().optional(),
+  unsubscribed_at: z.string().datetime({ offset: true }).nullable(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
 });
@@ -31224,6 +31229,12 @@ const SchedulePreview = z.object({
   text: z.string(),
   html: z.string(),
 });
+const ExternalContactUnsubscribe = z.object({
+  organization: z.string(),
+  email: z.string().email(),
+});
+const ExternalContactUnsubscribeGone = z.object({ detail: z.string() });
+const ExternalContactUnsubscribeGonePost = z.object({ detail: z.string() });
 const PermissionListResponse = z.object({
   permissions: z.array(z.object({}).partial().passthrough()),
 });
@@ -33302,6 +33313,9 @@ export const schemas = {
   PatchedTenantScheduleRequest,
   SchedulePreviewInputRequest,
   SchedulePreview,
+  ExternalContactUnsubscribe,
+  ExternalContactUnsubscribeGone,
+  ExternalContactUnsubscribeGonePost,
   PermissionListResponse,
   PresetListResponse,
   ProcessChangeNoticeStatusEnum,
@@ -48978,6 +48992,54 @@ field metadata).`,
   },
   {
     method: "get",
+    path: "/api/notifications/unsubscribe/:token/",
+    alias: "api_notifications_unsubscribe_retrieve",
+    description: `GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+fetching the link doesn&#x27;t unsubscribe anyone (POST is also what a mail client&#x27;s
+one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+once; rate-limited per client like the other public endpoints.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "token",
+        type: "Path",
+        schema: z.string(),
+      },
+    ],
+    response: ExternalContactUnsubscribe,
+    errors: [
+      {
+        status: 404,
+        schema: z.object({ detail: z.string() }),
+      },
+    ],
+  },
+  {
+    method: "post",
+    path: "/api/notifications/unsubscribe/:token/",
+    alias: "api_notifications_unsubscribe_create",
+    description: `GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+fetching the link doesn&#x27;t unsubscribe anyone (POST is also what a mail client&#x27;s
+one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+once; rate-limited per client like the other public endpoints.`,
+    requestFormat: "json",
+    parameters: [
+      {
+        name: "token",
+        type: "Path",
+        schema: z.string(),
+      },
+    ],
+    response: ExternalContactUnsubscribe,
+    errors: [
+      {
+        status: 404,
+        schema: z.object({ detail: z.string() }),
+      },
+    ],
+  },
+  {
+    method: "get",
     path: "/api/OrderBook/:id/",
     alias: "api_OrderBook_retrieve",
     description: `Open customer demand, its progress, and whether it will make its promise.
@@ -52991,7 +53053,10 @@ Lifecycle endpoints:
       },
     ],
     response: ProcessChangeOrder,
-  },
+  }
+]);
+
+const endpoints4 = makeApi([
   {
     method: "get",
     path: "/api/process-change-orders/:id/",
@@ -53050,10 +53115,7 @@ Lifecycle endpoints:
       },
     ],
     response: ProcessChangeOrder,
-  }
-]);
-
-const endpoints4 = makeApi([
+  },
   {
     method: "patch",
     path: "/api/process-change-orders/:id/",
@@ -58440,7 +58502,10 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: PaginatedShiftList,
-  },
+  }
+]);
+
+const endpoints5 = makeApi([
   {
     method: "post",
     path: "/api/Shifts/",
@@ -58478,10 +58543,7 @@ to current versions. Delete is the SecureModel soft-delete (archive).`,
       },
     ],
     response: Shift,
-  }
-]);
-
-const endpoints5 = makeApi([
+  },
   {
     method: "put",
     path: "/api/Shifts/:id/",
@@ -64128,7 +64190,10 @@ Only available in SaaS mode and requires superuser/staff.`,
       },
     ],
     response: Tenant,
-  },
+  }
+]);
+
+const endpoints6 = makeApi([
   {
     method: "post",
     path: "/api/tenants/signup/",
@@ -64220,10 +64285,7 @@ Creates a new tenant and admin user. Only available in SaaS mode.`,
       },
     ],
     response: PaginatedThreeDModelList,
-  }
-]);
-
-const endpoints6 = makeApi([
+  },
   {
     method: "post",
     path: "/api/ThreeDModels/",

@@ -68,6 +68,15 @@ def dispatch_outbox_row(self, outbox_id: str) -> dict:
                 row.save(update_fields=['status', 'error', 'updated_at'])
                 return {'status': 'suppressed', 'outbox_id': str(outbox_id), 'reason': 'email-off'}
 
+            # A contact who unsubscribed (or was switched off or deleted) after the row was
+            # written gets nothing.
+            contact = row.external_contact if row.external_contact_id else None
+            if contact is not None and (not contact.enabled or contact.archived):
+                row.status = NotificationStatus.SUPPRESSED
+                row.error = "The contact no longer receives these emails."
+                row.save(update_fields=['status', 'error', 'updated_at'])
+                return {'status': 'suppressed', 'outbox_id': str(outbox_id), 'reason': 'contact-off'}
+
             try:
                 channel.send(row)
             except Exception as exc:  # noqa: BLE001 — channels signal retry via raise

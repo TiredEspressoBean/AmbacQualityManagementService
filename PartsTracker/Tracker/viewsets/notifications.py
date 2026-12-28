@@ -199,6 +199,55 @@ class ExternalContactViewSet(ReviveOnCreateMixin, TenantScopedMixin, CSVImportMi
 
 
 # =============================================================================
+# Unsubscribe — a customer contact turns the emails off (public, by link).
+# =============================================================================
+
+_UNSUBSCRIBE_GONE = "This link has been used or is no longer valid."
+
+
+class ExternalContactUnsubscribeView(APIView):
+    """GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+    fetching the link doesn't unsubscribe anyone (POST is also what a mail client's
+    one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+    once; rate-limited per client like the other public endpoints."""
+
+    from rest_framework.permissions import AllowAny
+    from Tracker.throttling import ClientIPScopedRateThrottle
+    permission_classes = [AllowAny]
+    authentication_classes = []   # no session, so no CSRF: the token is the credential
+    throttle_classes = [ClientIPScopedRateThrottle]
+    throttle_scope = "unsubscribe"
+
+    _RESPONSE = inline_serializer(name="ExternalContactUnsubscribe", fields={
+        "organization": serializers.CharField(),
+        "email": serializers.EmailField(),
+    })
+
+    @staticmethod
+    def _body(contact):
+        return {"organization": contact.tenant.name, "email": contact.email}
+
+    @extend_schema(responses={200: _RESPONSE, 404: inline_serializer(
+        name="ExternalContactUnsubscribeGone", fields={"detail": serializers.CharField()})})
+    def get(self, request, token):
+        from Tracker.services.core.notifications.contacts import contact_for_token
+        contact = contact_for_token(token)
+        if contact is None:
+            return Response({"detail": _UNSUBSCRIBE_GONE}, status=status.HTTP_404_NOT_FOUND)
+        return Response(self._body(contact))
+
+    @extend_schema(request=None, responses={200: _RESPONSE, 404: inline_serializer(
+        name="ExternalContactUnsubscribeGonePost", fields={"detail": serializers.CharField()})})
+    def post(self, request, token):
+        from Tracker.services.core.notifications.contacts import contact_for_token, unsubscribe
+        contact = contact_for_token(token)
+        if contact is None:
+            return Response({"detail": _UNSUBSCRIBE_GONE}, status=status.HTTP_404_NOT_FOUND)
+        unsubscribe(contact)
+        return Response(self._body(contact))
+
+
+# =============================================================================
 # Event catalog (slice 1 stub kept; route stays the same).
 # =============================================================================
 

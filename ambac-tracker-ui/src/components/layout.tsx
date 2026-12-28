@@ -10,8 +10,9 @@ export default function Layout() {
     const { location } = useRouterState();
     const isHome = location.pathname === "/";
 
-    // Fullscreen routes - no sidebar/header (print pages)
-    const isFullscreen = location.pathname.endsWith("/print");
+    // Fullscreen routes - no sidebar/header (print pages; the unsubscribe page, which a
+    // customer's contact opens from an email and never signs in to)
+    const isFullscreen = location.pathname.endsWith("/print") || location.pathname.startsWith("/unsubscribe/");
 
     // Render fullscreen pages without any chrome
     if (isFullscreen) {

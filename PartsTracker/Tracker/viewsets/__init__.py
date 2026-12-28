@@ -242,6 +242,7 @@ from .life_tracking import (
 
 from .notifications import (
     NotificationEventTypeCatalogView,
+    ExternalContactUnsubscribeView,
     NotificationFeedViewSet,
     TenantRuleViewSet,
     CustomerRuleViewSet,
@@ -268,6 +269,7 @@ __all__ = [
     'ShiftNoteViewSet',
     'WorkQueueViewSet',
     'NotificationEventTypeCatalogView',
+    'ExternalContactUnsubscribeView',
     'NotificationFeedViewSet',
     'TenantRuleViewSet',
     'CustomerRuleViewSet',

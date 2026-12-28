@@ -20693,6 +20693,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/unsubscribe/{token}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+         *     fetching the link doesn't unsubscribe anyone (POST is also what a mail client's
+         *     one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+         *     once; rate-limited per client like the other public endpoints.
+         */
+        get: operations["api_notifications_unsubscribe_retrieve"];
+        put?: never;
+        /**
+         * @description GET says whose emails would stop; POST stops them. Two steps, so a mail scanner
+         *     fetching the link doesn't unsubscribe anyone (POST is also what a mail client's
+         *     one-click List-Unsubscribe sends). No sign-in: the token is the credential, used
+         *     once; rate-limited per client like the other public endpoints.
+         */
+        post: operations["api_notifications_unsubscribe_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_id}/parts/": {
         parameters: {
             query?: never;
@@ -26563,6 +26591,11 @@ export interface components {
             /** @description Free-form label, e.g. 'primary', 'quality', 'procurement'. */
             role?: string;
             enabled?: boolean;
+            /**
+             * Format: date-time
+             * @description When the contact turned emails off with their unsubscribe link; cleared when an admin switches them back on.
+             */
+            readonly unsubscribed_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -26585,6 +26618,17 @@ export interface components {
             /** @description Free-form label, e.g. 'primary', 'quality', 'procurement'. */
             role?: string;
             enabled?: boolean;
+        };
+        ExternalContactUnsubscribe: {
+            organization: string;
+            /** Format: email */
+            email: string;
+        };
+        ExternalContactUnsubscribeGone: {
+            detail: string;
+        };
+        ExternalContactUnsubscribeGonePost: {
+            detail: string;
         };
         FPIGetOrCreateCreated: {
             created: boolean;
@@ -80184,6 +80228,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+        };
+    };
+    api_notifications_unsubscribe_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalContactUnsubscribe"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalContactUnsubscribeGone"];
+                };
+            };
+        };
+    };
+    api_notifications_unsubscribe_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalContactUnsubscribe"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalContactUnsubscribeGonePost"];
                 };
             };
         };

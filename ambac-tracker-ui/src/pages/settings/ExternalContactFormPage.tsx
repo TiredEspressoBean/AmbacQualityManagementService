@@ -131,6 +131,12 @@ export function ExternalContactFormPage() {
                         <div className="space-y-1">
                             <Label htmlFor="ec-enabled">Enabled</Label>
                             <p className="text-xs text-muted-foreground">A disabled contact gets no notifications.</p>
+                            {existing && !existing.enabled && existing.unsubscribed_at && (
+                                <p className="text-xs text-muted-foreground">
+                                    Unsubscribed by the contact on {new Date(existing.unsubscribed_at).toLocaleDateString()}.
+                                    Switch them back on only if they've agreed to receive these emails again.
+                                </p>
+                            )}
                         </div>
                     </div>
                 </CardContent>

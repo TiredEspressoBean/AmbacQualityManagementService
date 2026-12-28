@@ -51,7 +51,7 @@ type MutationMeta = {
 };
 
 /** Pages a signed-out visitor reads: a refused background read there isn't news. */
-const PUBLIC_PATHS = ['/login', '/signup', '/password-reset-request', '/reset-password'];
+export const PUBLIC_PATHS = ['/login', '/signup', '/password-reset-request', '/reset-password', '/unsubscribe'];
 
 function onPublicPathOrSignedOut(): boolean {
     const path = window.location.pathname;
