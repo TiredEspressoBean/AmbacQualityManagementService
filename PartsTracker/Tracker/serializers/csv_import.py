@@ -1177,7 +1177,14 @@ class PartsCSVImportSerializer(BaseCSVImportSerializer):
             from uuid import UUID
             step = in_process.filter(id=UUID(str(raw))).first()
         except (ValueError, AttributeError):
-            step = self._unique_match(in_process, 'name', raw, 'step', Steps)
+            # Within the process's own steps, which may be pinned older step versions
+            # (steps are shared across process versions, as step_refs reads them): no
+            # current-version filter here, only one name match.
+            found = list(in_process.filter(name__iexact=str(raw).strip())[:2])
+            if len(found) > 1:
+                raise serializers.ValidationError({'step': (
+                    f"{process} has more than one step called '{raw}'. Use its ID.")})
+            step = found[0] if found else None
         if step is None:
             raise serializers.ValidationError({'step': (
                 f"'{raw}' is not a step of {process} (work order {wo}).")})

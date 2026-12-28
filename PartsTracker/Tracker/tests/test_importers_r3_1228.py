@@ -113,6 +113,76 @@ class ExportAndKeyTests(TenantTestCase):
         self.assertEqual(body["errors"], 2, body)
 
 
+class RoundFourTests(TenantTestCase):
+    """Importers round 4: the filled workbook carries every column its BOM sheet reads;
+    lots UQMES made are UQMES's; opening balances aren't receipts."""
+
+    def test_the_filled_workbook_bom_sheet_round_trips_a_half_percent_line(self):
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+        from Tracker.services.core.master_workbook import SHEETS, _existing_rows, _viewset
+        from Tracker.services.mes.bom_import import import_bom_rows
+        pump = PartTypes.objects.create(tenant=self.tenant_a, name="Pump R4", ERP_id="P-R4")
+        Material.objects.create(tenant=self.tenant_a, name="Bolt R4", part_number="B-R4")
+        with tenant_context(self.tenant_a.id):
+            import_bom_rows([{"part_type": "P-R4", "material": "B-R4", "quantity": "1",
+                              "is_optional": "yes", "usage_percent": "0.5%"}],
+                            tenant=self.tenant_a, user=self.user_a)
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ["view_bomline", "view_bom", "add_bom",
+                                                                    "change_bom", "add_bomline", "change_bomline",
+                                                                    "full_tenant_access"])
+        req = Request(APIRequestFactory().get("/"))
+        req.user, req.tenant = self.user_a, self.tenant_a
+        self.user_a._current_tenant = self.tenant_a
+        sheet = next(s for s in SHEETS if s.title == "BOMs")
+        with tenant_context(self.tenant_a.id):
+            columns, rows = _existing_rows(sheet, _viewset(sheet, req), req)
+            labels = {c.lower() for c in columns}
+            self.assertTrue({"part_type", "usage_percent", "revision"} <= labels, columns)
+            body = import_bom_rows([dict(zip(columns, r)) for r in rows], tenant=self.tenant_a, user=self.user_a)
+        self.assertEqual(body["summary"]["unchanged"], 1, body)
+        line = BOM.objects.get(part_type=pump, archived=False).lines.get(archived=False)
+        self.assertEqual(line.usage_percent, Decimal("0.5"))
+
+    def _run(self, rows):
+        from Tracker.services.mes.stock_import import import_stock_rows
+        with tenant_context(self.tenant_a.id):
+            return import_stock_rows(tenant=self.tenant_a, rows=rows, user=self.user_a)
+
+    def test_a_lot_uqmes_received_isnt_the_sheets(self):
+        PartTypes.objects.create(tenant=self.tenant_a, name="Seal R4", ERP_id="SEAL-R4", can_buy=True)
+        lot = MaterialLot.objects.create(tenant=self.tenant_a, lot_number="WALK-1",
+                                         material_type=PartTypes.objects.get(ERP_id="SEAL-R4"),
+                                         quantity=Decimal(5), quantity_remaining=Decimal(5),
+                                         status="ACCEPTED", received_by=self.user_a)
+        body = self._run([{"lot_number": "WALK-1", "item": "SEAL-R4", "quantity": "9"}])
+        self.assertEqual(body["in_use"], 1, body)
+        lot.refresh_from_db()
+        self.assertEqual((lot.quantity, lot.import_signature), (Decimal(5), ""))
+
+    def test_a_held_accepted_lot_is_changed_in_uqmes_not_at_receiving(self):
+        PartTypes.objects.create(tenant=self.tenant_a, name="Seal R4b", ERP_id="SEAL-R4B", can_buy=True)
+        self._run([{"lot_number": "HELD-1", "item": "SEAL-R4B", "quantity": "5"}])
+        MaterialLot.objects.filter(lot_number="HELD-1").update(status="QUARANTINE", held_from="ACCEPTED")
+        body = self._run([{"lot_number": "HELD-1", "item": "SEAL-R4B", "quantity": "6"}])
+        self.assertIn("changed in UQMES", body["rows"][0]["detail"])
+
+    def test_opening_balances_arent_receipts(self):
+        from Tracker.services.mes.receipt_export import receipt_rows
+        PartTypes.objects.create(tenant=self.tenant_a, name="Seal R4c", ERP_id="SEAL-R4C", can_buy=True)
+        self._run([{"lot_number": "OPEN-1", "item": "SEAL-R4C", "quantity": "5"}])
+        with tenant_context(self.tenant_a.id):
+            lots = [r["Our Lot"] for r in receipt_rows(self.tenant_a, date(2000, 1, 1), date(2100, 1, 1))]
+        self.assertNotIn("OPEN-1", lots)
+
+    def test_an_exact_erp_id_wins(self):
+        from Tracker.services.mes.bom_import import _part_type
+        a = PartTypes.objects.create(tenant=self.tenant_a, name="Gear", ERP_id="X-1")
+        PartTypes.objects.create(tenant=self.tenant_a, name="X-1", ERP_id="Y-2")
+        with tenant_context(self.tenant_a.id):
+            self.assertEqual(_part_type("X-1", "part_type").pk, a.pk)
+
+
 class StepRefTests(TenantTestCase):
 
     def test_a_bare_name_never_finds_a_superseded_step(self):

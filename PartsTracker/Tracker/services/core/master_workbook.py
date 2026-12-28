@@ -179,10 +179,16 @@ def _round_trip_fields(vs) -> list[str]:
     meta = getattr(importer, "Meta", None)
     by_name = set(getattr(meta, "fk_fields", {}) or {}) | set(getattr(meta, "m2m_fields", {}) or {})
     writable = vs._importable_columns() or set()
+    # Columns the viewset itself declares its sheet reads back — a grouped importer's
+    # parent columns (BOM part type, revision, type) and computed ones (usage % with its
+    # sign). Dropped, an untouched workbook's BOMs re-uploaded with no usage % and
+    # replaced the draft's / made a new revision.
+    declared = set(getattr(vs, "export_extra_paths", None) or ()) | set(
+        getattr(vs, "export_virtual_columns", None) or {})
     keep = []
     for path in vs.get_export_fields():
         base, _, attr = path.partition("__")
-        if path == "id" or (not attr and path.lower() in writable):
+        if path == "id" or (not attr and path.lower() in writable) or path in declared:
             keep.append(path)
         elif attr and base in by_name and base.lower() in writable:
             keep.append(path)

@@ -93,15 +93,11 @@ def _part_type(value, what):
             return found
     except ValueError:
         pass
-    # By ERP id or name — and when the text is one part's ERP id and ANOTHER part's name,
-    # refused rather than guessed (ERP id first picked the wrong one).
-    by_erp = _unique(current, 'ERP_id', value, what)
-    by_name = _unique(current, 'name', value, what)
-    if by_erp and by_name and by_erp.pk != by_name.pk:
-        raise serializers.ValidationError({what: (
-            f"'{value}' is one part type's ERP id and another's name — use its ERP id.")})
-    if by_erp or by_name:
-        return by_erp or by_name
+    # An exact ERP id wins — it's the identifier, and what the sheet's export writes (an
+    # item_ref) — else the name.
+    found = _unique(current, 'ERP_id', value, what) or _unique(current, 'name', value, what)
+    if found:
+        return found
     raise serializers.ValidationError({what: f"No part type matches '{value}'."})
 
 

@@ -262,8 +262,12 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
     # the signature existed, by the old rule (accepted, no PO, undrawn).
     undrawn = existing.quantity_remaining == existing.quantity
     accepted = existing.status == "ACCEPTED" and not existing.erp_po_number
+    # A lot loaded before the signature existed counts as the sheet's only if UQMES
+    # didn't make it: never received here (a walk-in receipt has received_by) and not a
+    # split piece (splits don't carry the signature). Those are UQMES's records.
+    sheet_made = existing.received_by_id is None and existing.parent_lot_id is None
     untouched = accepted and undrawn and (
-        _untouched_since_import(existing) if existing.import_signature else True)
+        _untouched_since_import(existing) if existing.import_signature else sheet_made)
 
     if not changes and not asks_inspection:
         # The row says what was loaded: unchanged, wherever the lot has gone since. It
@@ -279,10 +283,14 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
     if not undrawn:
         return IN_USE   # drawn from: its balance is UQMES's now
     if existing.status != "ACCEPTED":
-        # Still at receiving (a Needs inspection lot): its inspection, sample size and
-        # holds were set from what it was loaded as. Rewriting it here skipped all that.
-        raise ValueError(f"Lot {existing.lot_number} is at receiving ({existing.status.lower()}); "
-                         "change it on its receiving inspection")
+        if existing.is_at_dock:
+            # Still at receiving (a Needs inspection lot): its inspection, sample size
+            # and holds were set from what it was loaded as. Rewriting it skipped that.
+            raise ValueError(f"Lot {existing.lot_number} is at receiving ({existing.status.lower()}); "
+                             "change it on its receiving inspection")
+        # Accepted then held, in use…: UQMES's record now, with no inspection to go to.
+        raise ValueError(f"Lot {existing.lot_number} has changed in UQMES since it was "
+                         "loaded — edit it there")
     if not untouched:
         if existing.import_signature:
             raise ValueError(f"Lot {existing.lot_number} has changed in UQMES since it was "

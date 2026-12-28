@@ -1768,6 +1768,12 @@ class MaterialLotQuerySet(SecureQuerySet):
         """`lot`'s own delivery line (on_delivery_line)."""
         return self.on_delivery_line(lot.erp_po_number, lot.erp_po_line, lot.erp_po_release)
 
+    def received_here(self):
+        """Lots that came in through UQMES — not opening balances the Stock on Hand sheet
+        loaded (import_signature set): the ERP already holds those (user ruling 12/28),
+        and posted as receipts they'd double its stock."""
+        return self.filter(import_signature="")
+
     def incoming(self):
         """Supply still to come: a dated receipt with quantity left, not yet on hand,
         gone or held. Disjoint from `on_hand()` — an accepted lot keeps its promised

@@ -62,6 +62,7 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
         MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=tenant, archived=False, parent_lot__isnull=True, holds_cores=False,
             received_date__gte=start, received_date__lte=end)
+        .received_here()   # opening balances aren't receipts (the ERP holds them)
         .exclude(status__in=lot_status_meaning.NEVER_HERE)
         .select_related("material", "material_type", "supplier", "erp_posted_by")
         .order_by("received_date", "erp_po_number", "erp_po_line", "erp_po_release", "lot_number"))
