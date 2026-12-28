@@ -54,7 +54,17 @@ JSON responses:
 !!! note "Contact Administrator"
     API token management UI is planned. Contact your administrator to obtain an API token.
 
-Once you have a token, use it in the Authorization header. Tokens inherit user's permissions.
+Once you have a token, use it in the Authorization header.
+
+- **A token can only read.** A token request is checked against the user's
+  permissions in the organisation it names (`X-Tenant-ID` or the organisation's
+  own address), and the user must be an active member there. Creating or
+  changing records through a token is refused with *API tokens can only read;
+  make changes in UQMES*. The create and change endpoints listed below are the
+  ones the app itself uses, while you're signed in.
+- **The AI assistant's data queries** see only a curated set of fields for each
+  record type, and only record types the user may view on screen. They never
+  see passwords, credentials or export-control details.
 
 ## Core Endpoints
 

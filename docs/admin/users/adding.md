@@ -39,6 +39,11 @@ There are exactly **two**, set by the **User type** field on the user:
 
 4. Click **Create user** (or **Cancel**)
 
+Only the person themselves can later change their own email or username. To
+remove someone's access, use **Deactivate**, which suspends them in this
+organisation only (see [Deactivating Users](deactivating.md)); the user form
+has no Active switch.
+
 !!! important "Groups and job role are different questions"
     **Groups** decide permissions — what the application lets them do.
     **Job role** drives the required-competency profile: which trainings the
