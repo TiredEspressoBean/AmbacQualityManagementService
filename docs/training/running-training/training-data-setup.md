@@ -60,7 +60,8 @@ For self-hosted installations, use the management command to generate training d
 !!! note "Clearing touches only the demo organisation"
     Clearing before a reseed removes the demo organisation's data and its audit
     entries, and nothing of any other organisation. **Regenerate** in the app
-    (an active demo member holding `change_tenantgroup`) does the same.
+    (an active demo member holding `change_tenantgroup`) does the same, and
+    brings back any built-in group that was deleted in the demo.
 
 !!! note "No default administrator"
     The seed commands create no administrator login of their own. To create the

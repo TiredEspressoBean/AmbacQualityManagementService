@@ -55,10 +55,15 @@ no control for either. A rule created here, a personal subscription, and every
 starter rule has a minimum gap of 0 — no suppression.
 
 An event that is off by default reaches nobody unless a rule asks for it; a rule
-that asks for it always delivers.
+that asks for it always delivers, on every channel it names, unless someone's own
+notification preferences turn a channel off.
+
+Times in notifications are shown on the plant's clock (for example *Dec 27, 2026
+19:30 EST*).
 
 Email links open the record at your organisation's full web address. External
-contacts are emailed at their own address; they have no in-app feed.
+contacts are emailed at their own address; they have no in-app feed. Deleting a
+contact removes it from every rule and schedule that named it.
 
 Turning a rule off, deleting it, or switching its escalation off also stops any
 escalation already under way for it.
@@ -188,7 +193,8 @@ open: their own company's orders and what belongs to them.
 
 A **customer** user can also schedule a weekly digest of their own company's
 active orders there (**Schedule a digest**). It lists only their own company's
-orders. It arrives in their notification
+orders, links to their order tracker, and shows your organisation's support
+email. It arrives in their notification
 feed, and by email where email is switched on. Staff aren't offered it: they
 have no "my orders". Training reminders can't be personal schedules, because
 they list other people's training; set them up under **Quality** >

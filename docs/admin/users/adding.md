@@ -27,9 +27,8 @@ There are exactly **two**, set by the **User type** field on the user:
 
 | Field | Description | Required |
 |-------|-------------|----------|
-| **Username** | Login identifier | Yes |
 | **First Name** / **Last Name** | The person's name | No |
-| **Email** | Contact email | No |
+| **Email** | How they sign in, and their only identifier: the username is always the email | Yes |
 | **User type** | Internal or Portal | No |
 | **Company** | For portal users and outside contacts. It must be one of the person's home organisation's companies | No |
 | **Groups** | What they are allowed to do — pick as many as apply | No |
@@ -39,7 +38,8 @@ There are exactly **two**, set by the **User type** field on the user:
 
 4. Click **Create user** (or **Cancel**)
 
-Only the person themselves can later change their own email or username. To
+Only the person themselves, or a platform administrator, can later change their
+email; changing it changes how they sign in. To
 remove someone's access, use **Deactivate**, which suspends them in this
 organisation only (see [Deactivating Users](deactivating.md)); the user form
 has no Active switch.
@@ -203,14 +203,16 @@ in one paste.
 
 A workbook upload accepts the same columns as the manual rows:
 ```csv
-username,email,first_name,last_name,groups
-jsmith,john@company.com,John,Smith,"QA Inspector"
-jdoe,jane@company.com,Jane,Doe,"Operator"
+email,first_name,last_name,group,status
+john@company.com,John,Smith,QA Inspector,Active
+jane@company.com,Jane,Doe,Operator;Shift Lead,Active
 ```
+
+Several groups go in one cell, separated by semicolons.
 
 !!! warning "There is no role_type column"
     Account type and role are separate things here. The sheet carries
-    **groups**; **User type** is not a column.
+    **group**; **User type** is not a column.
 
 ## Export control fields on a user
 
