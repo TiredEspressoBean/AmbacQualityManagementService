@@ -372,6 +372,9 @@ class TenantStatusMiddleware:
         '/api/tenant/billing/',  # Need to pay to unsuspend
         '/api/auth/',  # Need to log in to see status
         '/djangoadmin/',  # Django's admin (moved off /admin/, the app's pages)
+        # A member whose HOME tenant is suspended lands there by default; listing their
+        # organisations and switching to one still active is the way out.
+        '/api/user/tenants/',
     ]
 
     def __init__(self, get_response):

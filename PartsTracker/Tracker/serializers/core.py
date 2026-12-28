@@ -342,11 +342,19 @@ class UserWriteRules:
     def validate(self, attrs):
         request = self.context.get('request')
         instance = self.instance
-        # One account per email, on create and on an email change (services/core/user).
-        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
-        if 'email' in attrs and (instance is None or attrs['email'] != instance.email) \
-                and email_taken(attrs['email'], exclude=instance):
-            raise serializers.ValidationError({'email': EMAIL_TAKEN})
+        # One account per email, on create and on an email or username change — a
+        # username set to someone else's email is the same clash (services/core/user).
+        from Tracker.services.core.user import EMAIL_TAKEN, company_refusal, email_taken
+        for field in ('email', 'username'):
+            if field in attrs and (instance is None or attrs[field] != getattr(instance, field)) \
+                    and email_taken(attrs[field], exclude=instance):
+                raise serializers.ValidationError({field: EMAIL_TAKEN})
+        # A company of the person's home organisation (User.save's rule; a 400, not 500).
+        if attrs.get('parent_company') is not None:
+            refusal = company_refusal(instance, attrs['parent_company'],
+                                      home_tenant_id=getattr(getattr(request, 'tenant', None), 'id', None))
+            if refusal:
+                raise serializers.ValidationError({'parent_company_id': refusal})
         if request is not None and instance is not None and not request.user.is_superuser \
                 and instance.pk != request.user.pk:
             errors = {field: "Only the person themselves can change this."

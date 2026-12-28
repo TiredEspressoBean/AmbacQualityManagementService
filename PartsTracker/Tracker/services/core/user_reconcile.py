@@ -388,6 +388,25 @@ TEMPLATE_COLUMNS: List[Dict[str, Any]] = [
 STATUS_REFERENCE = ["Active", "Inactive"]
 
 
+def roster_rows(tenant: "Tenant") -> List[Dict[str, Any]]:
+    """This tenant's people as a users sheet writes them: every MEMBER (wherever homed),
+    their roles here, and their access here — the membership's status, as the import
+    sets it, never the account's global switch (a suspended member read "Active" and a
+    re-upload reactivated them). The one roster both sheets write."""
+    from Tracker.models import TenantMembership, User, UserRole
+    from Tracker.services.core.tenant_membership import tenant_user_q
+    groups: Dict[Any, List[str]] = {}
+    for uid, name in (UserRole.objects.filter(group__tenant=tenant)  # tenant-safe: scoped by group's tenant
+                      .values_list("user_id", "group__name")):
+        groups.setdefault(uid, []).append(name)
+    suspended = set(TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, status=TenantMembership.Status.SUSPENDED).values_list("user_id", flat=True))
+    return [{"email": u.email, "first_name": u.first_name or "", "last_name": u.last_name or "",
+             "groups": sorted(groups.get(u.id, [])),
+             "status": "Inactive" if u.id in suspended else "Active"}
+            for u in User.objects.filter(tenant_user_q(tenant)).distinct().order_by("email")]  # tenant-safe: membership filter
+
+
 def build_user_reconcile_template(tenant: "Tenant", *, populate: bool = False) -> bytes:
     """Return an .xlsx workbook for the bulk-reconcile flow.
 
@@ -525,36 +544,12 @@ def build_user_reconcile_template(tenant: "Tenant", *, populate: bool = False) -
     if populate:
         # Map column key → column index for fast lookup while writing rows.
         col_idx_by_key = {col["key"]: i for i, col in enumerate(TEMPLATE_COLUMNS, start=1)}
-        users_qs = (
-            User.objects.filter(tenant=tenant)
-            .order_by("email")
-            .prefetch_related("user_roles__group")
-        )
-        for r, u in enumerate(users_qs, start=2):
-            # Collect this user's tenant group names. `user_roles` is the
-            # reverse name on UserRole.user; filter to TenantGroup
-            # memberships in this tenant only (cross-tenant rows
-            # shouldn't appear but we filter defensively).
-            tenant_group_names = sorted({
-                role.group.name
-                for role in u.user_roles.all()
-                if getattr(role.group, "tenant_id", None) == tenant.id
-            })
-            data_ws.cell(row=r, column=col_idx_by_key["email"], value=u.email)
-            data_ws.cell(row=r, column=col_idx_by_key["first_name"], value=u.first_name or "")
-            data_ws.cell(row=r, column=col_idx_by_key["last_name"], value=u.last_name or "")
-            data_ws.cell(
-                row=r,
-                column=col_idx_by_key["group"],
-                value=";".join(tenant_group_names) if tenant_group_names else "",
-            )
-            # Their access to this tenant (the membership), as the import sets it.
-            from Tracker.services.core.tenant_membership import membership_status
-            data_ws.cell(
-                row=r,
-                column=col_idx_by_key["status"],
-                value="Inactive" if membership_status(u, tenant) == "SUSPENDED" else "Active",
-            )
+        for r, row in enumerate(roster_rows(tenant), start=2):
+            data_ws.cell(row=r, column=col_idx_by_key["email"], value=row["email"])
+            data_ws.cell(row=r, column=col_idx_by_key["first_name"], value=row["first_name"])
+            data_ws.cell(row=r, column=col_idx_by_key["last_name"], value=row["last_name"])
+            data_ws.cell(row=r, column=col_idx_by_key["group"], value=";".join(row["groups"]))
+            data_ws.cell(row=r, column=col_idx_by_key["status"], value=row["status"])
             # message column intentionally left blank — it's only meaningful
             # for new invitations, not for state captured from existing users.
 

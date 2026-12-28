@@ -162,8 +162,15 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Check if user already has access
-        existing_user = User.objects.filter(email=email).first()
+        # An existing account is reused only if it's a member here; any other account
+        # with this email is refused (one account per email — never a second one, and
+        # never another organisation's person quietly added to this order).
+        from Tracker.services.core.tenant_membership import tenant_user_q
+        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
+        existing_user = User.objects.filter(  # tenant-safe: membership filter
+            tenant_user_q(self.tenant), email__iexact=email).first()
+        if existing_user is None and email_taken(email):
+            return Response({"detail": EMAIL_TAKEN}, status=status.HTTP_400_BAD_REQUEST)
         if existing_user:
             if order.customer == existing_user or order.viewers.filter(id=existing_user.id).exists():
                 return Response(

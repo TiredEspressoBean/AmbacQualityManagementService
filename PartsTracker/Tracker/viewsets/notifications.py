@@ -295,8 +295,13 @@ class TenantScheduleViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         if "tenant" not in provider.allowed_scopes:
             return Response({"detail": f"{provider.title} isn't a tenant report."},
                             status=status.HTTP_400_BAD_REQUEST)
-        recipient = User.objects.filter(  # tenant-safe: explicit tenant filter
-            tenant=request.tenant, pk=request.data.get("recipient") or 0).first()
+        # An active member here, wherever homed (the one membership rule).
+        from Tracker.services.core.tenant_membership import active_member_q
+        try:
+            recipient = User.objects.filter(  # tenant-safe: membership filter
+                active_member_q(request.tenant), pk=int(request.data.get("recipient") or 0)).first()
+        except (TypeError, ValueError):
+            recipient = None
         if recipient is None:
             return Response({"detail": "Pick someone in this organisation to preview for."},
                             status=status.HTTP_400_BAD_REQUEST)

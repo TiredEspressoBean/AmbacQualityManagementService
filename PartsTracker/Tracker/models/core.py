@@ -380,6 +380,13 @@ class TenantGroup(models.Model):
         default=False,
         help_text="True if created by tenant admin, False if seeded from presets"
     )
+    # The preset this group was made from (GROUP_PRESETS key), blank for a custom one.
+    # The deploy-time permission sync matches on it, never on the name: groups are
+    # renamable, and a group named after a preset is not that preset.
+    preset_key = models.CharField(
+        max_length=50, blank=True, default="",
+        help_text="GROUP_PRESETS key this group was seeded from; blank for a custom group"
+    )
 
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)

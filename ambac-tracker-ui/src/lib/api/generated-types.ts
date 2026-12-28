@@ -17481,13 +17481,8 @@ export interface paths {
         get: operations["api_UserInvitations_list"];
         put?: never;
         /**
-         * @description ViewSet for managing user invitations.
-         *
-         *     Provides endpoints for:
-         *     - Listing invitations (staff only)
-         *     - Validating invitation tokens (public)
-         *     - Accepting invitations (public)
-         *     - Resending invitations (staff only)
+         * @description Invitations are made by sending one (User Management, the users sheet), never
+         *     posted here: every field is read-only, so a POST hit the database's constraint.
          */
         post: operations["api_UserInvitations_create"];
         delete?: never;
@@ -36724,19 +36719,21 @@ export interface components {
             quality_reports: string[];
             archived?: boolean;
         };
-        /** @description Request serializer for QueryViewSet execute action. */
-        QueryRequest: {
-            /** @description Model name to query */
-            model: string;
-            /** @description Filters to apply */
-            filters?: {
+        QuerySchemaResponse: {
+            /** @description Available models and their queryable fields */
+            allowed_models: {
                 [key: string]: unknown;
             };
-            fields?: string[];
-            /** @description Max results (up to 100) */
-            limit?: number;
-            /** @description Aggregation function */
-            aggregate?: string;
+            /** @description The same curated fields */
+            actual_model_fields: {
+                [key: string]: unknown;
+            };
+            /** @description Allowed filter operations (exact, contains, etc.) */
+            allowed_operations: string[];
+            /** @description Example query structures */
+            examples: {
+                [key: string]: unknown;
+            };
         };
         QueueBlocker: {
             code: string;
@@ -77786,7 +77783,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QueryRequest"];
+                    "application/json": components["schemas"]["QuerySchemaResponse"];
                 };
             };
         };

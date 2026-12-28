@@ -84,33 +84,32 @@ def regenerate_demo_data(tenant: "Tenant", *, acting_user) -> Dict[str, Any]:
 
 
 def _flush_tenant_user_sessions(tenant: "Tenant") -> int:
-    """Delete active web sessions belonging to users of ``tenant`` (its home
-    users plus anyone holding a role in it).
+    """Delete the web sessions WORKING IN ``tenant``: the session's chosen organisation
+    is it, or none is chosen and the user is homed there (the middleware lands them
+    there). A guest working in their own organisation keeps their session — a demo
+    reseed logged them out of their real work.
 
-    Django doesn't index sessions by user, so we scan unexpired sessions and
-    match the decoded ``_auth_user_id`` — fine at demo scale. Scoped to this
-    tenant's users so a demo reseed never logs out other tenants. Returns the
-    count deleted.
+    Django doesn't index sessions by user, so we scan unexpired sessions — fine at demo
+    scale. Returns the count deleted.
     """
     from django.contrib.auth import get_user_model
     from django.contrib.sessions.models import Session
     from django.utils import timezone
 
-    from Tracker.models import UserRole
+    from Tracker.services.core.tenant_membership import tenant_user_q
 
     User = get_user_model()
-    user_ids = set(
-        User.objects.filter(tenant=tenant).values_list("id", flat=True)
-    ) | set(
-        UserRole.objects.filter(group__tenant=tenant).values_list("user_id", flat=True)
-    )
-    if not user_ids:
+    members = {str(uid) for uid in User.objects.filter(tenant_user_q(tenant)).values_list("id", flat=True)}
+    homed = {str(uid) for uid in User.objects.filter(tenant=tenant).values_list("id", flat=True)}
+    if not members:
         return 0
-    user_ids = {str(uid) for uid in user_ids}
+    demo_id = str(tenant.id)
 
     deleted = 0
     for session in Session.objects.filter(expire_date__gte=timezone.now()):
-        if session.get_decoded().get("_auth_user_id") in user_ids:
+        data = session.get_decoded()
+        uid, chosen = data.get("_auth_user_id"), data.get("active_tenant_id")
+        if uid in members and (chosen == demo_id or (not chosen and uid in homed)):
             session.delete()
             deleted += 1
     return deleted

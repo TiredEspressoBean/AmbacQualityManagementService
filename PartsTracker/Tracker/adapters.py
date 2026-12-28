@@ -48,23 +48,15 @@ class TenantAccountAdapter(DefaultAccountAdapter):
 
     def _resolve_tenant(self, request, user, form):
         """
-        Determine tenant for new user.
+        Determine tenant for new user: an invitation's, or None.
 
-        Returns Tenant instance or None.
+        Password signup is closed (is_open_for_signup), so this runs for allauth's
+        social signup form too (DefaultSocialAccountAdapter.save_user calls it). It
+        made a tenant there with no SAAS_MODE check, and the SSO adapter's own rule
+        (_resolve_tenant_for_sso: invitation, SaaS self-service, else refused) never
+        ran. Anything but an invitation is left to that rule.
         """
-        # 1. Check for invitation
-        tenant = self._tenant_from_invitation(request)
-        if tenant:
-            return tenant
-
-        # 2. Check request (set by TenantMiddleware from subdomain)
-        tenant = getattr(request, 'tenant', None)
-        if tenant:
-            return tenant
-
-        # 3. Self-service: create new tenant
-        tenant = self._create_tenant_for_user(request, user, form)
-        return tenant
+        return self._tenant_from_invitation(request)
 
     def _tenant_from_invitation(self, request):
         """Get tenant from invitation token in session."""
@@ -85,28 +77,6 @@ class TenantAccountAdapter(DefaultAccountAdapter):
             pass
 
         return None
-
-    def _create_tenant_for_user(self, request, user, form):
-        """
-        Create new tenant for self-service signup.
-
-        User becomes the first admin of their new tenant.
-        """
-        from Tracker.services.core.tenant_slug import create_self_service_tenant
-
-        # Get organization name from form or generate from email
-        org_name = getattr(form, 'cleaned_data', {}).get('organization_name')
-        if not org_name:
-            # Generate from email domain: john@acme.com -> "Acme"
-            email_domain = user.email.split('@')[-1].split('.')[0]
-            org_name = email_domain.title()
-
-        tenant = create_self_service_tenant(org_name)
-
-        # Mark this as self-service signup so we know to make them admin
-        request._created_tenant = True
-
-        return tenant
 
     def _assign_default_groups(self, request, user, tenant):
         """Assign default group memberships after user creation."""

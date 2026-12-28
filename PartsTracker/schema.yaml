@@ -43640,13 +43640,8 @@ paths:
     post:
       operationId: api_UserInvitations_create
       description: |-
-        ViewSet for managing user invitations.
-
-        Provides endpoints for:
-        - Listing invitations (staff only)
-        - Validating invitation tokens (public)
-        - Accepting invitations (public)
-        - Resending invitations (staff only)
+        Invitations are made by sending one (User Management, the users sheet), never
+        posted here: every field is read-only, so a POST hit the database's constraint.
       tags:
       - api
       security:
@@ -46604,7 +46599,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QueryRequest'
+                $ref: '#/components/schemas/QuerySchemaResponse'
           description: ''
   /api/ai/search/get_context_window/:
     post:
@@ -81677,29 +81672,31 @@ components:
           type: boolean
       required:
       - quality_reports
-    QueryRequest:
+    QuerySchemaResponse:
       type: object
-      description: Request serializer for QueryViewSet execute action.
       properties:
-        model:
-          type: string
-          description: Model name to query
-        filters:
+        allowed_models:
           type: object
           additionalProperties: {}
-          description: Filters to apply
-        fields:
+          description: Available models and their queryable fields
+        actual_model_fields:
+          type: object
+          additionalProperties: {}
+          description: The same curated fields
+        allowed_operations:
           type: array
           items:
             type: string
-        limit:
-          type: integer
-          description: Max results (up to 100)
-        aggregate:
-          type: string
-          description: Aggregation function
+          description: Allowed filter operations (exact, contains, etc.)
+        examples:
+          type: object
+          additionalProperties: {}
+          description: Example query structures
       required:
-      - model
+      - actual_model_fields
+      - allowed_models
+      - allowed_operations
+      - examples
     QueueBlocker:
       type: object
       properties:

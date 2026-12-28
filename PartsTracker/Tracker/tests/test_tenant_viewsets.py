@@ -933,6 +933,7 @@ class TenantStatusMiddlewareTestCase(TenantTestCase):
         self.tenant_a.status = Tenant.Status.ACTIVE
         self.tenant_a.save()
 
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_tenantgroup'])  # reading roles
         self.authenticate_as(self.user_a, self.tenant_a)
         response = self.client.get('/api/TenantGroups/')
 
@@ -943,6 +944,7 @@ class TenantStatusMiddlewareTestCase(TenantTestCase):
         self.tenant_a.status = Tenant.Status.TRIAL
         self.tenant_a.save()
 
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_tenantgroup'])  # reading roles
         self.authenticate_as(self.user_a, self.tenant_a)
         response = self.client.get('/api/TenantGroups/')
 

@@ -218,6 +218,10 @@ class Command(BaseCommand):
             'NotificationTemplate', 'NotificationRule',
             'EscalationPolicy', 'EscalationStep', 'ArtifactSequence',
             'IntegrationConfig', 'Facility', 'Shift', 'WorkCenter',
+            # Who may use the demo, and who was suspended from it: a guest's row swept
+            # away healed back to ACTIVE on their next request. A wiped demo user's row
+            # goes with the user (the dangling-row repair below).
+            'TenantMembership',
         }
 
         tenant_models = [

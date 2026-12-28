@@ -128,6 +128,12 @@ def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
     from Tracker.services.core.tenant_membership import is_tenant_user
     if not target.is_active:
         return SWITCHED_OFF
+    # A platform account first: it may have no home organisation at all, and it's a
+    # platform superuser's to reach, whatever tenant the link names.
+    if target.is_staff or target.is_superuser:
+        if issuer.is_active and issuer.is_superuser:
+            return None
+        return f"This is a platform account; only a platform administrator can {what} for it."
     if tenant is None or not is_tenant_user(target, tenant):
         return NOT_THIS_TENANT
     # The issuer as they stand NOW (this runs again when the link is used): switched

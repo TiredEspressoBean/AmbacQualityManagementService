@@ -174,6 +174,7 @@ class GroupSeeder:
                     defaults={
                         'description': preset['description'],
                         'is_custom': False,
+                        'preset_key': key,
                     }
                 )
                 if was_created:
@@ -213,15 +214,17 @@ class GroupSeeder:
         Bring preset-backed TenantGroups up to their preset, keeping admins' additions
         (user ruling 2026-11-17).
 
-        For each group whose NAME matches a preset: the preset's permissions it lacks
-        are added; a permission is removed only when the preset granted it once and
-        no longer does (`presets.RETIRED_PRESET_PERMISSIONS`), so moving a permission
-        out of a role still takes effect on existing tenants. Anything else a tenant
-        admin added stays. Permissions no tenant group may hold (Django's admin ones)
-        are always removed — the repair path for groups that got one from an old filter.
+        For each group made from a preset (its `preset_key` — never its name, which
+        anyone may rename a group to): the preset's permissions it lacks are added; a
+        permission is removed only when the preset granted it once and no longer does
+        (`presets.RETIRED_PRESET_PERMISSIONS`), so moving a permission out of a role
+        still takes effect on existing tenants. Anything else a tenant admin added
+        stays. Permissions no tenant group may hold (Django's admin ones) are always
+        removed — the repair path for groups that got one from an old filter.
 
-        Custom groups — and a preset group renamed, which no longer matches its
-        preset by name — are skipped: they keep their grants and get no preset updates.
+        Custom groups are skipped: they keep their grants and get no preset updates. A
+        preset group renamed keeps its key and its updates. The platform's own preset
+        (SKIP_FOR_TENANT_SEEDING) is never synced to a tenant group.
 
         Runs on every migrate (apps.setup_defaults) and from `sync_tenant_permissions`.
         Returns a dict with grant/revoke counters.
@@ -231,7 +234,8 @@ class GroupSeeder:
             GROUP_PRESETS, RETIRED_PRESET_PERMISSIONS, grantable_permissions,
         )
 
-        preset_by_name = {preset['name']: preset for preset in GROUP_PRESETS.values()}
+        tenant_presets = {k: p for k, p in GROUP_PRESETS.items()
+                          if k not in cls.SKIP_FOR_TENANT_SEEDING}
         all_perm_ids = set(grantable_permissions().values_list('id', flat=True))
         retired_ids = {
             name: set(grantable_permissions(codenames).values_list('id', flat=True))
@@ -247,7 +251,7 @@ class GroupSeeder:
 
         for group in TenantGroup.objects.all():
             results['groups_inspected'] += 1
-            preset = preset_by_name.get(group.name)
+            preset = tenant_presets.get(group.preset_key) if not group.is_custom else None
             if not preset:
                 results['groups_skipped_custom'] += 1
                 continue
@@ -264,7 +268,7 @@ class GroupSeeder:
             missing_ids = desired_ids - existing_ids
             # Revoked: what this preset retired (and doesn't grant again), and anything
             # no tenant group may hold. An admin's own additions stay.
-            retired = retired_ids.get(group.name, set()) - desired_ids
+            retired = retired_ids.get(preset['name'], set()) - desired_ids
             extra_ids = (existing_ids & retired) | (existing_ids - all_perm_ids)
             if not missing_ids and not extra_ids:
                 continue
@@ -292,13 +296,14 @@ class GroupSeeder:
         from Tracker.models import TenantGroup
         from Tracker.presets import GROUP_PRESETS, grantable_permissions
 
-        # Build lookup by name
-        preset_by_name = {preset['name']: preset for preset in GROUP_PRESETS.values()}
+        # By preset key, never name (sync_permissions); never the platform's own preset.
+        tenant_presets = {k: p for k, p in GROUP_PRESETS.items()
+                          if k not in cls.SKIP_FOR_TENANT_SEEDING}
 
         results = {'groups_updated': 0, 'groups_skipped': 0}
 
         for group in TenantGroup.objects.all():
-            preset = preset_by_name.get(group.name)
+            preset = tenant_presets.get(group.preset_key) if not group.is_custom else None
             if not preset:
                 # Custom group, skip
                 results['groups_skipped'] += 1

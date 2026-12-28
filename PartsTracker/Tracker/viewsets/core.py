@@ -309,11 +309,8 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
 
         # Roles in the request's tenant only: with none resolved, the home tenant's
         # roles (perhaps suspended there) say nothing.
-        user_group_names = set()
-        if request_tenant and hasattr(user, 'get_tenant_group_names'):
-            user_group_names = user.get_tenant_group_names(request_tenant)
-
-        is_customer_only = user_group_names and user_group_names <= {'Customer', 'Customers'}
+        from Tracker.services.core.user import is_portal_user
+        is_customer_only = is_portal_user(user)
 
         # Internal tenant users see all MEMBERS of the request tenant context.
         # Membership-based (not the home-tenant FK) so cross-tenant members
@@ -339,29 +336,23 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
         user = request.user
         request_tenant = self.tenant  # From middleware (header/subdomain)
 
+        from Tracker.services.core.user import is_portal_user
         user_group_names = set()
         if request_tenant and hasattr(user, 'get_tenant_group_names'):
             user_group_names = user.get_tenant_group_names(request_tenant)
 
-        is_customer_only = bool(user_group_names and user_group_names <= {'Customer', 'Customers'})
+        is_customer_only = is_portal_user(user)
 
-        # Determine which branch of filtering will be applied (matches get_queryset logic)
+        # Which branch get_queryset takes; the count is get_queryset's own (membership).
         if user.is_staff or user.is_superuser:
-            if request_tenant:
-                filter_mode = "staff_tenant_filtered"
-                queryset_count = User.objects.filter(tenant=request_tenant).count()
-            else:
-                filter_mode = "staff_all_users"
-                queryset_count = User.objects.count()
+            filter_mode = "staff_tenant_filtered" if request_tenant else "staff_all_users"
         elif request_tenant and not is_customer_only:
             filter_mode = "request_tenant_users"
-            queryset_count = User.objects.filter(tenant=request_tenant).count()
         elif user.parent_company:
             filter_mode = "company_users"
-            queryset_count = User.objects.filter(parent_company=user.parent_company).count()
         else:
             filter_mode = "self_only"
-            queryset_count = 1
+        queryset_count = self.get_queryset().count()
 
         return Response({
             "user_id": user.id,
@@ -463,6 +454,11 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
 
         # Filter to only users accessible by the requesting user
         queryset = self.get_queryset().filter(id__in=user_ids)
+        from Tracker.services.core.user import company_refusal
+        for target in queryset:
+            refusal = company_refusal(target, company)
+            if refusal:
+                return Response({"detail": f"{target.email}: {refusal}"}, status=status.HTTP_400_BAD_REQUEST)
         updated_count = queryset.update(parent_company=company)
 
         return Response({"detail": f"Assigned {updated_count} users to {'company' if company else 'no company'}",
@@ -1193,6 +1189,12 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     ordering = ['-sent_at']
     pagination_class = LimitOffsetPagination
 
+    def create(self, request, *args, **kwargs):
+        """Invitations are made by sending one (User Management, the users sheet), never
+        posted here: every field is read-only, so a POST hit the database's constraint."""
+        from rest_framework.exceptions import MethodNotAllowed
+        raise MethodNotAllowed('POST', detail="Send an invitation from User Management.")
+
     def get_queryset(self):
         """Internal tenant users can see invitations within their tenant"""
         if getattr(self, 'swagger_fake_view', False):
@@ -1213,11 +1215,8 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         if user.is_staff or user.is_superuser:
             return qs
 
-        user_group_names = set()
-        if request_tenant and hasattr(user, 'get_tenant_group_names'):
-            user_group_names = user.get_tenant_group_names(request_tenant)
-        is_customer_only = user_group_names and user_group_names <= {'Customer', 'Customers'}
-        return qs.none() if is_customer_only else qs
+        from Tracker.services.core.user import is_portal_user
+        return qs.none() if is_portal_user(user) else qs
 
     def get_permissions(self):
         """Unauthenticated access for the two token actions (the signup page); every
@@ -1298,6 +1297,13 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                 body["code"] = "already_set_up"
             return Response(body, status=status.HTTP_400_BAD_REQUEST)
         user = invitation.user
+
+        # The same password rules as a reset (AUTH_PASSWORD_VALIDATORS).
+        from django.contrib.auth.password_validation import validate_password
+        try:
+            validate_password(password, user=user)
+        except DjangoValidationError as e:
+            return Response({"password": list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         # Set the password only. Accepting never switches an account on: one switched off
         # was refused above (invitation_refusal), as at issue.
@@ -2158,7 +2164,7 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
             params = self.request.query_params
             ct_id, object_pk = params.get('content_type'), params.get('object_pk')
             if ct_id and object_pk and system_entries_visible(ct_id, object_pk, self.request.user):
-                qs = self.queryset.filter(Q(actor__tenant=tenant) | Q(actor__isnull=True),
+                qs = self.queryset.filter(tenant_entries_q(tenant) | Q(actor__isnull=True),
                                           content_type_id=ct_id, object_pk=object_pk)
             # Row visibility follows the record: an entry about something the reader
             # can't open is not theirs to read (services/core/audit_visibility.py).
@@ -2926,12 +2932,14 @@ class ScopeView(viewsets.ViewSet):
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Get root object with permission check
+        # Get root object with permission check. A model with no for_user (Tenant, User,
+        # groups, roles, memberships) can't be a root: fetched unscoped, it told anyone
+        # whether another tenant's record existed.
+        if not hasattr(model_class.objects, 'for_user'):
+            return Response({'detail': f'{model_class.__name__} is not a scope root.'},
+                            status=status.HTTP_400_BAD_REQUEST)
         try:
-            if hasattr(model_class.objects, 'for_user'):
-                root_obj = model_class.objects.for_user(request.user).get(pk=obj_id)
-            else:
-                root_obj = model_class.objects.get(pk=obj_id)
+            root_obj = model_class.objects.for_user(request.user).get(pk=obj_id)
         except model_class.DoesNotExist:
             return Response(
                 {'detail': f'{model_class.__name__} {obj_id} not found'},
@@ -3030,7 +3038,14 @@ def _authorize_media_path(request, rel_path):
     - 3D models and material-lot certificates require tenant membership.
     - Any path not owned by a known record fails closed.
     """
-    norm = rel_path.replace('\\', '/')
+    import posixpath
+    raw = rel_path.replace('\\', '/')
+    norm = posixpath.normpath(raw)
+    # The path as written, or nothing: a '..' segment, an absolute path or one that
+    # normalising changes would let the public prefix vouch for another file
+    # (tenant_logos/../lot_certificates/coc.pdf was served signed out).
+    if raw.startswith('/') or '..' in raw.split('/') or norm != raw:
+        return False
     if any(norm.startswith(p) for p in _PUBLIC_MEDIA_PREFIXES):
         return True
 

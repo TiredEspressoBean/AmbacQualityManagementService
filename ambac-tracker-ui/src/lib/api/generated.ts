@@ -30571,12 +30571,11 @@ const ExecuteQueryRequestRequest = z.object({
   limit: z.number().int().optional(),
   aggregate: z.string().min(1).optional(),
 });
-const QueryRequest = z.object({
-  model: z.string(),
-  filters: z.object({}).partial().passthrough().optional(),
-  fields: z.array(z.string()).optional(),
-  limit: z.number().int().optional(),
-  aggregate: z.string().optional(),
+const QuerySchemaResponse = z.object({
+  allowed_models: z.object({}).partial().passthrough(),
+  actual_model_fields: z.object({}).partial().passthrough(),
+  allowed_operations: z.array(z.string()),
+  examples: z.object({}).partial().passthrough(),
 });
 const ContextWindowRequestRequest = z.object({
   chunk_id: z.string().uuid(),
@@ -33285,7 +33284,7 @@ export const schemas = {
   LLMConfigResponse,
   ExecuteQueryResponse,
   ExecuteQueryRequestRequest,
-  QueryRequest,
+  QuerySchemaResponse,
   ContextWindowRequestRequest,
   ContextWindowResponse,
   HybridSearchRequestRequest,
@@ -33550,7 +33549,7 @@ POST: Executes the query.`,
     alias: "api_ai_query_schema_info_retrieve",
     description: `Return model schema information for safe ORM query building`,
     requestFormat: "json",
-    response: QueryRequest,
+    response: QuerySchemaResponse,
   },
   {
     method: "post",
@@ -66421,13 +66420,8 @@ Provides endpoints for:
     method: "post",
     path: "/api/UserInvitations/",
     alias: "api_UserInvitations_create",
-    description: `ViewSet for managing user invitations.
-
-Provides endpoints for:
-- Listing invitations (staff only)
-- Validating invitation tokens (public)
-- Accepting invitations (public)
-- Resending invitations (staff only)`,
+    description: `Invitations are made by sending one (User Management, the users sheet), never
+posted here: every field is read-only, so a POST hit the database&#x27;s constraint.`,
     requestFormat: "json",
     response: UserInvitation,
   },

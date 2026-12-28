@@ -210,19 +210,16 @@ def _existing_rows(sheet: Sheet, vs, request):
 
 def _service_rows(sheet: Sheet, request):
     """A service sheet's current rows, in its template's columns."""
-    from Tracker.models import MaterialLot, User, UserRole
+    from Tracker.models import MaterialLot
     tenant = request.tenant
     columns = _service_columns(sheet)[0]
     if sheet.service == "users":
         if not request.user.has_tenant_perm("view_user"):
             return None
-        groups: dict = {}
-        for uid, name in (UserRole.objects.filter(group__tenant=tenant)  # tenant-safe: scoped by group's tenant
-                          .values_list("user_id", "group__name")):
-            groups.setdefault(uid, []).append(name)
-        rows = [[u.email, u.first_name, u.last_name, "; ".join(sorted(groups.get(u.id, []))),
-                 "Active" if u.is_active else "Inactive"]
-                for u in User.objects.filter(tenant=tenant).order_by("email")]  # tenant-safe: explicit tenant filter
+        # The one roster (user_reconcile.roster_rows): members, their access HERE.
+        from Tracker.services.core.user_reconcile import roster_rows
+        rows = [[r["email"], r["first_name"], r["last_name"], "; ".join(r["groups"]), r["status"]]
+                for r in roster_rows(tenant)]
         return (columns, rows) if rows else None
     if not request.user.has_tenant_perm("view_materiallot"):
         return None

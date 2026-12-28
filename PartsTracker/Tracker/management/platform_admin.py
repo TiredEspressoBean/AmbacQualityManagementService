@@ -26,8 +26,9 @@ def ensure_platform_admin(stdout) -> None:
     if len(password) < 12 or password == 'admin':
         raise CommandError("Set PLATFORM_ADMIN_PASSWORD (12+ characters) to create the platform admin.")
     admin, created = get_user_model().objects.get_or_create(
-        email=PLATFORM_ADMIN_EMAIL,
-        defaults={'username': PLATFORM_ADMIN_EMAIL, 'first_name': 'Platform', 'last_name': 'Admin',
+        email__iexact=PLATFORM_ADMIN_EMAIL,   # one account per email, any case
+        defaults={'email': PLATFORM_ADMIN_EMAIL, 'username': PLATFORM_ADMIN_EMAIL,
+                  'first_name': 'Platform', 'last_name': 'Admin',
                   'is_superuser': True, 'is_staff': True, 'tenant': None})
     if created:
         admin.set_password(password)

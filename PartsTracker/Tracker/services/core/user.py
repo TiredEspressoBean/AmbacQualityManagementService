@@ -29,6 +29,26 @@ def email_taken(email, *, exclude=None) -> bool:
     return qs.exists()
 
 
+def is_portal_user(user) -> bool:
+    """A customer's person (a PORTAL account), who sees only their own company's people —
+    by the account type, never by a group's name (groups are renamable)."""
+    return getattr(user, 'user_type', None) == 'PORTAL'
+
+
+def company_refusal(user, company, *, home_tenant_id=None) -> str | None:
+    """Why `company` can't be `user`'s parent company, or None: it must belong to the
+    person's HOME organisation (User.save's rule — a company of another tenant made
+    every later save of the account fail, sign-in included). `home_tenant_id` for an
+    account not created yet."""
+    if company is None:
+        return None
+    home = home_tenant_id if user is None else user.tenant_id
+    if home is not None and company.tenant_id != home:
+        return ("That company belongs to another organisation than this person's home one; "
+                "their company is set by their own organisation.")
+    return None
+
+
 def deactivate_user(user) -> None:
     """Switch the account off everywhere, and cancel its pending invitations — an
     invitation activates the account it sets up, so a live one would turn it back on."""

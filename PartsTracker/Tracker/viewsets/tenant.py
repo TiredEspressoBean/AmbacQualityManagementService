@@ -580,6 +580,13 @@ class TenantCreateSerializer(serializers.ModelSerializer):
             'admin_email', 'admin_password', 'admin_first_name', 'admin_last_name'
         ]
 
+    def validate_admin_email(self, value):
+        # One account per email: a clash is a 400, not the unique constraint's 500.
+        from Tracker.services.core.user import email_taken
+        if email_taken(value):
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
     def validate_slug(self, value):
         from Tracker.models import Tenant
         from Tracker.services.core.tenant_slug import validate_tenant_slug
@@ -857,7 +864,9 @@ class SignupSerializer(serializers.Serializer):
         return value
 
     def validate_email(self, value):
-        if User.objects.filter(email=value).exists():
+        # One account per email (any case, as an email or a username): the shared rule.
+        from Tracker.services.core.user import email_taken
+        if email_taken(value):
             raise serializers.ValidationError("An account with this email already exists.")
         return value
 
@@ -1044,6 +1053,11 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         tenant = getattr(self.request, 'tenant', None)
         if not tenant:
             return TenantGroup.objects.none()
+        # Reading the roles and their permissions is view_tenantgroup's (every staff
+        # role holds it; a portal customer doesn't).
+        user = self.request.user
+        if not (user.is_superuser or user.is_staff or user.has_tenant_perm('view_tenantgroup')):
+            raise PermissionDenied("You don't have permission to view roles.")
 
         return TenantGroup.objects.filter(tenant=tenant).prefetch_related(
             'permissions', 'role_assignments__user'
@@ -1285,16 +1299,35 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             raise ValidationError({'user_id': 'This field is required.'})
 
         # A member of this tenant, wherever they're homed.
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from Tracker.models import Companies, Facility
         from Tracker.services.core.tenant_membership import tenant_user_q
-        user = User.objects.filter(tenant_user_q(request.tenant), id=user_id).first()  # tenant-safe: membership filter
+        try:
+            user = User.objects.filter(tenant_user_q(request.tenant), id=int(user_id)).first()  # tenant-safe: membership filter
+        except (TypeError, ValueError):
+            user = None
         if user is None:
             raise ResourceNotFound("User not found in this tenant.")
+
+        # A facility or company scoping the role must be this organisation's.
+        scope = {}
+        for field, model in (('facility_id', Facility), ('company_id', Companies)):
+            value = request.data.get(field)
+            if value in (None, ''):
+                continue
+            try:
+                ok = model.objects.filter(pk=value, tenant=group.tenant).exists()  # tenant-safe: explicit tenant filter
+            except (DjangoValidationError, ValueError):
+                ok = False
+            if not ok:
+                raise ValidationError({field: 'Not one of this organisation\'s.'})
+            scope[field] = value
 
         role, created = UserRole.objects.get_or_create(
             user=user,
             group=group,
-            facility_id=request.data.get('facility_id'),
-            company_id=request.data.get('company_id'),
+            facility_id=scope.get('facility_id'),
+            company_id=scope.get('company_id'),
             defaults={'granted_by': request.user}
         )
 
@@ -1320,6 +1353,10 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         group = self.get_object()
         from Tracker.services.core.tenant_membership import (
             group_grant_refusal, lockout_refusal, member_change_refusal)
+        try:
+            user_id = int(user_id)
+        except (TypeError, ValueError):
+            raise ResourceNotFound("User is not a member of this group.")
         target = User.objects.filter(pk=user_id).first()  # tenant-safe: only the role row in this tenant's group is touched
         refusal = group_grant_refusal(request.user, group) or (
             target is not None and member_change_refusal(request.user, target, group.tenant))
@@ -1388,13 +1425,9 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         """
         group = self.get_object()
 
-        # Find preset
+        # The preset it was made from (its key — a renamed preset group keeps it).
         from Tracker.presets import GROUP_PRESETS
-        preset_key = None
-        for key, preset in GROUP_PRESETS.items():
-            if preset['name'] == group.name:
-                preset_key = key
-                break
+        preset_key = group.preset_key if group.preset_key in GROUP_PRESETS else None
 
         if not preset_key:
             return Response({
@@ -1470,7 +1503,8 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             tenant=tenant,
             name=name,
             description=preset['description'],
-            is_custom=bool(custom_name)  # Custom if name was overridden
+            is_custom=bool(custom_name),  # Custom if name was overridden
+            preset_key=preset_key,
         )
         group.permissions.set(perms)
 
@@ -1654,8 +1688,8 @@ class EffectivePermissionsView(APIView):
                 raise PermissionDenied("You can only view your own permissions.")
 
         try:
-            target_user = User.objects.get(id=target_user_id)  # user-lookup-ok: checked against the request tenant below
-        except User.DoesNotExist:
+            target_user = User.objects.get(id=int(target_user_id))  # user-lookup-ok: checked against the request tenant below
+        except (User.DoesNotExist, TypeError, ValueError):
             raise ResourceNotFound("User not found.")
 
         # Get all permissions from all groups
@@ -1862,9 +1896,10 @@ class SwitchTenantView(APIView):
         if not tenant_id:
             raise ValidationError({'tenant_id': 'This field is required.'})
 
+        from django.core.exceptions import ValidationError as DjangoValidationError
         try:
             tenant = Tenant.objects.get(id=tenant_id)
-        except Tenant.DoesNotExist:
+        except (Tenant.DoesNotExist, DjangoValidationError, ValueError):
             raise ResourceNotFound("Tenant not found.")
 
         # The one membership rule: an ACTIVE membership (superusers / vendor staff pass);

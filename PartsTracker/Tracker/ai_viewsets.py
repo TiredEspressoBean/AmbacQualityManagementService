@@ -659,19 +659,6 @@ class QueryViewSet(viewsets.GenericViewSet):
         }
     }
     
-    @extend_schema(
-        responses=inline_serializer(
-            name='QuerySchemaResponse',
-            fields={
-                'allowed_models': serializers.DictField(help_text='Available models and their queryable fields'),
-                'allowed_operations': serializers.ListField(
-                    child=serializers.CharField(), 
-                    help_text='Allowed filter operations (exact, contains, etc.)'
-                ),
-                'examples': serializers.DictField(help_text='Example query structures')
-            }
-        )
-    )
     def _queryable_fields(self, model_name, model_class):
         """The fields a query may return or filter on: the model's ALLOWED_MODELS list,
         less anything denied and anything the model doesn't have."""
@@ -705,6 +692,21 @@ class QueryViewSet(viewsets.GenericViewSet):
                 
         return actual_schemas
 
+    @extend_schema(
+        request=None,
+        responses=inline_serializer(
+            name='QuerySchemaResponse',
+            fields={
+                'allowed_models': serializers.DictField(help_text='Available models and their queryable fields'),
+                'actual_model_fields': serializers.DictField(help_text='The same curated fields'),
+                'allowed_operations': serializers.ListField(
+                    child=serializers.CharField(),
+                    help_text='Allowed filter operations (exact, contains, etc.)'
+                ),
+                'examples': serializers.DictField(help_text='Example query structures')
+            }
+        )
+    )
     @action(detail=False, methods=['get'])
     def schema_info(self, request):
         """Return model schema information for safe ORM query building"""
@@ -906,9 +908,14 @@ class QueryViewSet(viewsets.GenericViewSet):
                         {"detail": "No tenant context for user query"},
                         status=status.HTTP_403_FORBIDDEN,
                     )
-                # The tenant's members (the one membership rule).
+                # The tenant's members (the one membership rule) — all of them only with
+                # full_tenant_access, as the screens; otherwise yourself (for_user's rule
+                # for users without it).
                 from Tracker.services.core.tenant_membership import tenant_user_q
                 queryset = UserModel.objects.filter(tenant_user_q(tenant)).distinct()
+                user = request.user
+                if not (user.is_superuser or user.is_staff or user.has_tenant_perm('full_tenant_access')):
+                    queryset = queryset.filter(pk=user.pk)
             else:
                 return Response(
                     {"detail": f"Model '{model_name}' cannot be queried without tenant scoping"},
