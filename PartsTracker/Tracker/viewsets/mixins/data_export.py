@@ -109,6 +109,11 @@ def _is_steps(model) -> bool:
     return model._meta.label == 'Tracker.Steps'
 
 
+# A part type or material is written by its identifier, which an import reads back and
+# which is unique — its name isn't, so "matches more than one" failed a re-import.
+ITEM_REF_FIELD = {'Tracker.PartTypes': 'ERP_id', 'Tracker.Material': 'part_number'}
+
+
 def _is_user(model) -> bool:
     from django.contrib.auth import get_user_model
     return model is get_user_model()
@@ -117,9 +122,10 @@ def _is_user(model) -> bool:
 def virtual_export_columns(model) -> Dict[str, tuple]:
     """Columns an export computes rather than reads with `.values()`.
 
-    `{column: (kind, field_name)}` — kind is 'm2m' (a many-to-many set as `a; b`) or
-    'step_ref' (a step FK as `Process > Step`). Both are written in the form an import
-    reads back: see csv_import.M2M_SEPARATOR and Tracker.services.step_refs.
+    `{column: (kind, field_name)}` — kind is 'm2m' (a many-to-many set as `a; b`),
+    'step_ref' (a step FK as `Process > Step`) or 'item_ref' (a part type or material
+    FK by its ERP id / part number, else its name). Each is written in the form an
+    import reads back: see csv_import.M2M_SEPARATOR and Tracker.services.step_refs.
     """
     out = {}
     for field in model._meta.get_fields():
@@ -127,6 +133,8 @@ def virtual_export_columns(model) -> Dict[str, tuple]:
             out[field.name] = ('m2m', field.name)
         elif isinstance(field, models.ForeignKey) and _is_steps(field.related_model):
             out[f'{field.name}__ref'] = ('step_ref', field.name)
+        elif isinstance(field, models.ForeignKey) and field.related_model._meta.label in ITEM_REF_FIELD:
+            out[f'{field.name}__ref'] = ('item_ref', field.name)
     return out
 
 
@@ -398,9 +406,9 @@ class DataExportMixin:
             if '__' not in path:
                 mf = model._meta.get_field(path)
                 if isinstance(mf, models.ForeignKey):
-                    if _is_steps(mf.related_model):
+                    if _is_steps(mf.related_model) or mf.related_model._meta.label in ITEM_REF_FIELD:
                         allowed.add(f'{path}__ref')
-                    elif _has_name_column(mf.related_model):
+                    if not _is_steps(mf.related_model) and _has_name_column(mf.related_model):
                         allowed.add(f'{path}__name')
         # A person's email is NOT allowed just because the serializer shows their ID:
         # it is data the API may deliberately hide. A viewset whose rows are about a
@@ -595,6 +603,16 @@ class DataExportMixin:
                 pairs = list(model.objects.filter(pk__in=ids).values_list('pk', field_name))  # tenant-safe: .objects auto-scopes
                 refs = step_refs(r for _, r in pairs)
                 by_row = {pk: refs.get(r) for pk, r in pairs}
+                for row in data:
+                    row[column] = by_row.get(row['id'])
+                continue
+            if kind == 'item_ref':
+                rel_model = model._meta.get_field(field_name).related_model
+                ref = ITEM_REF_FIELD[rel_model._meta.label]
+                pairs = list(model.objects.filter(pk__in=ids).values_list('pk', field_name))  # tenant-safe: .objects auto-scopes
+                labels = {pk: (code or name) for pk, code, name in rel_model.objects.filter(  # tenant-safe: .objects auto-scopes
+                    pk__in={r for _, r in pairs if r is not None}).values_list('pk', ref, 'name')}
+                by_row = {pk: labels.get(r) for pk, r in pairs}
                 for row in data:
                     row[column] = by_row.get(row['id'])
                 continue

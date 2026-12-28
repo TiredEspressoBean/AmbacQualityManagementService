@@ -69,7 +69,10 @@ def _text(value) -> str:
 # made parts are units (Parts), not lots; returned cores are a lot of their own kind. The
 # one rule resolve_item reads, and the master workbook's export of lots.
 STOCK_MATERIAL = {"is_active": True, "archived": False}
-STOCK_PART_TYPE = {"can_buy": True}
+# A live, current part type we buy (resolve_item's active_current, spelled as fields so
+# the lot export filters the same way): a deleted part type's lots exported, then failed
+# to load back.
+STOCK_PART_TYPE = {"can_buy": True, "archived": False, "is_current_version": True}
 
 
 def stock_item_lots(lots):

@@ -1897,7 +1897,7 @@ class BOMViewSet(TenantScopedMixin, viewsets.ModelViewSet):
 _BOM_SHEET = [
     ('bom__part_type__name', 'part_type'), ('bom__revision', 'revision'),
     ('bom__bom_type', 'bom_type'), ('line_number', 'line_number'),
-    ('component_type__name', 'component_type'), ('material__name', 'material'),
+    ('component_type__ref', 'component_type'), ('material__ref', 'material'),
     ('quantity', 'quantity'), ('unit_of_measure', 'unit_of_measure'),
     ('source', 'source'), ('consumed_at_step__ref', 'consumed_at_step'),
     ('find_number', 'find_number'), ('reference_designator', 'reference_designator'),

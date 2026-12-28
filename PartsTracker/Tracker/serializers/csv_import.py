@@ -150,17 +150,20 @@ class BaseCSVImportSerializer(serializers.Serializer):
                             continue
                         obj = qs.filter(pk=int_val).first()
                         if obj:
-                            return obj
+                            return self._current_of(obj, qs)
                     except (ValueError, TypeError):
                         continue
 
-                # Handle UUID id field
+                # Handle UUID id field — an old version's id names its line's current
+                # version (a version is the same entity), as find_existing does.
                 elif lookup_field == 'id':
                     try:
                         uuid_val = UUID(str(value))
                         obj = qs.filter(id=uuid_val).first()
                         if obj:
-                            return obj
+                            current = self._current_of(obj, qs)
+                            if current:
+                                return current
                     except (ValueError, AttributeError):
                         continue
 
@@ -191,16 +194,14 @@ class BaseCSVImportSerializer(serializers.Serializer):
     def _unique_match(self, qs, lookup_field, value, what, model):
         """The ONE row whose `lookup_field` equals `value` (case-insensitive), or None.
 
-        A versioned model's name matches every version, so the current one is preferred
-        — `.first()` with no ordering used to pick any version. If more than one row
-        still matches, the row is refused rather than guessed: two part types called
-        "Injector" are two different things.
+        A versioned model's name finds its CURRENT version only: a record whose current
+        row was deleted is gone, whole line and all, and its old versions never stand in
+        for it. If more than one row still matches, the row is refused rather than
+        guessed: two part types called "Injector" are two different things.
         """
         matches = qs.filter(**{f"{lookup_field}__iexact": str(value)})
         if any(f.name == 'is_current_version' for f in model._meta.concrete_fields):
-            current = matches.filter(is_current_version=True)
-            if current.exists():
-                matches = current
+            matches = matches.filter(is_current_version=True)
         found = list(matches[:2])
         if len(found) > 1:
             raise serializers.ValidationError({what: (
@@ -298,11 +299,17 @@ class BaseCSVImportSerializer(serializers.Serializer):
         if row_id in (None, ''):
             return None
         obj = None
+        base = model.objects.all()  # tenant-safe: .objects auto-scopes (User below)
+        from django.contrib.auth import get_user_model
+        if model is get_user_model():
+            # User's manager isn't tenant-scoped: this tenant's members only.
+            from Tracker.services.core.tenant_membership import tenant_user_q
+            base = base.filter(tenant_user_q(self.tenant))
         try:
             if isinstance(model._meta.pk, (models.AutoField, models.BigAutoField, models.IntegerField)):
-                obj = model.objects.filter(pk=int(float(str(row_id)))).first()  # tenant-safe: .objects auto-scopes
+                obj = base.filter(pk=int(float(str(row_id)))).first()
             else:
-                obj = model.objects.filter(pk=UUID(str(row_id))).first()  # tenant-safe: .objects auto-scopes
+                obj = base.filter(pk=UUID(str(row_id))).first()
         except (ValueError, TypeError):
             return None
         if obj is None:
@@ -362,9 +369,7 @@ class BaseCSVImportSerializer(serializers.Serializer):
                 lookup[f"{f}__iexact" if isinstance(value, str) else f] = value
         matches = qs.filter(**lookup)
         if any(x.name == 'is_current_version' for x in model._meta.concrete_fields):
-            current = matches.filter(is_current_version=True)
-            if current.exists():
-                matches = current
+            matches = matches.filter(is_current_version=True)   # never a deleted line's old rows
         found = list(matches[:2])
         if len(found) > 1:
             raise serializers.ValidationError({fields[0]: (

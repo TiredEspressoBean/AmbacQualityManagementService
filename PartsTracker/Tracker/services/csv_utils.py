@@ -261,7 +261,9 @@ def parse_excel_file(
     # a type per column: a text "7" or "0045" became the number 7 / 45 (7.0 where the
     # column had blanks), so a part number or a characteristic lost its value. The
     # importer converts by FIELD type instead, which is what it does for CSV.
-    df = pd.read_excel(file, sheet_name=sheet_name, dtype=str)
+    # Only an empty cell is blank: pandas' default NA list read the text "NA", "N/A",
+    # "None", "null" or "nan" as missing, so a lot or heat number "NA" was lost.
+    df = pd.read_excel(file, sheet_name=sheet_name, dtype=str, keep_default_na=False, na_values=[''])
 
     # Get headers
     headers = list(df.columns)

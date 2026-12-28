@@ -207,3 +207,15 @@ def hand_back_current(draft) -> None:
     if predecessor is not None and not predecessor.is_current_version:
         predecessor.is_current_version = True
         predecessor.save(update_fields=['is_current_version', 'updated_at'])
+
+
+def current_version_of(obj):
+    """The live current version of the line `obj` is on — an id written before an edit
+    names the same entity (a version is the same entity) — or None when that line's
+    current row was deleted (a deleted record's old versions never stand in for it)."""
+    if obj is None:
+        return None
+    if getattr(obj, 'is_current_version', True):
+        return None if getattr(obj, 'archived', False) else obj
+    current = obj.get_current_version()
+    return current if current is not None and not getattr(current, 'archived', False) else None

@@ -247,9 +247,25 @@ def _service_rows(sheet: Sheet, request):
         # by a sheet, so it isn't written. Columns as expected_receipt_import.TEMPLATE_COLUMNS.
         on_order = (lots.filter(status="ON_ORDER").exclude(erp_po_number="").exclude(erp_po_line="")
                     .select_related("material", "material_type", "supplier")
-                    .order_by("erp_po_number", "erp_po_line", "erp_po_release"))
-        rows = [[l.erp_po_number, l.erp_po_line, l.erp_po_release, item(l), l.quantity,
-                 l.promised_date, company(l.supplier), l.unit_of_measure] for l in on_order]
+                    .order_by("erp_po_number", "erp_po_line", "erp_po_release", "created_at"))
+        # One row per DELIVERY (PO + line + release), as the import keys it: a back-order
+        # and an RTV replacement are two open lots of one delivery, and two rows of it
+        # were refused as a duplicate. Its open quantity is their total, its promised
+        # date the earliest (material_lot.upsert_expected_receipt reads it back so).
+        from Tracker.models.mes_standard import normalize_po_release
+        deliveries: dict = {}
+        for l in on_order:
+            key = (l.erp_po_number.strip().upper(), l.erp_po_line.strip().upper(),
+                   normalize_po_release(l.erp_po_release))
+            if key not in deliveries:
+                deliveries[key] = [l.erp_po_number, l.erp_po_line, l.erp_po_release, item(l),
+                                   l.quantity, l.promised_date, company(l.supplier), l.unit_of_measure]
+                continue
+            row = deliveries[key]
+            row[4] += l.quantity
+            if l.promised_date and (row[5] is None or l.promised_date < row[5]):
+                row[5] = l.promised_date
+        rows = list(deliveries.values())
     return (columns, rows) if rows else None
 
 

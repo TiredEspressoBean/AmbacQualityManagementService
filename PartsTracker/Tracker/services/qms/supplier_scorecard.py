@@ -60,23 +60,28 @@ def scored_lots(lots):
             .exclude(status__in=lot_status_meaning.NEVER_HERE))
 
 
-def _lot_decisions():
-    """Confirmed, live decisions that act on a lot: a reject (RETURN / SCRAP) or a
-    use-as-is concession. A whole-lot request nobody confirmed asks; it isn't one."""
+def _lot_decisions(*, concession=True):
+    """Confirmed, live decisions that act on a lot: a reject (RETURN / SCRAP) or, with
+    `concession`, a use-as-is concession. A whole-lot request nobody confirmed asks; it
+    isn't one."""
     from Tracker.models import QuarantineDisposition
+    kinds = ("RETURN_TO_SUPPLIER", "SCRAP") + (("USE_AS_IS",) if concession else ())
     return QuarantineDisposition.unscoped.filter(  # tenant-safe: callers correlate to scoped lots
-        disposition_type__in=("RETURN_TO_SUPPLIER", "SCRAP", "USE_AS_IS"),
-        archived=False, decision_authorized_by__isnull=False)
+        disposition_type__in=kinds, archived=False, decision_authorized_by__isnull=False)
 
 
-def piece_rejected():
+def piece_rejected(*, concession_is_reject=True):
     """A Q over MaterialLots: this piece itself was rejected as supply — a decision on it
     made at receiving inspection, or after acceptance marked supplier-caused (user ruling
     2026-12-21); or REJECTED / RETURNED with no decision saying otherwise. Accepted stock
     scrapped later, not the supplier's doing, isn't. The piece-level rule receiving_outcome
-    rolls up per delivery, and the ERP receipts sheet and Z1.4 switching read."""
+    rolls up per delivery, and Z1.4 switching reads.
+
+    A use-as-is concession counts against the supplier (the scorecard, by ruling), but
+    the goods were TAKEN INTO STOCK: the ERP receipts sheet passes
+    concession_is_reject=False, so a concession reads accepted there."""
     from django.db.models import Exists, OuterRef, Q
-    decided = _lot_decisions()
+    decided = _lot_decisions(concession=concession_is_reject)
     theirs = decided.exclude(supplier_caused=False).filter(material_lot=OuterRef("pk"))
     not_theirs = decided.filter(supplier_caused=False, material_lot=OuterRef("pk"))
     return Q(Exists(theirs)) | (Q(status__in=lot_status_meaning.REJECTED_OR_RETURNED)

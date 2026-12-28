@@ -1757,8 +1757,11 @@ class MaterialLotQuerySet(SecureQuerySet):
     def on_delivery_line(self, po, line, release=""):
         """The rows of one scheduled delivery: PO + line + release (blank is release 1;
         normalize_po_release). Every "lots on this PO line" read goes through here —
-        the import's match, back-orders, reopening, cancelling, correcting."""
-        return self.filter(erp_po_number=po, erp_po_line=line,
+        the import's match, back-orders, reopening, cancelling, correcting. PO and line
+        compare trimmed and case-insensitively, as the import's one-row-per-delivery
+        check does ("po-77" and "PO-77" are one order)."""
+        return self.filter(erp_po_number__iexact=(po or '').strip(),
+                           erp_po_line__iexact=(line or '').strip(),
                            erp_po_release=normalize_po_release(release))
 
     def on_delivery_line_of(self, lot):
@@ -1976,6 +1979,17 @@ class MaterialLot(SecureModel):
     erp_po_release = models.CharField(
         max_length=20, blank=True, default="",
         help_text="Release (scheduled delivery) on the PO line; blank is release 1."
+    )
+    # What the stock-on-hand sheet loaded (services/mes/stock_import): a re-uploaded row
+    # matching it is unchanged, whatever has happened to the lot since; a changed row
+    # applies only while the lot is untouched since (updated_at still imported_at).
+    import_signature = models.CharField(
+        max_length=64, blank=True, default="",
+        help_text="Hash of the stock-sheet row that last loaded this lot."
+    )
+    imported_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the stock sheet last loaded this lot (its updated_at then)."
     )
     promised_date = models.DateField(
         null=True, blank=True,

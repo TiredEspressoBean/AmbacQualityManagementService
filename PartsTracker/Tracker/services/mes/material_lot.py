@@ -613,7 +613,11 @@ def upsert_expected_receipt(*, tenant, erp_po_number: str, erp_po_line: str,
     erp_po_release = normalize_po_release(erp_po_release)
     on_line = MaterialLot.objects.on_delivery_line(  # tenant-safe: explicit tenant filter
         erp_po_number, erp_po_line, erp_po_release).filter(tenant=tenant, archived=False)
-    open_lot = on_line.filter(status="ON_ORDER").order_by("created_at").first()
+    # The delivery as a whole: a back-order and an RTV replacement are two open lots on
+    # one PO + line + release, and the sheet's row is their total. Changes land on the
+    # NEWEST open lot (the remainder); older ones keep what they say.
+    open_lots = list(on_line.filter(status="ON_ORDER").order_by("created_at"))
+    open_lot = open_lots[-1] if open_lots else None
     if open_lot is None:
         received_before = on_line.exists()
         lot = record_expected_receipt(
@@ -633,25 +637,49 @@ def upsert_expected_receipt(*, tenant, erp_po_number: str, erp_po_line: str,
     if promised_date is None:
         raise ValueError("A promised delivery date is required")
 
-    changes = {"quantity": Decimal(str(quantity)), "promised_date": promised_date}
+    wanted_total = Decimal(str(quantity))
+    others = sum((l.quantity for l in open_lots[:-1]), Decimal("0"))
+    if wanted_total <= others:
+        raise ValueError(
+            f"{delivery_label(erp_po_number, erp_po_line, erp_po_release)} already has "
+            f"{others:g} on order in earlier lots; cancel one of them to lower it to {wanted_total:g}")
+    earliest = min(l.promised_date for l in open_lots if l.promised_date) if any(
+        l.promised_date for l in open_lots) else None
+
+    # The newest lot takes the rest of the total; the delivery's promised date (the
+    # earliest, as the sheet shows it) moves every open lot when it changes.
+    changes = {"quantity": wanted_total - others}
     if supplier is not None:
         changes["supplier"] = supplier
     if unit_of_measure:
         changes["unit_of_measure"] = unit_of_measure
     changed = [f for f, v in changes.items() if getattr(open_lot, f) != v]
-    if not changed:
+    date_moves = promised_date != earliest
+    if not changed and not date_moves:
         return open_lot, IMPORT_UNCHANGED
-    if "promised_date" in changed and open_lot.original_promised_date is None:
-        # Recorded before the first promise was kept: the date being replaced is it.
-        open_lot.original_promised_date = open_lot.promised_date
-        changed.append("original_promised_date")
-    for f in changed:
-        setattr(open_lot, f, changes[f])
-    if "quantity" in changed:
-        # Nothing has been drawn from a lot that hasn't arrived.
-        open_lot.quantity_remaining = open_lot.quantity
-        changed.append("quantity_remaining")
-    open_lot.save(update_fields=changed + ["updated_at"])
+    with transaction.atomic():
+        if date_moves:
+            for lot in open_lots:
+                if lot.promised_date == promised_date:
+                    continue
+                fields = ["promised_date"]
+                if lot.original_promised_date is None:
+                    # Recorded before the first promise was kept: the date replaced is it.
+                    lot.original_promised_date = lot.promised_date
+                    fields.append("original_promised_date")
+                lot.promised_date = promised_date
+                if lot is open_lot:
+                    changed += fields
+                else:
+                    lot.save(update_fields=fields + ["updated_at"])
+        for f in changes:
+            setattr(open_lot, f, changes[f])
+        if "quantity" in changed:
+            # Nothing has been drawn from a lot that hasn't arrived.
+            open_lot.quantity_remaining = open_lot.quantity
+            changed.append("quantity_remaining")
+        if changed:
+            open_lot.save(update_fields=list(dict.fromkeys(changed)) + ["updated_at"])
     return open_lot, IMPORT_UPDATED
 
 

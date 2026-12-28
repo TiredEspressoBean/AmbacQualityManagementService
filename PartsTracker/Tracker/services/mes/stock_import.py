@@ -133,12 +133,60 @@ def _read(tenant, row) -> dict:
     }
 
 
+_SIGNED_COLUMNS = ("lot_number", "item", "quantity", "unit", "location", "received_date",
+                   "supplier", "supplier_lot_number", "heat_number", "manufacture_date",
+                   "expiration_date", "owner", "needs_inspection")
+
+
+def row_signature(row) -> str:
+    """A hash of what a row SAYS, normalised (case and spacing of text, number and date
+    forms), read without resolving any name — what the sheet loaded, to compare a
+    re-upload with."""
+    import hashlib
+    import json
+    parts = []
+    for key in _SIGNED_COLUMNS:
+        text = _text(row.get(key))
+        if key == "quantity":
+            try:
+                text = format(Decimal(text).normalize(), "f")
+            except InvalidOperation:
+                pass
+        elif key.endswith("_date") and text:
+            parsed = parse_date(row.get(key))
+            text = parsed.isoformat()[:10] if parsed is not None else text
+        elif key == "needs_inspection":
+            text = "yes" if text.lower() in _YES else ""
+        parts.append(" ".join(text.split()).casefold())
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def _loaded_unchanged(tenant, lot_number, signature) -> bool:
+    from Tracker.models import MaterialLot
+    return bool(lot_number) and MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, lot_number__iexact=lot_number, archived=False,
+        import_signature=signature).exists()
+
+
+def _stamp(lot, signature) -> None:
+    """Record what the sheet loaded, and when — imported_at is the lot's updated_at
+    after the import's last save, so any later edit, move, draw or hold shows."""
+    from django.db.models import F
+    from Tracker.models import MaterialLot
+    MaterialLot.objects.filter(pk=lot.pk).update(  # tenant-safe: one lot the import holds
+        import_signature=signature, imported_at=F("updated_at"))
+
+
+def _untouched_since_import(lot) -> bool:
+    return lot.imported_at is not None and lot.updated_at == lot.imported_at
+
+
 def _resolve_location(tenant, name: str):
     from Tracker.services.mes.locations import resolve_location
-    return resolve_location(tenant, name, create=True)
+    return resolve_location(tenant, name, create=True, revive_deleted=False)
 
 
-def _apply(tenant, fields: dict, user=None) -> str:
+def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
     from django.db import IntegrityError, transaction
     from Tracker.models import MaterialLot
     from Tracker.services.life_tracking.shelf_life import attach_shelf_life
@@ -180,21 +228,38 @@ def _apply(tenant, fields: dict, user=None) -> str:
                         tenant=tenant, status="ACCEPTED",
                         quantity_remaining=fields["quantity"], **fields)
                     attach_shelf_life(lot)
+                _stamp(lot, signature)
         except IntegrityError:
             raise ValueError(f"Lot number '{fields['lot_number']}' is already taken")
         return CREATED
 
-    # An opening lot this sheet made, still untouched, follows the sheet. Anything
-    # else — drawn from, received (a Needs inspection lot is), on order — is UQMES's
-    # record now.
-    untouched = (existing.status == "ACCEPTED" and not existing.erp_po_number
-                 and existing.quantity_remaining == existing.quantity)
+    # A blank cell is "not given": it never clears a value set since (a heat number
+    # typed in UQMES after loading).
     changes = {k: v for k, v in fields.items()
-               if k != "lot_number" and getattr(existing, k) != v}
-    if not changes:
-        # The row says what was loaded: unchanged, wherever the lot has gone since —
-        # inspected, used (user ruling 2026-12-21).
-        return UNCHANGED
+               if k != "lot_number" and v not in (None, "") and getattr(existing, k) != v}
+    if existing.import_signature:
+        # Loaded by this sheet before, and the row now says something else (an unchanged
+        # row never gets here): it applies only while the lot is as the sheet left it.
+        if not changes:
+            _stamp(existing, signature)
+            return UNCHANGED
+        if existing.quantity_remaining != existing.quantity:
+            return IN_USE   # drawn from: its balance is UQMES's now
+        if not _untouched_since_import(existing):
+            raise ValueError(f"Lot {existing.lot_number} has changed in UQMES since it was "
+                             "loaded — edit it there")
+        untouched = True
+    else:
+        # Loaded before the sheet recorded what it loaded: an opening lot it made, still
+        # untouched, follows the sheet. Anything else — drawn from, received (a Needs
+        # inspection lot is), on order — is UQMES's record now.
+        untouched = (existing.status == "ACCEPTED" and not existing.erp_po_number
+                     and existing.quantity_remaining == existing.quantity)
+        if not changes:
+            # The row says what was loaded: unchanged, wherever the lot has gone since.
+            if untouched:
+                _stamp(existing, signature)
+            return UNCHANGED
     if needs_inspection and existing.status == "ACCEPTED":
         # Inspection is decided when the lot is first loaded, not by a re-upload.
         raise ValueError("Already loaded as accepted stock; to stop it being used, "
@@ -208,6 +273,7 @@ def _apply(tenant, fields: dict, user=None) -> str:
     if "quantity" in changes:
         existing.quantity_remaining = changes["quantity"]
     existing.save()
+    _stamp(existing, signature)
     return UPDATED
 
 
@@ -237,7 +303,16 @@ def import_stock_rows(*, tenant, rows: list[dict], user=None) -> dict:
             report.append(entry)
             continue
         try:
-            entry["outcome"] = _apply(tenant, _read(tenant, row), user)
+            signature = row_signature(row)
+            if _loaded_unchanged(tenant, entry["lot_number"], signature):
+                # The row says what was loaded: unchanged, wherever the lot has gone since
+                # (user ruling 2026-12-21) — and its names aren't resolved again, so a
+                # since-deleted supplier or retired location doesn't refuse it.
+                entry["outcome"] = UNCHANGED
+                counts[UNCHANGED] += 1
+                report.append(entry)
+                continue
+            entry["outcome"] = _apply(tenant, _read(tenant, row), user, signature=signature)
             if entry["outcome"] == IN_USE:
                 entry["detail"] = "Already in use in UQMES — left alone"
             else:

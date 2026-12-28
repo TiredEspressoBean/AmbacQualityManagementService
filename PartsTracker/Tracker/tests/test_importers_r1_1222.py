@@ -235,12 +235,14 @@ class StockImportTests(TenantTestCase):
             body = self._run([row])
         self.assertEqual((body["unchanged"], body["errors"]), (1, 0), body)
 
-    def test_a_deleted_location_comes_back(self):
+    def test_a_deleted_location_is_named_never_revived(self):
+        """Importers round 2: someone deleted it on purpose; a sheet doesn't undo that."""
         from Tracker.models import StorageLocation
         StorageLocation.objects.create(tenant=self.tenant_a, name="Rack 9").delete()
         body = self._run([{"lot_number": "L-3", "item": "SEAL-1", "quantity": "1", "location": "Rack 9"}])
-        self.assertEqual(body["errors"], 0, body)
-        self.assertFalse(StorageLocation.objects.get(tenant=self.tenant_a, name="Rack 9").archived)
+        self.assertEqual(body["errors"], 1, body)
+        self.assertIn("was deleted", body["rows"][0]["detail"])
+        self.assertTrue(StorageLocation.objects.get(tenant=self.tenant_a, name="Rack 9").archived)
 
 
 # --- 10 / 12. Choices and whole numbers --------------------------------------------------------

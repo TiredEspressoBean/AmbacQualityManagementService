@@ -91,9 +91,10 @@ def _int(value, what):
 def _supplier(value):
     from uuid import UUID
     from Tracker.models import Companies
+    from Tracker.services.core.versioning import current_version_of
     qs = Companies.objects.filter(archived=False)  # tenant-safe: .objects auto-scopes to the request tenant
     try:
-        found = qs.filter(id=UUID(str(value))).first()
+        found = current_version_of(qs.filter(id=UUID(str(value))).first())
         if found:
             return found
     except ValueError:
@@ -114,8 +115,9 @@ def _process_of(step_value):
     if SEPARATOR not in raw:
         return None
     name = raw.split(SEPARATOR, 1)[0].strip()
-    qs = Processes.objects.filter(name__iexact=name, archived=False)  # tenant-safe: .objects auto-scopes to the request tenant
-    return qs.filter(is_current_version=True).first() or qs.order_by('-version').first()
+    # The current version only: a deleted process's old versions never stand in for it.
+    return Processes.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
+        name__iexact=name, archived=False, is_current_version=True).first()
 
 
 def _rule_values(row: dict, position: int) -> dict:
@@ -187,8 +189,19 @@ def import_sampling_rows(rows, *, tenant, user, context=None) -> dict:
             result.add_error(i, {c: "Every row names its ruleset's step and name."
                                  for c in missing})
             continue
-        key = tuple(str(row.get(c) or '').strip().lower()
-                    for c in ('part_type', 'step', 'supplier', 'ruleset'))
+        # Grouped by the records the row RESOLVES to, not their text: one plan named two
+        # ways is one plan (as text, the second group replaced the first's rules).
+        try:
+            step_obj = resolve_step_ref(row['step'], 'step')
+            if step_obj is None:
+                raise serializers.ValidationError({'step': f"No step matches '{row['step']}'."})
+            key = (None if _blank(row.get('part_type')) else _part_type(row['part_type'], 'part_type').id,
+                   step_obj.id,
+                   None if _blank(row.get('supplier')) else _supplier(row['supplier']).id,
+                   str(row['ruleset']).strip().lower())
+        except serializers.ValidationError as e:
+            result.add_error(i, e.detail)
+            continue
         groups.setdefault(key, []).append((i, row))
 
     for members in groups.values():
@@ -250,6 +263,11 @@ def import_sampling_rows(rows, *, tenant, user, context=None) -> dict:
             # "Created" is a ruleset the tenant didn't have; a draft of one in force is an
             # update of that ruleset (as a BOM's new draft revision is).
             created = draft is None and in_force is None
+            # Replacing an existing draft's rules needs the change permission, as editing
+            # it does; a new draft (of a ruleset in force, or a first one) is an add.
+            if draft is not None and user is not None and not user.has_tenant_perm('change_samplingruleset', tenant):
+                raise serializers.ValidationError({'ruleset': (
+                    f"'{name}' already exists; changing it needs permission to change sampling rulesets.")})
             new_draft = draft is None
             if new_draft:
                 draft = _new_draft(tenant=tenant, user=user, part_type=part_type, step=step,

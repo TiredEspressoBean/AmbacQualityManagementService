@@ -65,10 +65,12 @@ def find_location(tenant, value):
     return qs.filter(code__iexact=text).exclude(code="").first() or qs.filter(name__iexact=text).first()
 
 
-def resolve_location(tenant, value, *, create: bool = False, parent=None):
+def resolve_location(tenant, value, *, create: bool = False, parent=None, revive_deleted: bool = True):
     """Like ``find_location`` but required: raises ValueError when nothing matches or the
     location is inactive. With ``create``, an unknown name becomes a new location (under
-    ``parent`` if given) — "add new" from a picker, or an import."""
+    ``parent`` if given) — "add new" from a picker, or an import. ``revive_deleted=False``
+    refuses a deleted location's name instead of bringing it back (an import: someone
+    deleted it on purpose; a sheet shouldn't undo that)."""
     from Tracker.models import StorageLocation
     loc = find_location(tenant, value)
     if loc is None:
@@ -82,6 +84,9 @@ def resolve_location(tenant, value, *, create: bool = False, parent=None):
         deleted = StorageLocation.objects.filter(  # tenant-safe: explicit tenant filter
             tenant=tenant, name__iexact=name[:100], archived=True).first()
         if deleted is not None:
+            if not revive_deleted:
+                raise ValueError(f"“{deleted.name}” was deleted — restore it on the Locations "
+                                 "page, or name another location.")
             deleted.restore()
             return deleted
         return StorageLocation.objects.create(tenant=tenant, name=name[:100], parent=parent)

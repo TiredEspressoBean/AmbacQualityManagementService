@@ -142,6 +142,11 @@ def import_milestone_rows(rows, *, tenant, user, context=None) -> dict:
                             f"No change: the same milestones as '{current.name}' "
                             f"v{current.version}."])
                     continue
+                # Changing a template that exists needs the change permission.
+                if user is not None and not user.has_tenant_perm('change_milestonetemplate', tenant):
+                    raise serializers.ValidationError({'template': (
+                        f"'{current.name}' already exists; changing it needs permission to "
+                        "change milestone templates.")})
                 target = create_new_milestone_template_version(
                     current, user=user, change_description="Imported from a spreadsheet")
                 created = False

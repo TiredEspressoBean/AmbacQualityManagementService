@@ -81,10 +81,13 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
 
     # Rejected is the receiving outcome (supplier_scorecard.piece_rejected), not where a
     # piece is now: accepted stock scrapped later, not the supplier's doing, was accepted.
+    # The sheet records what was TAKEN INTO STOCK, so a use-as-is concession is accepted
+    # here (the scorecard still counts it against the supplier).
     from Tracker.services.qms.supplier_scorecard import piece_rejected
     family_ids = [d.id for d in deliveries] + [k.id for kids in by_parent.values() for k in kids]
     rejected_ids = set(MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, pk__in=family_ids).filter(piece_rejected()).values_list("pk", flat=True))
+        tenant=tenant, pk__in=family_ids).filter(
+            piece_rejected(concession_is_reject=False)).values_list("pk", flat=True))
 
     rows = []
     for d in deliveries:

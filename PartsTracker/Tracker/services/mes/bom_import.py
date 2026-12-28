@@ -84,10 +84,11 @@ def _unique(qs, field, value, what):
 def _part_type(value, what):
     from uuid import UUID
     from Tracker.models import PartTypes
+    from Tracker.services.core.versioning import current_version_of
     qs = PartTypes.objects.filter(archived=False)  # tenant-safe: .objects auto-scopes to the request tenant
     current = qs.filter(is_current_version=True)
     try:
-        found = qs.filter(id=UUID(str(value))).first()
+        found = current_version_of(qs.filter(id=UUID(str(value))).first())
         if found:
             return found
     except ValueError:
@@ -144,11 +145,18 @@ def _line_values(row: dict) -> dict:
     if not _blank(row.get('allow_harvested')):
         vals['allow_harvested'] = parse_boolean(row['allow_harvested'])
     if not _blank(row.get('usage_percent')):
+        raw_pct = str(row['usage_percent']).strip()
         try:
-            pct = Decimal(str(row['usage_percent']).strip().rstrip('%'))
+            pct = Decimal(raw_pct.rstrip('%'))
         except InvalidOperation:
             raise serializers.ValidationError(
                 {'usage_percent': f"'{row['usage_percent']}' isn't a percentage."})
+        # A cell formatted as a percentage arrives as its fraction (25% → 0.25), which
+        # read as 0.25% and planned draws 100× too low. Under 1 needs its % sign.
+        if Decimal(0) < pct < Decimal(1) and not raw_pct.endswith('%'):
+            raise serializers.ValidationError({'usage_percent': (
+                f"'{raw_pct}' — did you mean {(pct * 100).normalize():f}%? Write a usage under 1% with its "
+                "% sign (e.g. 0.5%).")})
         if not Decimal(0) <= pct <= Decimal(100):
             raise serializers.ValidationError({'usage_percent': "Usage % is 0 to 100."})
         if not vals.get('is_optional'):
@@ -223,8 +231,14 @@ def import_bom_rows(rows, *, tenant, user, context=None) -> dict:
             result.add_error(i, {'bom_type': (f"'{row.get('bom_type')}' isn't a BOM type — "
                                               f"use {', '.join(sorted(bom_types))}.")})
             continue
-        key = (str(row['part_type']).strip().lower(), bom_type)
-        groups.setdefault(key, []).append((i, row))
+        # Grouped by the part type it RESOLVES to, not its text: "PUMP-100" and "Pump"
+        # are one BOM (as text, the second group replaced the first's lines).
+        try:
+            parent_id = _part_type(row['part_type'], 'part_type').id
+        except serializers.ValidationError as e:
+            result.add_error(i, e.detail)
+            continue
+        groups.setdefault((parent_id, bom_type), []).append((i, row))
 
     for (_, bom_type), members in groups.items():
         row_numbers = [i for i, _ in members]
@@ -252,15 +266,23 @@ def import_bom_rows(rows, *, tenant, user, context=None) -> dict:
                 part_type=parent, bom_type=bom_type)
                 .order_by('-version').first())
             wanted = _signature(_as_compared(v, v['line_number']) for _, v in line_vals)
+            # The same lines and revision as the BOM in place — a draft included — is
+            # unchanged: nothing rewritten, nothing versioned.
+            if current is not None and _signature(current.lines.filter(archived=False)) == wanted \
+                    and (not revision or revision == current.revision):
+                transaction.savepoint_commit(sid)
+                for i in row_numbers:
+                    result.add_unchanged(i, current.id, [
+                        f"No change: the same lines as {parent.name} rev "
+                        f"{current.revision} ({current.status.lower()})."])
+                continue
+            # Replacing an existing draft's lines needs the change permission, as editing
+            # it does; a new draft (a first BOM, or a revision of a released one) is an add.
+            if current is not None and current.status == 'DRAFT' and user is not None \
+                    and not user.has_tenant_perm('change_bom', tenant):
+                raise serializers.ValidationError(
+                    {'bom': f"{parent.name} has a draft BOM; replacing it needs permission to change BOMs."})
             if current is not None and current.status != 'DRAFT':
-                have = _signature(current.lines.filter(archived=False))
-                if have == wanted and (not revision or revision == current.revision):
-                    transaction.savepoint_commit(sid)
-                    for i in row_numbers:
-                        result.add_unchanged(i, current.id, [
-                            f"No change: the same lines as {parent.name} rev "
-                            f"{current.revision} ({current.status.lower()})."])
-                    continue
                 updates = {'revision': revision} if revision else {}
                 draft = create_new_bom_version(
                     current, user=user, change_description="Imported from a spreadsheet",
