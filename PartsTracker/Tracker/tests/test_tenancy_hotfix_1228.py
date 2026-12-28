@@ -107,8 +107,8 @@ class UserEditTests(TenantTestCase):
         self.authenticate_as(editor, self.tenant_a)
         r = self.client.patch(f"/api/User/{member.id}/", {"email": "taken@evil.test"}, format="json")
         self.assertEqual(r.status_code, 400, r.content)
-        r = self.client.patch(f"/api/User/{member.id}/", {"is_active": False}, format="json")
-        self.assertEqual(r.status_code, 400, r.content)
+        # Read-only on every User serializer: ignored, never written.
+        self.client.patch(f"/api/User/{member.id}/", {"is_active": False}, format="json")
         member.refresh_from_db()
         self.assertEqual((member.email, member.is_active), ("hfedit@hf.test", True))
 

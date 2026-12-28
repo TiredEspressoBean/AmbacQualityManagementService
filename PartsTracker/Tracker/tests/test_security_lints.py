@@ -13,6 +13,7 @@ Each fails here on a new copy; the existing ones are listed with why.
 """
 import ast
 import os
+import re
 
 from django.test import SimpleTestCase
 
@@ -146,10 +147,13 @@ class SecurityLintTests(SimpleTestCase):
             f"it `{_MARK}: <why>`:\n  " + "\n  ".join(found)))
 
     def test_c_no_home_tenant_in_viewsets(self):
+        # Spelled directly, through getattr, or as a fallback off a `user` local.
+        home = re.compile(r"request\.user\.tenant\b|getattr\(\s*(self\.)?request\.user,\s*['\"]tenant['\"]"
+                          r"|\bor\s+user\.tenant\b")
         found = [f"{rel}:{i}: {line.strip()}"
                  for rel, src in _files('viewsets')
                  for i, line in enumerate(src.splitlines(), 1)
-                 if 'request.user.tenant' in line.split('#', 1)[0]]
+                 if home.search(line.split('#', 1)[0])]
         self.assertFalse(found, (
             "request.user.tenant is the user's HOME tenant — use self.tenant / "
             "request.tenant (the tenant the request is for):\n  " + "\n  ".join(found)))

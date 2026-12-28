@@ -46531,7 +46531,6 @@ paths:
       - ai-config
       security:
       - tokenAuth: []
-      - cookieAuth: []
       responses:
         '200':
           content:
@@ -52890,9 +52889,8 @@ paths:
     post:
       operationId: auth_registration_create
       description: |-
-        Registers a new user.
-
-        Accepts the following POST parameters: username, email, password1, password2.
+        dj-rest-auth's registration, closed where the account adapter is (it never asks):
+        accounts come from SignupView (SaaS) or an invitation (TenantAccountAdapter).
       tags:
       - auth
       requestBody:
@@ -78570,15 +78568,6 @@ components:
           format: email
           title: Email address
           maxLength: 254
-        is_staff:
-          type: boolean
-          title: Staff status
-          description: Designates whether the user can log into this admin site.
-        is_active:
-          type: boolean
-          title: Active
-          description: Designates whether this user should be treated as active. Unselect
-            this instead of deleting accounts.
         parent_company_id:
           type: string
           format: uuid
@@ -78607,15 +78596,6 @@ components:
           format: email
           title: Email address
           maxLength: 254
-        is_staff:
-          type: boolean
-          title: Staff status
-          description: Designates whether the user can log into this admin site.
-        is_active:
-          type: boolean
-          title: Active
-          description: Designates whether this user should be treated as active. Unselect
-            this instead of deleting accounts.
         parent_company_id:
           type: string
           format: uuid
@@ -93611,10 +93591,12 @@ components:
           readOnly: true
         is_staff:
           type: boolean
+          readOnly: true
           title: Staff status
           description: Designates whether the user can log into this admin site.
         is_active:
           type: boolean
+          readOnly: true
           title: Active
           description: Designates whether this user should be treated as active. Unselect
             this instead of deleting accounts.
@@ -93695,7 +93677,9 @@ components:
       - groups
       - id
       - invitation_state
+      - is_active
       - is_set_up
+      - is_staff
       - job_role_name
       - last_login
       - parent_company
@@ -93732,10 +93716,12 @@ components:
           maxLength: 254
         is_staff:
           type: boolean
+          readOnly: true
           title: Staff status
           description: Designates whether the user can log into this admin site.
         is_active:
           type: boolean
+          readOnly: true
           title: Active
           description: Designates whether this user should be treated as active. Unselect
             this instead of deleting accounts.
@@ -93757,6 +93743,8 @@ components:
       required:
       - date_joined
       - id
+      - is_active
+      - is_staff
       - parent_company
       - user_type
       - user_type_display
@@ -93785,15 +93773,6 @@ components:
           format: email
           title: Email address
           maxLength: 254
-        is_staff:
-          type: boolean
-          title: Staff status
-          description: Designates whether the user can log into this admin site.
-        is_active:
-          type: boolean
-          title: Active
-          description: Designates whether this user should be treated as active. Unselect
-            this instead of deleting accounts.
         parent_company_id:
           type: string
           format: uuid
@@ -93896,15 +93875,6 @@ components:
           format: email
           title: Email address
           maxLength: 254
-        is_staff:
-          type: boolean
-          title: Staff status
-          description: Designates whether the user can log into this admin site.
-        is_active:
-          type: boolean
-          title: Active
-          description: Designates whether this user should be treated as active. Unselect
-            this instead of deleting accounts.
         parent_company_id:
           type: string
           format: uuid
@@ -94022,8 +93992,8 @@ components:
         email:
           type: string
           format: email
+          readOnly: true
           title: Email address
-          maxLength: 254
         full_name:
           type: string
           readOnly: true
@@ -94034,6 +94004,7 @@ components:
           description: Designates whether this user should be treated as active. Unselect
             this instead of deleting accounts.
       required:
+      - email
       - full_name
       - id
       - is_active

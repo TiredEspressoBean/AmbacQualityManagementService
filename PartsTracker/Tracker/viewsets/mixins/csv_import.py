@@ -358,8 +358,8 @@ class CSVImportMixin:
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Get tenant for FK lookups
-        tenant = getattr(self, 'tenant', None) or getattr(request.user, 'tenant', None)
+        # Get tenant for FK lookups: the request's, never the home tenant
+        tenant = getattr(self, 'tenant', None)
 
         model = self._get_model()
         model_name = model.__name__ if model else 'data'
@@ -676,7 +676,7 @@ class CSVImportMixin:
         # any Celery task's result — another tenant's import, or an unrelated task — by
         # id. Ids are random, but a result is not a capability to leave lying about.
         from django.core.cache import cache
-        tenant = getattr(self, 'tenant', None) or getattr(request.user, 'tenant', None)
+        tenant = getattr(self, 'tenant', None)
         owner = cache.get(f"import-owner:{task_id}")
         if owner != f"{getattr(tenant, 'id', None)}:{request.user.id}":
             return Response({"detail": "Import not found."}, status=status.HTTP_404_NOT_FOUND)

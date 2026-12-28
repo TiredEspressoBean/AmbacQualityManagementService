@@ -2193,11 +2193,17 @@ class User(AbstractUser):
         This enables both:
         - Dedicated mode: middleware sets default tenant on every request
         - SaaS mode: middleware resolves tenant from header/subdomain
+
+        An API request that resolved no tenant (`_tenant_from_request`, set by the
+        tenant-membership authentication) resolves to none: the home tenant is only the
+        default outside a request, never a request's fallback.
         """
         if tenant:
             return tenant
         if hasattr(self, '_current_tenant') and self._current_tenant:
             return self._current_tenant
+        if getattr(self, '_tenant_from_request', False):
+            return None
         return self.tenant
 
     def has_tenant_perm(self, perm, tenant=None):

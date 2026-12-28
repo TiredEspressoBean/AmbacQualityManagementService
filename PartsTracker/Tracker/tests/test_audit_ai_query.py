@@ -18,6 +18,7 @@ class AIQueryTenantScopingTests(TenantTestCase):
     def test_user_query_scoped_to_current_tenant(self):
         """Querying the User model returns only the current tenant's members,
         never another tenant's users."""
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ["view_user"])
         self.authenticate_as(self.user_a, self.tenant_a)
         resp = self.client.post(self.URL, {"model": "User"}, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -27,6 +28,9 @@ class AIQueryTenantScopingTests(TenantTestCase):
             self.user_b.email, emails,
             "CROSS-TENANT LEAK: AI query returned another tenant's user.",
         )
+        keys = set().union(*(row.keys() for row in resp.json()["results"]))
+        self.assertFalse(keys & {"password", "is_superuser", "user_permissions", "citizenship",
+                                 "last_login", "is_staff"}, keys)
 
     def test_secure_model_query_scoped_to_current_tenant(self):
         """Querying a SecureModel goes through for_user → only own-tenant rows."""

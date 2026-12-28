@@ -16,6 +16,8 @@ access and tenant-scoped model permissions via `user.has_tenant_perm()`.
 
 from rest_framework.permissions import BasePermission
 
+NO_ACTIVE_TENANT = "You don't have active access to any organisation."
+
 
 class TenantAccessPermission(BasePermission):
     """
@@ -30,8 +32,9 @@ class TenantAccessPermission(BasePermission):
     they belong to.
 
     Access is granted if:
-    1. No tenant context on request (let other permissions handle)
-    2. User is not authenticated (let IsAuthenticated handle)
+    1. User is not authenticated (let IsAuthenticated handle)
+    2. No tenant resolved, only for a superuser or SaaS-vendor staff (anyone else
+       is an active member of no tenant, and is refused)
     3. User is superuser or SaaS-vendor staff
     4. User has an ACTIVE membership in the tenant (tenant_membership — the one rule;
        dedicated mode included, so a removed member is removed on-prem too)
@@ -42,15 +45,21 @@ class TenantAccessPermission(BasePermission):
     message = "You don't have permission to access this tenant."
 
     def has_permission(self, request, view):
+        self.message = type(self).message
         # Dedicated mode too: one tenant, but a removed (suspended) member is removed.
-        # If no tenant context, skip this check (other permissions will handle)
-        tenant = getattr(request, 'tenant', None)
-        if not tenant:
-            return True
-
         # Unauthenticated requests should be handled by IsAuthenticated
         if not request.user or not request.user.is_authenticated:
             return True  # Let IsAuthenticated handle this
+
+        # No tenant resolved: a signed-in user is an active member of none (the
+        # middleware lands every member in one), so a tenant-scoped API refuses.
+        # Platform admins work across tenants.
+        tenant = getattr(request, 'tenant', None)
+        if not tenant:
+            if request.user.is_superuser or request.user.is_staff:
+                return True
+            self.message = NO_ACTIVE_TENANT
+            return False
 
         return self._user_can_access_tenant(request.user, tenant)
 

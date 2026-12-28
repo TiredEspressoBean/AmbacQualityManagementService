@@ -310,10 +310,7 @@ export type UserSelect = {
      */
     (string | null)
     | undefined;
-  email?: /**
-   * @maxLength 254
-   */
-  string | undefined;
+  email: string;
   full_name: string;
   /**
    * Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
@@ -13128,14 +13125,14 @@ export type User = {
    */
   string | undefined;
   full_name: string;
-  is_staff?: /**
+  /**
    * Designates whether the user can log into this admin site.
    */
-  boolean | undefined;
-  is_active?: /**
+  is_staff: boolean;
+  /**
    * Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
    */
-  boolean | undefined;
+  is_active: boolean;
   date_joined: string;
   last_login: string | null;
   parent_company: Company;
@@ -16754,14 +16751,6 @@ export type PatchedUserRequest = Partial<{
    * @maxLength 254
    */
   email: string;
-  /**
-   * Designates whether the user can log into this admin site.
-   */
-  is_staff: boolean;
-  /**
-   * Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-   */
-  is_active: boolean;
   parent_company_id: string | null;
   /**
      * For an outside contact: what to come to them about.
@@ -19900,14 +19889,14 @@ export type UserDetail = {
    * @maxLength 254
    */
   string | undefined;
-  is_staff?: /**
+  /**
    * Designates whether the user can log into this admin site.
    */
-  boolean | undefined;
-  is_active?: /**
+  is_staff: boolean;
+  /**
    * Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
    */
-  boolean | undefined;
+  is_active: boolean;
   date_joined: string;
   parent_company: Company;
   user_type: string;
@@ -19938,14 +19927,6 @@ export type UserRequest = {
    * @maxLength 254
    */
   string | undefined;
-  is_staff?: /**
-   * Designates whether the user can log into this admin site.
-   */
-  boolean | undefined;
-  is_active?: /**
-   * Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-   */
-  boolean | undefined;
   parent_company_id?: (string | null) | undefined;
   contact_role?:
     | /**
@@ -20338,7 +20319,7 @@ const UserSelect = z.object({
   username: z.string(),
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
-  email: z.string().max(254).email().optional(),
+  email: z.string().email(),
   full_name: z.string(),
   is_active: z.boolean(),
 });
@@ -22224,8 +22205,8 @@ const UserDetail = z.object({
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
-  is_staff: z.boolean().optional(),
-  is_active: z.boolean().optional(),
+  is_staff: z.boolean(),
+  is_active: z.boolean(),
   date_joined: z.string().datetime({ offset: true }),
   parent_company: Company.nullable(),
   user_type: z.string(),
@@ -22240,8 +22221,6 @@ const UserDetailRequest = z.object({
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
-  is_staff: z.boolean().optional(),
-  is_active: z.boolean().optional(),
   parent_company_id: z.string().uuid().optional(),
 });
 const PatchedUserDetailRequest = z
@@ -22254,8 +22233,6 @@ const PatchedUserDetailRequest = z
     first_name: z.string().max(150).nullable(),
     last_name: z.string().max(150).nullable(),
     email: z.string().max(254).email(),
-    is_staff: z.boolean(),
-    is_active: z.boolean(),
     parent_company_id: z.string().uuid(),
   })
   .partial();
@@ -29731,8 +29708,8 @@ const User = z.object({
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
   full_name: z.string(),
-  is_staff: z.boolean().optional(),
-  is_active: z.boolean().optional(),
+  is_staff: z.boolean(),
+  is_active: z.boolean(),
   date_joined: z.string().datetime({ offset: true }),
   last_login: z.string().datetime({ offset: true }).nullable(),
   parent_company: Company.nullable(),
@@ -29763,8 +29740,6 @@ const UserRequest = z.object({
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
-  is_staff: z.boolean().optional(),
-  is_active: z.boolean().optional(),
   parent_company_id: z.string().uuid().nullish(),
   contact_role: z.union([ContactRoleEnum, BlankEnum]).optional(),
   job_role: z.string().uuid().nullish(),
@@ -29780,8 +29755,6 @@ const PatchedUserRequest = z
     first_name: z.string().max(150).nullable(),
     last_name: z.string().max(150).nullable(),
     email: z.string().max(254).email(),
-    is_staff: z.boolean(),
-    is_active: z.boolean(),
     parent_company_id: z.string().uuid().nullable(),
     contact_role: z.union([ContactRoleEnum, BlankEnum]),
     job_role: z.string().uuid().nullable(),
@@ -68408,9 +68381,8 @@ Returns the success/fail message.`,
     method: "post",
     path: "/auth/registration/",
     alias: "auth_registration_create",
-    description: `Registers a new user.
-
-Accepts the following POST parameters: username, email, password1, password2.`,
+    description: `dj-rest-auth&#x27;s registration, closed where the account adapter is (it never asks):
+accounts come from SignupView (SaaS) or an invitation (TenantAccountAdapter).`,
     requestFormat: "json",
     parameters: [
       {

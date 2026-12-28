@@ -22277,9 +22277,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Registers a new user.
-         *
-         *     Accepts the following POST parameters: username, email, password1, password2.
+         * @description dj-rest-auth's registration, closed where the account adapter is (it never asks):
+         *     accounts come from SignupView (SaaS) or an invitation (TenantAccountAdapter).
          */
         post: operations["auth_registration_create"];
         delete?: never;
@@ -35196,16 +35195,6 @@ export interface components {
              * Format: email
              */
             email?: string;
-            /**
-             * Staff status
-             * @description Designates whether the user can log into this admin site.
-             */
-            is_staff?: boolean;
-            /**
-             * Active
-             * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-             */
-            is_active?: boolean;
             /** Format: uuid */
             parent_company_id?: string;
         };
@@ -35220,16 +35209,6 @@ export interface components {
              * Format: email
              */
             email?: string;
-            /**
-             * Staff status
-             * @description Designates whether the user can log into this admin site.
-             */
-            is_staff?: boolean;
-            /**
-             * Active
-             * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-             */
-            is_active?: boolean;
             /** Format: uuid */
             parent_company_id?: string | null;
             /**
@@ -42513,12 +42492,12 @@ export interface components {
              * Staff status
              * @description Designates whether the user can log into this admin site.
              */
-            is_staff?: boolean;
+            readonly is_staff: boolean;
             /**
              * Active
              * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
              */
-            is_active?: boolean;
+            readonly is_active: boolean;
             /** Format: date-time */
             readonly date_joined: string;
             /** Format: date-time */
@@ -42569,12 +42548,12 @@ export interface components {
              * Staff status
              * @description Designates whether the user can log into this admin site.
              */
-            is_staff?: boolean;
+            readonly is_staff: boolean;
             /**
              * Active
              * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
              */
-            is_active?: boolean;
+            readonly is_active: boolean;
             /** Format: date-time */
             readonly date_joined: string;
             readonly parent_company: components["schemas"]["Company"] | null;
@@ -42592,16 +42571,6 @@ export interface components {
              * Format: email
              */
             email?: string;
-            /**
-             * Staff status
-             * @description Designates whether the user can log into this admin site.
-             */
-            is_staff?: boolean;
-            /**
-             * Active
-             * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-             */
-            is_active?: boolean;
             /** Format: uuid */
             parent_company_id?: string;
         };
@@ -42637,16 +42606,6 @@ export interface components {
              * Format: email
              */
             email?: string;
-            /**
-             * Staff status
-             * @description Designates whether the user can log into this admin site.
-             */
-            is_staff?: boolean;
-            /**
-             * Active
-             * @description Designates whether this user should be treated as active. Unselect this instead of deleting accounts.
-             */
-            is_active?: boolean;
             /** Format: uuid */
             parent_company_id?: string | null;
             /**
@@ -42706,7 +42665,7 @@ export interface components {
              * Email address
              * Format: email
              */
-            email?: string;
+            readonly email: string;
             readonly full_name: string;
             /**
              * Active

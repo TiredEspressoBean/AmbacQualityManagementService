@@ -50,6 +50,38 @@ def log_ai_data_access(user, model_class, query_params, result_count, access_typ
     )
 
 
+# Never returned or filtered by an AI query, whatever ALLOWED_MODELS lists: credentials,
+# platform rights, and a person's export-control status.
+DENIED_FIELDS = frozenset({
+    'password', 'last_login', 'is_superuser', 'is_staff', 'user_permissions', 'groups',
+    'citizenship', 'us_person', 'eu_authorized', 'uk_authorized',
+    'export_control_verified', 'export_control_verified_at', 'export_control_verified_by',
+    'export_control_notes',
+})
+_DENIED_FRAGMENTS = ('password', 'token', 'secret', 'key', 'hash')
+
+
+MAX_RESULTS = 100
+
+
+def _number(value, default, kind=int, *, cap=None):
+    """A request's limit / threshold as a number (400 when it isn't one), capped."""
+    try:
+        n = kind(default if value is None else value)
+    except (TypeError, ValueError):
+        raise serializers.ValidationError({"detail": f"'{value}' isn't a number."})
+    if cap is not None:
+        n = max(1, min(n, cap))
+    return n
+
+
+def _is_denied_field(name: str) -> bool:
+    name = name.lower()
+    if name.endswith('_id'):
+        name = name[:-3]
+    return name in DENIED_FIELDS or any(f in name for f in _DENIED_FRAGMENTS)
+
+
 class EmbedQueryRequestSerializer(serializers.Serializer):
     """Request serializer for embedding queries."""
     query = serializers.CharField(help_text='Text to embed for vector search')
@@ -64,29 +96,6 @@ class EmbeddingViewSet(viewsets.GenericViewSet):
     serializer_class = EmbedQueryRequestSerializer
 
 
-    def dispatch(self, request, *args, **kwargs):
-        """Debug auth token from LangGraph"""
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        print(f"EmbeddingViewSet - Auth header: '{auth_header}'")
-        print(f"EmbeddingViewSet - Auth header bytes: {auth_header.encode()}")
-
-        # Try manual token auth to see error
-        if auth_header.startswith('Token '):
-            token_key = auth_header[6:].strip()
-            print(f"EmbeddingViewSet - Token key: '{token_key}' (len={len(token_key)})")
-            from rest_framework.authtoken.models import Token
-            try:
-                token = Token.objects.select_related('user').get(key=token_key)
-                print(f"EmbeddingViewSet - Token found for user: {token.user}, active: {token.user.is_active}")
-            except Token.DoesNotExist:
-                print(f"EmbeddingViewSet - Token NOT FOUND in DB")
-            except Exception as e:
-                print(f"EmbeddingViewSet - Token lookup error: {e}")
-
-        if hasattr(request, 'user'):
-            print(f"EmbeddingViewSet - User: {request.user}, authenticated: {request.user.is_authenticated}")
-        return super().dispatch(request, *args, **kwargs)
-    
     @extend_schema(
         request=inline_serializer(
             name='EmbedQueryRequest',
@@ -153,8 +162,8 @@ class AISearchViewSet(viewsets.GenericViewSet):
     def vector_search(self, request):
         """Vector similarity search on document chunks"""
         query_embedding = request.data.get('embedding')
-        limit = request.data.get('limit', 10)
-        threshold = request.data.get('threshold', 0.7)
+        limit = _number(request.data.get('limit'), 10, cap=MAX_RESULTS)
+        threshold = _number(request.data.get('threshold'), 0.7, float)
         doc_ids = request.data.get('doc_ids', [])
         
         if not query_embedding:
@@ -246,7 +255,7 @@ class AISearchViewSet(viewsets.GenericViewSet):
     def keyword_search(self, request):
         """Full-text search on document chunks"""
         query = request.query_params.get('q', '')
-        limit = int(request.query_params.get('limit', 20))
+        limit = _number(request.query_params.get('limit'), 20, cap=MAX_RESULTS)
         doc_ids = request.query_params.getlist('doc_ids', [])
         
         if not query:
@@ -330,8 +339,8 @@ class AISearchViewSet(viewsets.GenericViewSet):
         """Combine vector similarity and keyword search results"""
         query = request.data.get('query', '')
         query_embedding = request.data.get('embedding')
-        limit = request.data.get('limit', 10)
-        vector_threshold = request.data.get('vector_threshold', 0.7)
+        limit = _number(request.data.get('limit'), 10, cap=MAX_RESULTS)
+        vector_threshold = _number(request.data.get('vector_threshold'), 0.7, float)
         doc_ids = request.data.get('doc_ids', [])
         
         if not query and not query_embedding:
@@ -440,7 +449,7 @@ class AISearchViewSet(viewsets.GenericViewSet):
     def get_context_window(self, request):
         """Get chunk plus surrounding chunks using span_meta ordering"""
         chunk_id = request.data.get('chunk_id')
-        window_size = request.data.get('window_size', 2)  # chunks before/after
+        window_size = _number(request.data.get('window_size'), 2, cap=MAX_RESULTS)  # chunks before/after
         
         if not chunk_id:
             return Response({"detail": "chunk_id required"}, status=status.HTTP_400_BAD_REQUEST)
@@ -506,14 +515,6 @@ class QueryViewSet(viewsets.GenericViewSet):
     queryset = DocChunk.objects.none()  # For drf-spectacular schema generation
     serializer_class = QueryRequestSerializer  # Default serializer for schema generation
 
-    def dispatch(self, request, *args, **kwargs):
-        """Debug auth token from LangGraph"""
-        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
-        print(f"QueryViewSet - Auth header: {auth_header}")
-        if hasattr(request, 'user'):
-            print(f"QueryViewSet - User: {request.user}, authenticated: {request.user.is_authenticated}")
-        return super().dispatch(request, *args, **kwargs)
-    
     # Whitelist of allowed models for read operations
     ALLOWED_MODELS = {
         'Orders': [
@@ -529,7 +530,7 @@ class QueryViewSet(viewsets.GenericViewSet):
             'quantity', 'created_at', 'updated_at', 'version', 'archived', 'workorder_status'
         ],
         'User': [
-            'id', 'username', 'first_name', 'last_name', 'email', 'is_staff', 'is_active',
+            'id', 'username', 'first_name', 'last_name', 'email', 'is_active',
             'date_joined', 'parent_company'
         ],
         'Companies': [
@@ -653,22 +654,25 @@ class QueryViewSet(viewsets.GenericViewSet):
             }
         )
     )
-    def _get_model_fields(self, model_class):
-        """Get actual field names from Django model introspection"""
-        from django.db import models
-        
+    def _queryable_fields(self, model_name, model_class):
+        """The fields a query may return or filter on: the model's ALLOWED_MODELS list,
+        less anything denied and anything the model doesn't have."""
+        from django.core.exceptions import FieldDoesNotExist
         fields = []
-        for field in model_class._meta.get_fields():
-            # Skip reverse foreign keys and many-to-many reverse relations
-            if hasattr(field, 'related_model') and field.related_model and hasattr(field, 'related_name'):
+        for name in self.ALLOWED_MODELS[model_name]:
+            if _is_denied_field(name):
                 continue
-                
-            # Include regular fields and forward foreign keys
-            if isinstance(field, (models.Field, models.ForeignKey, models.OneToOneField)):
-                fields.append(field.name)
-                
-        return sorted(fields)
-    
+            try:
+                model_class._meta.get_field(name)
+            except FieldDoesNotExist:
+                continue
+            fields.append(name)
+        return fields
+
+    def _queryable_relationships(self, model_name):
+        return {r for r in self.ALLOWED_RELATIONSHIPS.get(model_name, set())
+                if not any(_is_denied_field(part) for part in r.split('__'))}
+
     def _get_actual_model_schema(self):
         """Get actual model schemas using Django introspection"""
         from django.apps import apps
@@ -677,7 +681,7 @@ class QueryViewSet(viewsets.GenericViewSet):
         for model_name in self.ALLOWED_MODELS.keys():
             try:
                 model_class = apps.get_model('Tracker', model_name)
-                actual_schemas[model_name] = self._get_model_fields(model_class)
+                actual_schemas[model_name] = self._queryable_fields(model_name, model_class)
             except Exception as e:
                 actual_schemas[model_name] = f"Error: {str(e)}"
                 
@@ -690,7 +694,7 @@ class QueryViewSet(viewsets.GenericViewSet):
         actual_schemas = self._get_actual_model_schema()
         
         return Response({
-            "allowed_models": self.ALLOWED_MODELS,
+            "allowed_models": actual_schemas,
             "actual_model_fields": actual_schemas,
             "allowed_operations": self.ALLOWED_OPERATIONS,
             "examples": {
@@ -761,7 +765,7 @@ class QueryViewSet(viewsets.GenericViewSet):
         model_name = request.data.get('model')
         filters = request.data.get('filters', {})
         fields = request.data.get('fields', [])
-        limit = min(request.data.get('limit', 50), 100)  # Max 100 results
+        limit = _number(request.data.get('limit'), 50, cap=MAX_RESULTS)
         aggregate = request.data.get('aggregate')  # count, max, min, avg
 
         # Parse filters if they come as a string
@@ -804,25 +808,28 @@ class QueryViewSet(viewsets.GenericViewSet):
                 "allowed_models": list(self.ALLOWED_MODELS.keys())
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        # Get actual model fields using introspection
+        # The same rows as the model's screens: its view permission, on top of for_user.
         from django.apps import apps
         model_class = apps.get_model('Tracker', model_name)
-        allowed_fields = self._get_model_fields(model_class)
-        allowed_relationships = self.ALLOWED_RELATIONSHIPS.get(model_name, set())
-        
+        view_perm = 'view_documents' if model_name == 'DocChunk' else f'view_{model_class._meta.model_name}'
+        if not request.user.has_tenant_perm(view_perm):
+            return Response({"detail": f"You don't have permission to view {model_name}."},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        # Only the curated fields, for what is returned and what is filtered alike.
+        allowed_fields = self._queryable_fields(model_name, model_class)
+        allowed_relationships = self._queryable_relationships(model_name)
+
         if fields:
-            invalid_fields = []
-            for field in fields:
-                if field not in allowed_fields and field not in allowed_relationships:
-                    invalid_fields.append(field)
-            
+            invalid_fields = [f for f in fields
+                              if f not in allowed_fields and f not in allowed_relationships]
             if invalid_fields:
                 return Response({
                     "detail": f"Fields {invalid_fields} not allowed for {model_name}",
                     "allowed_fields": allowed_fields,
-                    "allowed_relationships": list(allowed_relationships)
+                    "allowed_relationships": sorted(allowed_relationships)
                 }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         # Validate filters contain only safe operations
         for filter_key, filter_value in filters.items():
             # Parse filter key (e.g., "customer__name__icontains" -> base="customer__name", op="icontains")
@@ -838,18 +845,19 @@ class QueryViewSet(viewsets.GenericViewSet):
                 else:
                     operation = 'exact'
                     base_field = filter_key
-            
-            # Validate field is allowed (direct field or relationship)
+
+            # Validate field is allowed (direct field or relationship), and no hop of it
+            # is a denied field.
             field_allowed = (
-                base_field in allowed_fields or 
-                base_field in allowed_relationships
+                (base_field in allowed_fields or base_field in allowed_relationships)
+                and not any(_is_denied_field(p) for p in base_field.split('__'))
             )
-            
+
             if not field_allowed:
                 return Response({
                     "detail": f"Field '{base_field}' not allowed for {model_name}",
                     "allowed_fields": allowed_fields,
-                    "allowed_relationships": list(allowed_relationships)
+                    "allowed_relationships": sorted(allowed_relationships)
                 }, status=status.HTTP_400_BAD_REQUEST)
             
             if operation not in self.ALLOWED_OPERATIONS:
@@ -963,11 +971,12 @@ class LLMConfigViewSet(viewsets.GenericViewSet):
     server, authenticated via the user's token.
 
     Security:
-    - Requires valid user token (TokenAuthentication)
-    - Returns config for the user's tenant only
-    - API keys are transmitted server-to-server (never to browser)
+    - API token only: a browser session is refused, so the key never reaches a page.
+    - Only to someone who may manage the tenant's LLM providers (the providers
+      screen's rule), since the response carries the decrypted key.
+    - Returns config for the request's tenant only.
     """
-    authentication_classes = [TenantMembershipTokenAuthentication, TenantMembershipSessionAuthentication]
+    authentication_classes = [TenantMembershipTokenAuthentication]
     permission_classes = [IsAuthenticated, TenantAccessPermission]
 
     @extend_schema(
@@ -993,11 +1002,12 @@ class LLMConfigViewSet(viewsets.GenericViewSet):
         """
         from Tracker.models import TenantLLMProvider
 
-        tenant = getattr(request, 'tenant', None)
-        if not tenant:
-            # Fall back to user's tenant
-            tenant = getattr(request.user, 'tenant', None)
+        if not (request.user.is_superuser or request.user.has_tenant_perm('change_tenantgroup')):
+            return Response({'configured': False,
+                             'error': 'Only tenant administrators can read the LLM configuration.'},
+                            status=status.HTTP_403_FORBIDDEN)
 
+        tenant = getattr(request, 'tenant', None)
         if not tenant:
             return Response({
                 'configured': False,

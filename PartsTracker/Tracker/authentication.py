@@ -79,9 +79,11 @@ class TenantMembershipMixin:
         # Judged in the request's tenant, as the middleware does for a session user:
         # without it a token user's permissions were their HOME tenant's — a Tenant
         # Admin there was one everywhere they were a member.
+        # With no tenant resolved, nothing is judged in the home tenant either
+        # (User._resolve_tenant): a member suspended everywhere kept their home roles.
         tenant = getattr(request, "tenant", None)
-        if tenant is not None:
-            user._current_tenant = tenant
+        user._current_tenant = tenant
+        user._tenant_from_request = True
         # Who the request is by, for history written after signals (request_user):
         # the middleware ran before DRF authenticated a token.
         from Tracker.services.core.request_user import set_current_user

@@ -310,6 +310,32 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
         ]
 
 
+USER_PLATFORM_FIELDS = ('is_staff', 'is_superuser', 'is_active', 'user_permissions', 'groups')
+
+
+class UserWriteRules:
+    """The one rule for writing a User through any serializer.
+
+    is_staff / is_superuser / is_active / user_permissions / groups are never written
+    here (every User serializer lists them read-only): platform rights are the platform
+    admin's, and a tenant suspends a MEMBERSHIP, never the account. Email and username
+    belong to the account: changing another member's email and then using Forgot password
+    takes the account over, so only the person themselves or a superuser changes them.
+    """
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        instance = self.instance
+        if request is not None and instance is not None and not request.user.is_superuser \
+                and instance.pk != request.user.pk:
+            errors = {field: "Only the person themselves can change this."
+                      for field in ('email', 'username')
+                      if field in attrs and attrs[field] != getattr(instance, field)}
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().validate(attrs)
+
+
 class UserSelectSerializer(serializers.ModelSerializer):
     """Simplified user serializer for dropdowns and selections"""
     full_name = serializers.SerializerMethodField()
@@ -317,7 +343,7 @@ class UserSelectSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'username', 'first_name', 'last_name', 'email', 'full_name', 'is_active')
-        read_only_fields = ('username', 'is_active')
+        read_only_fields = ('username', 'email', 'is_active')
 
     @extend_schema_field(serializers.CharField())
     def get_full_name(self, obj):
@@ -331,6 +357,7 @@ class EmployeeSelectSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'first_name', 'last_name', 'email')
+        read_only_fields = ('email',)
 
 
 COMPANY_TYPE_REQUIRED = "Choose whether this company is a customer, a supplier or both."
@@ -411,9 +438,10 @@ class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['username', 'first_name', 'last_name', 'email', 'is_staff', 'parent_company', 'id']
+        read_only_fields = ['is_staff']
 
 
-class UserDetailSerializer(serializers.ModelSerializer):
+class UserDetailSerializer(UserWriteRules, serializers.ModelSerializer):
     """Detailed user serializer with company info"""
     parent_company = CompanySerializer(read_only=True, allow_null=True)
     parent_company_id = TenantScopedPrimaryKeyRelatedField(queryset=Companies.unscoped.all(), source='parent_company',
@@ -426,7 +454,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'username', 'first_name', 'last_name', 'email', 'is_staff', 'is_active', 'date_joined',
             'parent_company', 'parent_company_id', 'user_type', 'user_type_display')
-        read_only_fields = ('date_joined', 'user_type', 'user_type_display')
+        read_only_fields = ('date_joined', 'user_type', 'user_type_display', 'is_staff', 'is_active')
 
 
 class TenantMinimalSerializer(serializers.Serializer):
@@ -474,7 +502,7 @@ class _UserListSerializer(serializers.ListSerializer):
         return super().to_representation(items)
 
 
-class UserSerializer(SecureModelMixin):
+class UserSerializer(UserWriteRules, SecureModelMixin):
     """Enhanced user serializer with company and permission info"""
     full_name = serializers.SerializerMethodField()
     parent_company = CompanySerializer(read_only=True, allow_null=True)
@@ -532,50 +560,9 @@ class UserSerializer(SecureModelMixin):
             # calendar's crew lens + the solver's operator windows).
             'default_shift')
         read_only_fields = ('date_joined', 'last_login', 'full_name', 'tenant', 'user_type', 'user_type_display',
-                            'tenant_membership_status', 'job_role_name', 'invitation_state', 'is_set_up')
+                            'tenant_membership_status', 'job_role_name', 'invitation_state', 'is_set_up',
+                            'is_staff', 'is_active')
         extra_kwargs = {'password': {'write_only': True}}
-
-    def validate(self, attrs):
-        """
-        Prevent non-staff users from setting is_staff field.
-
-        Only staff or superusers can grant/revoke staff status.
-        This is a security measure to prevent privilege escalation.
-        """
-        request = self.context.get('request')
-        if request and request.user:
-            # Only staff or superusers can modify is_staff
-            can_modify_staff = request.user.is_staff or request.user.is_superuser
-            if not can_modify_staff and 'is_staff' in attrs:
-                # Silently remove is_staff - non-privileged users can't set it
-                attrs.pop('is_staff')
-            # An account's identity and its global on/off belong to the account, not to
-            # one tenant (security hotfix 12/28): changing another member's email and
-            # then using Forgot password took the account over, and is_active locked it
-            # out of every tenant. Email / username: the person themselves or a platform
-            # admin. is_active: a platform admin — a tenant suspends the MEMBERSHIP.
-            instance = self.instance
-            if instance is not None and not request.user.is_superuser:
-                errors = {}
-                own = instance.pk == request.user.pk
-                for field in ('email', 'username'):
-                    if field in attrs and attrs[field] != getattr(instance, field) and not own:
-                        errors[field] = "Only the person themselves can change this."
-                if 'is_active' in attrs and attrs['is_active'] != instance.is_active:
-                    errors['is_active'] = ("Suspend or restore their access to this "
-                                           "organisation instead (Deactivate / Reactivate).")
-                if errors:
-                    raise serializers.ValidationError(errors)
-        return super().validate(attrs)
-
-    def update(self, instance, validated_data):
-        switching_off = validated_data.get('is_active') is False and instance.is_active
-        instance = super().update(instance, validated_data)
-        if switching_off:
-            # Off everywhere: no pending invitation may turn it back on (deactivate_user).
-            from Tracker.services.core.sign_in import cancel_pending_invitations
-            cancel_pending_invitations(instance)
-        return instance
 
     @extend_schema_field(serializers.CharField())
     def get_full_name(self, obj):

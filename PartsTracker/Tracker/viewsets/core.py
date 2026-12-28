@@ -271,11 +271,11 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
                 return qs.filter(tenant=request_tenant)
             return qs
 
-        # Check tenant group membership for the request tenant context
-        tenant_for_groups = request_tenant or user.tenant
+        # Roles in the request's tenant only: with none resolved, the home tenant's
+        # roles (perhaps suspended there) say nothing.
         user_group_names = set()
-        if tenant_for_groups and hasattr(user, 'get_tenant_group_names'):
-            user_group_names = user.get_tenant_group_names(tenant_for_groups)
+        if request_tenant and hasattr(user, 'get_tenant_group_names'):
+            user_group_names = user.get_tenant_group_names(request_tenant)
 
         is_customer_only = user_group_names and user_group_names <= {'Customer', 'Customers'}
 
@@ -287,10 +287,6 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         from Tracker.services.core.tenant_membership import member_user_ids
         if request_tenant and not is_customer_only:
             return qs.filter(id__in=member_user_ids(request_tenant))
-
-        # Fallback: use user's own tenant if no request tenant context
-        if user.tenant and not is_customer_only:
-            return qs.filter(id__in=member_user_ids(user.tenant))
 
         # Portal/Customer users see only users from their company
         if user.parent_company:
@@ -307,11 +303,10 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         """Debug endpoint to show what filtering is applied to the current user"""
         user = request.user
         request_tenant = self.tenant  # From middleware (header/subdomain)
-        tenant_for_groups = request_tenant or user.tenant
 
         user_group_names = set()
-        if tenant_for_groups and hasattr(user, 'get_tenant_group_names'):
-            user_group_names = user.get_tenant_group_names(tenant_for_groups)
+        if request_tenant and hasattr(user, 'get_tenant_group_names'):
+            user_group_names = user.get_tenant_group_names(request_tenant)
 
         is_customer_only = bool(user_group_names and user_group_names <= {'Customer', 'Customers'})
 
@@ -326,9 +321,6 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         elif request_tenant and not is_customer_only:
             filter_mode = "request_tenant_users"
             queryset_count = User.objects.filter(tenant=request_tenant).count()
-        elif user.tenant and not is_customer_only:
-            filter_mode = "user_tenant_users"
-            queryset_count = User.objects.filter(tenant=user.tenant).count()
         elif user.parent_company:
             filter_mode = "company_users"
             queryset_count = User.objects.filter(parent_company=user.parent_company).count()
@@ -747,7 +739,7 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
 
         # Resolve tenant scope. Bulk-roster operations are admin-shaped;
         # the request must be tied to a specific tenant context.
-        tenant = self.tenant or getattr(request.user, "tenant", None)
+        tenant = self.tenant
         if tenant is None:
             return Response(
                 {"detail": "No tenant context. Cannot reconcile."},
@@ -867,7 +859,7 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         optionally pre-filled with the current user roster."""
         from Tracker.services.core.user_reconcile import build_user_reconcile_template
 
-        tenant = self.tenant or getattr(request.user, "tenant", None)
+        tenant = self.tenant
         if tenant is None:
             return Response(
                 {"detail": "No tenant context."},
@@ -934,7 +926,7 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             build_user_reconcile_template,
         )
 
-        tenant = self.tenant or getattr(request.user, "tenant", None)
+        tenant = self.tenant
         if tenant is None:
             return Response(
                 {"detail": "No tenant context."},

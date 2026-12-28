@@ -41,7 +41,6 @@ import { getCookie } from "@/lib/utils";
 import { useCreateUser } from "@/hooks/useCreateUser";
 import { useUpdateUser } from "@/hooks/useUpdateUser";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
-import { useAuthUser } from "@/hooks/useAuthUser";
 import { schemas } from "@/lib/api/generated";
 import { isFieldRequired } from "@/lib/zod-config";
 
@@ -51,8 +50,6 @@ const formSchema = schemas.UserRequest.pick({
     first_name: true,
     last_name: true,
     email: true,
-    is_staff: true,
-    is_active: true,
     parent_company_id: true,
     job_role: true,
     contact_role: true,
@@ -66,8 +63,6 @@ const required = {
     first_name: isFieldRequired(formSchema.shape.first_name),
     last_name: isFieldRequired(formSchema.shape.last_name),
     email: isFieldRequired(formSchema.shape.email),
-    is_staff: isFieldRequired(formSchema.shape.is_staff),
-    is_active: isFieldRequired(formSchema.shape.is_active),
     parent_company_id: isFieldRequired(formSchema.shape.parent_company_id),
 };
 
@@ -90,10 +85,6 @@ export default function UserFormPage() {
     const { data: groupsData } = useTenantGroups({ offset: 0, limit: 200 });
     const jobRoles = jobRolesData?.results ?? [];
 
-    // Get current user to check staff/superuser status
-    const { data: currentUser } = useAuthUser();
-    const canEditStaffStatus = currentUser?.is_staff === true || currentUser?.is_superuser === true;
-
     const form = useForm<FormValues>({
         resolver: zodResolver(formSchema),
         defaultValues: {
@@ -101,8 +92,6 @@ export default function UserFormPage() {
             first_name: "",
             last_name: "",
             email: "",
-            is_staff: false,
-            is_active: true,
             parent_company_id: undefined,
             job_role: null,
             contact_role: "",
@@ -117,8 +106,6 @@ export default function UserFormPage() {
                 first_name: user.first_name ?? "",
                 last_name: user.last_name ?? "",
                 email: user.email ?? "",
-                is_staff: user.is_staff ?? false,
-                is_active: user.is_active ?? true,
                 parent_company_id: user.parent_company?.id ?? undefined,
                 job_role: user.job_role ?? null,
                 contact_role: (user as { contact_role?: "" | "QUALITY" | "EXPEDITING" | "GENERAL" }).contact_role ?? "",
@@ -195,16 +182,10 @@ export default function UserFormPage() {
             first_name: values.first_name || undefined,
             last_name: values.last_name || undefined,
             email: values.email || undefined,
-            is_active: values.is_active !== undefined ? values.is_active : true,
             parent_company_id: values.parent_company_id || undefined,
             job_role: values.job_role ?? null,
             contact_role: values.contact_role ?? "",
         };
-
-        // Only staff users can set is_staff field
-        if (canEditStaffStatus) {
-            submitData.is_staff = values.is_staff || false;
-        }
 
         if (mode === "edit" && userId !== undefined) {
             updateUser.mutate(
@@ -507,60 +488,6 @@ export default function UserFormPage() {
                             </FormItem>
                         )}
                     />
-
-                    <div className={`grid grid-cols-1 ${canEditStaffStatus ? 'md:grid-cols-2' : ''} gap-6`}>
-                        <FormField
-                            control={form.control}
-                            name="is_active"
-                            render={({ field }) => (
-                                <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4">
-                                    <FormControl>
-                                        <Checkbox
-                                            checked={field.value}
-                                            onCheckedChange={field.onChange}
-                                        />
-                                    </FormControl>
-                                    <div className="space-y-1 leading-none">
-                                        <FormLabel>
-                                            Active User
-                                        </FormLabel>
-                                        <FormDescription>
-                                            Unchecked, they can't sign in. Accounts are suspended this way, never deleted.
-                                        </FormDescription>
-                                    </div>
-                                </FormItem>
-                            )}
-                        />
-
-                        {/* Staff status field - only visible to staff users */}
-                        {canEditStaffStatus && (
-                            <FormField
-                                control={form.control}
-                                name="is_staff"
-                                render={({ field }) => (
-                                    <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4">
-                                        <FormControl>
-                                            <Checkbox
-                                                checked={field.value}
-                                                onCheckedChange={field.onChange}
-                                            />
-                                        </FormControl>
-                                        <div className="space-y-1 leading-none">
-                                            <FormLabel>
-                                                Platform support access
-                                            </FormLabel>
-                                            <FormDescription>
-                                                Platform support: read access across every tenant — all
-                                                users, records, files and exports — plus the platform&rsquo;s
-                                                own admin site. Not a role in this company; leave it off for
-                                                everyone here. Roles and positions set what they can do.
-                                            </FormDescription>
-                                        </div>
-                                    </FormItem>
-                                )}
-                            />
-                        )}
-                    </div>
 
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" asChild>
