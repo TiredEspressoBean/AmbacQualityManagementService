@@ -71,11 +71,17 @@ class LinkReachTests(TenantTestCase):
         staff = _user(self.tenant_a, "hfstaff", is_staff=True)
         self.assertIn("platform account", self._refusal(staff)[0])
 
-    def test_someone_with_a_role_elsewhere_cant(self):
+    def test_the_home_organisation_sets_the_password(self):
+        """User ruling 12/28: the home organisation's user managers reach their people
+        (a role elsewhere doesn't change that); a guest homed elsewhere is theirs."""
         add_user_to_tenant_group(self.member, "Tenant Admin", tenant=self.tenant_b)
-        reset, invite = self._refusal(self.member)
-        self.assertIn("another organisation", reset)
-        self.assertIn("another organisation", invite)
+        self.assertIsNone(self._refusal(self.member)[0])
+        guest = _user(self.tenant_b, "hfguest")
+        TenantMembership.objects.update_or_create(
+            user=guest, tenant=self.tenant_a, defaults={"status": TenantMembership.Status.ACTIVE})
+        reset, invite = self._refusal(guest)
+        self.assertIn("home organisation", reset)
+        self.assertIn("home organisation", invite)
 
     def test_a_suspended_member_cant(self):
         TenantMembership.objects.update_or_create(
@@ -174,7 +180,7 @@ class ReconcileTests(TenantTestCase):
         grantor = _user(self.tenant_a, "hfgrantor")
         self.grant_tenant_permissions(grantor, self.tenant_a, ["add_user", "change_tenantgroup"])
         out = self._row(grantor, email="new2@hf.test", group="Tenant Admin")
-        self.assertIn("only a Tenant Admin", out.get("error", ""), out)
+        self.assertIn("hold all its permissions", out.get("error", ""), out)
 
 
 # --- 5 / 6 / 7. Invitation, sign-up, sign-in ------------------------------------------------------

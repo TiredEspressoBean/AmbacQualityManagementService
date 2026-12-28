@@ -45,3 +45,33 @@ def validate_tenant_slug(value: str | None) -> str:
             f"'{slug}' is reserved and cannot be used as an organization URL."
         )
     return slug
+
+
+def unique_tenant_slug(name: str) -> str:
+    """A free slug made from an organisation's name that passes validate_tenant_slug:
+    underscores become hyphens, it fits a DNS label with room for a suffix, an empty or
+    reserved one falls back, and a taken one is suffixed."""
+    from django.utils.text import slugify
+    from Tracker.models import Tenant
+    base = slugify(name or "").replace("_", "-").strip("-")[:50].strip("-") or "org"
+    slug, counter = base, 1
+    while True:
+        try:
+            validate_tenant_slug(slug)
+            if not Tenant.objects.filter(slug=slug).exists():
+                return slug
+        except ValueError:
+            pass
+        slug = f"{base}-{counter}"
+        counter += 1
+
+
+def create_self_service_tenant(name: str, slug: str | None = None):
+    """The one path a self-service organisation is created by — the signup form and a
+    first Microsoft sign-in alike. `slug` is an already validated, free one, or None to
+    make one from the name."""
+    from Tracker.models import Tenant
+    name = (name or "").strip()[:100] or "My organisation"
+    return Tenant.objects.create(
+        name=name, slug=slug or unique_tenant_slug(name),
+        tier=Tenant.Tier.STARTER, status=Tenant.Status.ACTIVE, is_active=True)

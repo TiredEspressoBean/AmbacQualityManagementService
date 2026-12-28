@@ -115,19 +115,34 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
                 }
             target_groups.append(tg)
         # Setting groups is a group grant: change_tenantgroup, as everywhere groups are
-        # granted — add_user alone gave any role, Tenant Admin included. And only a
-        # Tenant Admin grants Tenant Admin.
+        # granted — add_user alone gave any role — and only a role whose permissions the
+        # grantor holds (tenant_membership.group_grant_refusal).
         if not acting_user.has_tenant_perm("change_tenantgroup", tenant):
             return {"outcome": "error",
                     "error": "setting groups needs permission to manage groups"}
-        if any(tg.name == "Tenant Admin" for tg in target_groups) and not (
-                acting_user.is_superuser
-                or "Tenant Admin" in acting_user.get_tenant_group_names(tenant)):
-            return {"outcome": "error",
-                    "error": "only a Tenant Admin can make someone a Tenant Admin"}
+        from Tracker.services.core.tenant_membership import group_grant_refusal
+        for tg in target_groups:
+            refusal = group_grant_refusal(acting_user, tg)
+            if refusal:
+                return {"outcome": "error", "error": refusal}
 
     # ---- Lookup user ------------------------------------------------------
-    existing = User.objects.filter(tenant=tenant, email__iexact=email).first()
+    # A member of this tenant, wherever they're homed (tenant_user_q).
+    from django.db.models import Q
+    from Tracker.services.core.tenant_membership import tenant_user_q
+    matches = list(User.objects.filter(tenant_user_q(tenant), email__iexact=email).distinct()[:2])
+    if len(matches) > 1:
+        return {"outcome": "error",
+                "error": "more than one member here has this email; change it on their page"}
+    existing = matches[0] if matches else None
+
+    if existing is None and User.objects.filter(  # tenant-safe: platform-wide email check, existence only
+            Q(email__iexact=email) | Q(username__iexact=email)).exists():
+        # One account per email: never a second beside it, and no database error
+        # saying so. Joining this tenant is an invitation's job, not a sheet row's.
+        return {"outcome": "error",
+                "error": "this email already has an account; ask an administrator to add "
+                         "them to this organisation"}
 
     if existing is None:
         # CREATE + INVITE path
@@ -265,6 +280,30 @@ def _reconcile_existing(
     changes: List[str] = []
     update_fields: List[str] = []
 
+    # Someone's access and roles are changed only by someone holding their permissions,
+    # a role taken away only by someone holding its permissions, and never so that no
+    # one is left to manage users — each refused only when this row would change it, so
+    # an unchanged roster row still reads unchanged.
+    from Tracker.models import TenantGroup
+    from Tracker.services.core.tenant_membership import (
+        group_grant_refusal, lockout_refusal, member_change_refusal, membership_status)
+    status_change = (desired_is_active is not None and user.pk != getattr(acting_user, "pk", None)
+                     and desired_is_active != (membership_status(user, tenant) != "SUSPENDED"))
+    current_ids = set(user.user_roles.filter(group__tenant=tenant).values_list("group_id", flat=True))
+    removed_ids = current_ids - {tg.id for tg in target_groups} if target_groups is not None else set()
+    group_change = target_groups is not None and {tg.id for tg in target_groups} != current_ids
+    if status_change or group_change:
+        refusal = member_change_refusal(acting_user, user, tenant)
+        for group in TenantGroup.objects.filter(id__in=removed_ids):  # tenant-safe: the user's own roles here
+            refusal = refusal or group_grant_refusal(acting_user, group)
+        if refusal:
+            return {"outcome": "error", "error": refusal}
+        lockout = lockout_refusal(
+            tenant, without_users={user.pk} if status_change and not desired_is_active else (),
+            without_roles={(user.pk, g) for g in removed_ids})
+        if lockout:
+            return {"outcome": "error", "error": lockout}
+
     # Name fields — blank cell means "no change" (already handled by caller
     # passing "" only when the column was empty).
     if first_name and user.first_name != first_name:
@@ -282,17 +321,15 @@ def _reconcile_existing(
     # Status: their access to THIS tenant — the membership, as Deactivate / Reactivate
     # does — never the account's global is_active, which locked them out of every
     # tenant. Not their own (an admin doesn't suspend themselves).
-    if desired_is_active is not None and user.pk != getattr(acting_user, "pk", None):
+    if status_change:
         from Tracker.services.core.tenant_membership import (
-            membership_status, reactivate_membership, suspend_membership,
+            reactivate_membership, suspend_membership,
         )
-        active_here = membership_status(user, tenant) != "SUSPENDED"
-        if desired_is_active != active_here:
-            if desired_is_active:
-                reactivate_membership(user, tenant)
-            else:
-                suspend_membership(user, tenant, by=acting_user)
-            changes.append("membership_status")
+        if desired_is_active:
+            reactivate_membership(user, tenant)
+        else:
+            suspend_membership(user, tenant, by=acting_user)
+        changes.append("membership_status")
 
     # Group sync — only if the column was populated.
     # We *replace* the user's current tenant-group membership with the

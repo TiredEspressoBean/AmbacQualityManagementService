@@ -42,7 +42,7 @@ class DemoRegeneratePermissionTests(TenantTestCase):
     def test_another_tenants_admin_and_a_demo_non_admin_may_not(self):
         r = self._regenerate(self.user_b, self.tenant_b)
         self.assertEqual(r.status_code, 403, r.content)
-        self.assertEqual(r.json()["detail"], "Tenant Admin role required.")
+        self.assertEqual(r.json()["detail"], "Only the demo's administrators can regenerate it.")
         r = self._regenerate(self.demo_operator, self.demo)
         self.assertEqual(r.status_code, 403, r.content)
         r = self.client.get("/api/Tenants/demo/regenerate-demo-status/abc/")

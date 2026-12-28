@@ -34,8 +34,9 @@ class _Fixture(TenantTestCase):
                                                tenant=self.tenant_a)
         User.objects.filter(pk=self.worker.pk).update(last_login=timezone.now())
         self.worker.refresh_from_db()
+        # Active with no password, as the roster import makes them (switched off is refused).
         self.newbie = User.objects.create_user(username="n", email="n@a.test", password=None,
-                                               tenant=self.tenant_a, is_active=False)
+                                               tenant=self.tenant_a)
         self.authenticate_as(self.admin, self.tenant_a)
 
     def _invite(self, user):
@@ -222,7 +223,7 @@ class ResetLinkTests(_Fixture):
         self.authenticate_as(self.manager, self.tenant_a)
         r = self._link(self.admin)                                            # a lesser manager, an admin
         self.assertEqual(r.status_code, 400, r.content)
-        self.assertIn("Only a Tenant Admin", r.json()["detail"])
+        self.assertIn("all of this person's permissions", r.json()["detail"])
         self.assertEqual(self._link(self.worker).status_code, 200)           # a manager, a worker
         self.authenticate_as(self.worker, self.tenant_a)                      # can't invite
         self.assertEqual(self._link(self.manager).status_code, 403)

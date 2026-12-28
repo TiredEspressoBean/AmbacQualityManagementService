@@ -60,7 +60,6 @@ class UserInvitationTestCase(VectorTestCase):
             username='inviteduser',
             email='invited@example.com',
             password=None,
-            is_active=False,
             tenant=self.tenant
         )
 

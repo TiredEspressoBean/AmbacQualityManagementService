@@ -645,9 +645,10 @@ class TenantViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def _demo_regen_tenant(self, request, slug):
-        """The demo tenant, or the refusal: only slug 'demo', and only platform staff or a
-        Tenant Admin OF the demo tenant (groups are per tenant). The slug is checked before
-        any lookup, so another tenant can't be acted on or probed through these actions."""
+        """The demo tenant, or the refusal: only slug 'demo', and only platform staff or an
+        ACTIVE member of the demo tenant holding its admin permission (change_tenantgroup
+        there) — by permission, never a group's name. The slug is checked before any
+        lookup, so another tenant can't be acted on or probed through these actions."""
         from Tracker.services.core.demo_regenerate import DEMO_TENANT_SLUG
         if slug != DEMO_TENANT_SLUG:
             return None, Response(
@@ -655,8 +656,10 @@ class TenantViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN)
         tenant = self.get_object()
         user = request.user
-        if not (user.is_staff or user.is_superuser) and "Tenant Admin" not in user.get_tenant_group_names(tenant):
-            return None, Response({"detail": "Tenant Admin role required."},
+        from Tracker.services.core.tenant_membership import user_is_tenant_member
+        if not (user.is_staff or user.is_superuser) and not (
+                user_is_tenant_member(user, tenant) and user.has_tenant_perm('change_tenantgroup', tenant)):
+            return None, Response({"detail": "Only the demo's administrators can regenerate it."},
                                   status=status.HTTP_403_FORBIDDEN)
         return tenant, None
 
@@ -854,32 +857,11 @@ class SignupSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        from Tracker.models import Tenant
-        from django.utils.text import slugify
+        from Tracker.services.core.tenant_slug import create_self_service_tenant
 
-        from Tracker.services.core.tenant_slug import is_reserved_slug
-
-        company_name = validated_data['company_name']
-        slug = validated_data.get('slug') or slugify(company_name)
-
-        # Ensure slug is unique AND not reserved. slugify can yield a reserved
-        # infra label (e.g. company "WWW" -> "www"), or empty for non-latin
-        # names — fall back and suffix until clear.
-        base_slug = slug or 'org'
-        slug = base_slug
-        counter = 1
-        while is_reserved_slug(slug) or Tenant.objects.filter(slug=slug).exists():
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-
-        # Create tenant
-        tenant = Tenant.objects.create(
-            name=company_name,
-            slug=slug,
-            tier=Tenant.Tier.STARTER,
-            status=Tenant.Status.ACTIVE,
-            is_active=True,
-        )
+        # A given slug was validated and checked free (validate_slug); else one is made.
+        tenant = create_self_service_tenant(validated_data['company_name'],
+                                            validated_data.get('slug'))
 
         # Create admin user (is_staff=False — that flag is reserved for SaaS-vendor staff)
         user = User.objects.create_user(
@@ -1257,13 +1239,18 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
 
         # POST - add member
         from Tracker.models import UserRole
+        from Tracker.services.core.tenant_membership import group_grant_refusal
+        refusal = group_grant_refusal(request.user, group)
+        if refusal:
+            raise PermissionDenied(refusal)
         user_id = request.data.get('user_id')
         if not user_id:
             raise ValidationError({'user_id': 'This field is required.'})
 
-        try:
-            user = User.objects.get(id=user_id, tenant=request.tenant)
-        except User.DoesNotExist:
+        # A member of this tenant, wherever they're homed.
+        from Tracker.services.core.tenant_membership import tenant_user_q
+        user = User.objects.filter(tenant_user_q(request.tenant), id=user_id).first()  # tenant-safe: membership filter
+        if user is None:
             raise ResourceNotFound("User not found in this tenant.")
 
         role, created = UserRole.objects.get_or_create(
@@ -1294,6 +1281,17 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only administrators can remove group members.")
 
         group = self.get_object()
+        from Tracker.services.core.tenant_membership import (
+            group_grant_refusal, lockout_refusal, member_change_refusal)
+        target = User.objects.filter(pk=user_id).first()  # tenant-safe: only the role row in this tenant's group is touched
+        refusal = group_grant_refusal(request.user, group) or (
+            target is not None and member_change_refusal(request.user, target, group.tenant))
+        if refusal:
+            raise PermissionDenied(refusal)
+        if target is not None:
+            lockout = lockout_refusal(group.tenant, without_roles={(target.id, group.id)})
+            if lockout:
+                raise ValidationError({'detail': lockout})
         deleted, _ = group.role_assignments.filter(user_id=user_id).delete()
 
         if deleted == 0:

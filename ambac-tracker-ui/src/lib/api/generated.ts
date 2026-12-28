@@ -66147,7 +66147,7 @@ anyone else gets their own.`,
     method: "post",
     path: "/api/User/:id/reset-link/",
     alias: "api_User_reset_link_create",
-    description: `A password reset link to hand to the person — the same link the forgot-password email carries, valid once, for the days chosen (1–30, default 7). Whoever may invite (add_user); never for yourself; for a Tenant Admin only by a Tenant Admin; only for an account that&#x27;s set up.`,
+    description: `A password reset link to hand to the person — the same link the forgot-password email carries, valid once, for the days chosen (1–30, default 7). Only by someone who manages users (add_user) in the person&#x27;s HOME organisation; never for yourself; only for an account that&#x27;s set up.`,
     requestFormat: "json",
     parameters: [
       {

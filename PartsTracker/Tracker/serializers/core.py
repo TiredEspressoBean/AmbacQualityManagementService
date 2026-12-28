@@ -477,7 +477,8 @@ class _UserListSerializer(serializers.ListSerializer):
         request = self.context.get('request')
         page = {}
         if request is not None and ids:
-            group_tenant = getattr(request.user, 'tenant', None)
+            # The request's tenant (the organisation being administered), as get_groups.
+            group_tenant = getattr(request, 'tenant', None)
             if group_tenant is not None:
                 pairs = list(TenantGroup.objects.filter(tenant=group_tenant, role_assignments__user__in=ids)
                              .values_list('role_assignments__user', 'id').distinct())

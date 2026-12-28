@@ -1,4 +1,6 @@
 import logging
+from contextlib import contextmanager
+
 from django.db.models import Q
 from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
 from rest_framework import viewsets, status, serializers
@@ -62,6 +64,22 @@ _DENIED_FRAGMENTS = ('password', 'token', 'secret', 'key', 'hash')
 
 
 MAX_RESULTS = 100
+
+
+@contextmanager
+def read_only_transaction():
+    """Run the block in a transaction the DATABASE holds read-only, on top of the query
+    checks: any write raises. Always rolled back — a savepoint inside a request's
+    transaction, a transaction of its own otherwise — so the read-only mode ends with
+    the block and what follows (the access log) can write."""
+    from django.db import connection, transaction
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+        try:
+            yield
+        finally:
+            transaction.set_rollback(True)
 
 
 def _number(value, default, kind=int, *, cap=None):
@@ -904,7 +922,8 @@ class QueryViewSet(viewsets.GenericViewSet):
             # Handle aggregation
             if aggregate:
                 if aggregate == 'count':
-                    result = queryset.count()
+                    with read_only_transaction():
+                        result = queryset.count()
                     return Response({"result": result, "aggregate": aggregate})
                 else:
                     return Response({
@@ -930,7 +949,8 @@ class QueryViewSet(viewsets.GenericViewSet):
                         safe_fields.append(field_name)
                 queryset = queryset.values(*safe_fields)
 
-            results = list(queryset[:limit])
+            with read_only_transaction():
+                results = list(queryset[:limit])
 
             # Log AI data access for compliance
             log_ai_data_access(

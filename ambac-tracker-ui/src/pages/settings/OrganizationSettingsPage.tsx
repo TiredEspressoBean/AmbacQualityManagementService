@@ -808,7 +808,7 @@ function SsoDomainsCard({ isLoading, allowedDomains, newDomain, setNewDomain, ha
                         SSO Allowed Domains
                     </CardTitle>
                     <CardDescription>
-                        Users with email addresses from these domains will automatically join this organization when signing in with Microsoft SSO.
+                        Your organisation's email domains, for reference. Microsoft sign-in doesn't add anyone by their email domain: new people join by invitation.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>

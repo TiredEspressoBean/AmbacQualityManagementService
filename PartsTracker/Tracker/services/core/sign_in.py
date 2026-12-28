@@ -17,8 +17,8 @@ them too where it's configured. They work the same way: one behaviour to learn.
   never a new password on a working one. A set-up account gets a reset link.
 - **A reset link** is the same link the "forgot password" email carries (allauth's uid
   and token, so the existing Reset password page takes it). Issued only by someone who
-  may invite (add_user), never for oneself, for a Tenant Admin only by a Tenant Admin,
-  and only for an account that's set up. Kept as a PasswordResetLink: who, for whom,
+  manages users (add_user) in the person's home organisation (_reach_refusal), never for
+  oneself, and only for an account that's set up. Kept as a PasswordResetLink: who, for whom,
   when, until when, used when (the token as a hash).
 - **Any password reset signs the person out everywhere else**: their browser sessions
   and their API tokens.
@@ -96,7 +96,8 @@ def invitation_refusal(invitation) -> str | None:
     if invitation.accepted_at or is_set_up(invitation.user):
         return ALREADY_SET_UP
     if invitation.is_valid():
-        return None
+        return _reach_refusal_now(invitation.user, issuer=invitation.invited_by,
+                                  what="send an invitation")
     newer = UserInvitation.objects.filter(  # tenant-safe: by the user FK
         user_id=invitation.user_id, sent_at__gt=invitation.sent_at).exists()
     return INVITE_REPLACED if newer else INVITE_EXPIRED
@@ -106,51 +107,59 @@ def invitation_url(invitation) -> str:
     return f"{settings.FRONTEND_URL}/signup?token={invitation.token}"
 
 
-def _is_tenant_admin(user, tenant) -> bool:
-    """A Tenant Admin of `tenant` — by its group there. A platform superuser counts as
-    one anywhere; is_staff alone doesn't (it marks the vendor's people, not this tenant's
-    rights)."""
-    if user.is_superuser:
-        return True
-    return tenant is not None and "Tenant Admin" in user.get_tenant_group_names(tenant)
-
-
 NOT_THIS_TENANT = "That person isn't a member of this organisation."
+HOME_ELSEWHERE = ("This person's home organisation is another one; their password is set "
+                  "there, or they can use Forgot password.")
+SWITCHED_OFF = "This account is switched off — a platform administrator can switch it back on."
+USER_MANAGER_PERM = "add_user"
 
 
 def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
-    """Why `issuer` can't have a link that sets `target`'s password, or None. A password
-    is the account's everywhere, so the link may only go to someone whose rights
-    ANYWHERE are covered by the issuer's rights in THIS tenant (security hotfix 12/28):
-    - a member of this tenant, not suspended here;
-    - not a platform account (staff / superuser) — reset by platform admins only;
-    - holding no role in another tenant (an admin there isn't this admin's to reset);
-    - a Tenant Admin here only by a Tenant Admin here.
-    A platform superuser issuing may reach anyone in the tenant. The one rule the
-    invitation and reset links share."""
-    from Tracker.models import TenantMembership, UserRole
+    """Why `issuer` can't have a link that sets `target`'s password, or None (user ruling
+    12/28). A password is the account's everywhere, so it is set only by the person's
+    HOME organisation: an issuer holding the user-management permission there, for
+    someone homed there and not suspended there. A guest or consultant homed elsewhere is
+    reset by their own organisation, never by one they visit; a platform account (staff /
+    superuser) only by a platform superuser. The one rule the invitation and reset links
+    share, at issue and again at use (_reach_refusal_now)."""
+    from Tracker.models import TenantMembership
     from Tracker.services.core.tenant_membership import is_tenant_user
+    if not target.is_active:
+        return SWITCHED_OFF
     if tenant is None or not is_tenant_user(target, tenant):
         return NOT_THIS_TENANT
-    if TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
-            user=target, tenant=tenant, status=TenantMembership.Status.SUSPENDED).exists():
-        return "This person's access here is suspended — restore it first."
     if issuer.is_superuser:
         return None
     if target.is_staff or target.is_superuser:
         return f"This is a platform account; only a platform administrator can {what} for it."
-    if UserRole.objects.filter(user=target).exclude(group__tenant=tenant).exists():  # tenant-safe: the target's roles elsewhere, existence only
-        return (f"This person also has a role in another organisation, so their password "
-                f"isn't this organisation's to set. Ask them to use Forgot password.")
-    if _is_tenant_admin(target, tenant) and not _is_tenant_admin(issuer, tenant):
-        return f"Only a Tenant Admin can {what} for a Tenant Admin."
+    if target.tenant_id != tenant.id:
+        return HOME_ELSEWHERE
+    if TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
+            user=target, tenant=tenant, status=TenantMembership.Status.SUSPENDED).exists():
+        return "This person's access here is suspended — restore it first."
+    if not issuer.has_tenant_perm(USER_MANAGER_PERM, tenant):
+        return f"Only someone who manages users in {tenant.name} can {what} for this person."
+    # A password opens everything the person may do: only for someone whose permissions
+    # the issuer holds (tenant_membership.member_change_refusal), or it's a takeover.
+    from Tracker.services.core.tenant_membership import member_change_refusal
+    if member_change_refusal(issuer, target, tenant):
+        return (f"Only someone holding all of this person's permissions can {what} for them.")
     return None
+
+
+def _reach_refusal_now(target, *, issuer, what: str) -> str | None:
+    """_reach_refusal again when a link is USED (invitation accepted, reset confirmed),
+    in the person's home organisation: they may have been switched off, suspended,
+    re-homed or made platform staff since, or the issuer may have lost the right."""
+    if issuer is None:
+        return SWITCHED_OFF if not target.is_active else None
+    return _reach_refusal(target, issuer=issuer, tenant=target.tenant, what=what)
 
 
 def invitation_link_refusal(target, *, issuer, tenant) -> str | None:
     """Why `issuer` may not have an invitation link for `target`, or None: the link sets
-    the account's password (_reach_refusal). The caller has already checked `issuer` may
-    invite (add_user)."""
+    the account's password (_reach_refusal), and an account switched off stays off
+    (accepting doesn't switch it on)."""
     return _reach_refusal(target, issuer=issuer, tenant=tenant, what="send an invitation")
 
 
@@ -161,8 +170,6 @@ def reset_link_refusal(target, *, issuer, tenant) -> str | None:
         return "You can't issue a reset link for yourself — use Change password on your profile."
     if not is_set_up(target):
         return NOT_SET_UP
-    if not target.is_active:
-        return "This account is suspended — reactivate it first."
     return _reach_refusal(target, issuer=issuer, tenant=tenant, what="issue a reset link")
 
 
@@ -207,11 +214,15 @@ def reset_refusal(token: str) -> str | None:
     """Why a reset link can't be used now, beyond the token's own check: an issued link
     past its chosen lifetime, or already used; an emailed one past EMAIL_RESET_DAYS."""
     from Tracker.models import PasswordResetLink
-    link = PasswordResetLink.objects.filter(token_hash=_hash(token or "")).first()
+    link = PasswordResetLink.objects.filter(token_hash=_hash(token or "")).select_related(  # tenant-safe: by the token's own hash
+        'user', 'issued_by').first()
     if link is not None:
         if link.used_at is not None:
             return LINK_USED
-        return LINK_EXPIRED if timezone.now() > link.expires_at else None
+        if timezone.now() > link.expires_at:
+            return LINK_EXPIRED
+        # An issued link: the issuer's reach is judged again now it's used.
+        return _reach_refusal_now(link.user, issuer=link.issued_by, what="issue a reset link")
     age = _token_age(token)
     if age is not None and age > timedelta(days=EMAIL_RESET_DAYS):
         return LINK_EXPIRED

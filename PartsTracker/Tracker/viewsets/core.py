@@ -222,11 +222,14 @@ class EmployeeSelectViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return User.objects.none()
 
-        # Apply tenant scoping, then filter to the tenant's internal employees.
+        # The tenant's active MEMBERS (wherever homed; a suspended one isn't picked),
+        # then its internal employees.
         # NOT is_staff — in this system is_staff marks platform/UQMES staff (only
         # a handful per tenant), so it wrongly collapsed the picker to one name.
         # The workforce is user_type='INTERNAL' (PORTAL = external customers).
-        return super().get_queryset().filter(user_type='INTERNAL', is_active=True)
+        from Tracker.services.core.tenant_membership import active_member_q
+        return (self.queryset.filter(active_member_q(self.tenant), user_type='INTERNAL', is_active=True)
+                .distinct())
 
 
 class CustomerViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
@@ -239,8 +242,10 @@ class CustomerViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
         if getattr(self, 'swagger_fake_view', False):
             return User.objects.none()
 
-        # Apply tenant scoping, then filter to non-staff
-        return super().get_queryset().filter(is_staff=False)
+        # The tenant's members (wherever homed, suspended included so they can be
+        # managed), then non-staff.
+        from Tracker.services.core.tenant_membership import tenant_user_q
+        return self.queryset.filter(tenant_user_q(self.tenant), is_staff=False).distinct()
 
 
 @with_int_pk_schema
@@ -259,16 +264,18 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         if getattr(self, 'swagger_fake_view', False):
             return User.objects.none()
 
-        # Start with the base queryset from parent (applies standard mixin processing)
-        qs = super().get_queryset().select_related('parent_company', 'tenant', 'job_role')
+        # Not the mixin's home-tenant filter: a tenant's people are its MEMBERS, wherever
+        # they're homed (each branch below scopes).
+        qs = self.queryset.all().select_related('parent_company', 'tenant', 'job_role')
 
         user = self.request.user
         request_tenant = self.tenant  # From middleware
+        from Tracker.services.core.tenant_membership import tenant_user_q
 
         # Platform staff (UQMES) see all users, optionally filtered by request tenant
         if user.is_staff or user.is_superuser:
             if request_tenant:
-                return qs.filter(tenant=request_tenant)
+                return qs.filter(tenant_user_q(request_tenant))
             return qs
 
         # Roles in the request's tenant only: with none resolved, the home tenant's
@@ -284,13 +291,12 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         # (e.g. consultants homed elsewhere) are visible and manageable here,
         # matching the access check. Suspended members are included so an admin
         # can still see and reactivate them.
-        from Tracker.services.core.tenant_membership import member_user_ids
         if request_tenant and not is_customer_only:
-            return qs.filter(id__in=member_user_ids(request_tenant))
+            return qs.filter(tenant_user_q(request_tenant))
 
-        # Portal/Customer users see only users from their company
-        if user.parent_company:
-            return qs.filter(parent_company=user.parent_company)
+        # Portal/Customer users see only users from their company, in this tenant
+        if user.parent_company and request_tenant:
+            return qs.filter(tenant_user_q(request_tenant), parent_company=user.parent_company)
 
         # No tenant and no company - can only see themselves
         return qs.filter(id=user.id)
@@ -361,12 +367,19 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         (lots they received) errored instead. Suspension keeps every record they made
         and is reversible: reactivate them from User Management.
         """
-        from rest_framework.exceptions import ValidationError
-        from Tracker.services.core.tenant_membership import suspend_membership
+        from rest_framework.exceptions import PermissionDenied, ValidationError
+        from Tracker.services.core.tenant_membership import (
+            lockout_refusal, member_change_refusal, suspend_membership)
         if instance.id == self.request.user.id:
             raise ValidationError({"detail": "You can't remove your own access."})
         if self.tenant is None:
             raise ValidationError({"detail": "No tenant context to remove the user from."})
+        refusal = member_change_refusal(self.request.user, instance, self.tenant)
+        if refusal:
+            raise PermissionDenied(refusal)
+        lockout = lockout_refusal(self.tenant, without_users={instance.id})
+        if lockout:
+            raise ValidationError({"detail": lockout})
         suspend_membership(instance, self.tenant, by=self.request.user)
 
     @extend_schema(request=inline_serializer(name="BulkUserActivationInput", fields={
@@ -384,7 +397,7 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         untouched. Request/response shape is unchanged.
         """
         from Tracker.services.core.tenant_membership import (
-            suspend_membership, reactivate_membership,
+            lockout_refusal, member_change_refusal, reactivate_membership, suspend_membership,
         )
 
         user_ids = request.data.get('user_ids', [])
@@ -401,7 +414,13 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             )
 
         # Filter to only users accessible by the requesting user (membership-scoped).
-        targets = self.get_queryset().filter(id__in=user_ids)
+        targets = [u for u in self.get_queryset().filter(id__in=user_ids) if u.id != request.user.id]
+        refusals = [r for r in (member_change_refusal(request.user, u, tenant) for u in targets) if r]
+        if refusals:
+            return Response({"detail": refusals[0]}, status=status.HTTP_403_FORBIDDEN)
+        lockout = not is_active and lockout_refusal(tenant, without_users={u.id for u in targets})
+        if lockout:
+            return Response({"detail": lockout}, status=status.HTTP_400_BAD_REQUEST)
         updated_count = 0
         for user in targets:
             if user.id == request.user.id:
@@ -606,8 +625,8 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             "expires_at": serializers.DateTimeField(),
         }), 400: OpenApiTypes.OBJECT},
         description="A password reset link to hand to the person — the same link the forgot-password "
-                    "email carries, valid once, for the days chosen (1–30, default 7). Whoever may invite (add_user); never for "
-                    "yourself; for a Tenant Admin only by a Tenant Admin; only for an account that's set up.")
+                    "email carries, valid once, for the days chosen (1–30, default 7). Only by someone who manages users "
+                    "(add_user) in the person's HOME organisation; never for yourself; only for an account that's set up.")
     @action(detail=True, methods=['post'], url_path='reset-link')
     def reset_link(self, request, pk=None):
         from Tracker.services.core.sign_in import link_days, reset_link, reset_link_refusal
@@ -1267,12 +1286,9 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return Response(body, status=status.HTTP_400_BAD_REQUEST)
         user = invitation.user
 
-        # Set password and activate: an invited account is inactive until set up here.
-        # A set-up account was refused above (invitation_refusal), and switching an
-        # account off cancels its pending invitations (deactivate_user), so no live link
-        # re-enables an account a platform admin turned off.
+        # Set the password only. Accepting never switches an account on: one switched off
+        # was refused above (invitation_refusal), as at issue.
         user.set_password(password)
-        user.is_active = True
         user.save()
 
         # Mark invitation as accepted with metadata

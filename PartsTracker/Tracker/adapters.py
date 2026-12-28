@@ -92,8 +92,7 @@ class TenantAccountAdapter(DefaultAccountAdapter):
 
         User becomes the first admin of their new tenant.
         """
-        from Tracker.models import Tenant
-        from django.utils.text import slugify
+        from Tracker.services.core.tenant_slug import create_self_service_tenant
 
         # Get organization name from form or generate from email
         org_name = getattr(form, 'cleaned_data', {}).get('organization_name')
@@ -102,18 +101,7 @@ class TenantAccountAdapter(DefaultAccountAdapter):
             email_domain = user.email.split('@')[-1].split('.')[0]
             org_name = email_domain.title()
 
-        # Generate unique slug
-        base_slug = slugify(org_name)
-        slug = base_slug
-        counter = 1
-        while Tenant.objects.filter(slug=slug).exists():
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-
-        tenant = Tenant.objects.create(
-            name=org_name,
-            slug=slug,
-        )
+        tenant = create_self_service_tenant(org_name)
 
         # Mark this as self-service signup so we know to make them admin
         request._created_tenant = True
@@ -156,9 +144,14 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
         to it (sociallogin.is_existing). Never by its email: the Microsoft provider verifies
         no address, and with AZURE_TENANT_ID=common any directory can claim any email, so
         linking by it let anyone sign in as anyone. An existing user connects Microsoft
-        from a signed-in session instead (allauth's connect flow).
+        from a signed-in session instead (allauth's connect flow): that links the identity
+        to the signed-in account, whatever email it claims, so it passes.
         """
+        from allauth.socialaccount.providers.base.constants import AuthProcess
         if sociallogin.is_existing:
+            return
+        if (sociallogin.state.get('process') == AuthProcess.CONNECT
+                and getattr(request, 'user', None) is not None and request.user.is_authenticated):
             return
         from django.core.exceptions import PermissionDenied
         from Tracker.models import User
@@ -194,12 +187,11 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
 
         Priority:
         1. Invitation in session
-        2. Tenant from request (subdomain)
-        3. Create new tenant (self-service, SaaS only)
-        Never by the email's domain: the claim is unverified.
+        2. Create new tenant (self-service, SaaS only)
+        Never by the email's domain (the claim is unverified), and never by the request's
+        tenant: /accounts/ is tenant-exempt, so none is resolved there.
         """
-        from Tracker.models import Tenant, UserInvitation
-        from django.utils.text import slugify
+        from Tracker.models import UserInvitation
 
         # 1. Check for invitation
         token = request.session.get('invitation_token')
@@ -215,16 +207,11 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
             except UserInvitation.DoesNotExist:
                 pass
 
-        # 2. Check request tenant (from subdomain middleware)
-        if getattr(request, 'tenant', None):
-            logger.info(f"SSO user {user.email} joining tenant from subdomain")
-            return request.tenant
-
         # No joining a tenant by the email's domain: the claim is unverified, so any
         # directory could name a domain and land in that tenant (allowed_domains).
         email_domain = user.email.split('@')[-1].lower()
 
-        # 3. Create new tenant (self-service SSO signup) — only where self-service signup
+        # 2. Create new tenant (self-service SSO signup) — only where self-service signup
         # is allowed (SaaS); a dedicated install has one tenant, joined by invitation.
         from django.conf import settings as dj_settings
         if not getattr(dj_settings, 'SAAS_MODE', False):
@@ -236,17 +223,8 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
                    extra_data.get('organization', {}).get('displayName') or \
                    email_domain.split('.')[0].title()
 
-        base_slug = slugify(org_name)
-        slug = base_slug
-        counter = 1
-        while Tenant.objects.filter(slug=slug).exists():
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-
-        tenant = Tenant.objects.create(
-            name=org_name,
-            slug=slug,
-        )
+        from Tracker.services.core.tenant_slug import create_self_service_tenant
+        tenant = create_self_service_tenant(org_name)
 
         # Mark that we created the tenant so user becomes admin
         request._created_tenant = True

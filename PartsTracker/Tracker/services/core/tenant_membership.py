@@ -125,6 +125,81 @@ def member_user_ids(tenant):
     return TenantMembership.objects.filter(tenant=tenant).values_list('user_id', flat=True)
 
 
+# Role management inside a tenant is gated softly, by permissions, never by a group's name
+# or by a group having to exist (user ruling 12/28): preset groups stay renamable and
+# deletable, and nothing here can lock a tenant out.
+
+def _codenames(group) -> set:
+    return set(group.permissions.values_list('codename', flat=True))
+
+
+def _missing(actor, perms: set, tenant) -> set:
+    if actor.is_superuser:
+        return set()
+    return perms - actor.get_tenant_permissions(tenant)
+
+
+def group_grant_refusal(actor, group) -> str | None:
+    """Why `actor` may not add someone to, or take someone out of, `group`, or None: a
+    role's members are changed only by someone holding every permission it carries."""
+    if _missing(actor, _codenames(group), group.tenant):
+        return f"You can only change who has {group.name} if you hold all its permissions yourself."
+    return None
+
+
+def permission_grant_refusal(actor, codenames, tenant) -> str | None:
+    """Why `actor` may not put `codenames` on (or take them off) a group, or None: only
+    permissions they hold themselves."""
+    missing = _missing(actor, set(codenames), tenant)
+    if missing:
+        return ("You can only give a role permissions you hold yourself (not: "
+                + ", ".join(sorted(missing)[:5]) + ("…" if len(missing) > 5 else "") + ").")
+    return None
+
+
+def member_change_refusal(actor, target, tenant) -> str | None:
+    """Why `actor` may not suspend, reactivate, remove or change the roles of `target` in
+    `tenant`, or None: only someone holding every permission the target holds there."""
+    if tenant is None or not _missing(actor, target.get_tenant_permissions(tenant), tenant):
+        return None
+    return "You can only change the access of someone whose permissions you hold yourself."
+
+
+# The lockout guard (user ruling 12/28) — the only protective rule: User Management and
+# group management never leave a tenant with no one able to manage users. System paths
+# (demo regenerate, reset) don't read it.
+USER_MANAGER_PERMS = frozenset({'change_tenantgroup', 'add_user'})
+LOCKOUT = "This would leave no one able to manage users here."
+
+
+def user_managers(tenant, *, without_users=(), without_roles=(), without_groups=(),
+                  without_perms=()) -> set:
+    """Ids of active members who would hold USER_MANAGER_PERMS after a change: `without_*`
+    takes out users, (user_id, group_id) role rows, whole groups, or (group_id, codename)
+    permissions."""
+    from Tracker.models import UserRole
+    active = active_member_q(tenant, 'user__')
+    held: dict = {}
+    rows = (UserRole.objects.filter(active, group__tenant=tenant,  # tenant-safe: explicit tenant filter
+                                    group__permissions__codename__in=USER_MANAGER_PERMS)
+            .values_list('user_id', 'group_id', 'group__permissions__codename'))
+    gone_roles, gone_perms = set(without_roles), set(without_perms)
+    for user_id, group_id, codename in rows:
+        if (user_id in without_users or (user_id, group_id) in gone_roles
+                or group_id in without_groups or (group_id, codename) in gone_perms):
+            continue
+        held.setdefault(user_id, set()).add(codename)
+    return {u for u, perms in held.items() if perms >= USER_MANAGER_PERMS}
+
+
+def lockout_refusal(tenant, **without) -> str | None:
+    """LOCKOUT when the change would leave no user manager, else None. A tenant that has
+    none already isn't blocked from changing (nothing to protect)."""
+    if tenant is None or not user_managers(tenant):
+        return None
+    return None if user_managers(tenant, **without) else LOCKOUT
+
+
 def tenant_user_q(tenant, path: str = ''):
     """A Q selecting users who belong to *tenant* — a membership (any status), or the
     home tenant for an account not yet signed in (its membership row heals on first

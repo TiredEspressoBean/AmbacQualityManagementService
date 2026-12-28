@@ -17239,7 +17239,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A password reset link to hand to the person — the same link the forgot-password email carries, valid once, for the days chosen (1–30, default 7). Whoever may invite (add_user); never for yourself; for a Tenant Admin only by a Tenant Admin; only for an account that's set up. */
+        /** @description A password reset link to hand to the person — the same link the forgot-password email carries, valid once, for the days chosen (1–30, default 7). Only by someone who manages users (add_user) in the person's HOME organisation; never for yourself; only for an account that's set up. */
         post: operations["api_User_reset_link_create"];
         delete?: never;
         options?: never;
