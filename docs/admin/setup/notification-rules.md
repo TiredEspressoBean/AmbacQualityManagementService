@@ -45,14 +45,23 @@ hidden and each schedule's switch is disabled, with no Edit or Delete.
 | **Name** | How the rule appears in the list |
 | **Event** | Which event it listens for |
 | **Condition** | An optional condition tested against the event — shown in words in the list's **When** column, as `always` when there is none |
-| **Recipients** | Users, groups, or (customer scope only) external contacts |
+| **Recipients** | Users, groups, or (customer scope only) external contacts. Only people currently working here receive anything: someone suspended or switched off gets nothing, and their own personal rules stop. A portal customer hears only about records they can open |
 | **Channels** | Where the notification goes — for example in-app, email. Email goes out only where email is switched on for this deployment; otherwise in-app still arrives and the email is skipped |
 | **Active** | Whether it fires at all |
 
 A rule also stores a **priority** and a **minimum gap** (which suppresses repeat
 notifications from the same rule inside a time window), but the rule editor has
-no control for either. A rule created here, and every starter rule, has a
-minimum gap of 0 — no suppression.
+no control for either. A rule created here, a personal subscription, and every
+starter rule has a minimum gap of 0 — no suppression.
+
+An event that is off by default reaches nobody unless a rule asks for it; a rule
+that asks for it always delivers.
+
+Email links open the record at your organisation's full web address. External
+contacts are emailed at their own address; they have no in-app feed.
+
+Turning a rule off, deleting it, or switching its escalation off also stops any
+escalation already under way for it.
 
 ### Conditions
 
@@ -87,8 +96,8 @@ A tenant is seeded in two passes when it is created.
 | Step failure | QA Manager and QA Inspector |
 | CAPA assigned or reassigned | The assignee |
 | CAPA ready for effectiveness verification | QA Manager |
-| Work order overdue — from the day after its expected completion date, on the plant's clock | Production Manager |
-| Work order held too long | Production Manager |
+| Work order overdue — from the day after its expected completion date, on the plant's clock; once a day per work order | Production Manager |
+| Work order held too long — once a day per hold | Production Manager |
 | Training expiring soon | QA Manager, Production Manager, and the operator |
 | Training expired | QA Manager, Production Manager, and the operator |
 | Shift note posted | The note's audience |
