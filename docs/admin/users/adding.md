@@ -133,8 +133,14 @@ It's refused:
 
 - for your own account: use **Change password** on your profile
 - for someone not set up yet: *"Not set up yet — send an invitation instead."*
-- for a suspended account
+- for someone suspended in this tenant
 - for a Tenant Admin, unless you are one
+- for a platform administrator, or for someone who holds a role in another
+  tenant. A password works in every tenant, so only someone with the same reach
+  can reset it.
+
+Invitation links follow the same rules. Creating a new reset link makes the
+person's older ones stop working.
 
 A used link reads *"This reset link has already been used. Ask for a new one."*; an
 expired one, *"This reset link has expired. Ask for a new one."*
@@ -163,6 +169,11 @@ To add and invite several people at once:
    batch
 3. Set the group and status for each row
 4. Click **Apply rows**
+
+**Status** suspends or reactivates the person's membership in this tenant only.
+Their account and any other tenants they belong to are unaffected. Setting a
+group needs the permission to change roles, and granting **Tenant Admin** needs
+a Tenant Admin.
 
 Invite state is then visible on the User Management list through the **Pending
 invite** and **Expired invite** filters.

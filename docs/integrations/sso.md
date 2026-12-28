@@ -150,31 +150,28 @@ Client machines must also trust the internal CA certificate for the `.local` hos
 
 ## User Provisioning
 
-### Automatic (JIT)
-- User logs in via SSO
-- Account created automatically
-- Assigned to default group
+There is no open self-signup. An account comes from one of two places:
 
-### Pre-Provisioning
-- Create the user account ahead of time (e.g. via an invitation) — it's created in
-  the target tenant with its role already set.
-- **Set the email to exactly match the user's Entra primary email / UPN.** On their
-  first Microsoft sign-in, the SSO identity is auto-linked to that existing account
-  by email (case-insensitive), preserving their tenant and role. No duplicate
-  account, no new tenant.
-- **If the emails don't match**, the sign-in is treated as a *new* user, and the
-  tenant is resolved in this order: (1) an invitation token in the session, (2) the
-  request's tenant (from the host/subdomain), (3) an email-**domain** match against
-  a tenant's `allowed_domains`, and as a last resort (4) **a brand-new tenant is
-  created with the user as its admin.**
+- **An invitation**, issued from **Users**. The person is created in that tenant
+  with their role already set.
+- **A first Microsoft sign-in on the tenant's own address** (its subdomain). The
+  person is created in that tenant. An email domain never places anyone in a
+  tenant, and a sign-in can never create a new tenant.
 
-!!! tip "Prevent stray tenant creation"
-    For a single-organization deployment, set the tenant's allowed domains to
-    your domain (e.g. `yourcompany.com`), on the **SSO Allowed Domains** card in
-    **Settings** > **Organization**. The identity provider's credentials
-    themselves are deployment settings, with no screen. That makes step (3) above a safety net — anyone who
-    isn't matched by exact email still lands in the correct tenant instead of
-    spawning a new one.
+### Accounts that already exist
+
+Microsoft sign-in is never linked to an existing account by email. Microsoft
+doesn't verify the email address an organization puts on its users, so matching
+on it would let one organization sign in as another's user. If an account
+already exists for the email, the Microsoft sign-in is refused:
+
+> An account with this email already exists. Sign in with your password, then
+> connect Microsoft from your profile.
+
+That person signs in once with their password and connects Microsoft from their
+profile. Microsoft sign-in works for them from then on.
+
+The identity provider's credentials are deployment settings, with no screen.
 
 ### SCIM
 
