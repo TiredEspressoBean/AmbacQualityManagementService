@@ -155,6 +155,21 @@ class GroupSeeder:
         from Tracker.presets import GROUP_PRESETS, grantable_permissions
 
         created = []
+        # Each preset is seeded ONCE per tenant, by its key (tenant.settings
+        # 'seeded_presets'): this runs on every start (backfill_all_tenants), and seeding
+        # by name recreated a built-in group an admin had renamed or deleted, with its
+        # full permissions. A preset added to GROUP_PRESETS later still reaches existing
+        # tenants. A tenant seeded before the marker existed counts every preset as
+        # seeded once, so nothing it removed comes back.
+        settings_ = dict(tenant.settings or {})
+        have = set(TenantGroup.objects.filter(tenant=tenant).exclude(preset_key='')  # tenant-safe: explicit tenant filter
+                   .values_list('preset_key', flat=True))
+        if 'seeded_presets' in settings_:
+            seeded = set(settings_['seeded_presets'])
+        elif have:
+            seeded = set(GROUP_PRESETS)
+        else:
+            seeded = set()
         # Suppress auditlog while seeding. The Admin group's
         # `permissions.set(Permission.objects.all())` otherwise makes auditlog
         # stringify every permission (each str() lazily fetches content_type),
@@ -165,18 +180,18 @@ class GroupSeeder:
         with disable_auditlog():
             for key, preset in GROUP_PRESETS.items():
                 # Skip system_admin - that's only for platform team
-                if key in cls.SKIP_FOR_TENANT_SEEDING:
+                if key in cls.SKIP_FOR_TENANT_SEEDING or key in seeded or key in have:
+                    seeded.add(key)
                     continue
-
-                group, was_created = TenantGroup.objects.get_or_create(
-                    tenant=tenant,
-                    name=preset['name'],
-                    defaults={
-                        'description': preset['description'],
-                        'is_custom': False,
-                        'preset_key': key,
-                    }
-                )
+                seeded.add(key)
+                # A custom group already holding the preset's name keeps it (it is not
+                # that preset); the preset isn't seeded beside it.
+                if TenantGroup.objects.filter(tenant=tenant, name=preset['name']).exists():  # tenant-safe: explicit tenant filter
+                    continue
+                group = TenantGroup.objects.create(
+                    tenant=tenant, name=preset['name'], description=preset['description'],
+                    is_custom=False, preset_key=key)
+                was_created = True
                 if was_created:
                     # Assign permissions
                     if preset['permissions'] == '__all__':
@@ -189,6 +204,10 @@ class GroupSeeder:
 
                     created.append(group)
 
+        if sorted(seeded) != sorted(settings_.get('seeded_presets', [])):
+            settings_['seeded_presets'] = sorted(seeded)
+            type(tenant).objects.filter(pk=tenant.pk).update(settings=settings_)  # tenant-safe: this tenant's own row
+            tenant.settings = settings_
         return created
 
     @classmethod

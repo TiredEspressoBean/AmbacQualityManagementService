@@ -97,6 +97,11 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
         from Tracker.models import Companies, Orders
 
         customer_id = validated_params["customer_id"]
+        # A portal recipient reads their own company's orders only, whatever the params.
+        from Tracker.services.core.user import is_portal_user
+        if recipient is not None and is_portal_user(recipient) \
+                and str(getattr(recipient, "parent_company_id", None)) != str(customer_id):
+            return None
         try:
             customer = Companies.objects.get(id=customer_id, tenant=tenant)
         except Companies.DoesNotExist:

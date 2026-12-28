@@ -144,6 +144,8 @@ def on_notification_event(
     rows_to_queue: list[str] = []
 
     for rule in matched:
+        if not _personal_owner_may_see(rule, tenant, source_ct_id, source_oid):
+            continue
         rule_channels = rule.channels or list(sender.default_channels)
 
         # ---- User recipients --------------------------------------------
@@ -355,6 +357,30 @@ def _build_external_row(*, tenant, rule, contact, channel, event_code, payload_d
         source_content_type_id=source_ct_id,
         source_object_id=source_oid,
     )
+
+
+def _personal_owner_may_see(rule, tenant, source_ct_id, source_oid) -> bool:
+    """A personal rule tells its owner only about a record they could open. For a
+    portal customer that's checked against the event's record (for_user — their own
+    orders' things); an event with no record to check isn't sent to them: a customer
+    subscribing to ncr.opened got every customer's NCRs. Staff see the tenant's records."""
+    owner = rule.owner_user if rule.is_personal else None
+    if owner is None:
+        return True
+    from Tracker.services.core.user import is_portal_user
+    if not is_portal_user(owner):
+        return True
+    if not source_ct_id or not source_oid:
+        return False
+    from django.contrib.contenttypes.models import ContentType
+    model = ContentType.objects.get_for_id(source_ct_id).model_class()
+    if model is None or not hasattr(model.objects, 'for_user'):
+        return False
+    owner._current_tenant = tenant
+    try:
+        return model.objects.for_user(owner).filter(pk=source_oid).exists()
+    except (ValueError, TypeError):
+        return False
 
 
 def _resolve_source_gfk(event_code: str, payload_dict: dict) -> tuple[int | None, str]:

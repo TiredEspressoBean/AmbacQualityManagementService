@@ -347,11 +347,11 @@ def import_forecast(*, tenant, file, filename: str) -> dict:
                 raise ValueError(f"Month '{_text(row.get('month'))}' isn't a month — write it as YYYY-MM")
             entry['month'] = f"{month:%Y-%m}"
             raw = _text(row.get('quantity'))
-            try:
-                qty = int(float(raw)) if raw else 0
-            except ValueError:
-                raise ValueError(f"Quantity '{raw}' isn't a number")
-            if raw and float(raw) != qty:
+            # A finite number ("inf" raised OverflowError — a 500), then a whole one.
+            from Tracker.services.csv_utils import parse_finite_decimal
+            number = parse_finite_decimal(raw, "Quantity") if raw else 0
+            qty = int(number)
+            if raw and number != qty:
                 raise ValueError(f"Quantity '{raw}' isn't a whole number")
             entry['quantity'] = qty
             key = (pt.id, month)

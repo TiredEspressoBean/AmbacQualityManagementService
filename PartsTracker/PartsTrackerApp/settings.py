@@ -656,6 +656,10 @@ AUDITLOG_EXCLUDE_TRACKING_MODELS = (
     "django_celery_results",
     "django_celery_beat",
     "Tracker.NotificationOutbox",
+    # Credentials: an API token's and a session's primary key IS the live key, so
+    # auditing them wrote it into object_pk / object_repr (entries removed by 0389).
+    "authtoken.Token",
+    "sessions.Session",
 )
 # Credentials never enter the audit trail. With every model logged, a password change
 # stored the old and new hash, and an integration's EncryptedCharField would be logged

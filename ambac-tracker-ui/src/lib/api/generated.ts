@@ -65932,11 +65932,6 @@ anyone else gets their own.`,
     requestFormat: "json",
     parameters: [
       {
-        name: "archived",
-        type: "Query",
-        schema: z.boolean().optional(),
-      },
-      {
         name: "contact_role",
         type: "Query",
         schema: z.enum(["EXPEDITING", "GENERAL", "QUALITY"]).optional(),

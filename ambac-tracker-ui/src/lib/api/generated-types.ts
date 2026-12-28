@@ -74845,7 +74845,6 @@ export interface operations {
     api_User_list: {
         parameters: {
             query?: {
-                archived?: boolean;
                 /**
                  * @description For an outside contact: what to come to them about.
                  *

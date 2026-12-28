@@ -34,18 +34,21 @@ def audience_user_ids(tenant, audience_roles):
     notification routing). Empty audience = everyone on the floor (internal,
     active users in the tenant); otherwise users in the named tenant groups."""
     from Tracker.models import User, UserRole
+    from Tracker.services.core.tenant_membership import active_member_q
 
+    # ACTIVE members only, wherever homed: a suspended one isn't on the floor.
     if audience_roles:
         return list(
             UserRole.objects.filter(
+                active_member_q(tenant, 'user__'),
                 group__tenant=tenant, group__name__in=audience_roles,
                 # Internal people only, whatever group a portal user sits in.
                 user__is_active=True, user__user_type="INTERNAL",
             ).values_list("user_id", flat=True).distinct()
         )
     return list(
-        User.objects.filter(tenant=tenant, is_active=True, user_type="INTERNAL")
-        .values_list("id", flat=True)
+        User.objects.filter(active_member_q(tenant), is_active=True, user_type="INTERNAL")
+        .distinct().values_list("id", flat=True)
     )
 
 

@@ -29,6 +29,11 @@ class TenantFilterMixin:
     def filter_by_tenant(self, queryset):
         """Filter queryset by current tenant."""
         tenant = self.get_tenant()
+        from django.contrib.auth import get_user_model
+        if tenant and queryset.model is get_user_model():
+            # People are the tenant's members, wherever homed (the one membership rule).
+            from Tracker.services.core.tenant_membership import tenant_user_q
+            return queryset.filter(tenant_user_q(tenant)).distinct()
         if tenant and hasattr(queryset.model, 'tenant'):
             return queryset.filter(tenant=tenant)
         return queryset
@@ -136,8 +141,9 @@ class OrderFilter(TenantFilterMixin, django_filters.FilterSet):
         super().__init__(*args, **kwargs)
         # Apply tenant filtering to ModelChoiceFilter querysets.
         # Use unscoped because filter_by_tenant handles tenant scoping.
+        # Customers are the portal accounts (never found by a group's name).
         self.filters['customer'].queryset = self.filter_by_tenant(
-            User.objects.filter(user_roles__group__name='Customer')
+            User.objects.filter(user_type='PORTAL')
         )
         self.filters['company'].queryset = self.filter_by_tenant(Companies.unscoped.all())
 
@@ -179,7 +185,8 @@ class UserFilter(TenantFilterMixin, django_filters.FilterSet):
     email = django_filters.CharFilter(lookup_expr='icontains')
     is_staff = django_filters.BooleanFilter()
     is_active = django_filters.BooleanFilter()
-    archived = django_filters.BooleanFilter()
+    # No `archived`: User has no such field (filtering on it raised a 500). Removing
+    # someone suspends their membership here; is_active is the account's switch.
     user_type = django_filters.ChoiceFilter(choices=User.UserType.choices)
 
     parent_company = django_filters.ModelChoiceFilter(queryset=Companies.unscoped.none())
@@ -198,7 +205,7 @@ class UserFilter(TenantFilterMixin, django_filters.FilterSet):
         model = User
         fields = [
             "username", "first_name", "last_name", "email",
-            "is_staff", "is_active", "archived", "user_type",
+            "is_staff", "is_active", "user_type",
             "parent_company",
             "date_joined__gte", "date_joined__lte"
         ]

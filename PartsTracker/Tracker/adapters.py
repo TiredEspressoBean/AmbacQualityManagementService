@@ -124,10 +124,10 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
                 and getattr(request, 'user', None) is not None and request.user.is_authenticated):
             return
         from django.core.exceptions import PermissionDenied
-        from Tracker.models import User
         email = (sociallogin.account.extra_data.get('mail')
                  or sociallogin.account.extra_data.get('userPrincipalName', '') or '').strip()
-        if email and User.objects.filter(email__iexact=email).exists():  # tenant-safe: platform-wide account lookup, existence only
+        from Tracker.services.core.user import email_taken
+        if email and email_taken(email):  # one account per email, as an email or a username
             # Not a new account to create beside the existing one, and not a link: sign in
             # with the password and connect Microsoft from there.
             logger.warning("SSO login refused: %s belongs to an account it isn't connected to", email)

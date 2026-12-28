@@ -212,18 +212,26 @@ def resolve_contact(contact_info, company_dict, integration, tenant):
             company_dict, integration, tenant
         )
 
-    customer, created = User.objects.get_or_create(
-        email=contact_info['email'],
-        defaults={
-            'first_name': contact_info.get('first_name', ''),
-            'last_name': contact_info.get('last_name', ''),
-            'username': contact_info['email'],
-            'parent_company': contact_company,
-            'tenant': tenant,
-            'user_type': User.UserType.PORTAL,
-            'is_active': True,
-        }
-    )
+    # One account per email (any case, as an email or a username). An existing account
+    # is linked only if it is THIS tenant's — homed or already a member here: a role
+    # (and so a membership) for an account homed elsewhere, granted by an email match,
+    # is another organisation's person made a member here by a CRM entry.
+    from django.db.models import Q
+    from Tracker.services.core.tenant_membership import is_tenant_user
+    email = contact_info['email'].strip()
+    customer = User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).first()  # tenant-safe: platform-wide email uniqueness
+    created = customer is None
+    if customer is not None and not is_tenant_user(customer, tenant):
+        logger.warning(
+            "HubSpot contact %s matches an account of another organisation; not linked.", email)
+        return None
+    if created:
+        customer = User.objects.create(
+            email=email, username=email,
+            first_name=contact_info.get('first_name', ''),
+            last_name=contact_info.get('last_name', ''),
+            parent_company=contact_company, tenant=tenant,
+            user_type=User.UserType.PORTAL, is_active=True)
 
     if created:
         placeholder_password = f"HUBSPOT_PLACEHOLDER_{secrets.token_urlsafe(48)}"
@@ -245,12 +253,14 @@ def resolve_contact(contact_info, company_dict, integration, tenant):
 
     # Ensure user has a Customer role in this tenant (supports multi-tenant
     # users — e.g. a tenant-A member who is also a portal customer of tenant B).
+    # The Customer PRESET (its key) — never a group found or made by name, which anyone
+    # may rename a group to.
     from Tracker.models import TenantGroup, UserRole
-    customer_group, _ = TenantGroup.objects.get_or_create(
-        tenant=tenant,
-        name='Customer',
-        defaults={'description': 'Customer portal users', 'is_custom': False},
-    )
+    customer_group = TenantGroup.objects.filter(tenant=tenant, preset_key='customer').first()  # tenant-safe: explicit tenant filter
+    if customer_group is None:
+        logger.error("HubSpot sync: tenant %s has no Customer role; %s not given one.",
+                     getattr(tenant, 'id', tenant), customer.email)
+        return customer
 
     # Escalation guard: an integration may only ever grant a relationship-scoped
     # portal role. Cross-tenant contact linking is a feature, but it must never

@@ -211,11 +211,12 @@ class WorkCenterViewSet(VersionHistoryMixin, TenantScopedMixin, CSVImportMixin, 
         if not all(data.get(k) for k in required):
             return Response({"detail": "work_order, step and material are required."},
                             status=status.HTTP_400_BAD_REQUEST)
+        import math
         try:
             qty = float(data.get('qty', 0))
         except (TypeError, ValueError):
             qty = -1
-        if qty < 0:
+        if not math.isfinite(qty) or qty < 0:   # "nan" / "inf" aren't a quantity
             return Response({"detail": "`qty` must be a number >= 0."},
                             status=status.HTTP_400_BAD_REQUEST)
 

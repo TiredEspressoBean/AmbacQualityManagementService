@@ -50,6 +50,9 @@ def regenerate_demo_data(tenant: "Tenant", *, acting_user) -> Dict[str, Any]:
     the same trigger works both from `manage.py seed_demo` and from
     the API surface.
     """
+    # By slug: self-service sign-up can never take "demo" (tenant_slug.
+    # SELF_SERVICE_FORBIDDEN), so the slug is the demo's. (is_demo isn't set by seed_demo,
+    # so it can't be the test here.)
     if tenant is None or getattr(tenant, "slug", None) != DEMO_TENANT_SLUG:
         raise DemoRegenerationRefused(
             f"regenerate_demo_data refuses non-demo tenant "

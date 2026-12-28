@@ -320,6 +320,8 @@ class TenantSettingsView(APIView):
             tenant.name = request.data['name']
 
         if 'settings' in request.data:
+            if not isinstance(request.data['settings'], dict):
+                raise ValidationError({'settings': 'Must be an object of settings.'})
             # Merge settings (don't replace entirely)
             tenant.settings.update(request.data['settings'])
 
@@ -562,7 +564,9 @@ class TenantSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.IntegerField())
     def get_user_count(self, obj):
-        return User.objects.filter(tenant=obj, is_active=True).count()
+        # Its active members, wherever homed (the one membership rule).
+        from Tracker.services.core.tenant_membership import active_member_q
+        return User.objects.filter(active_member_q(obj), is_active=True).distinct().count()
 
 
 class TenantCreateSerializer(serializers.ModelSerializer):
@@ -585,6 +589,14 @@ class TenantCreateSerializer(serializers.ModelSerializer):
         from Tracker.services.core.user import email_taken
         if email_taken(value):
             raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def validate_admin_password(self, value):
+        # The same password rules as every other path (services/core/user).
+        from Tracker.services.core.user import password_problems
+        problems = password_problems(value) if value else []
+        if problems:
+            raise serializers.ValidationError(problems)
         return value
 
     def validate_slug(self, value):
@@ -718,7 +730,9 @@ class TenantViewSet(viewsets.ModelViewSet):
     def users(self, request, slug=None):
         """List users in a tenant."""
         tenant = self.get_object()
-        users = User.objects.filter(tenant=tenant).values(
+        # Its members, wherever homed (the one membership rule).
+        from Tracker.services.core.tenant_membership import tenant_user_q
+        users = User.objects.filter(tenant_user_q(tenant)).distinct().values(
             'id', 'email', 'first_name', 'last_name', 'is_active', 'is_staff', 'date_joined'
         )
         return Response(list(users))
@@ -852,15 +866,25 @@ class SignupSerializer(serializers.Serializer):
 
     def validate_slug(self, value):
         from Tracker.models import Tenant
-        from Tracker.services.core.tenant_slug import validate_tenant_slug
+        from Tracker.services.core.tenant_slug import self_service_slug_refusal, validate_tenant_slug
         if not value:
             return value  # auto-generated from company_name in create()
         try:
             value = validate_tenant_slug(value)
         except ValueError as e:
             raise serializers.ValidationError(str(e))
+        if self_service_slug_refusal(value):
+            raise serializers.ValidationError(self_service_slug_refusal(value))
         if Tenant.objects.filter(slug=value).exists():
             raise serializers.ValidationError("This organization URL is already taken.")
+        return value
+
+    def validate_password(self, value):
+        # The same password rules as every other path (services/core/user).
+        from Tracker.services.core.user import password_problems
+        problems = password_problems(value)
+        if problems:
+            raise serializers.ValidationError(problems)
         return value
 
     def validate_email(self, value):
@@ -977,14 +1001,8 @@ class TenantGroupSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_preset_key(self, obj) -> str | None:
-        """Find matching preset key by name (for non-custom groups)."""
-        if obj.is_custom:
-            return None
-        from Tracker.presets import GROUP_PRESETS
-        for key, preset in GROUP_PRESETS.items():
-            if preset['name'] == obj.name:
-                return key
-        return None
+        """The preset the group was made from (its stored key — never its name)."""
+        return obj.preset_key or None
 
 
 class TenantGroupDetailSerializer(TenantGroupSerializer):
@@ -1503,7 +1521,9 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             tenant=tenant,
             name=name,
             description=preset['description'],
-            is_custom=bool(custom_name),  # Custom if name was overridden
+            # Made from a preset, whatever it's called: it carries the key and takes the
+            # preset's updates (sync_permissions), as preset_diff reads it.
+            is_custom=False,
             preset_key=preset_key,
         )
         group.permissions.set(perms)
@@ -1639,6 +1659,7 @@ class PresetListView(APIView):
         )}
     )
     def get(self, request):
+        from Tracker.groups import GroupSeeder
         from Tracker.presets import GROUP_PRESETS
 
         presets = [
@@ -1649,6 +1670,8 @@ class PresetListView(APIView):
                 'permission_count': 'all' if preset['permissions'] == '__all__' else len(preset['permissions'])
             }
             for key, preset in GROUP_PRESETS.items()
+            # Tenant presets only: the platform's own (system_admin) can't be made here.
+            if key not in GroupSeeder.SKIP_FOR_TENANT_SEEDING
         ]
 
         return Response({'presets': presets})
@@ -1693,7 +1716,15 @@ class EffectivePermissionsView(APIView):
             raise ResourceNotFound("User not found.")
 
         # Get all permissions from all groups
-        tenant = getattr(request, 'tenant', None) or target_user.tenant
+        # The request's organisation — never the person's home one by default. Your own,
+        # with none named, are judged where the middleware would land you (an ACTIVE
+        # membership, home first while it's one).
+        tenant = getattr(request, 'tenant', None)
+        if tenant is None and target_user.pk == request.user.pk:
+            from Tracker.middleware import TenantMiddleware
+            tenant = TenantMiddleware(lambda r: None)._fallback_tenant(request.user)
+        if tenant is None:
+            raise ValidationError({'detail': 'No organisation selected.'})
         # Someone else's: only a user of the request tenant — another tenant's account,
         # its email and roles, was readable by id (security hotfix 12/17).
         if target_user.pk != request.user.pk and not request.user.is_superuser:

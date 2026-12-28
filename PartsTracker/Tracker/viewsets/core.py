@@ -210,6 +210,16 @@ def with_int_pk_schema(cls):
 
 # ===== USER & COMPANY VIEWSETS =====
 
+def _user_ids(values) -> list:
+    """A request's user ids as integers (User's primary key), or a 400 — a non-numeric
+    id reached the query and raised a 500."""
+    from rest_framework.exceptions import ValidationError
+    try:
+        return [int(v) for v in (values or [])]
+    except (TypeError, ValueError):
+        raise ValidationError({'user_ids': 'User ids are whole numbers.'})
+
+
 class SuspendOnDestroyMixin:
     """DELETE on a user endpoint suspends their membership in this tenant — it never
     deletes the account. Every writable viewset over User uses it (a lint checks).
@@ -395,7 +405,7 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
             lockout_refusal, member_change_refusal, reactivate_membership, suspend_membership,
         )
 
-        user_ids = request.data.get('user_ids', [])
+        user_ids = _user_ids(request.data.get('user_ids', []))
         is_active = request.data.get('is_active', True)
 
         if not user_ids:
@@ -436,7 +446,7 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
     @action(detail=False, methods=['post'], url_path='bulk-assign-company')
     def bulk_assign_company(self, request):
         """Bulk assign users to a company"""
-        user_ids = request.data.get('user_ids', [])
+        user_ids = _user_ids(request.data.get('user_ids', []))
         company_id = request.data.get('company_id')
 
         if not user_ids:
@@ -555,7 +565,10 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
         # The target through this viewset's own (tenant-scoped) users, as reset-link does —
         # a bare User lookup reached every tenant's accounts, and the link it returns sets
         # the account's password (security hotfix 12/17).
-        user_to_invite = self.get_queryset().filter(id=user_id).first()
+        try:
+            user_to_invite = self.get_queryset().filter(id=int(user_id)).first()
+        except (TypeError, ValueError):
+            user_to_invite = None
         if user_to_invite is None:
             return Response({"detail": "User not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -574,6 +587,11 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
         # Check if user already has a pending invitation
         existing_invitation = UserInvitation.objects.filter(  # tenant-safe: keyed to a user of this tenant
             user=user_to_invite, accepted_at__isnull=True, expires_at__gt=timezone.now()).first()
+        # Only a link that would work when used is handed back; a dead one (its issuer
+        # gone, say) is replaced by the new one below.
+        from Tracker.services.core.sign_in import invitation_refusal
+        if existing_invitation and invitation_refusal(existing_invitation):
+            existing_invitation = None
 
         if existing_invitation:
             # Return the live link so an admin can copy it instead of hitting a
@@ -1211,6 +1229,10 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         request_tenant = self.tenant
         qs = (UserInvitation.objects.select_related('user', 'invited_by')
               .filter(tenant_user_q(request_tenant, 'user__')))
+        # Changing or deleting an invitation is the person's HOME organisation's (it sets
+        # their password); a visited one only sees it.
+        if self.action in ('update', 'partial_update', 'destroy'):
+            qs = qs.filter(user__tenant=request_tenant)
 
         if user.is_staff or user.is_superuser:
             return qs
@@ -1299,11 +1321,10 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         user = invitation.user
 
         # The same password rules as a reset (AUTH_PASSWORD_VALIDATORS).
-        from django.contrib.auth.password_validation import validate_password
-        try:
-            validate_password(password, user=user)
-        except DjangoValidationError as e:
-            return Response({"password": list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        from Tracker.services.core.user import password_problems
+        problems = password_problems(password, user=user)
+        if problems:
+            return Response({"password": problems}, status=status.HTTP_400_BAD_REQUEST)
 
         # Set the password only. Accepting never switches an account on: one switched off
         # was refused above (invitation_refusal), as at issue.
@@ -1384,8 +1405,11 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         # Only this tenant's (get_queryset) — the unscoped lookup let any tenant resend
         # another's and take the link (security hotfix 12/17).
         invitations = self.get_queryset()
-        invitation = (invitations.filter(id=invitation_id).first() if invitation_id
-                      else invitations.filter(user_id=user_id).order_by('-sent_at').first())
+        try:
+            invitation = (invitations.filter(id=int(invitation_id)).first() if invitation_id
+                          else invitations.filter(user_id=int(user_id)).order_by('-sent_at').first())
+        except (TypeError, ValueError):
+            invitation = None
         if invitation is None:
             return Response({"detail": "Invitation not found"}, status=status.HTTP_404_NOT_FOUND)
         from Tracker.services.core.sign_in import invitation_link_refusal
@@ -2141,6 +2165,12 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
         # stamped on each entry when written (audit_visibility.tenant_entries_q — the
         # record's tenant, not the actor's home one). Entries with no actor stay out of
         # the browse list below unless the record is one the reader can open.
+        # A content type is a number; anything else is a 400, not a 500 from the query.
+        raw_ct = self.request.query_params.get('content_type')
+        if raw_ct not in (None, '') and not str(raw_ct).isdigit():
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'content_type': 'A content type id is a whole number.'})
+
         if self.request.user.is_superuser:
             return self.queryset
 

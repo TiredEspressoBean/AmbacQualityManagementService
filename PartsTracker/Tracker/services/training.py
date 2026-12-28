@@ -564,7 +564,9 @@ def build_training_matrix(tenant=None):
     from Tracker.services.core.tenant_membership import active_staff
     if tenant:
         users_qs = (active_staff(tenant)
-                    .filter(Q(user_roles__group__name__in=('Operator', 'Shift Lead', 'QA Inspector'))
+                    # The floor roles by their preset keys (groups are renamable).
+                    .filter(Q(user_roles__group__preset_key__in=('operator', 'shift_lead', 'qa_inspector'),
+                              user_roles__group__tenant=tenant)
                             | Q(training_records__archived=False, training_records__tenant=tenant)
                             | Q(job_role__training_requirements__isnull=False,
                                 job_role__training_requirements__archived=False))

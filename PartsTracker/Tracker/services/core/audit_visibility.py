@@ -197,9 +197,13 @@ def can_open_record(content_type_id, object_id, user) -> bool:
     manager = getattr(model, 'objects', None)
     if manager is None or not hasattr(manager, 'for_user'):
         return True
-    if _sees_whole_table(model, user):
-        return manager.filter(pk=object_id).exists() if hasattr(manager, 'filter') else True
-    return manager.for_user(user, include_archived=True).filter(pk=object_id).exists()
+    from django.core.exceptions import ValidationError
+    try:
+        if _sees_whole_table(model, user):
+            return manager.filter(pk=object_id).exists() if hasattr(manager, 'filter') else True
+        return manager.for_user(user, include_archived=True).filter(pk=object_id).exists()
+    except (ValueError, TypeError, ValidationError):
+        return False   # an id of the wrong form names no record
 
 
 def system_entries_visible(content_type_id, object_id, user) -> bool:

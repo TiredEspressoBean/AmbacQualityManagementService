@@ -47,6 +47,18 @@ def validate_tenant_slug(value: str | None) -> str:
     return slug
 
 
+# Slugs no self-service organisation may take, though they aren't reserved subdomains:
+# "demo" is the demo tenant's — regenerated and wiped by slug — and an install without
+# one would hand it to whoever signed up as "Demo".
+SELF_SERVICE_FORBIDDEN = frozenset({"demo"})
+
+
+def self_service_slug_refusal(slug: str) -> str | None:
+    if (slug or "").lower() in SELF_SERVICE_FORBIDDEN:
+        return f"'{slug}' can't be used as an organization URL."
+    return None
+
+
 def unique_tenant_slug(name: str) -> str:
     """A free slug made from an organisation's name that passes validate_tenant_slug:
     underscores become hyphens, it fits a DNS label with room for a suffix, an empty or
@@ -58,7 +70,7 @@ def unique_tenant_slug(name: str) -> str:
     while True:
         try:
             validate_tenant_slug(slug)
-            if not Tenant.objects.filter(slug=slug).exists():
+            if not self_service_slug_refusal(slug) and not Tenant.objects.filter(slug=slug).exists():
                 return slug
         except ValueError:
             pass

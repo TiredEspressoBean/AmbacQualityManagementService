@@ -130,7 +130,7 @@ class SecurityLintTests(SimpleTestCase):
                     continue
                 # Membership through the one rule: `filter(tenant_user_q(tenant), …)`.
                 if any(isinstance(a, ast.Call) and getattr(a.func, 'id', getattr(a.func, 'attr', ''))
-                       == 'tenant_user_q' for a in n.args):
+                       in ('tenant_user_q', 'active_member_q') for a in n.args):
                     continue
                 # The mark on the call's lines or the two above it.
                 if any(_MARK in lines[i] for i in range(max(0, n.lineno - 3), n.end_lineno)):
@@ -206,3 +206,54 @@ class SecurityLintTests(SimpleTestCase):
         self.assertFalse(found, (
             "A task's stand-in request without user._current_tenant = tenant — "
             "has_tenant_perm then judges the user's home tenant:\n  " + "\n  ".join(found)))
+
+    # (L1) No group found by its NAME: groups are renamable and deletable (user ruling
+    # 12/28), so a role is reached by its preset key, a permission, or the account type.
+    # Each allowed site says why a name is right there.
+    _GROUP_NAME_OK = {
+        'models/core.py': "User.has_group / has_any_group: name accessors; callers are the literal rule's",
+        'services/core/tenant_membership.py': "active_role_members: approval-template role names, kept in step by rename_group",
+        'services/mes/shift_notes.py': "audience names chosen in the editor, resolved when the note is published",
+        'services/defaults_service.py': "comment",
+    }
+    _GROUP_NAME = re.compile(
+        r"group__name(__in|__iexact)?\s*=|TenantGroup\.objects\.(get|filter|get_or_create)\([^)]*\bname(__iexact)?\s*=\s*['\"]"
+        r"|==\s*['\"](Customer|Customers|Tenant Admin)['\"]|<=\s*\{['\"](Customer|Tenant Admin)"
+        r"|['\"](Customer|Customers|Tenant Admin)['\"]\s+(not\s+)?in\s")
+
+    def test_l1_no_group_found_by_name(self):
+        found = []
+        for sub in ('services', 'viewsets', 'serializers', 'models', 'filters.py', 'adapters.py',
+                    'ai_viewsets.py', 'groups.py', 'management/commands/create_temp_admin.py',
+                    'management/commands/setup_tenant.py'):
+            for rel, src in _files(sub):
+                if any(rel.endswith(k) for k in self._GROUP_NAME_OK):
+                    continue
+                for i, line in enumerate(src.splitlines(), 1):
+                    if self._GROUP_NAME.search(line.split('#', 1)[0]):
+                        found.append(f"{rel}:{i}: {line.strip()}")
+        self.assertFalse(found, (
+            "A group found by its name — use its preset_key, a permission, or user_type "
+            "(groups are renamable):\n  " + "\n  ".join(found)))
+
+    # (L2) No home-tenant roster: a tenant's people are its MEMBERS (tenant_user_q /
+    # active_member_q), wherever homed. Allowed where the home organisation is the rule.
+    _HOME_ROSTER_OK = {
+        'services/core/user_reconcile.py': "uninvited list: an invitation is the person's home organisation's",
+        'services/core/demo_regenerate.py': "the homed set: a session with no chosen tenant lands at home",
+        'services/core/audit_visibility.py': "entries written before the tenant stamp fall back to the actor's home",
+    }
+    _HOME_ROSTER = re.compile(r"User\.objects\.filter\(\s*tenant\s*=|actor__tenant")
+
+    def test_l2_no_home_tenant_roster(self):
+        found = []
+        for sub in ('services', 'viewsets', 'serializers', 'filters.py', 'ai_viewsets.py'):
+            for rel, src in _files(sub):
+                if any(rel.endswith(k) for k in self._HOME_ROSTER_OK):
+                    continue
+                for i, line in enumerate(src.splitlines(), 1):
+                    if self._HOME_ROSTER.search(line.split('#', 1)[0]):
+                        found.append(f"{rel}:{i}: {line.strip()}")
+        self.assertFalse(found, (
+            "A roster by home tenant — a tenant's people are its members (tenant_user_q / "
+            "active_member_q):\n  " + "\n  ".join(found)))

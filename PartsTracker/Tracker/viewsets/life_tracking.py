@@ -315,6 +315,9 @@ class LifeTrackingViewSet(TenantScopedMixin, ListMetadataMixin, viewsets.ModelVi
             except ContentType.DoesNotExist:
                 return Response({'detail': 'Invalid content_type'}, status=status.HTTP_400_BAD_REQUEST)
         else:
+            # An id is a whole number; anything else is a 400, not the query's 500.
+            if not str(content_type_param).isdigit():
+                return Response({'detail': 'Invalid content_type'}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 ct = ContentType.objects.get(pk=content_type_param)
             except ContentType.DoesNotExist:

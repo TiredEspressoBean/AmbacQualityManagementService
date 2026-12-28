@@ -60,6 +60,12 @@ class TenantScopedPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
         # introspect rather than import SecureModel here to avoid a
         # circular import at module load time.
         model = qs.model
+        # A person is the tenant's by MEMBERSHIP, wherever homed: User's own tenant
+        # column is their home, and a guest the pickers list was refused here.
+        from django.contrib.auth import get_user_model
+        if model is get_user_model():
+            from Tracker.services.core.tenant_membership import tenant_user_q
+            return qs.filter(tenant_user_q(tenant_id)).distinct()
         if not any(f.name == 'tenant' for f in model._meta.get_fields()):
             return qs
 

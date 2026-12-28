@@ -195,7 +195,7 @@ class Command(BaseCommand):
 
             # Add to Tenant Admin group via UserRole
             from Tracker.models import TenantGroup, UserRole
-            tenant_admin_group = TenantGroup.objects.filter(tenant=tenant, name='Tenant Admin').first()
+            tenant_admin_group = TenantGroup.objects.filter(tenant=tenant, preset_key='tenant_admin').first()  # by preset key
             if tenant_admin_group:
                 UserRole.objects.get_or_create(user=admin_user, group=tenant_admin_group)
                 self.stdout.write(f'  Added to Tenant Admin group')

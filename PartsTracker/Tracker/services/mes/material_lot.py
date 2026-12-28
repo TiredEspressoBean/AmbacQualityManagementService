@@ -52,6 +52,10 @@ SPLIT_NOT_CARRIED = {
     "erp_posted_at": "the delivery's posting", "erp_posted_by": "the delivery's posting",
     "erp_posted_snapshot": "the delivery's posting",
     "customer_shipment": "set when the piece itself ships",
+    # What the Stock on Hand sheet loaded: a piece split off isn't a sheet row, so a
+    # re-upload never treats it as one (stock_import).
+    "import_signature": "the loaded lot's, not a piece's",
+    "imported_at": "the loaded lot's, not a piece's",
 }
 
 

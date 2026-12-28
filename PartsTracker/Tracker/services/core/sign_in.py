@@ -154,6 +154,11 @@ def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
             user=target, tenant=tenant, status=TenantMembership.Status.SUSPENDED).exists():
         return "This person's access here is suspended — restore it first."
     if not issuer.has_tenant_perm(USER_MANAGER_PERM, tenant):
+        # An order invite reaches the portal account it made (user ruling 12/28): a
+        # customer's person never signed in, invited by someone who may invite viewers.
+        if (target.user_type == 'PORTAL' and target.last_login is None and not is_set_up(target)
+                and issuer.has_tenant_perm('add_orderviewer', tenant)):
+            return None
         return f"Only someone who manages users in {tenant.name} can {what} for this person."
     return None
 

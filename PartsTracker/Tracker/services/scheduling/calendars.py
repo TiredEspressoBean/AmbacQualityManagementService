@@ -288,16 +288,15 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
     from Tracker.models import Shift, User
     from Tracker.services.scheduling.data import _shop_floor_user_ids
 
-    from Tracker.models import TenantMembership
+    from Tracker.services.core.tenant_membership import active_member_q
 
-    # An ACTIVE member only, as get_dispatchable_operators requires: a suspended one
-    # isn't crew, and counting their shift added capacity nobody could fill.
+    # An ACTIVE member only, wherever homed (the one membership rule), as
+    # get_dispatchable_operators requires: a suspended one isn't crew, and counting their
+    # shift added capacity nobody could fill.
     roster = dict(
-        User.objects.filter(tenant=tenant, is_active=True, user_type='INTERNAL',
-                            default_shift__isnull=False,
-                            id__in=TenantMembership.objects.filter(
-                                tenant=tenant, status='ACTIVE').values('user_id'))
-        .values_list('id', 'default_shift_id')
+        User.objects.filter(active_member_q(tenant), is_active=True, user_type='INTERNAL',
+                            default_shift__isnull=False)
+        .distinct().values_list('id', 'default_shift_id')
     )
     shop_ids = _shop_floor_user_ids(tenant)  # gate to shop-floor groups when configured
     if shop_ids:

@@ -110,9 +110,9 @@ class _BaseScheduleSerializer(serializers.ModelSerializer):
         elif scope == SCOPE_PERSONAL and takes_customer:
             # No company of the owner's own: a portal user can't name one; an internal
             # user chooses which customer's orders (they can see them all already).
-            groups = (owner.get_tenant_group_names(tenant)
-                      if owner is not None and hasattr(owner, "get_tenant_group_names") else set())
-            if "customer_id" not in params or (groups and groups <= {"Customer", "Customers"}):
+            # Portal or not by the account type, never by a group's name.
+            from Tracker.services.core.user import is_portal_user
+            if "customer_id" not in params or (owner is not None and is_portal_user(owner)):
                 raise serializers.ValidationError(
                     {"provider_kind": f"{provider.title} is for customer accounts: it reports "
                                       f"on your company's orders."})

@@ -115,7 +115,7 @@ class Command(BaseCommand):
 
         from Tracker.models import TenantGroup, UserRole
 
-        group = TenantGroup.objects.filter(tenant=tenant, name='Tenant Admin').first()
+        group = TenantGroup.objects.filter(tenant=tenant, preset_key='tenant_admin').first()  # by preset key
         if group is None:
             self.stdout.write(
                 self.style.WARNING(

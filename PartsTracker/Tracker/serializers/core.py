@@ -288,6 +288,16 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
             self.context['_working_tenant'] = tenant
         return self.context['_working_tenant']
 
+    def validate_username(self, value):
+        """One account per email: a username set to someone else's email squatted their
+        address (Forgot password searches email only, so it couldn't be reclaimed)."""
+        parent = getattr(super(), 'validate_username', None)
+        value = parent(value) if callable(parent) else value
+        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
+        if value != getattr(self.instance, 'username', None) and email_taken(value, exclude=self.instance):
+            raise serializers.ValidationError(EMAIL_TAKEN)
+        return value
+
     @extend_schema_field(AuthUserTenantGroupSerializer(many=True))
     def get_groups(self, obj):
         """Tenant-scoped groups (UserRole memberships) in the working organisation."""
@@ -696,8 +706,13 @@ class UserInvitationSerializer(serializers.ModelSerializer):
         user = getattr(request, 'user', None)
         if user is None or not getattr(user, 'has_tenant_perm', None) or not user.has_tenant_perm('add_user'):
             return None
-        from Tracker.services.core.sign_in import invitation_link_refusal, invitation_url
+        from Tracker.services.core.sign_in import (
+            invitation_link_refusal, invitation_refusal, invitation_url)
         if invitation_link_refusal(obj.user, issuer=user, tenant=getattr(request, 'tenant', None)):
+            return None
+        # A link that wouldn't work when used (accepted, replaced, its issuer gone) isn't
+        # handed out to copy.
+        if invitation_refusal(obj):
             return None
         return invitation_url(obj)
 

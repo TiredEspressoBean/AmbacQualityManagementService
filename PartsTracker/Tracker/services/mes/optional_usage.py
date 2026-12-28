@@ -187,9 +187,10 @@ def answer_problem(attrs, cap) -> str | None:
     if not cap or not isinstance(cap.get('used'), bool):
         return "Say whether it was used"
     if cap['used']:
+        from Tracker.services.csv_utils import parse_finite_decimal
         try:
-            qty = Decimal(str(cap.get('quantity')))
-        except Exception:  # noqa: BLE001 - any unreadable quantity is the same answer
+            qty = parse_finite_decimal(cap.get('quantity'), "Quantity")
+        except ValueError:
             return "Say how many were used"
         if qty <= 0:
             return "Say how many were used"
@@ -255,7 +256,10 @@ def validate_answer(substep, node_id, cap, step_execution) -> dict:
     quantity = Decimal('0')
     if used:
         raw = cap.get('quantity')
-        quantity = Decimal(str(line.quantity)) if raw in (None, '') else Decimal(str(raw))
+        # A finite number or a ValueError (text or "nan" raised InvalidOperation: a 500).
+        from Tracker.services.csv_utils import parse_finite_decimal
+        quantity = (Decimal(str(line.quantity)) if raw in (None, '')
+                    else parse_finite_decimal(raw, f"{_line_name(line)}: quantity"))
         if quantity <= 0 or quantity > Decimal(str(line.quantity)):
             raise ValueError(f"{_line_name(line)}: used is 1 to {line.quantity}; "
                              f"answer 'Not used' for none.")

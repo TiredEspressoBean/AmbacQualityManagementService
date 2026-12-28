@@ -211,15 +211,19 @@ class TenantMiddleware:
 
     def _fallback_tenant(self, user):
         """The tenant an authenticated request with no tenant named lands in: the user's
-        home tenant while they're an active member there, else the first active tenant
-        they're an active member of, else None."""
+        home tenant while they're an active member there and it is open (ACTIVE / TRIAL),
+        else the first open tenant they're an active member of, else None. A suspended
+        home tenant stranded a consultant there (user go, 12/28)."""
         from Tracker.models import Tenant, TenantMembership
+        open_statuses = (Tenant.Status.ACTIVE, Tenant.Status.TRIAL)
         home = getattr(user, 'tenant', None)
-        if home is not None and home.is_active and self._user_can_access_tenant(user, home):
+        if home is not None and home.is_active and home.status in open_statuses \
+                and self._user_can_access_tenant(user, home):
             return home
         ids = (TenantMembership.objects.filter(  # tenant-safe: the user's own memberships
             user=user, status=TenantMembership.Status.ACTIVE).values('tenant_id'))
-        return Tenant.objects.filter(id__in=ids, is_active=True).order_by('name').first()
+        return (Tenant.objects.filter(id__in=ids, is_active=True, status__in=open_statuses)
+                .order_by('name').first())
 
     def _get_default_tenant(self):
         """

@@ -140,13 +140,11 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         Works for both staff and customers who have access to the order.
         Creates user if doesn't exist, sends invitation email via Celery.
         """
-        from datetime import timedelta
         from django.utils import timezone
         from django.contrib.auth import get_user_model
         from Tracker.models.core import UserInvitation
         from Tracker.services.core.user import add_user_to_tenant_group
         from Tracker.email_notifications import send_invitation_email
-        import secrets
 
         User = get_user_model()
         order = self.get_object()  # Already filtered by for_user()
@@ -183,6 +181,13 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         if existing_user:
             user = existing_user
         else:
+            from Tracker.models import TenantGroup
+            customer_group = TenantGroup.objects.filter(  # tenant-safe: explicit tenant filter
+                tenant=self.tenant, preset_key='customer').first()
+            if customer_group is None:
+                return Response({"detail": "This organisation has no Customer role to give a new "
+                                           "viewer. An administrator can add it from the presets."},
+                                status=status.HTTP_400_BAD_REQUEST)
             # A customer's person: a PORTAL user under the order's company, active with
             # no password until they accept — as a staff invite is — so People shows a
             # pending invite. It was created INTERNAL with no company, read as Inactive
@@ -201,11 +206,9 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             )
             user.set_unusable_password()  # the invitation sets it on accept
             user.save(update_fields=["password"])
-            # Grant Customer role within tenant
-            if self.tenant:
-                add_user_to_tenant_group(
-                    user, 'Customer', tenant=self.tenant, granted_by=request.user
-                )
+            # The customer role is the Customer PRESET (its key) — never a group found by
+            # name, which anyone may rename to "Customer" (or delete). Checked above.
+            add_user_to_tenant_group(user, customer_group, tenant=self.tenant, granted_by=request.user)
             user_created = True
 
         # Add as viewer
@@ -223,15 +226,14 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 expires_at__gt=timezone.now()
             ).first()
 
-            if pending:
+            # The same link rule as every invitation (sign_in): an order invite reaches the
+            # portal account it just made; any other account is its home organisation's.
+            from Tracker.services.core.sign_in import create_invitation, invitation_link_refusal
+            refusal = invitation_link_refusal(user, issuer=request.user, tenant=self.tenant)
+            if pending and not refusal:
                 invitation_id = pending.id
-            else:
-                invitation = UserInvitation.objects.create(
-                    user=user,
-                    token=secrets.token_urlsafe(32),
-                    invited_by=request.user,
-                    expires_at=timezone.now() + timedelta(days=7),
-                )
+            elif not refusal:
+                invitation = create_invitation(user, invited_by=request.user)
                 invitation_id = invitation.id
                 send_invitation_email(invitation.id, immediate=False)
 

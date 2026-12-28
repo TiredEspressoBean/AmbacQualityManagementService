@@ -29,6 +29,19 @@ def email_taken(email, *, exclude=None) -> bool:
     return qs.exists()
 
 
+def password_problems(password, user=None) -> list:
+    """What AUTH_PASSWORD_VALIDATORS say is wrong with `password`, or [] — the one check
+    every path that sets a password reads (sign-up, tenant create, invitation accept;
+    the reset confirm's SetPasswordForm runs the same validators)."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+    try:
+        validate_password(password, user=user)
+    except ValidationError as e:
+        return list(e.messages)
+    return []
+
+
 def is_portal_user(user) -> bool:
     """A customer's person (a PORTAL account), who sees only their own company's people —
     by the account type, never by a group's name (groups are renamable)."""

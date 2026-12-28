@@ -42937,10 +42937,6 @@ paths:
         search
       parameters:
       - in: query
-        name: archived
-        schema:
-          type: boolean
-      - in: query
         name: contact_role
         schema:
           type: string

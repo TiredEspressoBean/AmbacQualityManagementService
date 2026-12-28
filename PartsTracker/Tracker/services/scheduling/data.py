@@ -1235,9 +1235,10 @@ def get_previous_schedule(tenant) -> PreviousScheduleData | None:
 # --- Operator dispatch (Layer 2) --------------------------------------------
 
 # The scheduler treats as shop-floor operators only users in these tenant groups
-# (the seeded `TenantGroup` names). Gating on the group keeps non-floor staff — admins,
-# managers, QA, engineering — out of the dispatch roster even if they have a shift set.
-SHOP_FLOOR_GROUPS = ('Operator', 'Shift Lead')
+# (the seeded groups, by their preset keys — groups are renamable). Gating on the group
+# keeps non-floor staff — admins, managers, QA, engineering — out of the dispatch roster
+# even if they have a shift set.
+SHOP_FLOOR_GROUPS = ('operator', 'shift_lead')
 
 
 def _shop_floor_user_ids(tenant) -> set:
@@ -1249,7 +1250,7 @@ def _shop_floor_user_ids(tenant) -> set:
     # tenant-safe: scoped through user_roles__group__tenant (User is not tenant-scoped).
     return set(
         User.objects.filter(
-            user_roles__group__name__in=SHOP_FLOOR_GROUPS,
+            user_roles__group__preset_key__in=SHOP_FLOOR_GROUPS,
             user_roles__group__tenant=tenant,
         ).values_list('id', flat=True).distinct()
     )
@@ -1263,16 +1264,15 @@ def get_dispatchable_operators(tenant) -> list[OperatorData]:
     office staff aren't scheduled), AND they are rostered to a shift (Layer 2 needs an
     availability window). When no one is in a shop-floor group yet, the group gate is
     skipped so an un-configured tenant still schedules."""
-    from Tracker.models import TenantMembership, User, UserWorkCenterMembership
+    from Tracker.models import User, UserWorkCenterMembership
+    from Tracker.services.core.tenant_membership import active_member_q
 
-    active_ids = set(
-        TenantMembership.objects.filter(tenant=tenant, status='ACTIVE')
-        .values_list('user_id', flat=True)
-    )
+    # Active members wherever homed (the one membership rule) — a guest operator too.
     users = list(
-        User.objects.filter(tenant=tenant, is_active=True, user_type='INTERNAL',
-                            default_shift__isnull=False)
+        User.objects.filter(active_member_q(tenant), is_active=True, user_type='INTERNAL',
+                            default_shift__isnull=False).distinct()
     )
+    active_ids = {u.id for u in users}
     shop_ids = _shop_floor_user_ids(tenant)
     if shop_ids:
         users = [u for u in users if u.id in shop_ids]
