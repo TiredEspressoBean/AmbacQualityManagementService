@@ -174,6 +174,19 @@ they are **not edited from a tab on the company**: find them under
     the customer, late-risk alerts — so they carry an email and nothing else to
     reach someone by.
 
+### Unsubscribing
+
+Every email to an external contact ends with an **Unsubscribe** link. Opening it
+changes nothing: the contact confirms on a page that needs no sign-in, and only
+then stops receiving emails from your organisation, including any already
+queued. Deleting a contact also removes it from every rule and schedule that
+named it.
+
+An unsubscribed contact shows *Unsubscribed by the contact on &lt;date&gt;* and
+receives nothing. Switch them back on only if they have agreed to receive these
+emails again; doing so issues a new unsubscribe link, and both changes are in the
+audit trail.
+
 Separately, a **user** can be flagged as an outside contact with the
 **Contact for** field — see [Outside contacts](#outside-contacts) above. That is
 the one SCARs and delivery chasing read.
