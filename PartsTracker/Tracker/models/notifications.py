@@ -353,16 +353,14 @@ class NotificationRule(SecureModel):
         contacts = set()
 
         if use_static:
-            contacts.update(self.recipient_external.filter(enabled=True))
+            contacts.update(self.recipient_external.filter(ExternalContact.MAILABLE))
 
         if use_payload and payload_dict:
             payload_ids = payload_dict.get("recipient_external_ids") or []
             if payload_ids:
-                from Tracker.models import ExternalContact
                 contacts.update(
                     ExternalContact.objects.filter(  # tenant-safe: IDs from in-tenant payload
-                        id__in=payload_ids,
-                        enabled=True,
+                        ExternalContact.MAILABLE, id__in=payload_ids,
                     )
                 )
 
@@ -470,6 +468,10 @@ class ExternalContact(SecureModel):
     )
     enabled = models.BooleanField(default=True)
     unsubscribe_token = models.CharField(max_length=128, blank=True)
+
+    # The contacts a send may reach: switched on and not deleted (a deleted contact
+    # keeps its rule/schedule links until unlinked). Every read through a link uses it.
+    MAILABLE = Q(enabled=True, archived=False)
 
     class Meta:
         constraints = [

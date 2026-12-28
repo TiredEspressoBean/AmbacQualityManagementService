@@ -44,6 +44,7 @@ class WorkOrderHeldPayload:
 
 register_event(EventType(
     code='workorder.held',
+    source_model='Tracker.WorkOrder',
     label='Work Order Held Too Long',
     domain='Orders',
     payload_schema=WorkOrderHeldPayload,
@@ -84,6 +85,7 @@ class WorkOrderOverduePayload:
 
 register_event(EventType(
     code='workorder.overdue',
+    source_model='Tracker.WorkOrder',
     label='Work Order Overdue',
     domain='Orders',
     payload_schema=WorkOrderOverduePayload,
@@ -132,6 +134,7 @@ class OrderShippedPayload:
 
 register_event(EventType(
     code='order.shipped',
+    source_model='Tracker.Orders',
     label='Order Shipped',
     domain='Orders',
     payload_schema=OrderShippedPayload,
@@ -179,6 +182,7 @@ class ShiftNotePublishedPayload:
 
 register_event(EventType(
     code='shift_note.published',
+    source_model='Tracker.ShiftNote',
     label='Shift Note Published',
     domain='Production',
     payload_schema=ShiftNotePublishedPayload,
@@ -228,6 +232,7 @@ class ToolLifeWarningPayload:
 
 register_event(EventType(
     code='tool_life.warning',
+    source_model='Tracker.LifeTracking',
     label='Tool Near Its Life Limit',
     domain='Production',
     payload_schema=ToolLifeWarningPayload,

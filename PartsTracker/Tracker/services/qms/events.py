@@ -54,6 +54,7 @@ class NCROpenedPayload:
 
 register_event(EventType(
     code='ncr.opened',
+    source_model='Tracker.QualityReports',
     label='Nonconformance Opened',
     domain='Quality',
     payload_schema=NCROpenedPayload,
@@ -105,6 +106,7 @@ class StepFailurePayload:
 
 register_event(EventType(
     code='quality.step_failure',
+    source_model='Tracker.QualityReports',
     label='Part Failed at Step',
     domain='Quality',
     payload_schema=StepFailurePayload,
@@ -177,6 +179,7 @@ class CapaAssignedPayload:
 
 register_event(EventType(
     code='capa.assigned',
+    source_model='Tracker.CAPA',
     label='CAPA Assigned',
     domain='Quality',
     payload_schema=CapaAssignedPayload,
@@ -242,6 +245,7 @@ class CapaReadyForVerificationPayload:
 
 register_event(EventType(
     code='capa.ready_for_verification',
+    source_model='Tracker.CAPA',
     label='CAPA Ready for Verification',
     domain='Quality',
     payload_schema=CapaReadyForVerificationPayload,
@@ -291,6 +295,7 @@ class SupplierUnqualifiedPayload:
 
 register_event(EventType(
     code='supplier.unqualified',
+    source_model='Tracker.MaterialLot',
     label='Unqualified Supplier Receipt',
     domain='Quality',
     payload_schema=SupplierUnqualifiedPayload,
@@ -338,6 +343,7 @@ class PartUnapprovedPayload:
 
 register_event(EventType(
     code='part.unapproved',
+    source_model='Tracker.MaterialLot',
     label='Unapproved Part Receipt',
     domain='Quality',
     payload_schema=PartUnapprovedPayload,
@@ -384,6 +390,7 @@ class SupplierStandingReviewPayload:
 
 register_event(EventType(
     code='supplier.standing_review',
+    source_model='Tracker.Companies',
     label='Supplier Standing Review',
     domain='Quality',
     payload_schema=SupplierStandingReviewPayload,
@@ -433,6 +440,7 @@ class SupplierQualificationExpiredPayload:
 
 register_event(EventType(
     code='supplier.qualification_expired',
+    source_model='Tracker.SupplierQualification',
     label='Supplier Qualification Expired',
     domain='Quality',
     payload_schema=SupplierQualificationExpiredPayload,
@@ -487,6 +495,7 @@ class SupplierQualificationExpiringSoonPayload:
 
 register_event(EventType(
     code='supplier.qualification_expiring_soon',
+    source_model='Tracker.SupplierQualification',
     label='Supplier Qualification Expiring Soon',
     domain='Quality',
     payload_schema=SupplierQualificationExpiringSoonPayload,
@@ -534,6 +543,7 @@ class InspectionDiscontinuedPayload:
 
 register_event(EventType(
     code='supplier.inspection_discontinued',
+    source_model='Tracker.SamplingSeverityState',
     label='Inspection Discontinued (Z1.4)',
     domain='Quality',
     payload_schema=InspectionDiscontinuedPayload,
@@ -586,6 +596,7 @@ class FpiRequestedPayload:
 
 register_event(EventType(
     code='fpi.requested',
+    source_model='Tracker.FPIRecord',
     label='First Piece Waiting',
     domain='Quality',
     payload_schema=FpiRequestedPayload,
@@ -630,6 +641,7 @@ class FpiDecidedPayload:
 
 register_event(EventType(
     code='fpi.decided',
+    source_model='Tracker.FPIRecord',
     label='First Piece Decided',
     domain='Quality',
     payload_schema=FpiDecidedPayload,
@@ -690,6 +702,7 @@ class TrainingExpiringSoonPayload:
 
 register_event(EventType(
     code='training.expiring_soon',
+    source_model='Tracker.TrainingRecord',
     label='Training Expiring Soon',
     domain='Quality',
     payload_schema=TrainingExpiringSoonPayload,
@@ -742,6 +755,7 @@ class TrainingExpiredPayload:
 
 register_event(EventType(
     code='training.expired',
+    source_model='Tracker.TrainingRecord',
     label='Training Expired',
     domain='Quality',
     payload_schema=TrainingExpiredPayload,

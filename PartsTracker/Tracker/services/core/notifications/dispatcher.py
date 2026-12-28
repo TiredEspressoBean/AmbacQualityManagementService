@@ -57,7 +57,7 @@ def on_notification_event(
     from Tracker.models import NotificationOutbox, NotificationStatus, NotificationRule
     from .cel import compile_condition, evaluate
     from .render import render_outbox_row
-    from .resolver import resolve_default_channels
+    from .resolver import channel_delivers
     from .tasks import dispatch_outbox_row
 
     if tenant is None:
@@ -154,6 +154,11 @@ def on_notification_event(
         # working members only, and a portal user only about a record they can open.
         resolved_users = event_recipients(
             rule.effective_user_recipients(payload_dict), tenant, source_ct_id, source_oid)
+        # A personal rule is its owner's: an owner who may not hear of this (suspended,
+        # or a portal user and not their record) gets nothing, and their "Forward when
+        # away" doesn't forward it either.
+        if rule.is_personal and not resolved_users:
+            continue
         if (
             rule.recipient_strategy in ("from_payload", "union")
             and not resolved_users
@@ -166,15 +171,11 @@ def on_notification_event(
                 list(payload_dict.keys()),
             )
         for user in resolved_users:
-            # Apply the user's channel preferences once per user; this is
-            # the Phase 2 cascade (user → role → tenant → registry).
-            per_channel = resolve_default_channels(user, event_code, tenant=tenant)
-
             for channel in rule_channels:
                 pair = ("user", user.id, channel)
                 if pair in written_pairs:
                     continue
-                if not per_channel.get(channel, False):
+                if not channel_delivers(user, event_code, channel, tenant=tenant):
                     continue
                 if _within_cooldown(
                     rule=rule, user_id=user.id, external_id=None,
@@ -364,25 +365,27 @@ def _build_external_row(*, tenant, rule, contact, channel, event_code, payload_d
 
 
 def _resolve_source_gfk(event_code: str, payload_dict: dict) -> tuple[int | None, str]:
-    """Look up the source ContentType + object id for an event.
-
-    Uses the ack registry's `source_model` binding — events that declare
-    an ack predicate also declare which model their source records belong
-    to. Events without an ack registration get `(None, '')`, leaving the
-    GFK null on the outbox row.
+    """The source ContentType + object id for an event: the record its payload's `id`
+    names, by the event's declared `source_model` (registry) — every event that is
+    about a record, not only those with an escalation ack (portal users heard of
+    nothing but ncr.opened, the one ack). `(None, '')` for an event about no record.
 
     Returns: `(content_type_id, source_object_id_str)`.
     """
-    reg = get_ack_registration(event_code)
-    if reg is None:
-        return None, ""
-
+    from django.apps import apps
+    from .registry import get_event
+    label = get_event(event_code).source_model
+    if not label:
+        reg = get_ack_registration(event_code)
+        model = reg.source_model if reg is not None else None
+    else:
+        model = apps.get_model(label)
     source_oid = payload_dict.get("id")
-    if not source_oid:
+    if model is None or not source_oid:
         return None, ""
 
     from django.contrib.contenttypes.models import ContentType
-    ct = ContentType.objects.get_for_model(reg.source_model)
+    ct = ContentType.objects.get_for_model(model)
     return ct.id, str(source_oid)
 
 

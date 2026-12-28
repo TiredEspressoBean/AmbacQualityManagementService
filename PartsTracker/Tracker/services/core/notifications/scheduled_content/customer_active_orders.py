@@ -129,11 +129,19 @@ class CustomerActiveOrdersProvider(ScheduledContentProvider):
             # behavior in send_weekly_emails.py.
             return None
 
+        # The button opens the customer's order tracker at a full address (an email's
+        # relative link opens nothing), and "contact us" is the tenant's own support
+        # address — the same rules every notification email renders with (render.py).
+        from Tracker.models import TenantNotificationBranding
+        from Tracker.services.core.notifications.render import _email_link
+        branding = TenantNotificationBranding.objects.filter(tenant_id=tenant.id).first()
         context: dict[str, Any] = {
             "customer": _greeting_namespace(recipient),
             "orders": order_summaries,
             "week_ending": tenant_today(tenant),
             "total_orders": len(order_summaries),
+            "orders_url": _email_link("/tracker"),
+            "support_email": (branding.support_email if branding else "") or "",
         }
 
         from Tracker.services.core.notifications.render import render_text_template

@@ -199,7 +199,7 @@ class CustomerScheduleSerializer(_BaseScheduleSerializer):
     recipient_external = TenantScopedPrimaryKeyRelatedField(
         many=True,
         required=False,
-        queryset=ExternalContact.unscoped.all(),  # tenant-safe: TenantScopedPrimaryKeyRelatedField filters to tenant
+        queryset=ExternalContact.unscoped.filter(archived=False),  # tenant-safe: TenantScopedPrimaryKeyRelatedField filters to tenant; a deleted contact is refused
     )
 
     class Meta(_BaseScheduleSerializer.Meta):

@@ -27,6 +27,10 @@ class EventType:
     # delete the synthesized rule in the UI like any other.
     default_recipient_groups: list[str] = field(default_factory=list)
     default_on: bool = False
+    # The record the payload's `id` names, as "app_label.Model" ('' when the id isn't a
+    # record). Who may hear of the event is judged against it (a portal user only about
+    # a record they can open), and outbox rows point at it.
+    source_model: str = ''
     transactional: bool = False
     description: str = ''
     external_routable: bool = False

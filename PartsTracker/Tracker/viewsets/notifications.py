@@ -192,6 +192,11 @@ class ExternalContactViewSet(ReviveOnCreateMixin, TenantScopedMixin, CSVImportMi
             qs = qs.filter(customer_id=customer_id)
         return qs
 
+    def perform_destroy(self, instance):
+        # Archived, and unlinked from the rules and schedules that named it.
+        from Tracker.services.core.notifications.contacts import archive_external_contact
+        archive_external_contact(instance)
+
 
 # =============================================================================
 # Event catalog (slice 1 stub kept; route stays the same).

@@ -45,6 +45,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from Tracker.models import (
+    ExternalContact,
     NotificationOutbox,
     NotificationSchedule,
     NotificationStatus,
@@ -358,7 +359,7 @@ def _named_recipients(
     # External contacts (customer-scoped only — model validation prevents
     # them from being set on tenant-scoped schedules).
     if sched.is_customer_scoped:
-        for contact in sched.recipient_external.filter(enabled=True):
+        for contact in sched.recipient_external.filter(ExternalContact.MAILABLE):
             key = ("external", contact.id)
             if key in seen:
                 continue

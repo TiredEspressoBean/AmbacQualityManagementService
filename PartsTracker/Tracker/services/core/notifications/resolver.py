@@ -116,6 +116,14 @@ def resolve_default_channels(user, event_code: str, *, tenant=None) -> dict[str,
     return resolved
 
 
+def channel_delivers(user, event_code: str, channel: str, *, tenant) -> bool:
+    """Whether a rule's `channel` reaches `user` for this event: yes unless a preference
+    (the person's, a role's, or the tenant-wide default) turns it off. A channel the
+    event doesn't list by default still delivers when a rule asks for it (ruling 12/28:
+    a rule that asks delivers) — the registry's defaults never veto a rule."""
+    return resolve_default_channels(user, event_code, tenant=tenant).get(channel, True)
+
+
 def invalidate_for_user(user) -> None:
     """Drop cache entries for this user across all events.
 

@@ -138,7 +138,7 @@ def render_outbox_row(row, payload_dict: dict, *, language: str = 'en') -> None:
 
     context_dict = {
         'event': {'code': event.code, 'label': event.label, 'domain': event.domain},
-        'payload': payload_dict,
+        'payload': _plant_times(payload_dict, row.tenant_id),
         'branding': branding_ctx,
     }
 
@@ -171,6 +171,36 @@ def render_outbox_row(row, payload_dict: dict, *, language: str = 'en') -> None:
         row.rendered_body_text = _payload_summary(payload_dict)
         row.rendered_body_html = ''
         row.rendered_action_url = ''
+
+
+def _plant_times(payload_dict: dict, tenant_id) -> dict:
+    """The payload as templates show it: every value that is an instant (an ISO
+    date-time with its offset, as payloads serialize datetimes) printed on the plant's
+    clock — a raw UTC instant read a 19:30 New York shipment as the next day. Dates and
+    everything else are left as they are."""
+    from django.utils.dateparse import parse_datetime
+    from Tracker.models import Tenant
+    from Tracker.services.core.clock import plant_datetime, plant_tz
+    tz = None
+    shown = dict(payload_dict)
+    from datetime import datetime
+    for key, value in payload_dict.items():
+        if isinstance(value, datetime):
+            moment = value
+        elif isinstance(value, str) and 'T' in value:
+            try:
+                moment = parse_datetime(value)
+            except ValueError:
+                continue
+        else:
+            continue
+        if moment is None or moment.tzinfo is None:
+            continue
+        if tz is None:
+            tz = plant_tz(Tenant.objects.filter(pk=tenant_id).first())
+        local = plant_datetime(moment, tz=tz)
+        shown[key] = f"{local:%b} {local.day}, {local:%Y %H:%M %Z}"
+    return shown
 
 
 def render_text_template(name: str, context: dict) -> str:

@@ -132,6 +132,14 @@ def _process_instance(inst, *, tenant, now) -> str:
     if not inst.policy.enabled or not rule.enabled or rule.archived:
         return _terminate(inst, EscalationStatus.CANCELLED, now=now,
                           reason="turned_off")
+    # A personal rule forwards only while its owner may hear of the record themselves
+    # (a working member; a portal owner only about their own record).
+    if rule.is_personal:
+        from ..audience import event_recipients
+        if not event_recipients([rule.owner_user], tenant,
+                                inst.source_content_type_id, inst.source_object_id):
+            return _terminate(inst, EscalationStatus.CANCELLED, now=now,
+                              reason="owner_gone")
 
     source = inst.source_record  # GenericForeignKey resolution
     if source is None:
@@ -208,7 +216,7 @@ def _fire_step(*, inst, rule, step, tenant, now) -> tuple[int, list[str]]:
     from ..audience import event_recipients
     from ..registry import get_event
     from ..render import render_outbox_row
-    from ..resolver import resolve_default_channels
+    from ..resolver import channel_delivers
 
     # As the dispatcher: a rule with no channels uses the event's defaults.
     channels = rule.channels or list(get_event(rule.event_code).default_channels)
@@ -256,9 +264,8 @@ def _fire_step(*, inst, rule, step, tenant, now) -> tuple[int, list[str]]:
     outbox_ids: list[str] = []
 
     for user in distinct_users:
-        per_channel = resolve_default_channels(user, rule.event_code, tenant=tenant)
         for channel in channels:
-            if not per_channel.get(channel, False):
+            if not channel_delivers(user, rule.event_code, channel, tenant=tenant):
                 continue
 
             row = NotificationOutbox(

@@ -144,11 +144,15 @@ def _persist_escalation(rule, escalation_data) -> None:
         # identity isn't durable (no client-facing step IDs in the API).
         policy.steps.all().delete()
 
-    for step_data in escalation_data.get("steps", []):
+    # Stored 0..n-1 in the given order: the runner indexes steps by position and keys a
+    # fired step's rows on its `order`, so gaps (0, 5) re-fired a step after an edit and
+    # hit the unique key inside the lock on every tick.
+    ordered = sorted(escalation_data.get("steps", []), key=lambda s: s["order"])
+    for position, step_data in enumerate(ordered):
         step = EscalationStep.objects.create(
             tenant=rule.tenant,
             policy=policy,
-            order=step_data["order"],
+            order=position,
             delay_seconds=step_data["delay_seconds"],
             subject_override=step_data.get("subject_override", ""),
         )
@@ -314,7 +318,7 @@ class CustomerRuleSerializer(_BaseRuleSerializer):
     recipient_external = TenantScopedPrimaryKeyRelatedField(
         many=True,
         required=False,
-        queryset=ExternalContact.unscoped.all(),  # tenant-safe: TenantScopedPrimaryKeyRelatedField filters to tenant
+        queryset=ExternalContact.unscoped.filter(archived=False),  # tenant-safe: TenantScopedPrimaryKeyRelatedField filters to tenant; a deleted contact is refused
     )
 
     class Meta(_BaseRuleSerializer.Meta):
