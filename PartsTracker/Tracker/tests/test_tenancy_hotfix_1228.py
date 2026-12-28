@@ -136,6 +136,15 @@ class SecondPersonTests(TenantTestCase):
         self.grant_tenant_permissions(visitor, self.tenant_a, ["view_parts"])
         self.assertEqual(self._verify(actor, visitor)[0], visitor)
 
+    def test_two_members_with_one_email_is_refused_not_guessed(self):
+        actor = _user(self.tenant_a, "hfactor2")
+        one = _user(self.tenant_a, "hftwin1")
+        get_user_model().objects.create_user(username="hftwin2", email=one.email,
+                                             password="Pass-1234-long", tenant=self.tenant_a)
+        authorizer, error = self._verify(actor, one)
+        self.assertIsNone(authorizer)
+        self.assertIn("more than one person", error[0])
+
 
 # --- 4. Bulk users sheet -------------------------------------------------------------------------
 

@@ -130,9 +130,15 @@ def verify_second_person(
     # Among this tenant's ACTIVE members (tenant_membership.active_member_q): a member
     # whose home is another tenant may co-sign, a suspended one may not. User's own
     # manager isn't tenant-scoped, hence the explicit rule.
+    # Two people with the email is refused, never a guess at which one signed.
     from Tracker.services.core.tenant_membership import active_member_q
-    authorizer = (User.objects.filter(active_member_q(tenant), email__iexact=email)  # tenant-safe: membership filter
-                  .distinct().first())
+    matches = list(User.objects.filter(  # tenant-safe: membership filter
+        active_member_q(tenant), email__iexact=email).distinct()[:2])
+    if len(matches) > 1:
+        return (None, ("That email belongs to more than one person here, so it can't say who "
+                       "is signing. Ask an administrator to give one of them another email.",
+                       f'{code_prefix}_ambiguous', status.HTTP_400_BAD_REQUEST))
+    authorizer = matches[0] if matches else None
     if not (authorizer and authorizer.is_active and authorizer.check_password(password)):
         for key, ttl in ((throttle_key, fail_ttl), (global_key, global_ttl)):
             cache.set(key, (cache.get(key) or 0) + 1, ttl)
