@@ -166,7 +166,7 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         from Tracker.services.core.tenant_membership import tenant_user_q
         from Tracker.services.core.user import EMAIL_TAKEN, email_taken
         existing_user = User.objects.filter(  # tenant-safe: membership filter
-            tenant_user_q(self.tenant), email__iexact=email).first()
+            tenant_user_q(self.tenant), email__iexact=email).order_by("pk").first()
         if existing_user is None and email_taken(email):
             return Response({"detail": EMAIL_TAKEN}, status=status.HTTP_400_BAD_REQUEST)
         if existing_user:

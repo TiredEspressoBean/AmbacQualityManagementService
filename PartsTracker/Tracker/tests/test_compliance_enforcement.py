@@ -161,7 +161,7 @@ class ApprovalResponseTriggerTests(_ApprovalFixture):
         from django.utils import timezone
         from Tracker.services.core.approval import submit_approval_response
         when = timezone.now() - datetime.timedelta(days=10)
-        second = User.objects.get(username="ce-approver-2")
+        second = User.objects.get(email="ce-approver-2@tenant-a.com")  # the username is the email
         response = submit_approval_response(self.request_, second, "APPROVED", decided_at=when)
         response.refresh_from_db()
         self.assertEqual(response.decision_date, when)

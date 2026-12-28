@@ -586,7 +586,9 @@ class StockNeedsInspectionTests(_SupplyFixture):
             {"lot_number": "NI-3", "item": "Bar stock 4140", "quantity": "10", "needs_inspection": "Yes"}])
         again = import_stock_rows(tenant=self.tenant, user=self.user, rows=[
             {"lot_number": "NI-3", "item": "Bar stock 4140", "quantity": "12", "needs_inspection": "Yes"}])
-        self.assertEqual(again["in_use"], 1, again)
+        # A lot at receiving is changed on its receiving inspection, not by the sheet.
+        self.assertEqual(again["errors"], 1, again)
+        self.assertIn("at receiving", again["rows"][0]["detail"])
 
     def test_a_status_column_is_refused_on_the_workbook(self):
         from types import SimpleNamespace

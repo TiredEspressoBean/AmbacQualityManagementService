@@ -131,8 +131,9 @@ class ResolveContactExistingUserTests(TenantTestCase):
         # Name must NOT be overwritten by a different tenant's sync
         self.assertEqual(existing.first_name, 'Original')
 
-    def test_cross_tenant_user_gets_role_in_both_tenants(self):
-        """User from Tenant A gets a Customer role in Tenant B without losing Tenant A."""
+    def test_another_tenants_person_isnt_made_a_member_by_a_crm_email(self):
+        """A person homed in Tenant A, not a member of Tenant B, isn't linked by Tenant B's
+        CRM sync (another organisation's person made a member by an email match)."""
         existing = User.objects.create_user(
             username='multi@example.com',
             email='multi@example.com',
@@ -150,21 +151,14 @@ class ResolveContactExistingUserTests(TenantTestCase):
 
         user = resolve_contact(contact_info, {}, integration, self.tenant_b)
 
-        # Primary tenant unchanged
+        self.assertIsNone(user)
         existing.refresh_from_db()
         self.assertEqual(existing.tenant, self.tenant_a)
+        self.assertFalse(UserRole.objects.filter(user=existing, group__tenant=self.tenant_b).exists())
 
-        # Has Customer role in Tenant B
-        self.assertTrue(
-            UserRole.objects.filter(
-                user=existing,
-                group__name='Customer',
-                group__tenant=self.tenant_b,
-            ).exists()
-        )
-
-    def test_sequential_sync_from_two_tenants_creates_roles_in_both(self):
-        """User synced by Tenant A then Tenant B has Customer roles in both."""
+    def test_a_second_tenants_sync_leaves_the_first_tenants_person_alone(self):
+        """Synced by Tenant A (created there), then by Tenant B: Tenant B doesn't link
+        Tenant A's person; Tenant A's Customer role stays."""
         contact_info = {
             'email': 'bothtenants@example.com',
             'first_name': 'Both',
@@ -182,17 +176,12 @@ class ResolveContactExistingUserTests(TenantTestCase):
         # Primary tenant stays as Tenant A (first creator)
         self.assertEqual(user.tenant, self.tenant_a)
 
-        # Customer role in both tenants
         self.assertTrue(
             UserRole.objects.filter(
-                user=user, group__name='Customer', group__tenant=self.tenant_a,
+                user=user, group__preset_key='customer', group__tenant=self.tenant_a,
             ).exists()
         )
-        self.assertTrue(
-            UserRole.objects.filter(
-                user=user, group__name='Customer', group__tenant=self.tenant_b,
-            ).exists()
-        )
+        self.assertFalse(UserRole.objects.filter(user=user, group__tenant=self.tenant_b).exists())
 
     def test_duplicate_sync_same_tenant_no_duplicate_roles(self):
         """Syncing the same contact twice in one tenant doesn't create duplicate roles."""

@@ -116,8 +116,8 @@ class StepReassignTests(TenantContextMixin, VectorTestCase):
         self.assertNotIn("cust", names)
         self.assertNotIn("auditor", names)
         self.assertNotIn("op", names, "not its holder")
-        self.assertEqual(names[0], "trained")
-        self.assertIn("op2", names)
+        self.assertEqual(names[0], "t@r.test")  # no name set: the username, which is the email
+        self.assertIn("op2@r.test", names)  # username = email
 
     def _load_of_three(self):
         """A load at the step: this test's visit plus two more parts, all op's."""

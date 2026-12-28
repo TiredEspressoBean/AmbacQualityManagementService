@@ -235,7 +235,7 @@ class SupervisedHoldClearTests(TenantTestCase):
         self.assertEqual((hold.cleared_by_id, hold.cleared_authorized_by_id),
                          (self.user_a.id, self.lead.id))
         history = self.client.get(f"/api/WorkOrders/{self.wo.id}/").json()['hold_history']
-        self.assertEqual(history[0]['cleared_authorized_by_name'], "hold-lead")
+        self.assertEqual(history[0]['cleared_authorized_by_name'], "lead@hold.test")  # username = email
 
     def test_a_supervisor_who_cant_clear_holds_is_refused(self):
         r = self._clear(supervisor_email="peer@hold.test", supervisor_password="peerpass")

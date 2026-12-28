@@ -116,8 +116,8 @@ def _process_of(step_value):
         return None
     name = raw.split(SEPARATOR, 1)[0].strip()
     # The current version only: a deleted process's old versions never stand in for it.
-    return Processes.objects.filter(  # tenant-safe: .objects auto-scopes to the request tenant
-        name__iexact=name, archived=False, is_current_version=True).first()
+    return (Processes.objects.active_current()  # tenant-safe: .objects auto-scopes to the request tenant
+            .filter(name__iexact=name).order_by("pk").first())
 
 
 def _rule_values(row: dict, position: int) -> dict:

@@ -114,4 +114,4 @@ class ApprovalContextNullRequesterTests(TenantContextMixin, VectorTestCase):
         ar = self._approval_request(requester)
         task = self._task('APPROVAL_REQUEST', ar)
         ctx = build_approval_request_context(task)
-        self.assertEqual(ctx['requested_by'], 'nr-nameless')
+        self.assertEqual(ctx['requested_by'], 'nr-nameless@test.test')  # username = email

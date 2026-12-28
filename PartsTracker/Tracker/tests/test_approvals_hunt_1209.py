@@ -68,7 +68,7 @@ class RoleApproversAreActiveStaffTests(_A):
                                                approval_flow_type="ALL_REQUIRED",
                                                auto_assign_by_role="QA reviewers"))
             self.assertEqual(set(req.approver_assignments.values_list('user__username', flat=True)),
-                             {"ah-qa1"}, seq)
+                             {"ah-qa1@a.test"}, seq)  # username = email
 
 
 class StagedRoleTemplateTests(_A):

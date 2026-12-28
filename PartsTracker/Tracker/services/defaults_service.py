@@ -423,7 +423,7 @@ def seed_approval_templates(tenant=None, update_existing: bool = False) -> dict:
                         create_data['tenant'] = tenant
                     # A starter is its type's default (one per type, 2026-10-29).
                     create_data['is_default'] = True
-                    template = ApprovalTemplate.objects.create(**create_data)
+                    template = ApprovalTemplate.objects.create(**create_data)  # tenant-safe: create_data carries the tenant (set above)
 
                     # Set M2M (TenantGroup requires tenant filtering)
                     if tenant and group_names:

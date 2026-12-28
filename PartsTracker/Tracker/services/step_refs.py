@@ -76,8 +76,8 @@ def resolve_step_ref(value, what: str = 'step'):
         # The process's CURRENT version only — never a non-current one standing in (a
         # deleted process's line is gone). Its steps may be pinned older step versions
         # (steps are shared across process versions), so steps aren't filtered by version.
-        processes = Processes.objects.filter(  # tenant-safe: .objects auto-scopes
-            name__iexact=process_name, archived=False, is_current_version=True)
+        processes = Processes.objects.active_current().filter(  # tenant-safe: .objects auto-scopes
+            name__iexact=process_name)
         if not processes.exists():
             raise serializers.ValidationError({what: f"No process is called '{process_name}'."})
         in_process = steps.filter(
