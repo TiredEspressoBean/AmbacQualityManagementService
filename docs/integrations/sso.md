@@ -150,13 +150,17 @@ Client machines must also trust the internal CA certificate for the `.local` hos
 
 ## User Provisioning
 
-There is no open self-signup. An account comes from one of two places:
+A new company can sign itself up on uqmes.com, which creates its organization
+with the person signing up as its Tenant Admin. Nobody can sign themselves into
+an organization that already exists. A person joins an existing organization in
+one of two ways:
 
-- **An invitation**, issued from **Users**. The person is created in that tenant
-  with their role already set.
-- **A first Microsoft sign-in on the tenant's own address** (its subdomain). The
-  person is created in that tenant. An email domain never places anyone in a
-  tenant, and a sign-in can never create a new tenant.
+- **An invitation**, issued from **Users**. The person is created in that
+  organization with their role already set.
+- **A first Microsoft sign-in on the organization's own address** (its
+  subdomain). The person is created in that organization. An email domain never
+  places anyone in an organization, and a Microsoft sign-in never creates a new
+  one.
 
 ### Accounts that already exist
 
