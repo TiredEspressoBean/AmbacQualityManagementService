@@ -128,6 +128,25 @@ group that still has members is refused — *"Cannot delete group with members.
 Remove all members first."* — so empty it on its **Members** tab first. The
 delete is permanent: a group is not archived, and cannot be restored.
 
+Built-in groups can be renamed and deleted like any other; nothing depends on a
+group's name except the approval-template auto-assign above. Two groups can't
+share a name, ignoring case.
+
+### You can only hand out what you hold
+
+Managing groups needs `change_tenantgroup`, and on top of that:
+
+- **Granting a permission** to a group, copying a group or starting one from a
+  preset gives only permissions you hold yourself: *"You can only give a role
+  permissions you hold yourself"*.
+- **Adding someone to a group, or taking them out**, needs you to hold all of the
+  group's permissions: *"You can only change who has &lt;group&gt; if you hold all
+  its permissions yourself."*
+- **Nothing may leave the organisation with nobody able to manage users.** A
+  change that would leave no active member holding both `add_user` and
+  `change_tenantgroup` is refused: *"This would leave no one able to manage
+  users here."*
+
 ### Naming Conventions
 
 Use clear, descriptive names:

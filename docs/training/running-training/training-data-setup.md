@@ -57,10 +57,16 @@ For self-hosted installations, use the management command to generate training d
 - The database user must be a **PostgreSQL superuser**: clearing the demo data
   first (the default) needs it
 
-!!! danger "Only on a training or demo instance"
-    Clearing before a reseed also clears the audit log for **every**
-    organization on the instance, not just the demo one. Run `seed_demo` only
-    on an instance that holds no real company's data.
+!!! note "Clearing touches only the demo organisation"
+    Clearing before a reseed removes the demo organisation's data and its audit
+    entries, and nothing of any other organisation. **Regenerate** in the app
+    (an active demo member holding `change_tenantgroup`) does the same.
+
+!!! note "No default administrator"
+    The seed commands create no administrator login of their own. To create the
+    platform administrator as well, pass `--create-platform-admin` with the
+    password in the `PLATFORM_ADMIN_PASSWORD` environment variable (12 or more
+    characters).
 
 ### Running the Command
 
@@ -361,8 +367,8 @@ python manage.py seed_demo
 python manage.py seed_all
 ```
 
-This clears existing data (except platform admin) and recreates fresh —
-including the instance's whole audit log, so only on a training instance.
+This clears the demo organisation's data, including its audit entries, and
+recreates it fresh. Other organisations on the instance are not touched.
 
 ### Option B: Reset Specific Records
 

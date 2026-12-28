@@ -18,8 +18,9 @@ Properly offboard users when they leave the organization or no longer need acces
     and signatures all keep their name.
 
     **Delete** on the Data management users list does the same thing as
-    **Deactivate** in User Management. Despite the name it destroys nothing, and
-    it is reversible from User Management either way.
+    **Deactivate** in User Management, and so does a delete of a customer
+    contact or a user through the [API](../../integrations/api.md). Despite the
+    name it destroys nothing, and it is reversible from User Management either way.
 
     You cannot do it to yourself.
 
@@ -182,6 +183,18 @@ By default only **Tenant Admin** holds these.
     Worth knowing if you are the only administrator: you cannot lock yourself
     out this way, and you cannot hand over by removing yourself. Add the other
     person and give them what they need first.
+
+!!! note "Someone must still be able to manage users"
+    A removal, deactivation or group change that would leave nobody active here
+    holding both `add_user` and `change_tenantgroup` is refused: *"This would
+    leave no one able to manage users here."* Give someone else those
+    permissions first.
+
+!!! note "You can only change someone whose permissions you hold"
+    Deactivating, removing or changing a person needs you to hold every
+    permission they hold: *"You can only change the access of someone whose
+    permissions you hold yourself."* A user manager with a narrower role can't
+    remove a Tenant Admin.
 
 ## Checklist: User Offboarding
 

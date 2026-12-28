@@ -134,18 +134,30 @@ person's row in **User Management** gives you a link to hand over, valid for the
 days you set (1 to 30, default 7). They open it, choose a new password, and are
 signed out everywhere else, including any API tokens.
 
-It's refused:
+A password belongs to the account and works in every organisation the person
+belongs to, so it is set from the person's **home organisation**: the one their
+account was created in. Anyone there who can add users (`add_user`) can create
+the link. It's refused:
 
 - for your own account: use **Change password** on your profile
 - for someone not set up yet: *"Not set up yet — send an invitation instead."*
-- for someone suspended in this tenant
-- for a Tenant Admin, unless you are one
-- for a platform administrator, or for someone who holds a role in another
-  tenant. A password works in every tenant, so only someone with the same reach
-  can reset it.
+- for someone suspended here: *"This person's access here is suspended — restore
+  it first."*
+- for someone whose home organisation is another one: *"This person's home
+  organisation is another one; their password is set there, or they can use
+  Forgot password."*
+- for a switched-off account: *"This account is switched off — a platform
+  administrator can switch it back on."*
+- for a platform account: only a platform administrator can create one
 
 Invitation links follow the same rules. Creating a new reset link makes the
 person's older ones stop working.
+
+The rules are checked again when the link is **used**. If whoever created it no
+longer manages users here (removed, suspended or without `add_user`), the link
+reads *"Whoever issued this link no longer manages users here, so it doesn't
+work. Ask for a new one."* An invitation's link is shown only to someone who
+could create it.
 
 A used link reads *"This reset link has already been used. Ask for a new one."*; an
 expired one, *"This reset link has expired. Ask for a new one."*
@@ -154,8 +166,9 @@ Where email is configured, **Forgot your password?** on the login page also emai
 reset link, valid for one day. Where it isn't, the page says to ask an
 administrator instead.
 
-!!! note "When the only Tenant Admin is locked out"
-    Nobody inside the tenant can issue them a link. Whoever runs the server resets
+!!! note "When the only user manager is locked out"
+    If nobody else in the organisation holds `add_user`, nobody inside it can
+    issue them a link. Whoever runs the server resets
     the password there with `python manage.py changepassword <email>`.
 
 ### Inviting everyone who was never invited
