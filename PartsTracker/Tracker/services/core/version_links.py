@@ -73,6 +73,8 @@ LINKS = {
     'SamplingSeverityState.supplier': FOLLOWS,
     'Steps.outside_supplier': FOLLOWS,
     'SupplierQualification.supplier': FOLLOWS,
+    # The standing review's state is the supplier's as they are now (one row each).
+    'SupplierStanding.supplier': FOLLOWS,
     'User.parent_company': FOLLOWS,
     'UserRole.company': FOLLOWS,
 

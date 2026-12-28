@@ -193,7 +193,8 @@ class BackgroundWorkRunsOnThePlantClockTests(_NewYork):
             zones.append(timezone.get_current_timezone_name())
             return CAPA.unscoped.none()
 
-        with mock.patch.object(CAPA.objects, 'filter', side_effect=capture):
+        # The reminder reads open CAPAs through CapaQuerySet.open().
+        with mock.patch.object(CAPA.objects, 'open', side_effect=capture):
             check_capa_reminders()
         self.assertIn("America/New_York", zones)
         self.assertEqual(timezone.get_current_timezone_name(), "UTC")

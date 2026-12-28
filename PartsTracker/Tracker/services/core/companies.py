@@ -12,8 +12,8 @@ def company_by_name(tenant, text: str):
     text = (text or "").strip()
     if not text:
         return None
-    qs = Companies.objects.filter(  # tenant-safe: .objects auto-scopes; `tenant` narrows it when given
-        name__iexact=text, archived=False, is_current_version=True)
+    qs = Companies.objects.active_current().filter(  # tenant-safe: .objects auto-scopes; `tenant` narrows it when given
+        name__iexact=text)
     if tenant is not None:
         qs = qs.filter(tenant=tenant)
     found = list(qs[:2])
