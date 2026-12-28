@@ -1,5 +1,8 @@
 # Local development (auto self-signed cert)
 localhost {
+    # The client IP Django trusts (X-Real-IP), from the real connection — a client's own
+    # X-Real-IP is overwritten.
+    request_header X-Real-IP {remote_host}
     encode gzip
 
     handle /auth/* {

@@ -61,12 +61,18 @@ class ThrottledLoginView(LoginView):
         self.request = request
         self.serializer = self.get_serializer(data=request.data)
         self.serializer.is_valid(raise_exception=True)
-        if tenant is None:
-            # No organization resolved from the address (a shared SaaS domain): the
-            # page couldn't show a notice, so ask now, after the password, with the
-            # signing-in person's own organization's notice (user decision 2026-10-28).
-            # The text is returned only to someone whose password was right.
-            tenant = getattr(self.serializer.validated_data['user'], 'tenant', None)
+        signing_in = self.serializer.validated_data['user']
+        from Tracker.services.core.tenant_membership import active_member_q
+        from Tracker.models import User as _User
+        member_here = tenant is not None and _User.objects.filter(  # tenant-safe: membership filter
+            active_member_q(tenant), pk=signing_in.pk).exists()
+        if not member_here:
+            # No organization resolved from the address (a shared SaaS domain), or one the
+            # person isn't an active member of (a client-sent X-Tenant-ID can name any):
+            # ask now, after the password, with their own organization's notice (user
+            # decision 2026-10-28). The text is returned only to someone whose password
+            # was right.
+            tenant = getattr(signing_in, 'tenant', None)
             text, requires_ack = notice_for(tenant)
             if requires_ack and not acknowledged:
                 return Response({**refusal, 'notice': text}, status=status.HTTP_400_BAD_REQUEST)
@@ -175,8 +181,25 @@ class PasswordResetCheckView(APIView):
 
 
 class ThrottledRegisterView(RegisterView):
+    """dj-rest-auth's registration, closed where the account adapter is (it never asks):
+    accounts come from SignupView (SaaS) or an invitation (TenantAccountAdapter)."""
     throttle_classes = [ClientIPScopedRateThrottle]
     throttle_scope = 'registration'
+
+    def create(self, request, *args, **kwargs):
+        from allauth.account.adapter import get_adapter
+        from rest_framework.exceptions import PermissionDenied
+        if not get_adapter(request).is_open_for_signup(request):
+            raise PermissionDenied("Sign-up isn't open here — ask your administrator for an invitation.")
+        return super().create(request, *args, **kwargs)
+
+
+def spa_sign_in_redirect(request, *args, **kwargs):
+    """allauth's own password pages, sent to the SPA's sign-in: one sign-in path, with
+    the app's notice, link rules and throttling (PartsTrackerApp/urls.py)."""
+    # Relative: the SPA and /accounts/ share an origin behind the proxy.
+    from django.shortcuts import redirect
+    return redirect("/login")
 
 
 @ensure_csrf_cookie

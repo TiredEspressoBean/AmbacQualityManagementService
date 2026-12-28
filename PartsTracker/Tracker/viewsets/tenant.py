@@ -1689,26 +1689,22 @@ class UserTenantsView(APIView):
         if user.is_staff or user.is_superuser:
             tenants = list(Tenant.objects.filter(is_active=True).order_by('name'))
         else:
-            # Get all tenants this user belongs to
-            # Users have a tenant FK, but could also have UserRole in other tenants
-            tenants_set = set()
-
-            # Primary tenant
+            # The tenants this user may enter: home and role tenants as the membership
+            # rule reads them (tenant_membership.user_is_tenant_member — active, a
+            # suspended one left out, legacy access healed forward).
+            from Tracker.models import TenantMembership, UserRole
+            from Tracker.services.core.tenant_membership import user_is_tenant_member
+            candidates = set()
             if user.tenant:
-                tenants_set.add(user.tenant)
-
-            # Additional tenants via UserRole
-            from Tracker.models import UserRole
+                candidates.add(user.tenant)
             # tenant-safe: intentionally cross-tenant — enumerates every tenant this user belongs to
-            roles = UserRole.objects.filter(
-                user=user
-            ).select_related('group__tenant')
-
-            for role in roles:
+            for role in UserRole.objects.filter(user=user).select_related('group__tenant'):
                 if role.group and role.group.tenant:
-                    tenants_set.add(role.group.tenant)
-
-            tenants = sorted(tenants_set, key=lambda t: t.name)
+                    candidates.add(role.group.tenant)
+            # tenant-safe: the user's own memberships
+            candidates |= {m.tenant for m in TenantMembership.objects.filter(user=user).select_related('tenant')}
+            tenants = sorted((t for t in candidates if t.is_active and user_is_tenant_member(user, t)),
+                             key=lambda t: t.name)
 
         # Build response
         result = []
@@ -1847,22 +1843,10 @@ class SwitchTenantView(APIView):
         except Tenant.DoesNotExist:
             raise ResourceNotFound("Tenant not found.")
 
-        # Verify user has access to this tenant
-        user = request.user
-        has_access = False
-
-        # Superusers and SaaS-vendor staff can access any tenant (for support)
-        if user.is_superuser or user.is_staff:
-            has_access = True
-        elif user.tenant and str(user.tenant.id) == str(tenant_id):
-            has_access = True
-        elif UserRole.objects.filter(
-            user=user,
-            group__tenant=tenant
-        ).exists():
-            has_access = True
-
-        if not has_access:
+        # The one membership rule: an ACTIVE membership (superusers / vendor staff pass);
+        # a suspended member can't switch back in.
+        from Tracker.services.core.tenant_membership import user_is_tenant_member
+        if not user_is_tenant_member(request.user, tenant):
             raise TenantAccessDenied("You do not have access to this organization.")
 
         # Store in session

@@ -16,7 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.urls.conf import include
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
@@ -29,7 +29,7 @@ from Tracker.api_views import (
     get_csrf_token, get_user_api_token,
     ThrottledLoginView, ThrottledPasswordResetView,
     ThrottledPasswordResetConfirmView, ThrottledRegisterView, sign_in_notice,
-    PasswordResetCheckView,
+    PasswordResetCheckView, spa_sign_in_redirect,
 )
 from dj_rest_auth.views import PasswordResetConfirmView, PasswordResetView
 
@@ -60,6 +60,12 @@ urlpatterns = [
     path('djangoadmin/doc/', include('django.contrib.admindocs.urls')),
     path('djangoadmin/', admin.site.urls, name='admin'),
 
+    # One sign-in path: allauth's own password pages (login, signup, reset, change,
+    # email, logout) skip the app's sign-in notice, link lifetime and single use,
+    # sign-out-everywhere and throttling, so they go to the SPA. Only what Microsoft SSO
+    # needs stays live: the provider's login/callback and the social pages under it.
+    re_path(r"^accounts/(?:login|signup|logout|inactive|reauthenticate|email|confirm-email"
+            r"|password)(?:/.*)?$", spa_sign_in_redirect),
     path("accounts/", include("allauth.urls")),
 ]
 

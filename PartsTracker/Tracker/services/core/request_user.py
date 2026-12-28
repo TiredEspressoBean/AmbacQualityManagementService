@@ -14,6 +14,12 @@ def current_user():
     return _user.get()
 
 
+def set_current_user(user) -> None:
+    """The request's user, once DRF has authenticated it (a token request reaches the
+    middleware anonymous). Reset with the rest when the middleware's request ends."""
+    _user.set(user if getattr(user, 'is_authenticated', False) else None)
+
+
 class RequestUserMiddleware:
     """Sets the request's authenticated user for the request's duration."""
 

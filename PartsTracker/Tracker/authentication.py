@@ -76,16 +76,21 @@ class TenantMembershipMixin:
             # PermissionDenied (403), not AuthenticationFailed (401): the user
             # is authenticated, just not authorized for the requested tenant.
             raise PermissionDenied(self.message)
+        # Judged in the request's tenant, as the middleware does for a session user:
+        # without it a token user's permissions were their HOME tenant's — a Tenant
+        # Admin there was one everywhere they were a member.
+        tenant = getattr(request, "tenant", None)
+        if tenant is not None:
+            user._current_tenant = tenant
+        # Who the request is by, for history written after signals (request_user):
+        # the middleware ran before DRF authenticated a token.
+        from Tracker.services.core.request_user import set_current_user
+        set_current_user(user)
         return user, auth
 
     @staticmethod
     def _user_can_access_tenant(request, user):
-        from django.conf import settings
-
-        # Dedicated mode: single shared tenant, no isolation to enforce.
-        if getattr(settings, "DEDICATED_MODE", False):
-            return True
-
+        # Dedicated mode too: one tenant, but a removed (suspended) member is removed.
         tenant = getattr(request, "tenant", None)
         if tenant is None:
             # No tenant context resolved — nothing to scope against. Other
@@ -126,7 +131,26 @@ class ExpiringTokenAuthentication(TokenAuthentication):
 
 class TenantMembershipTokenAuthentication(TenantMembershipMixin, ExpiringTokenAuthentication):
     """Token auth that enforces BOTH tenant membership and a token TTL — closes
-    the header-spoof gap for API clients and bounds a leaked token's lifetime."""
+    the header-spoof gap for API clients and bounds a leaked token's lifetime.
+
+    READ-ONLY (user decision 2026-12-28): the per-user token is how the LLM agent reads
+    as the user; changes are made in UQMES under the user's own session. A token request
+    may use only safe methods — or POST to an action its view lists in
+    `token_read_actions` (a read that carries a body: a search, an embedding, the
+    validated read-only query). Keyed per action, so a write added to such a view is
+    refused by default."""
+
+    WRITE_REFUSAL = "API tokens can only read; make changes in UQMES."
+
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result is None or request.method in ("GET", "HEAD", "OPTIONS"):
+            return result
+        view = (getattr(request, "parser_context", None) or {}).get("view")
+        action = getattr(view, "action", None)
+        if action not in (getattr(view, "token_read_actions", None) or ()):
+            raise PermissionDenied(self.WRITE_REFUSAL)
+        return result
 
 
 class TenantMembershipSessionAuthentication(TenantMembershipMixin, SessionAuthentication):

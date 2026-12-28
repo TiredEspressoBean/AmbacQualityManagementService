@@ -141,9 +141,13 @@ class TenantMiddleware:
         """
         from Tracker.models import Tenant
 
-        # Dedicated mode: always use the configured default tenant
+        # Dedicated mode: always the configured default tenant — and still only for an
+        # active member of it: a removed (suspended) user loses access on-prem too.
         if getattr(settings, 'DEDICATED_MODE', False):
-            return self._get_default_tenant(), 'default'
+            tenant = self._get_default_tenant()
+            if request.user.is_authenticated and not self._user_can_access_tenant(request.user, tenant):
+                raise TenantResolutionError("Your access to this organisation has been removed.")
+            return tenant, 'default'
 
         # SaaS mode: full resolution
 
@@ -191,16 +195,31 @@ class TenantMiddleware:
             logger.debug(f"Tenant resolved from subdomain: {tenant.slug}")
             return tenant, 'subdomain'
 
-        # 4. Fall back to user's tenant (if authenticated)
-        if request.user.is_authenticated and hasattr(request.user, 'tenant'):
-            tenant = request.user.tenant
-            if tenant and tenant.is_active:
+        # 4. Fall back to a tenant the user is an active member of: their home tenant
+        # first, else another — never one they're suspended in. Suspended at home, they
+        # reach the tenants they're still active in (UserTenants / SwitchTenant work), or
+        # none, instead of being refused everywhere.
+        if request.user.is_authenticated:
+            tenant = self._fallback_tenant(request.user)
+            if tenant is not None:
                 logger.debug(f"Tenant resolved from user: {tenant.slug}")
                 return tenant, 'user'
 
         # No tenant resolved - this is OK for some paths
         logger.debug("No tenant resolved for request")
         return None, None
+
+    def _fallback_tenant(self, user):
+        """The tenant an authenticated request with no tenant named lands in: the user's
+        home tenant while they're an active member there, else the first active tenant
+        they're an active member of, else None."""
+        from Tracker.models import Tenant, TenantMembership
+        home = getattr(user, 'tenant', None)
+        if home is not None and home.is_active and self._user_can_access_tenant(user, home):
+            return home
+        ids = (TenantMembership.objects.filter(  # tenant-safe: the user's own memberships
+            user=user, status=TenantMembership.Status.ACTIVE).values('tenant_id'))
+        return Tenant.objects.filter(id__in=ids, is_active=True).order_by('name').first()
 
     def _get_default_tenant(self):
         """

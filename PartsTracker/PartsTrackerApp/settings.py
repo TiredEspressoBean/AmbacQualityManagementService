@@ -332,8 +332,11 @@ ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']  # Required signu
 # matters -- notification delivery, or a CUI environment.
 ACCOUNT_EMAIL_VERIFICATION = os.environ.get('ACCOUNT_EMAIL_VERIFICATION', 'optional')
 SOCIALACCOUNT_AUTO_SIGNUP = True  # Auto-create user on first SSO login
-SOCIALACCOUNT_EMAIL_AUTHENTICATION = True  # Allow linking by email
-SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True  # Auto-link existing users by email
+# Never link an SSO login to an existing account by its email: the Microsoft provider
+# verifies no address, and with AZURE_TENANT_ID=common any directory can claim any email.
+# An existing account is linked only when already connected (Tracker.adapters).
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False
 
 # Trusted source of the REAL client IP, used for IP-based throttling (and any
 # IP audit logging). Behind a proxy, REMOTE_ADDR is the proxy and a raw

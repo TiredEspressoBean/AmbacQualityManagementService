@@ -127,8 +127,12 @@ def verify_second_person(
                            f'{code_prefix}_throttled',
                            status.HTTP_429_TOO_MANY_REQUESTS))
 
-    # User's own manager isn't tenant-scoped — filter by tenant explicitly.
-    authorizer = User.objects.filter(email__iexact=email, tenant=tenant).first()
+    # Among this tenant's ACTIVE members (tenant_membership.active_member_q): a member
+    # whose home is another tenant may co-sign, a suspended one may not. User's own
+    # manager isn't tenant-scoped, hence the explicit rule.
+    from Tracker.services.core.tenant_membership import active_member_q
+    authorizer = (User.objects.filter(active_member_q(tenant), email__iexact=email)  # tenant-safe: membership filter
+                  .distinct().first())
     if not (authorizer and authorizer.is_active and authorizer.check_password(password)):
         for key, ttl in ((throttle_key, fail_ttl), (global_key, global_ttl)):
             cache.set(key, (cache.get(key) or 0) + 1, ttl)

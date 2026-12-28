@@ -549,7 +549,33 @@ class UserSerializer(SecureModelMixin):
             if not can_modify_staff and 'is_staff' in attrs:
                 # Silently remove is_staff - non-privileged users can't set it
                 attrs.pop('is_staff')
+            # An account's identity and its global on/off belong to the account, not to
+            # one tenant (security hotfix 12/28): changing another member's email and
+            # then using Forgot password took the account over, and is_active locked it
+            # out of every tenant. Email / username: the person themselves or a platform
+            # admin. is_active: a platform admin — a tenant suspends the MEMBERSHIP.
+            instance = self.instance
+            if instance is not None and not request.user.is_superuser:
+                errors = {}
+                own = instance.pk == request.user.pk
+                for field in ('email', 'username'):
+                    if field in attrs and attrs[field] != getattr(instance, field) and not own:
+                        errors[field] = "Only the person themselves can change this."
+                if 'is_active' in attrs and attrs['is_active'] != instance.is_active:
+                    errors['is_active'] = ("Suspend or restore their access to this "
+                                           "organisation instead (Deactivate / Reactivate).")
+                if errors:
+                    raise serializers.ValidationError(errors)
         return super().validate(attrs)
+
+    def update(self, instance, validated_data):
+        switching_off = validated_data.get('is_active') is False and instance.is_active
+        instance = super().update(instance, validated_data)
+        if switching_off:
+            # Off everywhere: no pending invitation may turn it back on (deactivate_user).
+            from Tracker.services.core.sign_in import cancel_pending_invitations
+            cancel_pending_invitations(instance)
+        return instance
 
     @extend_schema_field(serializers.CharField())
     def get_full_name(self, obj):
@@ -568,9 +594,10 @@ class UserSerializer(SecureModelMixin):
         page = self.context.get('user_page', {}).get('groups')
         if page is not None and obj.pk in page:
             return page[obj.pk]
-        # Get tenant from request context if available, otherwise use obj's tenant
+        # The request's tenant (the organisation being administered), not the viewer's
+        # home tenant; with no request, the person's own.
         request = self.context.get('request')
-        tenant = getattr(request.user, 'tenant', None) if request else getattr(obj, 'tenant', None)
+        tenant = (getattr(request, 'tenant', None) if request else None) or getattr(obj, 'tenant', None)
         if hasattr(obj, 'get_tenant_groups') and tenant:
             return TenantGroupSerializer(obj.get_tenant_groups(tenant), many=True).data
         return []

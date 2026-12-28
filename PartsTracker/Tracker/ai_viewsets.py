@@ -57,6 +57,8 @@ class EmbedQueryRequestSerializer(serializers.Serializer):
 
 class EmbeddingViewSet(viewsets.GenericViewSet):
     authentication_classes = [TenantMembershipTokenAuthentication, TenantMembershipSessionAuthentication]
+    # Reads that POST a body: allowed for the (read-only) API token.
+    token_read_actions = frozenset({'embed_query'})
     permission_classes = [IsAuthenticated, TenantAccessPermission]
     queryset = DocChunk.objects.none()  # For drf-spectacular schema generation
     serializer_class = EmbedQueryRequestSerializer
@@ -129,6 +131,8 @@ class VectorSearchRequestSerializer(serializers.Serializer):
 
 class AISearchViewSet(viewsets.GenericViewSet):
     authentication_classes = [TenantMembershipTokenAuthentication, TenantMembershipSessionAuthentication]
+    # Reads that POST a body: allowed for the (read-only) API token.
+    token_read_actions = frozenset({'vector_search', 'hybrid_search', 'get_context_window'})
     permission_classes = [IsAuthenticated, TenantAccessPermission]
     queryset = DocChunk.objects.none()  # For drf-spectacular schema generation
     serializer_class = VectorSearchRequestSerializer
@@ -496,6 +500,8 @@ class QueryViewSet(viewsets.GenericViewSet):
     Default list/retrieve endpoints are not implemented.
     """
     authentication_classes = [TenantMembershipTokenAuthentication, TenantMembershipSessionAuthentication]
+    # The validated read-only query POSTs its query: allowed for the API token.
+    token_read_actions = frozenset({'execute_read_only'})
     permission_classes = [IsAuthenticated, TenantAccessPermission]
     queryset = DocChunk.objects.none()  # For drf-spectacular schema generation
     serializer_class = QueryRequestSerializer  # Default serializer for schema generation

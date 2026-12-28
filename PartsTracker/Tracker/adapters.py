@@ -25,6 +25,13 @@ class TenantAccountAdapter(DefaultAccountAdapter):
     3. Self-service signup → create new tenant, user becomes admin
     """
 
+    def is_open_for_signup(self, request):
+        """Closed: a password account is made by the one signup path (SignupView — SaaS
+        only, slug validated, its owner made Tenant Admin) or an invitation, never by
+        allauth's own signup (/auth/registration/, /accounts/signup/), which made a tenant
+        with no admin in any mode."""
+        return False
+
     def save_user(self, request, user, form, commit=True):
         """Assign tenant to user during signup."""
         user = super().save_user(request, user, form, commit=False)
@@ -135,29 +142,35 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
     - New user (no matching tenant): Create new tenant (self-service)
     """
 
+    def is_open_for_signup(self, request, sociallogin):
+        """An SSO identity may make its account (allauth defers this to the closed
+        password signup otherwise); _resolve_tenant_for_sso decides where it lands, and
+        refuses outside an invitation, a subdomain tenant, or SaaS self-service."""
+        return True
+
     def pre_social_login(self, request, sociallogin):
         """
         Called after successful SSO auth but before login/signup completes.
 
-        This is the hook to link existing users by email.
+        An SSO identity signs in as an existing account only when it is already connected
+        to it (sociallogin.is_existing). Never by its email: the Microsoft provider verifies
+        no address, and with AZURE_TENANT_ID=common any directory can claim any email, so
+        linking by it let anyone sign in as anyone. An existing user connects Microsoft
+        from a signed-in session instead (allauth's connect flow).
         """
-        # If user already exists with this email, connect the social account
         if sociallogin.is_existing:
             return
-
-        email = sociallogin.account.extra_data.get('mail') or \
-                sociallogin.account.extra_data.get('userPrincipalName', '')
-
-        if not email:
-            return
-
+        from django.core.exceptions import PermissionDenied
         from Tracker.models import User
-        try:
-            existing_user = User.objects.get(email__iexact=email)
-            sociallogin.connect(request, existing_user)
-            logger.info(f"Linked SSO account to existing user: {email}")
-        except User.DoesNotExist:
-            pass
+        email = (sociallogin.account.extra_data.get('mail')
+                 or sociallogin.account.extra_data.get('userPrincipalName', '') or '').strip()
+        if email and User.objects.filter(email__iexact=email).exists():  # tenant-safe: platform-wide account lookup, existence only
+            # Not a new account to create beside the existing one, and not a link: sign in
+            # with the password and connect Microsoft from there.
+            logger.warning("SSO login refused: %s belongs to an account it isn't connected to", email)
+            raise PermissionDenied(
+                "An account with this email already exists. Sign in with your password, "
+                "then connect Microsoft from your profile.")
 
     def save_user(self, request, sociallogin, form=None):
         """
@@ -182,8 +195,8 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
         Priority:
         1. Invitation in session
         2. Tenant from request (subdomain)
-        3. Match by email domain (if tenant has allowed_domains configured)
-        4. Create new tenant (self-service)
+        3. Create new tenant (self-service, SaaS only)
+        Never by the email's domain: the claim is unverified.
         """
         from Tracker.models import Tenant, UserInvitation
         from django.utils.text import slugify
@@ -207,16 +220,16 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
             logger.info(f"SSO user {user.email} joining tenant from subdomain")
             return request.tenant
 
-        # 3. Match by email domain (allowed_domains is a JSONField with list of domains)
+        # No joining a tenant by the email's domain: the claim is unverified, so any
+        # directory could name a domain and land in that tenant (allowed_domains).
         email_domain = user.email.split('@')[-1].lower()
-        tenant = Tenant.objects.filter(
-            allowed_domains__contains=[email_domain]
-        ).first()
-        if tenant:
-            logger.info(f"SSO user {user.email} matched to tenant {tenant.slug} by domain")
-            return tenant
 
-        # 4. Create new tenant (self-service SSO signup)
+        # 3. Create new tenant (self-service SSO signup) — only where self-service signup
+        # is allowed (SaaS); a dedicated install has one tenant, joined by invitation.
+        from django.conf import settings as dj_settings
+        if not getattr(dj_settings, 'SAAS_MODE', False):
+            from django.core.exceptions import PermissionDenied
+            raise PermissionDenied("Ask an administrator for an invitation to sign in here.")
         # Use organization info from Azure AD if available
         extra_data = sociallogin.account.extra_data
         org_name = extra_data.get('companyName') or \

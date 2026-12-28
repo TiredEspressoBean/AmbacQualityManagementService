@@ -106,6 +106,14 @@ def reactivate_membership(user, tenant):
     return membership
 
 
+def membership_status(user, tenant) -> str:
+    """'ACTIVE' / 'SUSPENDED' from *user*'s membership row in *tenant*, or 'NONE'."""
+    from Tracker.models import TenantMembership
+    row = (TenantMembership.objects.filter(user=user, tenant=tenant)  # tenant-safe: explicit tenant filter
+           .values_list('status', flat=True).first())
+    return row or 'NONE'
+
+
 def member_user_ids(tenant):
     """User ids with a membership (any status) in *tenant* — for list scoping.
 

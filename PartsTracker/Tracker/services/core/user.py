@@ -12,9 +12,12 @@ from django.core.cache import cache
 
 
 def deactivate_user(user) -> None:
-    """Set user.is_active = False and persist."""
+    """Switch the account off everywhere, and cancel its pending invitations — an
+    invitation activates the account it sets up, so a live one would turn it back on."""
+    from Tracker.services.core.sign_in import cancel_pending_invitations
     user.is_active = False
     user.save()
+    cancel_pending_invitations(user)
 
 
 def reactivate_user(user) -> None:

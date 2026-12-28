@@ -107,7 +107,10 @@ def invitation_url(invitation) -> str:
 
 
 def _is_tenant_admin(user, tenant) -> bool:
-    if user.is_staff or user.is_superuser:
+    """A Tenant Admin of `tenant` — by its group there. A platform superuser counts as
+    one anywhere; is_staff alone doesn't (it marks the vendor's people, not this tenant's
+    rights)."""
+    if user.is_superuser:
         return True
     return tenant is not None and "Tenant Admin" in user.get_tenant_group_names(tenant)
 
@@ -115,18 +118,40 @@ def _is_tenant_admin(user, tenant) -> bool:
 NOT_THIS_TENANT = "That person isn't a member of this organisation."
 
 
-def invitation_link_refusal(target, *, issuer, tenant) -> str | None:
-    """Why `issuer` may not have an invitation link for `target`, or None (security
-    hotfix 12/17): the link sets the account's password, so only for a member of the
-    request tenant — a user of another tenant was taken over by sending their id — and,
-    as for a reset link, a Tenant Admin's only by a Tenant Admin. The caller has
-    already checked `issuer` may invite (add_user)."""
+def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
+    """Why `issuer` can't have a link that sets `target`'s password, or None. A password
+    is the account's everywhere, so the link may only go to someone whose rights
+    ANYWHERE are covered by the issuer's rights in THIS tenant (security hotfix 12/28):
+    - a member of this tenant, not suspended here;
+    - not a platform account (staff / superuser) — reset by platform admins only;
+    - holding no role in another tenant (an admin there isn't this admin's to reset);
+    - a Tenant Admin here only by a Tenant Admin here.
+    A platform superuser issuing may reach anyone in the tenant. The one rule the
+    invitation and reset links share."""
+    from Tracker.models import TenantMembership, UserRole
     from Tracker.services.core.tenant_membership import is_tenant_user
     if tenant is None or not is_tenant_user(target, tenant):
         return NOT_THIS_TENANT
+    if TenantMembership.objects.filter(  # tenant-safe: explicit tenant filter
+            user=target, tenant=tenant, status=TenantMembership.Status.SUSPENDED).exists():
+        return "This person's access here is suspended — restore it first."
+    if issuer.is_superuser:
+        return None
+    if target.is_staff or target.is_superuser:
+        return f"This is a platform account; only a platform administrator can {what} for it."
+    if UserRole.objects.filter(user=target).exclude(group__tenant=tenant).exists():  # tenant-safe: the target's roles elsewhere, existence only
+        return (f"This person also has a role in another organisation, so their password "
+                f"isn't this organisation's to set. Ask them to use Forgot password.")
     if _is_tenant_admin(target, tenant) and not _is_tenant_admin(issuer, tenant):
-        return "Only a Tenant Admin can send an invitation for a Tenant Admin."
+        return f"Only a Tenant Admin can {what} for a Tenant Admin."
     return None
+
+
+def invitation_link_refusal(target, *, issuer, tenant) -> str | None:
+    """Why `issuer` may not have an invitation link for `target`, or None: the link sets
+    the account's password (_reach_refusal). The caller has already checked `issuer` may
+    invite (add_user)."""
+    return _reach_refusal(target, issuer=issuer, tenant=tenant, what="send an invitation")
 
 
 def reset_link_refusal(target, *, issuer, tenant) -> str | None:
@@ -138,9 +163,7 @@ def reset_link_refusal(target, *, issuer, tenant) -> str | None:
         return NOT_SET_UP
     if not target.is_active:
         return "This account is suspended — reactivate it first."
-    if _is_tenant_admin(target, tenant) and not _is_tenant_admin(issuer, tenant):
-        return "Only a Tenant Admin can issue a reset link for a Tenant Admin."
-    return None
+    return _reach_refusal(target, issuer=issuer, tenant=tenant, what="issue a reset link")
 
 
 def _hash(token: str) -> str:
@@ -156,6 +179,9 @@ def reset_link(target, *, issuer, days: int = LINK_DAYS_DEFAULT, remote_addr=Non
     from Tracker.services.core.access_log import record_access
     token = default_token_generator.make_token(target)
     expires_at = timezone.now() + timedelta(days=days)
+    # A new link kills the older ones, as Resend does for invitations (ruling 11/19).
+    (PasswordResetLink.objects.filter(user=target, used_at__isnull=True)  # tenant-safe: by the user FK
+     .exclude(token_hash=_hash(token)).update(expires_at=timezone.now()))
     # The same account in the same second gives the same token: that's one link, re-issued.
     PasswordResetLink.objects.update_or_create(
         token_hash=_hash(token), defaults={'user': target, 'issued_by': issuer, 'expires_at': expires_at})

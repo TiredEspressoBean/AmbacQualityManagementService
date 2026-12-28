@@ -1275,7 +1275,10 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
             return Response(body, status=status.HTTP_400_BAD_REQUEST)
         user = invitation.user
 
-        # Set password and activate user
+        # Set password and activate: an invited account is inactive until set up here.
+        # A set-up account was refused above (invitation_refusal), and switching an
+        # account off cancels its pending invitations (deactivate_user), so no live link
+        # re-enables an account a platform admin turned off.
         user.set_password(password)
         user.is_active = True
         user.save()

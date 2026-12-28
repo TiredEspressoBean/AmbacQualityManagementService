@@ -177,11 +177,12 @@ class TenantMiddlewareTestCase(TestCase):
             self.assertIsNone(request.tenant_source)
 
     @override_settings(DEPLOYMENT_MODE='dedicated', DEDICATED_MODE=True,
-                       TENANT_BASE_DOMAIN='localhost')
+                       TENANT_BASE_DOMAIN='localhost', DEFAULT_TENANT_SLUG='acme')
     def test_dedicated_mode_resolves_without_base_domain(self):
         """Dedicated/on-prem must not depend on TENANT_BASE_DOMAIN or subdomains:
         a bare host still resolves the default tenant. Guards against a SaaS-only
-        subdomain assumption silently blocking on-prem deployments."""
+        subdomain assumption silently blocking on-prem deployments. (The user is a
+        member of it: a non-member is refused in dedicated mode too.)"""
         request = self.factory.get('/api/Orders/', HTTP_HOST='qmes.corp.local')
         request.user = self.user_acme
         self.middleware(request)

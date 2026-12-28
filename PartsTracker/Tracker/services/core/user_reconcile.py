@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 EMAIL_RE = r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
 
-# Map UI-friendly status labels to is_active. Case-insensitive on input.
+# Map UI-friendly status labels to Active (True) / suspended here (False). Case-insensitive.
 _STATUS_TO_ACTIVE = {
     "active": True,
     "inactive": False,
@@ -91,7 +91,7 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
     if group_raw:
         group_names = [g.strip() for g in group_raw.split(";") if g.strip()]
 
-    # Status → is_active. Blank cell = no change.
+    # Status → their access to this tenant (membership). Blank cell = no change.
     desired_is_active: Optional[bool] = None
     if status_raw:
         normalized = status_raw.lower()
@@ -114,6 +114,17 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
                     "error": f"group {name!r} not found in tenant",
                 }
             target_groups.append(tg)
+        # Setting groups is a group grant: change_tenantgroup, as everywhere groups are
+        # granted — add_user alone gave any role, Tenant Admin included. And only a
+        # Tenant Admin grants Tenant Admin.
+        if not acting_user.has_tenant_perm("change_tenantgroup", tenant):
+            return {"outcome": "error",
+                    "error": "setting groups needs permission to manage groups"}
+        if any(tg.name == "Tenant Admin" for tg in target_groups) and not (
+                acting_user.is_superuser
+                or "Tenant Admin" in acting_user.get_tenant_group_names(tenant)):
+            return {"outcome": "error",
+                    "error": "only a Tenant Admin can make someone a Tenant Admin"}
 
     # ---- Lookup user ------------------------------------------------------
     existing = User.objects.filter(tenant=tenant, email__iexact=email).first()
@@ -165,9 +176,6 @@ def _create_and_invite(
     from django.db import IntegrityError
     from Tracker.models import User, UserRole
 
-    # New users default to Active unless the row explicitly says Inactive.
-    is_active = True if desired_is_active is None else desired_is_active
-
     try:
         with transaction.atomic():
             # Username uniqueness: AbstractUser requires username; use email.
@@ -177,10 +185,14 @@ def _create_and_invite(
                 username=email,
                 first_name=first_name,
                 last_name=last_name,
-                is_active=is_active,
             )
             user.set_unusable_password()  # invite flow sets password on accept
             user.save(update_fields=["password"])
+            # Inactive: their access here is suspended (the membership), as for an
+            # existing member — the account itself stays an account.
+            if desired_is_active is False:
+                from Tracker.services.core.tenant_membership import suspend_membership
+                suspend_membership(user, tenant, by=acting_user)
 
             # Group memberships via UserRole through-table.
             for tg in target_groups:
@@ -264,14 +276,23 @@ def _reconcile_existing(
         update_fields.append("last_name")
         changes.append("last_name")
 
-    # Status flip
-    if desired_is_active is not None and user.is_active != desired_is_active:
-        user.is_active = desired_is_active
-        update_fields.append("is_active")
-        changes.append("is_active")
-
     if update_fields:
         user.save(update_fields=update_fields)
+
+    # Status: their access to THIS tenant — the membership, as Deactivate / Reactivate
+    # does — never the account's global is_active, which locked them out of every
+    # tenant. Not their own (an admin doesn't suspend themselves).
+    if desired_is_active is not None and user.pk != getattr(acting_user, "pk", None):
+        from Tracker.services.core.tenant_membership import (
+            membership_status, reactivate_membership, suspend_membership,
+        )
+        active_here = membership_status(user, tenant) != "SUSPENDED"
+        if desired_is_active != active_here:
+            if desired_is_active:
+                reactivate_membership(user, tenant)
+            else:
+                suspend_membership(user, tenant, by=acting_user)
+            changes.append("membership_status")
 
     # Group sync — only if the column was populated.
     # We *replace* the user's current tenant-group membership with the
@@ -486,10 +507,12 @@ def build_user_reconcile_template(tenant: "Tenant", *, populate: bool = False) -
                 column=col_idx_by_key["group"],
                 value=";".join(tenant_group_names) if tenant_group_names else "",
             )
+            # Their access to this tenant (the membership), as the import sets it.
+            from Tracker.services.core.tenant_membership import membership_status
             data_ws.cell(
                 row=r,
                 column=col_idx_by_key["status"],
-                value="Active" if u.is_active else "Inactive",
+                value="Inactive" if membership_status(u, tenant) == "SUSPENDED" else "Active",
             )
             # message column intentionally left blank — it's only meaningful
             # for new invitations, not for state captured from existing users.

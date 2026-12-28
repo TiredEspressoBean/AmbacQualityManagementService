@@ -6,6 +6,10 @@
 {$SITE_DOMAIN:localhost} {
     tls {$TLS_CERT:/etc/caddy/certs/cert.crt} {$TLS_KEY:/etc/caddy/certs/cert.key}
 
+    # The client IP Django trusts (TRUSTED_CLIENT_IP_HEADER = X-Real-IP): set here from
+    # the real connection, overwriting any X-Real-IP a client sent — else the login
+    # throttle and access log could be spoofed.
+    request_header X-Real-IP {remote_host}
 
     encode gzip
     

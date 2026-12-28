@@ -30,12 +30,11 @@ class TenantAccessPermission(BasePermission):
     they belong to.
 
     Access is granted if:
-    1. Running in dedicated mode (all users share one tenant)
-    2. No tenant context on request (let other permissions handle)
-    3. User is not authenticated (let IsAuthenticated handle)
-    4. User is superuser or SaaS-vendor staff
-    5. Tenant is user's home tenant (user.tenant)
-    6. User has a UserRole in a TenantGroup belonging to that tenant
+    1. No tenant context on request (let other permissions handle)
+    2. User is not authenticated (let IsAuthenticated handle)
+    3. User is superuser or SaaS-vendor staff
+    4. User has an ACTIVE membership in the tenant (tenant_membership — the one rule;
+       dedicated mode included, so a removed member is removed on-prem too)
 
     Add to DEFAULT_PERMISSION_CLASSES or specific viewsets.
     """
@@ -43,12 +42,7 @@ class TenantAccessPermission(BasePermission):
     message = "You don't have permission to access this tenant."
 
     def has_permission(self, request, view):
-        from django.conf import settings as django_settings
-
-        # In dedicated mode, tenant isolation isn't enforced - all users share one tenant
-        if getattr(django_settings, 'DEDICATED_MODE', False):
-            return True
-
+        # Dedicated mode too: one tenant, but a removed (suspended) member is removed.
         # If no tenant context, skip this check (other permissions will handle)
         tenant = getattr(request, 'tenant', None)
         if not tenant:
@@ -61,21 +55,11 @@ class TenantAccessPermission(BasePermission):
         return self._user_can_access_tenant(request.user, tenant)
 
     def _user_can_access_tenant(self, user, tenant):
-        """Check if user has access to the specified tenant."""
-        # Superusers and staff can access any tenant (for support)
-        if user.is_superuser or user.is_staff:
-            return True
-
-        # Check if it's the user's home tenant
-        if hasattr(user, 'tenant') and user.tenant == tenant:
-            return True
-
-        # Check if user has any group membership in this tenant (via UserRole)
-        from Tracker.models import UserRole
-        return UserRole.objects.filter(
-            user=user,
-            group__tenant=tenant
-        ).exists()
+        """The one membership rule (tenant_membership.user_is_tenant_member): an ACTIVE
+        membership — a suspended one denies even the home tenant — with superusers /
+        vendor staff passing. The legacy home-or-role check let a suspended member in."""
+        from Tracker.services.core.tenant_membership import user_is_tenant_member
+        return user_is_tenant_member(user, tenant)
 
 
 class AllowAnyWithTenantAccess(TenantAccessPermission):
@@ -91,12 +75,7 @@ class AllowAnyWithTenantAccess(TenantAccessPermission):
     """
 
     def has_permission(self, request, view):
-        from django.conf import settings as django_settings
-
-        # In dedicated mode, tenant isolation isn't enforced
-        if getattr(django_settings, 'DEDICATED_MODE', False):
-            return True
-
+        # Dedicated mode too: a removed (suspended) member is removed.
         # Unauthenticated requests are allowed
         if not request.user or not request.user.is_authenticated:
             return True
