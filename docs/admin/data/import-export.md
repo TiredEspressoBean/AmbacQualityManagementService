@@ -358,14 +358,24 @@ Each lot remembers the row it was loaded from.
 
 - **The same row again** reads *no change*, whatever has happened to the lot in
   UQMES since: moved, inspected, given a heat number.
-- **A changed row** updates the lot only if nothing has been done to it in UQMES
-  since it was loaded. A lot already drawn from is left alone (*in use — left
-  alone*), and one changed in UQMES since is refused: *changed in UQMES since it
-  was loaded — edit it there*.
+- **A changed row** updates only **accepted** stock that nothing has been done
+  to in UQMES since it was loaded. A lot already drawn from is left alone (*in
+  use — left alone*), and one changed in UQMES since is refused: *changed in
+  UQMES since it was loaded — edit it there*. Once something has been done to a
+  lot in UQMES, the sheet can't change it any more, even if a later upload
+  agrees with it.
+- **A lot still at receiving** (loaded with Needs Inspection) is changed on its
+  receiving inspection, not by the sheet.
+- **Needs Inspection = Yes** on a lot already loaded as accepted is refused:
+  *"Already loaded as accepted stock; to stop it being used, place a hold on
+  the lot's page"*.
+- A lot's item can be switched between a part type and a material.
 - **A blank cell never clears a value.** A heat number typed in after loading
-  survives a sheet that leaves it empty.
+  survives a sheet that leaves it empty, and a blank Unit leaves the unit as it
+  is.
 - A row naming a **deleted** storage location is refused; the location is not
-  brought back.
+  brought back. A lot already sitting in an **inactive** location can still be
+  updated there, but nothing moves into one.
 
 ### On Order: one row per delivery
 
@@ -379,7 +389,7 @@ UQMES. Uploading it back:
   lots already hold is refused;
 - a changed promised date moves every open lot of the delivery.
 
-PO and line match ignoring case and surrounding spaces.
+PO, line and release match ignoring case and surrounding spaces.
 
 The ERP **Receipts** sheet lists what was taken into stock, so a lot accepted
 **use-as-is** under a concession reads as accepted there. The supplier's
@@ -462,10 +472,14 @@ cause of a rejected row.
 A bare step name works only when exactly one step in the tenant has it. "Assembly"
 exists in most processes, so qualify it.
 
+Both forms read the **current** version of the process and its steps. A step's
+id, as an export writes it, stays exact, since a process may use an older
+version of a step on purpose.
+
 ### Text that looks like "nothing"
 
-Only an **empty cell** is blank. Text such as `NA`, `N/A`, `None`, `null` or
-`nan` is kept as written.
+Only an **empty cell** is blank. Text such as `NA`, `N/A`, `None` or `null` is
+kept as written. In a number column, `nan` is refused as not a number.
 
 ### Several values in one column
 
@@ -544,13 +558,15 @@ file can carry several. The remaining columns are the line:
 (`Process > Step`), `find_number`, `reference_designator`, `is_optional`,
 `usage_percent` (optional lines only), `allow_harvested`, `notes`.
 
-Components and materials are written by their **part number / ERP id**, which
-is what the export writes. Rows naming the same part type in different ways
-(`PUMP-100` and `Pump`) belong to the same BOM.
+The BOM's part type, and its components and materials, are written by their
+**part number / ERP id**, which is what the export writes; the sampling sheet
+writes its part type the same way. Rows naming the same part type in different
+ways (`PUMP-100` and `Pump`) belong to the same BOM.
 
 A `usage_percent` under 1 needs its **% sign**: `0.5%` is half a percent, while
 a bare `0.25` is refused — *did you mean 25%?* — because Excel stores a cell
-formatted as 25% as 0.25.
+formatted as 25% as 0.25. The export writes the % sign, so it imports back as
+it is.
 
 !!! warning "The file replaces the BOM, it does not merge into it"
     The rows for a given BOM are its **complete line list**. A line you leave out
