@@ -369,6 +369,8 @@ python manage.py seed_all
 
 This clears the demo organisation's data, including its audit entries, and
 recreates it fresh. Other organisations on the instance are not touched.
+Anyone suspended in the demo stays suspended, and people who belong to another
+organisation as well stay signed in there.
 
 ### Option B: Reset Specific Records
 

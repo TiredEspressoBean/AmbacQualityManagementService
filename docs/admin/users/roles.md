@@ -132,6 +132,12 @@ Built-in groups can be renamed and deleted like any other; nothing depends on a
 group's name except the approval-template auto-assign above. Two groups can't
 share a name, ignoring case.
 
+A built-in group keeps receiving its preset's new permissions after an update,
+whatever it is called. A custom group named after a preset receives none.
+
+Reading the list of groups and their permissions needs `view_tenantgroup`;
+portal customers can't see it.
+
 ### You can only hand out what you hold
 
 Managing groups needs `change_tenantgroup`, and on top of that:

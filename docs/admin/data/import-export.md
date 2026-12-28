@@ -438,6 +438,10 @@ The sheet list shows a **lock** on sheets you lack permission for.
     exactly who the workbook loads. It lists the addresses and confirms before
     sending, and never includes suspended users.
 
+    **Filled in** lists every member of the organisation on the Users sheet,
+    including people whose home organisation is another one. Anyone suspended
+    here reads **Inactive**, so uploading it back keeps them suspended.
+
     That separation is deliberate: loading a plant is not the same event as
     opening it to its staff, and a migration you run three times should not mail
     everyone three times.

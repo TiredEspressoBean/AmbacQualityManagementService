@@ -31,7 +31,7 @@ There are exactly **two**, set by the **User type** field on the user:
 | **First Name** / **Last Name** | The person's name | No |
 | **Email** | Contact email | No |
 | **User type** | Internal or Portal | No |
-| **Company** | For portal users and outside contacts | No |
+| **Company** | For portal users and outside contacts. It must be one of the person's home organisation's companies | No |
 | **Groups** | What they are allowed to do — pick as many as apply | No |
 | **Job role** | What they are *expected to be trained for* | No |
 | **Default shift** | Which shift they normally work | No |
@@ -73,7 +73,8 @@ token** — see [Inviting Users](#inviting-users) below.
 
 1. The invitation produces a signup link with a token
 2. The token is what places them in the right tenant when they sign up
-3. They set a password, unless they sign in through SSO
+3. They set a password, unless they sign in through SSO. It must meet the same
+   password rules as a reset
 4. They can log in
 
 !!! danger "Hand the link over: don't wait for an email"
