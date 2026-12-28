@@ -25,6 +25,7 @@ import { ReceiptsExportDialog } from "@/components/receiving/ReceiptsExportDialo
 import { CancelExpectedReceiptDialog } from "@/components/receiving/CancelExpectedReceiptDialog";
 import { ReceiveExpectedLotDialog } from "@/components/receiving/ReceiveExpectedLotDialog";
 import { LotHoldBadges, canExtend } from "@/components/receiving/lotStatus";
+import { releaseSuffix } from "@/lib/poRelease";
 
 type Lot = Schema<"MaterialLot">;
 const col = createColumnHelper<Schema<"MaterialLot">>();
@@ -253,7 +254,7 @@ export function MaterialsPage() {
                     ? [col({
                           header: "PO",
                           renderCell: (l) => l.erp_po_number
-                              ? <span className="font-mono text-xs">{l.erp_po_number}{l.erp_po_line ? ` / ${l.erp_po_line}` : ""}</span>
+                              ? <span className="font-mono text-xs">{l.erp_po_number}{l.erp_po_line ? ` / ${l.erp_po_line}` : ""}{releaseSuffix(l.erp_po_release)}</span>
                               : "—",
                       })]
                     : []),
@@ -443,7 +444,8 @@ export function MaterialsPage() {
             <ChaseDeliveryDialog key={String(chaseLot.id)} open
                 target={{ lot_id: String(chaseLot.id), item_name: chaseLot.item_name ?? chaseLot.lot_number,
                           supplier_name: chaseLot.supplier_name, erp_po_number: chaseLot.erp_po_number,
-                          erp_po_line: chaseLot.erp_po_line, promised_date: chaseLot.promised_date,
+                          erp_po_line: chaseLot.erp_po_line, erp_po_release: chaseLot.erp_po_release,
+                          promised_date: chaseLot.promised_date,
                           chase_note: chaseLot.chase_note }}
                 onOpenChange={(o) => { if (!o) setChaseLot(null); }} />
         )}
@@ -452,7 +454,7 @@ export function MaterialsPage() {
                 key={String(cancelLot.id)}
                 lotId={String(cancelLot.id)}
                 label={cancelLot.erp_po_number
-                    ? `PO ${cancelLot.erp_po_number}${cancelLot.erp_po_line ? ` / ${cancelLot.erp_po_line}` : ""} · ${cancelLot.item_name ?? ""}`
+                    ? `PO ${cancelLot.erp_po_number}${cancelLot.erp_po_line ? ` / ${cancelLot.erp_po_line}` : ""}${releaseSuffix(cancelLot.erp_po_release)} · ${cancelLot.item_name ?? ""}`
                     : `${cancelLot.lot_number} · ${cancelLot.item_name ?? ""}`}
                 open={cancelLot !== null}
                 onOpenChange={(o) => { if (!o) setCancelLot(null); }}

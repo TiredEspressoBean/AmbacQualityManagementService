@@ -62,6 +62,7 @@ def _climb(part) -> list:
 def trace_lot(lot) -> dict:
     """The lot's backward and forward trace, shaped for `LotTraceSerializer`."""
     from Tracker.models import MaterialLot, MaterialUsage
+    from Tracker.services.mes.material_lot import po_reference
 
     parent = lot.parent_lot
     children = list(MaterialLot.objects.filter(parent_lot=lot)  # tenant-safe: FK to a scoped lot
@@ -71,8 +72,7 @@ def trace_lot(lot) -> dict:
         "supplier_lot_number": lot.supplier_lot_number or None,
         "heat_number": lot.heat_number or None,
         "source_type": lot.get_source_type_display() if lot.source_type else None,
-        "erp_po": (f"{lot.erp_po_number}{' / ' + lot.erp_po_line if lot.erp_po_line else ''}"
-                   if lot.erp_po_number else None),
+        "erp_po": po_reference(lot) or None,
         "received_date": lot.received_date,
         "parent_lot_id": str(parent.id) if parent is not None else None,
         "parent_lot_number": parent.lot_number if parent is not None else None,

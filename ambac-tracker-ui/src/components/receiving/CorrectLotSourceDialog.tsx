@@ -17,7 +17,7 @@ import { useMaterialOptions } from "@/hooks/useMaterials";
 type Lot = {
     id: string; lot_number: string;
     supplier?: string | null; material?: string | null; material_type?: string | null;
-    erp_po_number?: string | null; erp_po_line?: string | null;
+    erp_po_number?: string | null; erp_po_line?: string | null; erp_po_release?: string | null;
 };
 
 const NONE = "__none__";
@@ -37,6 +37,7 @@ export function CorrectLotSourceDialog({ lot, open, onOpenChange }: {
     const [material, setMaterial] = useState(lot.material ?? NONE);
     const [po, setPo] = useState(lot.erp_po_number ?? "");
     const [line, setLine] = useState(lot.erp_po_line ?? "");
+    const [release, setRelease] = useState(lot.erp_po_release ?? "");
     const [reason, setReason] = useState("");
 
     const body: Record<string, string | null> = {};
@@ -44,6 +45,7 @@ export function CorrectLotSourceDialog({ lot, open, onOpenChange }: {
     if (lot.material && material !== lot.material && material !== NONE) body.material = material;
     if (po !== (lot.erp_po_number ?? "")) body.erp_po_number = po;
     if (line !== (lot.erp_po_line ?? "")) body.erp_po_line = line;
+    if (release !== (lot.erp_po_release ?? "")) body.erp_po_release = release;
     const changed = Object.keys(body).length > 0;
 
     const mut = useMutation({
@@ -70,8 +72,8 @@ export function CorrectLotSourceDialog({ lot, open, onOpenChange }: {
                         and a back-ordered rest of this delivery still on order is corrected with it.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2 space-y-1.5">
+                <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-3 space-y-1.5">
                         <Label>Supplier</Label>
                         <Select value={supplier} onValueChange={setSupplier}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
@@ -84,7 +86,7 @@ export function CorrectLotSourceDialog({ lot, open, onOpenChange }: {
                         </Select>
                     </div>
                     {lot.material && (
-                        <div className="col-span-2 space-y-1.5">
+                        <div className="col-span-3 space-y-1.5">
                             <Label>Material</Label>
                             <Select value={material} onValueChange={setMaterial}>
                                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -104,7 +106,12 @@ export function CorrectLotSourceDialog({ lot, open, onOpenChange }: {
                         <Label htmlFor="cls-line">PO line</Label>
                         <Input id="cls-line" value={line} onChange={(e) => setLine(e.target.value)} />
                     </div>
-                    <Textarea className="col-span-2" rows={2} value={reason} onChange={(e) => setReason(e.target.value)}
+                    <div className="space-y-1.5">
+                        <Label htmlFor="cls-release">Release</Label>
+                        <Input id="cls-release" value={release} placeholder="1"
+                            onChange={(e) => setRelease(e.target.value)} />
+                    </div>
+                    <Textarea className="col-span-3" rows={2} value={reason} onChange={(e) => setReason(e.target.value)}
                         aria-label="Reason" placeholder="Why — e.g. the slip is PO 4471 line 3, not line 2" />
                 </div>
                 <DialogFooter>

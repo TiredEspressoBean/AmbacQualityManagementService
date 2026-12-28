@@ -795,7 +795,7 @@ class PartsStepImportTests(APITestCase):
                          mode="create")
         body = r.json()
         self.assertEqual(body["summary"]["errors"], 1, r.content)
-        self.assertIn("isn't a part status", str(body["results"][0]["errors"]))
+        self.assertIn("isn't a known part status", str(body["results"][0]["errors"]))
 
     def test_re_importing_an_event_status_a_part_already_has_is_no_change(self):
         """An exported scrapped part comes back with its own status: nothing to refuse."""

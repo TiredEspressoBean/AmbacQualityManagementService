@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from Tracker.models import lot_status_meaning
+from Tracker.models.mes_standard import normalize_po_release
 
 
 # What a piece split off a lot IS, copied from the lot: the item, where it came from
@@ -22,7 +23,8 @@ from Tracker.models import lot_status_meaning
 # test_inventory_hunt2_1208 fails on a MaterialLot field in neither list.
 SPLIT_CARRY_OVER = (
     "tenant", "material_type", "material", "material_description", "unit_of_measure",
-    "supplier", "supplier_lot_number", "erp_po_number", "erp_po_line", "promised_date",
+    "supplier", "supplier_lot_number", "erp_po_number", "erp_po_line", "erp_po_release",
+    "promised_date",
     "received_date", "received_by", "manufacture_date", "expiration_date",
     "certificate_of_conformance", "location", "heat_number", "source_type", "owner",
     "rma_number", "holds_cores",
@@ -154,8 +156,12 @@ def split_material_lot(lot, quantity: Decimal, reason: str = ""):
 def record_expected_receipt(*, tenant, quantity: Decimal, promised_date, material=None,
                             material_type=None, unit_of_measure: str = "", supplier=None,
                             erp_po_number: str = "", erp_po_line: str = "",
+                            erp_po_release: str = "",
                             lot_number: str = "", original_promised_date=None, replaces=None):
     """Record stock that is **ordered but not yet delivered** as an ON_ORDER lot.
+
+    ``erp_po_release``: the scheduled delivery on the PO line (blank is release 1); a
+    back-order or a replacement is on its delivery's release.
 
     UQMES does not own purchasing — the PO lives in the ERP and we only reference it
     (`erp_po_number`). What planning needs is the *supply signal*: without it, netting sees
@@ -206,6 +212,7 @@ def record_expected_receipt(*, tenant, quantity: Decimal, promised_date, materia
         supplier=supplier or getattr(material or material_type, "preferred_supplier", None),
         erp_po_number=erp_po_number,
         erp_po_line=erp_po_line,
+        erp_po_release=normalize_po_release(erp_po_release),
         promised_date=promised_date,
         # A back-ordered remainder keeps the promise the order was made against.
         original_promised_date=original_promised_date or promised_date,
@@ -368,6 +375,7 @@ def receive_expected_lot(lot, *, received_by, lot_number: str = "",
                 material=locked.material, material_type=locked.material_type,
                 unit_of_measure=locked.unit_of_measure, supplier=locked.supplier,
                 erp_po_number=locked.erp_po_number, erp_po_line=locked.erp_po_line,
+                erp_po_release=locked.erp_po_release,
             )
         # Status flip goes through the stock-state seam so the ledger swap stays contained.
         inventory.mark_expected_lot_received(locked)
@@ -378,7 +386,8 @@ def receive_expected_lot(lot, *, received_by, lot_number: str = "",
 
 # What a delivery is and where it came from — corrected only through
 # `correct_lot_source`, never a plain edit (Corrections #25).
-SOURCE_FIELDS = ("supplier", "material", "material_type", "erp_po_number", "erp_po_line")
+SOURCE_FIELDS = ("supplier", "material", "material_type", "erp_po_number", "erp_po_line",
+                 "erp_po_release")
 
 
 def correct_lot_source(lot, *, user, reason: str, changes: dict):
@@ -399,6 +408,8 @@ def correct_lot_source(lot, *, user, reason: str, changes: dict):
     unknown = set(changes) - set(SOURCE_FIELDS)
     if unknown:
         raise ValueError(f"Not a receipt detail: {', '.join(sorted(unknown))}")
+    if "erp_po_release" in changes:
+        changes = {**changes, "erp_po_release": normalize_po_release(changes["erp_po_release"])}
     with transaction.atomic():
         locked = MaterialLot.all_tenants.select_for_update().get(pk=lot.pk)
         used = (locked.quantity_remaining != locked.quantity
@@ -419,11 +430,11 @@ def correct_lot_source(lot, *, user, reason: str, changes: dict):
         # Only with a PO to tie them: with a blank PO, "same item, supplier and line"
         # matched unrelated expected receipts (supply round 1, S20).
         if locked.short_receipt == "BACKORDERED" and locked.erp_po_number:
-            remainder = list(MaterialLot.objects.select_for_update().filter(  # tenant-safe: explicit tenant filter
+            remainder = list(MaterialLot.objects.on_delivery_line_of(locked)  # tenant-safe: explicit tenant filter
+                             .select_for_update().filter(
                 tenant=locked.tenant, status="ON_ORDER", archived=False,
                 material_id=locked.material_id, material_type_id=locked.material_type_id,
-                supplier_id=locked.supplier_id, erp_po_number=locked.erp_po_number,
-                erp_po_line=locked.erp_po_line))
+                supplier_id=locked.supplier_id))
         for target in [locked, *remainder]:
             for field, value in changes.items():
                 old = getattr(target, field)
@@ -480,11 +491,10 @@ def _still_owed_on_line(lot) -> Decimal:
     gap = ordered - _kept(lot)
     if not lot.erp_po_number:
         return gap
-    later = (MaterialLot.all_tenants.filter(  # tenant-safe: explicit tenant filter
+    later = (MaterialLot.all_tenants.on_delivery_line_of(lot).filter(  # tenant-safe: explicit tenant filter
         tenant_id=lot.tenant_id, archived=False, parent_lot__isnull=True, replaces__isnull=True,
         material_id=lot.material_id, material_type_id=lot.material_type_id,
-        supplier_id=lot.supplier_id, erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line,
-        created_at__gt=lot.created_at)
+        supplier_id=lot.supplier_id, created_at__gt=lot.created_at)
         .exclude(status="CANCELLED").exclude(pk=lot.pk))
     for other in later:
         gap -= Decimal(str(other.quantity)) if other.status == "ON_ORDER" else _kept(other)
@@ -529,6 +539,7 @@ def reopen_remainder(lot, *, user, reason: str):
             material=locked.material, material_type=locked.material_type,
             unit_of_measure=locked.unit_of_measure, supplier=locked.supplier,
             erp_po_number=locked.erp_po_number, erp_po_line=locked.erp_po_line,
+            erp_po_release=locked.erp_po_release,
         )
     lot.refresh_from_db()
     return expected
@@ -544,6 +555,23 @@ def record_expected_receipts(*, tenant, rows: list[dict]) -> list:
         return [record_expected_receipt(tenant=tenant, **row) for row in rows]
 
 
+def po_reference(lot) -> str:
+    """A lot's PO as printed: "4500123 / 10", and " / release 2" for a release after the
+    first. Empty with no PO. The one form the trace, the receiving record and the RTV
+    sheet print."""
+    if not lot.erp_po_number:
+        return ""
+    out = lot.erp_po_number + (f" / {lot.erp_po_line}" if lot.erp_po_line else "")
+    release = normalize_po_release(lot.erp_po_release)
+    return out + (f" / release {release}" if release else "")
+
+
+def delivery_label(po, line, release="") -> str:
+    """"PO 4500123 line 10" — with " release 2" for a release after the first."""
+    release = normalize_po_release(release)
+    return f"PO {po} line {line}" + (f" release {release}" if release else "")
+
+
 # Outcomes of one row of an expected-receipts import.
 IMPORT_CREATED = "CREATED"
 IMPORT_UPDATED = "UPDATED"
@@ -556,9 +584,11 @@ IMPORT_REOPENED = "REOPENED"
 
 def upsert_expected_receipt(*, tenant, erp_po_number: str, erp_po_line: str,
                             quantity: Decimal, promised_date, material=None,
-                            material_type=None, supplier=None, unit_of_measure: str = ""):
-    """One row of an expected-receipts import, matched on (PO, line). Returns
-    ``(lot | None, outcome)``.
+                            material_type=None, supplier=None, unit_of_measure: str = "",
+                            erp_po_release: str = ""):
+    """One row of an expected-receipts import, matched on (PO, line, release) — one
+    scheduled delivery; a new release is a new delivery (user decision 2026-12-21).
+    Returns ``(lot | None, outcome)``.
 
     The PO line is the ERP's (ISA-95 Level 4): whether it is open, done, released again
     or replaced after a return is its call, and the sheet is its word. UQMES holds a copy
@@ -580,8 +610,9 @@ def upsert_expected_receipt(*, tenant, erp_po_number: str, erp_po_line: str,
     if not erp_po_number or not erp_po_line:
         raise ValueError("An imported expected receipt needs its PO number and line")
 
-    on_line = MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, erp_po_number=erp_po_number, erp_po_line=erp_po_line)
+    erp_po_release = normalize_po_release(erp_po_release)
+    on_line = MaterialLot.objects.on_delivery_line(  # tenant-safe: explicit tenant filter
+        erp_po_number, erp_po_line, erp_po_release).filter(tenant=tenant, archived=False)
     open_lot = on_line.filter(status="ON_ORDER").order_by("created_at").first()
     if open_lot is None:
         received_before = on_line.exists()
@@ -589,14 +620,14 @@ def upsert_expected_receipt(*, tenant, erp_po_number: str, erp_po_line: str,
             tenant=tenant, quantity=quantity, promised_date=promised_date,
             material=material, material_type=material_type, supplier=supplier,
             unit_of_measure=unit_of_measure, erp_po_number=erp_po_number,
-            erp_po_line=erp_po_line)
+            erp_po_line=erp_po_line, erp_po_release=erp_po_release)
         return lot, IMPORT_REOPENED if received_before else IMPORT_CREATED
 
     if (material is not None and open_lot.material_id != material.id) or (
             material_type is not None and open_lot.material_type_id != material_type.id):
         raise ValueError(
-            f"PO {erp_po_number} line {erp_po_line} is on order for {open_lot.item_name}, "
-            f"not {(material or material_type).name}")
+            f"{delivery_label(erp_po_number, erp_po_line, erp_po_release)} is on order for "
+            f"{open_lot.item_name}, not {(material or material_type).name}")
     if quantity is None or Decimal(str(quantity)) <= Decimal("0"):
         raise ValueError("Expected quantity must be greater than zero")
     if promised_date is None:
@@ -658,9 +689,8 @@ def cancel_expected_receipt(lot, *, user, reason: str):
         # Not supply any more, by any measure that reads what's left.
         locked.quantity_remaining = Decimal("0")
         locked.save(update_fields=["quantity_remaining", "updated_at"])
-        line = MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-            tenant=locked.tenant, erp_po_number=locked.erp_po_number,
-            erp_po_line=locked.erp_po_line)
+        line = MaterialLot.objects.on_delivery_line_of(locked).filter(  # tenant-safe: explicit tenant filter
+            tenant=locked.tenant)
         if locked.erp_po_number and not line.filter(status="ON_ORDER").exists():
             line.filter(short_receipt="BACKORDERED").update(short_receipt="CLOSED")
     lot.refresh_from_db()
@@ -832,9 +862,9 @@ def _resize_back_order(delivery, *, user, reason: str):
     if not delivery.erp_po_number:
         return
     owed = _still_owed_on_line(delivery)
-    open_lots = list(MaterialLot.all_tenants.select_for_update().filter(  # tenant-safe: explicit tenant filter
-        tenant_id=delivery.tenant_id, archived=False, status="ON_ORDER",
-        erp_po_number=delivery.erp_po_number, erp_po_line=delivery.erp_po_line)
+    open_lots = list(MaterialLot.all_tenants.on_delivery_line_of(delivery)  # tenant-safe: explicit tenant filter
+        .select_for_update().filter(
+        tenant_id=delivery.tenant_id, archived=False, status="ON_ORDER")
         .order_by("-created_at"))
     why = f"Receipt of {delivery.lot_number} corrected: {reason}"
     ct = ContentType.objects.get_for_model(MaterialLot)
@@ -868,7 +898,8 @@ def _resize_back_order(delivery, *, user, reason: str):
             original_promised_date=delivery.original_promised_date,
             material=delivery.material, material_type=delivery.material_type,
             unit_of_measure=delivery.unit_of_measure, supplier=delivery.supplier,
-            erp_po_number=delivery.erp_po_number, erp_po_line=delivery.erp_po_line)
+            erp_po_number=delivery.erp_po_number, erp_po_line=delivery.erp_po_line,
+            erp_po_release=delivery.erp_po_release)
     delivery.refresh_from_db()
     if delivery.quantity >= (delivery.ordered_quantity or 0) and delivery.short_receipt:
         RecordEdit.objects.create(tenant=delivery.tenant, content_type=ct, object_id=delivery.id,

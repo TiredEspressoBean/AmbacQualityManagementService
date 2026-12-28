@@ -242,14 +242,14 @@ def _service_rows(sheet: Sheet, request):
                  l.heat_number, l.manufacture_date, l.expiration_date, company(l.owner)]
                 for l in on_hand]
     else:
-        # The On order import keys a delivery by PO + line and needs both; a receipt with
-        # no line (expected from shortages without one) isn't written until the line rule
-        # is settled with the scheduled-delivery design.
+        # The On order import keys a delivery by PO + line + release and needs the PO and
+        # line; a receipt with no line (expected from shortages without one) can't be named
+        # by a sheet, so it isn't written. Columns as expected_receipt_import.TEMPLATE_COLUMNS.
         on_order = (lots.filter(status="ON_ORDER").exclude(erp_po_number="").exclude(erp_po_line="")
                     .select_related("material", "material_type", "supplier")
-                    .order_by("erp_po_number", "erp_po_line"))
-        rows = [[l.erp_po_number, l.erp_po_line, item(l), l.quantity, l.promised_date,
-                 company(l.supplier), l.unit_of_measure] for l in on_order]
+                    .order_by("erp_po_number", "erp_po_line", "erp_po_release"))
+        rows = [[l.erp_po_number, l.erp_po_line, l.erp_po_release, item(l), l.quantity,
+                 l.promised_date, company(l.supplier), l.unit_of_measure] for l in on_order]
     return (columns, rows) if rows else None
 
 

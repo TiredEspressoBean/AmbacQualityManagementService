@@ -28,13 +28,17 @@ from Tracker.services.mes import material_lot as lot_svc
 # "Open Quantity": what is still to come on the line, as the ERP's open-PO report shows
 # it — a line partly received carries only the rest. (Its ordered total would reset a
 # back-ordered remainder to the full order on re-import.)
-TEMPLATE_COLUMNS = ["PO Number*", "PO Line*", "Item*", "Open Quantity*", "Promised Date*",
-                    "Supplier", "Unit"]
+# "Release": the scheduled delivery on the line (blank is release 1) — PO + line + release
+# is one expected delivery.
+TEMPLATE_COLUMNS = ["PO Number*", "PO Line*", "Release", "Item*", "Open Quantity*",
+                    "Promised Date*", "Supplier", "Unit"]
 
 # Normalized header -> row key. Common spellings of the same column are accepted.
 FIELD_MAP = {
     "po_number": "po", "po": "po", "po_#": "po", "erp_po_number": "po",
     "po_line": "line", "line": "line", "line_#": "line", "erp_po_line": "line",
+    "release": "release", "po_release": "release", "release_#": "release",
+    "erp_po_release": "release", "schedule_line": "release",
     "item": "item", "part_number": "item", "material": "item", "part": "item",
     "quantity": "quantity", "qty": "quantity", "open_quantity": "quantity",
     "promised_date": "promised", "promised": "promised", "due_date": "promised",
@@ -100,13 +104,16 @@ def _resolve_supplier(tenant, text: str):
     return company_by_name(tenant, text)
 
 
-def _reopened_note(tenant, po, line, quantity) -> str:
-    """Why a received line is on order again — so whoever typed the sheet can tell a
+def _reopened_note(tenant, po, line, quantity, release="") -> str:
+    """Why a received delivery is on order again — so whoever typed the sheet can tell a
     replacement or a re-release from an ERP that hadn't caught up."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import MaterialLot, RecordEdit
-    on_line = MaterialLot.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, erp_po_number=po, erp_po_line=line)
+    on_line = MaterialLot.objects.on_delivery_line(po, line, release).filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, archived=False)
+    from Tracker.models.mes_standard import normalize_po_release
+    release = normalize_po_release(release)
+    line = f"{line} release {release}" if release else line   # as the messages say it
     cancelled = on_line.filter(status="CANCELLED").order_by("-updated_at").first()
     if cancelled is not None:
         edit = (RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
@@ -136,16 +143,37 @@ def import_expected_receipts(*, tenant, file, filename: str) -> dict:
 def import_expected_rows(*, tenant, rows: list[dict]) -> dict:
     """Apply already-parsed rows (keys as `FIELD_MAP` maps them). The master migration
     workbook's "On order" sheet comes in this way, its sheet parsed with the rest."""
+    from Tracker.models.mes_standard import normalize_po_release
     report = []
     counts = {lot_svc.IMPORT_CREATED: 0, lot_svc.IMPORT_UPDATED: 0,
               lot_svc.IMPORT_UNCHANGED: 0, lot_svc.IMPORT_REOPENED: 0, "ERROR": 0}
+
+    def key(row):
+        return (_text(row.get("po")).upper(), _text(row.get("line")),
+                normalize_po_release(_text(row.get("release"))))
+
+    # One delivery twice in one file: every row of it refused, naming them — never the
+    # last row winning (user decision 2026-12-21).
+    seen: dict = {}
+    for n, row in enumerate(rows, start=1):
+        if any(_text(v) for v in row.values()) and _text(row.get("po")) and _text(row.get("line")):
+            seen.setdefault(key(row), []).append(n)
+    repeated = {k: v for k, v in seen.items() if len(v) > 1}
+
     for n, row in enumerate(rows, start=1):
         po, line = _text(row.get("po")), _text(row.get("line"))
+        release = normalize_po_release(_text(row.get("release")))
         if not any(_text(v) for v in row.values()):
             continue  # a blank line in the sheet
-        entry = {"row": n, "erp_po_number": po, "erp_po_line": line,
+        entry = {"row": n, "erp_po_number": po, "erp_po_line": line, "erp_po_release": release,
                  "lot_number": None, "lot_id": None, "detail": ""}
         try:
+            others = repeated.get(key(row))
+            if others:
+                raise ValueError(
+                    f"{lot_svc.delivery_label(po, line, release)} is on rows "
+                    f"{', '.join(str(r) for r in others)} — one delivery, one row. Give each "
+                    "scheduled delivery its own Release.")
             material, part_type = resolve_item(tenant, _text(row.get("item")))
             try:
                 quantity = Decimal(_text(row.get("quantity")))
@@ -160,12 +188,12 @@ def import_expected_rows(*, tenant, rows: list[dict]) -> dict:
                 promised_date=promised.date() if hasattr(promised, "date") else promised,
                 material=material, material_type=part_type,
                 supplier=_resolve_supplier(tenant, _text(row.get("supplier"))),
-                unit_of_measure=_text(row.get("unit")))
+                unit_of_measure=_text(row.get("unit")), erp_po_release=release)
             entry["outcome"] = outcome
             entry["lot_number"] = lot.lot_number if lot else None
             entry["lot_id"] = str(lot.id) if lot else None
             if outcome == lot_svc.IMPORT_REOPENED:
-                entry["detail"] = _reopened_note(tenant, po, line, quantity)
+                entry["detail"] = _reopened_note(tenant, po, line, quantity, release)
             elif ambiguous_day_month(row.get("promised")):
                 # 03/04 reads as March 4th (month first); said, so a day-first sheet
                 # isn't swapped silently.

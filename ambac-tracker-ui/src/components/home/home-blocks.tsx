@@ -68,6 +68,7 @@ import { parseDateOnly } from "@/lib/date-only";
 import { MyNcrsCard, UnassignedNcrsCard } from "@/components/quality/MyNcrs";
 import { awaitingCapaCallOptions, myNcrsOptions } from "@/hooks/ncrs";
 import { BypassRequestsCard } from "@/components/quality/BypassRequestsCard";
+import { releaseSuffix } from "@/lib/poRelease";
 
 /** Normalize a list endpoint's envelope (paginated `{count,results}` or a bare
  *  array) to a row count — the change-control hooks return an untyped envelope. */
@@ -1286,7 +1287,7 @@ function LateDeliveriesBlock() {
                                 {r.supplier_contact ? <> ({r.supplier_contact_email
                                     ? <a href={chaseMailto(r) ?? undefined} className="underline">{r.supplier_contact}</a>
                                     : r.supplier_contact})</> : ""}
-                                {r.erp_po_number ? ` · PO ${r.erp_po_number}${r.erp_po_line ? `/${r.erp_po_line}` : ""}` : ""}
+                                {r.erp_po_number ? ` · PO ${r.erp_po_number}${r.erp_po_line ? `/${r.erp_po_line}` : ""}${releaseSuffix(r.erp_po_release)}` : ""}
                                 {r.holding_up_count > 0
                                     ? ` · holding up ${r.holding_up.slice(0, 3).map((w) => w.erp_id).join(", ")}${r.holding_up_count > 3 ? ` +${r.holding_up_count - 3}` : ""}`
                                     : ""}

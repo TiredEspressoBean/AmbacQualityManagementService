@@ -421,7 +421,8 @@ export function MaterialLotDetailPage() {
                            supplier: l.supplier ? String(l.supplier) : null,
                            material: l.material ? String(l.material) : null,
                            material_type: l.material_type ? String(l.material_type) : null,
-                           erp_po_number: l.erp_po_number, erp_po_line: l.erp_po_line }} />
+                           erp_po_number: l.erp_po_number, erp_po_line: l.erp_po_line,
+                           erp_po_release: l.erp_po_release }} />
             )}
             {wrongDraw && (
                 <CorrectUsageLotDialog usageId={wrongDraw.id} lotId={lotId} lotNumber={l.lot_number}

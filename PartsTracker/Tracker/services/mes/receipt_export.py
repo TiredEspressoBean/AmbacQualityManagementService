@@ -24,7 +24,7 @@ from Tracker.models import lot_status_meaning
 from Tracker.services.core.clock import plant_datetime, plant_tz
 
 COLUMNS = [
-    "PO Number", "PO Line", "Received", "Item", "Item Name", "Supplier",
+    "PO Number", "PO Line", "PO Release", "Received", "Item", "Item Name", "Supplier",
     "Our Lot", "Supplier Lot", "Unit", "Ordered", "Received Qty", "Accepted",
     "Rejected", "Awaiting Decision", "Short Delivery", "Decision", "ERP Status",
 ]
@@ -64,7 +64,7 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
             received_date__gte=start, received_date__lte=end)
         .exclude(status__in=lot_status_meaning.NEVER_HERE)
         .select_related("material", "material_type", "supplier", "erp_posted_by")
-        .order_by("received_date", "erp_po_number", "erp_po_line", "lot_number"))
+        .order_by("received_date", "erp_po_number", "erp_po_line", "erp_po_release", "lot_number"))
     if with_po_only:
         deliveries = [d for d in deliveries if d.erp_po_number]
 
@@ -109,6 +109,7 @@ def receipt_rows(tenant, start, end, *, with_po_only: bool = False,
         item = d.material or d.material_type
         row = {
             "PO Number": d.erp_po_number, "PO Line": d.erp_po_line,
+            "PO Release": d.erp_po_release,
             "Received": d.received_date,
             "Item": (getattr(d.material, "part_number", "") if d.material_id
                      else getattr(d.material_type, "ERP_id", "") if d.material_type_id else "") or "",

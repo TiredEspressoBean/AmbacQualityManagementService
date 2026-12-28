@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api/generated";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { formatDate } from "@/lib/date-only";
+import { releaseSuffix } from "@/lib/poRelease";
 
 const errorOf = (err: unknown, fallback: string) =>
     apiErrorMessage(err) ?? fallback;
@@ -24,6 +25,7 @@ export type ChaseTarget = {
     supplier_contact_email?: string | null;
     erp_po_number?: string | null;
     erp_po_line?: string | null;
+    erp_po_release?: string | null;
     promised_date?: string | null;
     chase_note?: string | null;
 };
@@ -31,7 +33,9 @@ export type ChaseTarget = {
 /** A mailto: for chasing one delivery — opens the buyer's own mail client. */
 export function chaseMailto(t: ChaseTarget): string | null {
     if (!t.supplier_contact_email) return null;
-    const po = t.erp_po_number ? `PO ${t.erp_po_number}${t.erp_po_line ? ` line ${t.erp_po_line}` : ""}` : "our order";
+    const po = t.erp_po_number
+        ? `PO ${t.erp_po_number}${t.erp_po_line ? ` line ${t.erp_po_line}` : ""}${releaseSuffix(t.erp_po_release)}`
+        : "our order";
     const subject = `Delivery status — ${po} (${t.item_name})`;
     const body = `Hello${t.supplier_contact ? ` ${t.supplier_contact}` : ""},\n\n` +
         `Could you confirm when ${po} for ${t.item_name}` +
@@ -69,7 +73,7 @@ export function ChaseDeliveryDialog({ target, open, onOpenChange }: {
                     <DialogTitle>Chase · {target.item_name}</DialogTitle>
                     <DialogDescription>
                         {target.supplier_name ?? "No supplier"}
-                        {target.erp_po_number ? ` · PO ${target.erp_po_number}${target.erp_po_line ? `/${target.erp_po_line}` : ""}` : ""}
+                        {target.erp_po_number ? ` · PO ${target.erp_po_number}${target.erp_po_line ? `/${target.erp_po_line}` : ""}${releaseSuffix(target.erp_po_release)}` : ""}
                         {target.promised_date ? ` · promised ${formatDate(target.promised_date)}` : ""}
                     </DialogDescription>
                 </DialogHeader>

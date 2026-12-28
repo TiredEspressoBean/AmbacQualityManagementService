@@ -1754,6 +1754,17 @@ class MaterialLotQuerySet(SecureQuerySet):
         supplier). What says a company supplies us, and what its scorecard counts."""
         return self.our_stock().filter(holds_cores=False)
 
+    def on_delivery_line(self, po, line, release=""):
+        """The rows of one scheduled delivery: PO + line + release (blank is release 1;
+        normalize_po_release). Every "lots on this PO line" read goes through here —
+        the import's match, back-orders, reopening, cancelling, correcting."""
+        return self.filter(erp_po_number=po, erp_po_line=line,
+                           erp_po_release=normalize_po_release(release))
+
+    def on_delivery_line_of(self, lot):
+        """`lot`'s own delivery line (on_delivery_line)."""
+        return self.on_delivery_line(lot.erp_po_number, lot.erp_po_line, lot.erp_po_release)
+
     def incoming(self):
         """Supply still to come: a dated receipt with quantity left, not yet on hand,
         gone or held. Disjoint from `on_hand()` — an accepted lot keeps its promised
@@ -1787,6 +1798,12 @@ class MaterialLotQuerySet(SecureQuerySet):
         return self.exclude(follows_parent=True)
 
 
+def normalize_po_release(value) -> str:
+    """A PO release as stored: blank for release 1 (blank or "1" typed), else as typed."""
+    text = str(value or "").strip()
+    return "" if text in ("", "1") else text
+
+
 def _lot_queryset(qs):
     """`qs` (already scoped by its manager) as a MaterialLotQuerySet."""
     return MaterialLotQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
@@ -1810,12 +1827,24 @@ class MaterialLotManager(SecureManager):
     def bought(self):
         return self.get_queryset().bought()
 
+    def on_delivery_line(self, po, line, release=""):
+        return self.get_queryset().on_delivery_line(po, line, release)
+
+    def on_delivery_line_of(self, lot):
+        return self.get_queryset().on_delivery_line_of(lot)
+
 
 class UnscopedMaterialLotManager(UnscopedSecureManager):
     """`unscoped` / `all_tenants` with the same rules (cross-tenant reads)."""
 
     def get_queryset(self):
         return _lot_queryset(super().get_queryset())
+
+    def on_delivery_line(self, po, line, release=""):
+        return self.get_queryset().on_delivery_line(po, line, release)
+
+    def on_delivery_line_of(self, lot):
+        return self.get_queryset().on_delivery_line_of(lot)
 
 
 class MaterialLot(SecureModel):
@@ -1940,6 +1969,13 @@ class MaterialLot(SecureModel):
     erp_po_line = models.CharField(
         max_length=20, blank=True,
         help_text="Line on the ERP purchase order."
+    )
+    # A scheduled delivery on one PO line (user decision 2026-12-21): PO + line + release
+    # is one expected delivery. Blank is release 1, and a typed "1" is stored blank
+    # (normalize_po_release), so the two never read as different deliveries.
+    erp_po_release = models.CharField(
+        max_length=20, blank=True, default="",
+        help_text="Release (scheduled delivery) on the PO line; blank is release 1."
     )
     promised_date = models.DateField(
         null=True, blank=True,

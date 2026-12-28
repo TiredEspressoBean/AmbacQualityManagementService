@@ -52,6 +52,7 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
     const [supplier, setSupplier] = useState("");
     const [poNumber, setPoNumber] = useState("");
     const [poLine, setPoLine] = useState("");
+    const [poRelease, setPoRelease] = useState("");
 
     const stockItems = useStockItems();
     const companies = useRetrieveCompanies({ ordering: "name", limit: 1000, is_supplier: true });
@@ -72,6 +73,7 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
         setSupplier("");
         setPoNumber("");
         setPoLine("");
+        setPoRelease("");
     };
 
     const qtyValid = quantity !== "" && Number(quantity) > 0;
@@ -87,6 +89,7 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
                 supplier: supplier || null,
                 erp_po_number: poNumber.trim(),
                 erp_po_line: poLine.trim(),
+                erp_po_release: poRelease.trim(),
             },
             {
                 onSuccess: () => {
@@ -187,7 +190,7 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
                         <Label htmlFor="er-po">
                             PO reference <span className="text-muted-foreground">(optional)</span>
                         </Label>
-                        <div className="grid grid-cols-[1fr_6rem] gap-2">
+                        <div className="grid grid-cols-[1fr_5rem_5rem] gap-2">
                             <Input
                                 id="er-po"
                                 placeholder="e.g. PO-4471"
@@ -200,10 +203,17 @@ export function ExpectedReceiptDialog({ open, onOpenChange }: Props) {
                                 value={poLine}
                                 onChange={(e) => setPoLine(e.target.value)}
                             />
+                            <Input
+                                aria-label="Release"
+                                placeholder="Release"
+                                value={poRelease}
+                                onChange={(e) => setPoRelease(e.target.value)}
+                            />
                         </div>
                         <p className="text-xs text-muted-foreground">
                             Points back at the order in your ERP, and names the expected lot until
-                            it&rsquo;s received and given its own lot number.
+                            it&rsquo;s received and given its own lot number. Release: which scheduled
+                            delivery on the line this is — blank for the first.
                         </p>
                     </div>
                 </div>

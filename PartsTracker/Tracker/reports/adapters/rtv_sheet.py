@@ -20,6 +20,7 @@ from rest_framework import serializers
 
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.services.core.clock import tenant_today
+from Tracker.services.mes.material_lot import po_reference
 
 
 class RtvSheetContext(BaseModel):
@@ -95,8 +96,7 @@ def build_rtv_sheet_context(lot, tenant, user=None, rma_number: str = "") -> Rtv
         if item is not None else None,
         heat_number=lot.heat_number or None,
         quantity=f"{_num(qty)} {lot.unit_of_measure}".strip(),
-        erp_po=(f"{lot.erp_po_number}{' / ' + lot.erp_po_line if lot.erp_po_line else ''}"
-                if lot.erp_po_number else None),
+        erp_po=po_reference(lot) or None,
         received_date=lot.received_date,
         disposition_number=disposition.disposition_number if disposition else None,
         rma_number=(rma_number or "").strip() or lot.rma_number or None,

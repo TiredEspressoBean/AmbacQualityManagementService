@@ -33,6 +33,7 @@ from rest_framework import serializers
 from Tracker.reports.adapters.base import ReportAdapter
 from Tracker.models import lot_status_meaning
 from Tracker.services.core.clock import tenant_today
+from Tracker.services.mes.material_lot import po_reference
 
 
 class InspectionMeasurementRow(BaseModel):
@@ -362,8 +363,7 @@ def build_receiving_inspection_record_context(lot, tenant) -> ReceivingInspectio
         received_as=received_as,
         received_date=lot.received_date,
         received_by=_name(lot.received_by),
-        erp_po=(f"{lot.erp_po_number}{' / ' + lot.erp_po_line if lot.erp_po_line else ''}"
-                if lot.erp_po_number else None),
+        erp_po=po_reference(lot) or None,
         coc_on_file=bool(lot.certificate_of_conformance),
         status=lot.get_status_display(),
         # The plan as kept at inspection; a report from before the snapshot falls back

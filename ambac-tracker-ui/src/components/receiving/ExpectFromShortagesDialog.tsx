@@ -21,6 +21,7 @@ type Draft = {
     promised: string;
     supplier: string;
     line: string;
+    release: string;
 };
 
 const addDays = (days: number) => {
@@ -69,6 +70,7 @@ export function ExpectFromShortagesDialog({ rows, open, onOpenChange, onDone }: 
             promised: defaultPromised(r),
             supplier: r.preferred_supplier_id ?? "",
             line: "",
+            release: "",
         })));
     }, [open, rows]);
 
@@ -88,6 +90,7 @@ export function ExpectFromShortagesDialog({ rows, open, onOpenChange, onDone }: 
                 supplier: d.supplier || null,
                 erp_po_number: poNumber.trim(),
                 erp_po_line: d.line.trim(),
+                erp_po_release: d.release.trim(),
             })),
             {
                 onSuccess: (lots) => {
@@ -135,7 +138,7 @@ export function ExpectFromShortagesDialog({ rows, open, onOpenChange, onDone }: 
                                     short {d.row.qty_short} {d.row.unit_of_measure}
                                 </span>
                             </div>
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-[6rem_9rem_1fr_5rem]">
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-[6rem_9rem_1fr_5rem_5rem]">
                                 <div className="space-y-1">
                                     <Label className="text-xs" htmlFor={`efs-q-${i}`}>Qty</Label>
                                     <Input id={`efs-q-${i}`} type="number" min="0" step="any"
@@ -168,6 +171,11 @@ export function ExpectFromShortagesDialog({ rows, open, onOpenChange, onDone }: 
                                     <Label className="text-xs" htmlFor={`efs-l-${i}`}>PO line</Label>
                                     <Input id={`efs-l-${i}`} value={d.line}
                                         onChange={(e) => update(i, { line: e.target.value })} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-xs" htmlFor={`efs-r-${i}`}>Release</Label>
+                                    <Input id={`efs-r-${i}`} value={d.release} placeholder="1"
+                                        onChange={(e) => update(i, { release: e.target.value })} />
                                 </div>
                             </div>
                         </div>

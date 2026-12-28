@@ -476,7 +476,7 @@ class MaterialLotSerializer(SecureModelMixin):
             'material_type', 'material_type_name',
             'material', 'material_name', 'item_name', 'material_description',
             'supplier', 'supplier_name', 'supplier_lot_number',
-            'erp_po_number', 'erp_po_line', 'promised_date', 'original_promised_date',
+            'erp_po_number', 'erp_po_line', 'erp_po_release', 'promised_date', 'original_promised_date',
             'chase_note', 'chased_at', 'delivery_state',
             'ordered_quantity', 'short_receipt', 'still_owed',
             # When the delivery was marked keyed into the ERP (receipts sheet), if it was.
@@ -580,6 +580,10 @@ class MaterialLotSerializer(SecureModelMixin):
                 attrs.get('quantity', self.instance.quantity) != self.instance.quantity:
             raise serializers.ValidationError(
                 {'quantity': "Change a lot's quantity with Adjust quantity, which records why."})
+        # Release 1 is stored blank (normalize_po_release): "1" and blank are one delivery.
+        if 'erp_po_release' in attrs:
+            from Tracker.models.mes_standard import normalize_po_release
+            attrs['erp_po_release'] = normalize_po_release(attrs['erp_po_release'])
         # What the delivery is and where it came from: corrected with a reason, and only
         # while nothing has been used (correct-source). A PATCH changed them any time.
         if self.instance is not None:
@@ -700,6 +704,9 @@ class ExpectedReceiptSerializer(serializers.Serializer):
         help_text="Defaults to the material's preferred supplier.")
     erp_po_number = serializers.CharField(required=False, allow_blank=True, default="")
     erp_po_line = serializers.CharField(required=False, allow_blank=True, default="", max_length=20)
+    erp_po_release = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=20,
+        help_text="The scheduled delivery on the PO line (release); blank is release 1.")
     unit_of_measure = serializers.CharField(required=False, allow_blank=True, default="")
     lot_number = serializers.CharField(
         required=False, allow_blank=True, default="",
@@ -723,6 +730,7 @@ class ExpectedReceiptImportRowResultSerializer(serializers.Serializer):
         choices=['CREATED', 'UPDATED', 'UNCHANGED', 'REOPENED', 'ERROR'])
     erp_po_number = serializers.CharField(allow_blank=True)
     erp_po_line = serializers.CharField(allow_blank=True)
+    erp_po_release = serializers.CharField(allow_blank=True)
     lot_number = serializers.CharField(allow_null=True)
     lot_id = serializers.CharField(allow_null=True)
     detail = serializers.CharField(allow_blank=True)
@@ -763,6 +771,7 @@ class LateDeliverySerializer(serializers.Serializer):
     supplier_contact_email = serializers.CharField(allow_null=True)
     erp_po_number = serializers.CharField(allow_blank=True)
     erp_po_line = serializers.CharField(allow_blank=True)
+    erp_po_release = serializers.CharField(allow_blank=True)
     promised_date = serializers.DateField()
     original_promised_date = serializers.DateField(allow_null=True)
     chase_note = serializers.CharField(allow_null=True)
@@ -1038,6 +1047,7 @@ class CorrectLotSourceSerializer(serializers.Serializer):
     material_type = TenantScopedPrimaryKeyRelatedField(queryset=PartTypes.unscoped.all(), required=False, allow_null=True)
     erp_po_number = serializers.CharField(required=False, allow_blank=True)
     erp_po_line = serializers.CharField(required=False, allow_blank=True)
+    erp_po_release = serializers.CharField(required=False, allow_blank=True)
     reason = serializers.CharField(allow_blank=False)
 
 

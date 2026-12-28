@@ -489,7 +489,7 @@ def parse_choice(value: Any, choices, what: str) -> str:
     for code, label in choices:
         if text in (key(code), key(label)):
             return code
-    raise ValueError(f"'{value}' isn't a {what} — use one of: "
+    raise ValueError(f"'{value}' isn't a known {what} — use one of: "
                      f"{', '.join(str(label) for _, label in choices)}.")
 
 

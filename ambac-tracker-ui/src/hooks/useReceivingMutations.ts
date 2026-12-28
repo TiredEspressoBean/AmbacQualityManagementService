@@ -76,6 +76,8 @@ export const useRecordExpectedReceipt = () => {
             supplier?: string | null;
             erp_po_number?: string;
             erp_po_line?: string;
+            /** The scheduled delivery on the line; blank is release 1. */
+            erp_po_release?: string;
         }) =>
             api.api_MaterialLots_expected_receipt_create(
                 {
@@ -86,6 +88,7 @@ export const useRecordExpectedReceipt = () => {
                     ...(vars.supplier ? { supplier: vars.supplier } : {}),
                     erp_po_number: vars.erp_po_number ?? "",
                     erp_po_line: vars.erp_po_line ?? "",
+                    erp_po_release: vars.erp_po_release ?? "",
                 },
                 { headers: csrf() },
             ),
@@ -114,6 +117,8 @@ export type ExpectedReceiptRow = {
     supplier?: string | null;
     erp_po_number?: string;
     erp_po_line?: string;
+    /** The scheduled delivery on the line; blank is release 1. */
+    erp_po_release?: string;
 };
 
 /** Several expected receipts at once, all or nothing — raised from shortages. */

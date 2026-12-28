@@ -965,6 +965,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
                 supplier=ser.validated_data.get('supplier'),
                 erp_po_number=ser.validated_data.get('erp_po_number', ''),
                 erp_po_line=ser.validated_data.get('erp_po_line', ''),
+                erp_po_release=ser.validated_data.get('erp_po_release', ''),
                 lot_number=ser.validated_data.get('lot_number', ''),
             )
         except ValueError as e:
@@ -985,7 +986,7 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         ser.is_valid(raise_exception=True)
         from Tracker.services.mes.material_lot import record_expected_receipts
         keys = ('material', 'material_type', 'quantity', 'promised_date', 'unit_of_measure',
-                'supplier', 'erp_po_number', 'erp_po_line', 'lot_number')
+                'supplier', 'erp_po_number', 'erp_po_line', 'erp_po_release', 'lot_number')
         rows = [{k: r[k] for k in keys if k in r} for r in ser.validated_data['receipts']]
         try:
             lots = record_expected_receipts(tenant=request.tenant, rows=rows)

@@ -448,7 +448,8 @@ def ship_back(lot, user, *, note: str = "", rma_number: str = "", replacement_pr
                 tenant=lot.tenant, quantity=returned_qty, promised_date=replacement_promised_date,
                 material=lot.material, material_type=lot.material_type,
                 unit_of_measure=lot.unit_of_measure, supplier=lot.supplier,
-                erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line, replaces=lot)
+                erp_po_number=lot.erp_po_number, erp_po_line=lot.erp_po_line,
+                erp_po_release=lot.erp_po_release, replaces=lot)
         stamp = f"Shipped back to the supplier{': ' + note.strip() if note and note.strip() else ''}."
         disposition.resolution_notes = (f"{disposition.resolution_notes}\n{stamp}".strip()
                                         if disposition.resolution_notes else stamp)

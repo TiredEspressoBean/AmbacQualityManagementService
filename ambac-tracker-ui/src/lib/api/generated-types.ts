@@ -24823,6 +24823,7 @@ export interface components {
             material_type?: string | null;
             erp_po_number?: string;
             erp_po_line?: string;
+            erp_po_release?: string;
             reason: string;
         };
         /** @description The lot this draw really came from, and why the record was wrong. */
@@ -26433,6 +26434,7 @@ export interface components {
             outcome: components["schemas"]["ExpectedReceiptImportRowResultOutcomeEnum"];
             erp_po_number: string;
             erp_po_line: string;
+            erp_po_release: string;
             lot_number: string | null;
             lot_id: string | null;
             detail: string;
@@ -26480,6 +26482,11 @@ export interface components {
             erp_po_number: string;
             /** @default  */
             erp_po_line: string;
+            /**
+             * @description The scheduled delivery on the PO line (release); blank is release 1.
+             * @default
+             */
+            erp_po_release: string;
             /** @default  */
             unit_of_measure: string;
             /**
@@ -27991,6 +27998,7 @@ export interface components {
             supplier_contact_email: string | null;
             erp_po_number: string;
             erp_po_line: string;
+            erp_po_release: string;
             /** Format: date */
             promised_date: string;
             /** Format: date */
@@ -28646,6 +28654,8 @@ export interface components {
             erp_po_number?: string;
             /** @description Line on the ERP purchase order. */
             erp_po_line?: string;
+            /** @description Release (scheduled delivery) on the PO line; blank is release 1. */
+            erp_po_release?: string;
             /**
              * Format: date
              * @description Supplier's promised delivery date (from the PO); drives on-time-delivery scoring.
@@ -28816,6 +28826,8 @@ export interface components {
             erp_po_number?: string;
             /** @description Line on the ERP purchase order. */
             erp_po_line?: string;
+            /** @description Release (scheduled delivery) on the PO line; blank is release 1. */
+            erp_po_release?: string;
             /**
              * Format: date
              * @description Supplier's promised delivery date (from the PO); drives on-time-delivery scoring.
@@ -33380,6 +33392,8 @@ export interface components {
             erp_po_number?: string;
             /** @description Line on the ERP purchase order. */
             erp_po_line?: string;
+            /** @description Release (scheduled delivery) on the PO line; blank is release 1. */
+            erp_po_release?: string;
             /**
              * Format: date
              * @description Supplier's promised delivery date (from the PO); drives on-time-delivery scoring.

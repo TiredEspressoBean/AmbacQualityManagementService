@@ -13,6 +13,7 @@ import { useImportExpectedReceipts } from "@/hooks/useReceivingMutations";
 import type { Schema } from "@/lib/api/types";
 import { CancelExpectedReceiptDialog } from "@/components/receiving/CancelExpectedReceiptDialog";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
+import { releaseSuffix } from "@/lib/poRelease";
 
 type Result = Schema<"ExpectedReceiptImportResult">;
 
@@ -113,7 +114,9 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
                         </Button>
                         <p className="text-xs text-muted-foreground">
                             Columns: PO Number, PO Line, Item (part number or name), Quantity (still to
-                            come), Promised Date, and optionally Supplier and Unit.
+                            come), Promised Date, and optionally Release, Supplier and Unit. A line
+                            delivered on a schedule has a row per delivery, each with its Release
+                            (blank is the first); the same PO, line and release twice is refused.
                         </p>
                         <Input type="file" accept=".csv,.xlsx"
                             onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -143,7 +146,7 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
                                         {problems.map((r) => (
                                             <tr key={r.row} className="border-b last:border-0">
                                                 <td className="p-2 tabular-nums">{r.row}</td>
-                                                <td className="p-2 font-mono">{r.erp_po_number || "—"} / {r.erp_po_line || "—"}</td>
+                                                <td className="p-2 font-mono">{r.erp_po_number || "—"} / {r.erp_po_line || "—"}{releaseSuffix(r.erp_po_release)}</td>
                                                 <td className="p-2">{OUTCOME_LABEL[r.outcome] ?? r.outcome}</td>
                                                 <td className="p-2 text-muted-foreground">{r.detail}</td>
                                                 <td className="p-2 text-right">
@@ -152,7 +155,7 @@ export function ImportExpectedReceiptsDialog({ open, onOpenChange }: Props) {
                                                             ? <span className="text-xs text-muted-foreground">Cancelled</span>
                                                             : <Button size="sm" variant="ghost" onClick={() => setCancelRow({
                                                                 lotId: r.lot_id as string,
-                                                                label: `PO ${r.erp_po_number} / ${r.erp_po_line}`,
+                                                                label: `PO ${r.erp_po_number} / ${r.erp_po_line}${releaseSuffix(r.erp_po_release)}`,
                                                             })}>Cancel</Button>
                                                     )}
                                                 </td>

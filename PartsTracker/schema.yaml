@@ -58402,6 +58402,8 @@ components:
           type: string
         erp_po_line:
           type: string
+        erp_po_release:
+          type: string
         reason:
           type: string
           minLength: 1
@@ -61777,6 +61779,8 @@ components:
           type: string
         erp_po_line:
           type: string
+        erp_po_release:
+          type: string
         lot_number:
           type: string
           nullable: true
@@ -61789,6 +61793,7 @@ components:
       - detail
       - erp_po_line
       - erp_po_number
+      - erp_po_release
       - lot_id
       - lot_number
       - outcome
@@ -61847,6 +61852,12 @@ components:
         erp_po_line:
           type: string
           default: ''
+          maxLength: 20
+        erp_po_release:
+          type: string
+          default: ''
+          description: The scheduled delivery on the PO line (release); blank is release
+            1.
           maxLength: 20
         unit_of_measure:
           type: string
@@ -65135,6 +65146,8 @@ components:
           type: string
         erp_po_line:
           type: string
+        erp_po_release:
+          type: string
         promised_date:
           type: string
           format: date
@@ -65172,6 +65185,7 @@ components:
       - days_late
       - erp_po_line
       - erp_po_number
+      - erp_po_release
       - holding_up
       - holding_up_count
       - item_name
@@ -66587,6 +66601,11 @@ components:
           type: string
           description: Line on the ERP purchase order.
           maxLength: 20
+        erp_po_release:
+          type: string
+          description: Release (scheduled delivery) on the PO line; blank is release
+            1.
+          maxLength: 20
         promised_date:
           type: string
           format: date
@@ -66996,6 +67015,11 @@ components:
         erp_po_line:
           type: string
           description: Line on the ERP purchase order.
+          maxLength: 20
+        erp_po_release:
+          type: string
+          description: Release (scheduled delivery) on the PO line; blank is release
+            1.
           maxLength: 20
         promised_date:
           type: string
@@ -75532,6 +75556,11 @@ components:
         erp_po_line:
           type: string
           description: Line on the ERP purchase order.
+          maxLength: 20
+        erp_po_release:
+          type: string
+          description: Release (scheduled delivery) on the PO line; blank is release
+            1.
           maxLength: 20
         promised_date:
           type: string

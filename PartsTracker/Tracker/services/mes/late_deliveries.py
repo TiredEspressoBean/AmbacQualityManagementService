@@ -103,6 +103,7 @@ def late_deliveries(tenant, today=None) -> list[dict]:
             "supplier_contact_email": contacts.get(lot.supplier_id, (None, None))[1] or None,
             "erp_po_number": lot.erp_po_number,
             "erp_po_line": lot.erp_po_line,
+            "erp_po_release": lot.erp_po_release,
             "promised_date": lot.promised_date,
             # Set when the supplier has re-promised: what they first said.
             "original_promised_date": (lot.original_promised_date

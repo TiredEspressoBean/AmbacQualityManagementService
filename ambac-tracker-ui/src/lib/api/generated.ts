@@ -1019,6 +1019,13 @@ export type ExpectedReceiptRequest = {
    * @maxLength 20
    */
   string | undefined;
+  erp_po_release?: /**
+   * The scheduled delivery on the PO line (release); blank is release 1.
+   *
+   * @default ""
+   * @maxLength 20
+   */
+  string | undefined;
   unit_of_measure?: /**
    * @default ""
    */
@@ -3891,6 +3898,7 @@ export type ExpectedReceiptImportRowResult = {
   outcome: ExpectedReceiptImportRowResultOutcomeEnum;
   erp_po_number: string;
   erp_po_line: string;
+  erp_po_release: string;
   lot_number: string | null;
   lot_id: string | null;
   detail: string;
@@ -4808,6 +4816,7 @@ export type LateDelivery = {
   supplier_contact_email: string | null;
   erp_po_number: string;
   erp_po_line: string;
+  erp_po_release: string;
   promised_date: string;
   original_promised_date: string | null;
   chase_note: string | null;
@@ -5389,6 +5398,12 @@ export type MaterialLot = {
    * @maxLength 20
    */
   string | undefined;
+  erp_po_release?: /**
+   * Release (scheduled delivery) on the PO line; blank is release 1.
+   *
+   * @maxLength 20
+   */
+  string | undefined;
   promised_date?:
     | /**
      * Supplier's promised delivery date (from the PO); drives on-time-delivery scoring.
@@ -5631,6 +5646,12 @@ export type MaterialLotRequest = {
   string | undefined;
   erp_po_line?: /**
    * Line on the ERP purchase order.
+   *
+   * @maxLength 20
+   */
+  string | undefined;
+  erp_po_release?: /**
+   * Release (scheduled delivery) on the PO line; blank is release 1.
    *
    * @maxLength 20
    */
@@ -14724,6 +14745,12 @@ export type PatchedMaterialLotRequest = Partial<{
    */
   erp_po_line: string;
   /**
+   * Release (scheduled delivery) on the PO line; blank is release 1.
+   *
+   * @maxLength 20
+   */
+  erp_po_release: string;
+  /**
    * Supplier's promised delivery date (from the PO); drives on-time-delivery scoring.
    */
   promised_date: string | null;
@@ -23815,6 +23842,7 @@ const MaterialLot = z.object({
   supplier_lot_number: z.string().max(100).optional(),
   erp_po_number: z.string().max(100).optional(),
   erp_po_line: z.string().max(20).optional(),
+  erp_po_release: z.string().max(20).optional(),
   promised_date: z.string().nullish(),
   original_promised_date: z.string().nullable(),
   chase_note: z.string(),
@@ -23893,6 +23921,7 @@ const MaterialLotRequest = z.object({
   supplier_lot_number: z.string().max(100).optional(),
   erp_po_number: z.string().max(100).optional(),
   erp_po_line: z.string().max(20).optional(),
+  erp_po_release: z.string().max(20).optional(),
   promised_date: z.string().nullish(),
   received_date: z.string().nullish(),
   quantity: z.string().regex(/^-?\d{0,8}(?:\.\d{0,4})?$/),
@@ -23922,6 +23951,7 @@ const PatchedMaterialLotRequest = z
     supplier_lot_number: z.string().max(100),
     erp_po_number: z.string().max(100),
     erp_po_line: z.string().max(20),
+    erp_po_release: z.string().max(20),
     promised_date: z.string().nullable(),
     received_date: z.string().nullable(),
     quantity: z.string().regex(/^-?\d{0,8}(?:\.\d{0,4})?$/),
@@ -24061,6 +24091,7 @@ const CorrectLotSourceRequest = z.object({
   material_type: z.string().uuid().nullish(),
   erp_po_number: z.string().optional(),
   erp_po_line: z.string().optional(),
+  erp_po_release: z.string().optional(),
   reason: z.string().min(1),
 });
 const ReceivingVerdict = z.object({
@@ -24274,6 +24305,7 @@ const ExpectedReceiptRequest = z.object({
   supplier: z.string().uuid().nullish(),
   erp_po_number: z.string().optional().default(""),
   erp_po_line: z.string().max(20).optional().default(""),
+  erp_po_release: z.string().max(20).optional().default(""),
   unit_of_measure: z.string().optional().default(""),
   lot_number: z.string().optional().default(""),
 });
@@ -24343,6 +24375,7 @@ const ExpectedReceiptImportRowResult = z.object({
   outcome: ExpectedReceiptImportRowResultOutcomeEnum,
   erp_po_number: z.string(),
   erp_po_line: z.string(),
+  erp_po_release: z.string(),
   lot_number: z.string().nullable(),
   lot_id: z.string().nullable(),
   detail: z.string(),
@@ -24369,6 +24402,7 @@ const LateDelivery = z.object({
   supplier_contact_email: z.string().nullable(),
   erp_po_number: z.string(),
   erp_po_line: z.string(),
+  erp_po_release: z.string(),
   promised_date: z.string(),
   original_promised_date: z.string().nullable(),
   chase_note: z.string().nullable(),
