@@ -137,7 +137,7 @@ class InFlightTests(TenantContextMixin, VectorTestCase):
                                  start_time=now, end_time=now)
         everyone = in_flight(self.tenant, user=self.me, everyone=True).items
         self.assertEqual({i.holder_name: i.holder_off_clock for i in everyone if i.kind == "part"},
-                         {"me": False, "other": True})
+                         {"me@f.test": False, "o@f.test": True})  # no names set: the username, which is the email
         off = in_flight(self.tenant, user=self.me, everyone=True, off_clock=True).items
         self.assertEqual([i.holder_id for i in off], [self.other.id])
 

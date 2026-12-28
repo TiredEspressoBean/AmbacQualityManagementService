@@ -316,7 +316,8 @@ class LifeTrackingViewSet(TenantScopedMixin, ListMetadataMixin, viewsets.ModelVi
                 return Response({'detail': 'Invalid content_type'}, status=status.HTTP_400_BAD_REQUEST)
         else:
             # An id is a whole number; anything else is a 400, not the query's 500.
-            if not str(content_type_param).isdigit():
+            from Tracker.utils.ids import whole_number
+            if whole_number(content_type_param) is None:
                 return Response({'detail': 'Invalid content_type'}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 ct = ContentType.objects.get(pk=content_type_param)

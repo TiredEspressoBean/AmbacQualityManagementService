@@ -13087,9 +13087,6 @@ export type User = {
   id: number;
   /**
    * Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.
-   *
-   * @maxLength 150
-   * @pattern ^[\w.@+-]+$
    */
   username: string;
   first_name?:
@@ -16715,14 +16712,6 @@ export type PatchedTrainingRequirementRequest = Partial<{
 }>;
 export type PatchedUserRequest = Partial<{
   /**
-   * Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.
-   *
-   * @minLength 1
-   * @maxLength 150
-   * @pattern ^[\w.@+-]+$
-   */
-  username: string;
-  /**
    * @maxLength 150
    */
   first_name: string | null;
@@ -19323,9 +19312,6 @@ export type TenantAwareUserDetails = {
   pk: number;
   /**
    * Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.
-   *
-   * @maxLength 150
-   * @pattern ^[\w.@+-]+$
    */
   username: string;
   email: string;
@@ -19851,9 +19837,6 @@ export type UserDetail = {
   id: number;
   /**
    * Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.
-   *
-   * @maxLength 150
-   * @pattern ^[\w.@+-]+$
    */
   username: string;
   first_name?:
@@ -19885,55 +19868,37 @@ export type UserDetail = {
   user_type: string;
   user_type_display: string;
 };
-export type UserRequest = {
+export type UserRequest = Partial<{
   /**
-   * Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.
-   *
-   * @minLength 1
    * @maxLength 150
-   * @pattern ^[\w.@+-]+$
    */
-  username: string;
-  first_name?:
-    | /**
-     * @maxLength 150
-     */
-    (string | null)
-    | undefined;
-  last_name?:
-    | /**
-     * @maxLength 150
-     */
-    (string | null)
-    | undefined;
-  email?: /**
+  first_name: string | null;
+  /**
+   * @maxLength 150
+   */
+  last_name: string | null;
+  /**
    * @maxLength 254
    */
-  string | undefined;
-  parent_company_id?: (string | null) | undefined;
-  contact_role?:
-    | /**
+  email: string;
+  parent_company_id: string | null;
+  /**
      * For an outside contact: what to come to them about.
     
     * `QUALITY` - Quality
     * `EXPEDITING` - Deliveries / expediting
     * `GENERAL` - General
      */
-    (ContactRoleEnum | BlankEnum)
-    | undefined;
-  job_role?:
-    | /**
-     * Primary job role / position - drives the required-competency profile.
-     */
-    (string | null)
-    | undefined;
-  default_shift?:
-    | /**
-     * The shift this operator is rostered to. Layer-2 dispatch only assigns work during this shift's windows; an operator with no shift is not dispatchable.
-     */
-    (string | null)
-    | undefined;
-};
+  contact_role: ContactRoleEnum | BlankEnum;
+  /**
+   * Primary job role / position - drives the required-competency profile.
+   */
+  job_role: string | null;
+  /**
+   * The shift this operator is rostered to. Layer-2 dispatch only assigns work during this shift's windows; an operator with no shift is not dispatchable.
+   */
+  default_shift: string | null;
+}>;
 export type VolumeForecastCell = {
   forecast: number;
   firm: number;
@@ -22179,10 +22144,7 @@ const ShipRequestRequest = z
   .partial();
 const UserDetail = z.object({
   id: z.number().int(),
-  username: z
-    .string()
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
+  username: z.string(),
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
@@ -22193,24 +22155,16 @@ const UserDetail = z.object({
   user_type: z.string(),
   user_type_display: z.string(),
 });
-const UserDetailRequest = z.object({
-  username: z
-    .string()
-    .min(1)
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
-  first_name: z.string().max(150).nullish(),
-  last_name: z.string().max(150).nullish(),
-  email: z.string().max(254).email().optional(),
-  parent_company_id: z.string().uuid().optional(),
-});
+const UserDetailRequest = z
+  .object({
+    first_name: z.string().max(150).nullable(),
+    last_name: z.string().max(150).nullable(),
+    email: z.string().max(254).email(),
+    parent_company_id: z.string().uuid(),
+  })
+  .partial();
 const PatchedUserDetailRequest = z
   .object({
-    username: z
-      .string()
-      .min(1)
-      .max(150)
-      .regex(/^[\w.@+-]+$/),
     first_name: z.string().max(150).nullable(),
     last_name: z.string().max(150).nullable(),
     email: z.string().max(254).email(),
@@ -29681,10 +29635,7 @@ const TenantMembershipStatusEnum = z.enum(["ACTIVE", "SUSPENDED", "NONE"]);
 const InvitationStateEnum = z.enum(["pending", "expired"]);
 const User = z.object({
   id: z.number().int(),
-  username: z
-    .string()
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
+  username: z.string(),
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
   email: z.string().max(254).email().optional(),
@@ -29712,27 +29663,19 @@ const PaginatedUserList = z.object({
   previous: z.string().url().nullish(),
   results: z.array(User),
 });
-const UserRequest = z.object({
-  username: z
-    .string()
-    .min(1)
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
-  first_name: z.string().max(150).nullish(),
-  last_name: z.string().max(150).nullish(),
-  email: z.string().max(254).email().optional(),
-  parent_company_id: z.string().uuid().nullish(),
-  contact_role: z.union([ContactRoleEnum, BlankEnum]).optional(),
-  job_role: z.string().uuid().nullish(),
-  default_shift: z.string().uuid().nullish(),
-});
+const UserRequest = z
+  .object({
+    first_name: z.string().max(150).nullable(),
+    last_name: z.string().max(150).nullable(),
+    email: z.string().max(254).email(),
+    parent_company_id: z.string().uuid().nullable(),
+    contact_role: z.union([ContactRoleEnum, BlankEnum]),
+    job_role: z.string().uuid().nullable(),
+    default_shift: z.string().uuid().nullable(),
+  })
+  .partial();
 const PatchedUserRequest = z
   .object({
-    username: z
-      .string()
-      .min(1)
-      .max(150)
-      .regex(/^[\w.@+-]+$/),
     first_name: z.string().max(150).nullable(),
     last_name: z.string().max(150).nullable(),
     email: z.string().max(254).email(),
@@ -32016,10 +31959,7 @@ const AuthUserCompany = z.object({ id: z.string().uuid(), name: z.string() });
 const UserTypeEnum = z.enum(["INTERNAL", "PORTAL"]);
 const TenantAwareUserDetails = z.object({
   pk: z.number().int(),
-  username: z
-    .string()
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
+  username: z.string(),
   email: z.string().email(),
   first_name: z.string().max(150).nullish(),
   last_name: z.string().max(150).nullish(),
@@ -32034,22 +31974,14 @@ const TenantAwareUserDetails = z.object({
   parent_company: AuthUserCompany.nullable(),
   user_type: UserTypeEnum,
 });
-const TenantAwareUserDetailsRequest = z.object({
-  username: z
-    .string()
-    .min(1)
-    .max(150)
-    .regex(/^[\w.@+-]+$/),
-  first_name: z.string().max(150).nullish(),
-  last_name: z.string().max(150).nullish(),
-});
+const TenantAwareUserDetailsRequest = z
+  .object({
+    first_name: z.string().max(150).nullable(),
+    last_name: z.string().max(150).nullable(),
+  })
+  .partial();
 const PatchedTenantAwareUserDetailsRequest = z
   .object({
-    username: z
-      .string()
-      .min(1)
-      .max(150)
-      .regex(/^[\w.@+-]+$/),
     first_name: z.string().max(150).nullable(),
     last_name: z.string().max(150).nullable(),
   })

@@ -237,8 +237,10 @@ def _lapsing_in_horizon(tenant, horizon, route_step_ids: set) -> list[dict]:
         row['steps'].add(step_names.get(step_id, ''))
 
     lapses = data.get_operator_qualification_lapses(tenant, horizon)
-    names = {u.id: u.display_name for u in User.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in={uid for by in lapses.values() for uid in by})}
+    from Tracker.services.core.tenant_membership import tenant_user_q
+    # Members here, wherever homed (a guest operator's name was blank).
+    names = {u.id: u.display_name for u in User.objects.filter(  # tenant-safe: membership filter
+        tenant_user_q(tenant), id__in={uid for by in lapses.values() for uid in by})}
     for sid, by_op in lapses.items():
         if sid in route_step_ids:
             for uid, (lapse, training) in by_op.items():

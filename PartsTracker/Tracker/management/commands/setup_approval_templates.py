@@ -16,6 +16,10 @@ from django.db import transaction
 
 from Tracker.models import ApprovalTemplate, TenantGroup, Tenant
 from Tracker.services.defaults_service import APPROVAL_TEMPLATES
+from Tracker.services.core.user import preset_groups_named
+from Tracker.presets import GROUP_PRESETS
+
+GROUP_PRESET_NAMES = {k: p["name"] for k, p in GROUP_PRESETS.items()}
 
 
 class Command(BaseCommand):
@@ -93,7 +97,7 @@ class Command(BaseCommand):
         with ctx, transaction.atomic():
             # Ensure required groups exist (TenantGroups if tenant specified)
             if tenant:
-                existing_groups = {g.name: g for g in TenantGroup.objects.filter(tenant=tenant)}
+                existing_groups = {GROUP_PRESET_NAMES[g.preset_key]: g for g in preset_groups_named(tenant, GROUP_PRESET_NAMES.values())}
             else:
                 existing_groups = {}
 
@@ -135,7 +139,7 @@ class Command(BaseCommand):
 
                                 # Update groups (TenantGroups if tenant specified)
                                 if tenant and group_names:
-                                    groups = TenantGroup.objects.filter(tenant=tenant, name__in=group_names)
+                                    groups = preset_groups_named(tenant, group_names)  # built-ins by key
                                     existing.default_groups.set(groups)
 
                                 self.stdout.write(
@@ -156,7 +160,7 @@ class Command(BaseCommand):
 
                             # Set groups (TenantGroups if tenant specified)
                             if tenant and group_names:
-                                groups = TenantGroup.objects.filter(tenant=tenant, name__in=group_names)
+                                groups = preset_groups_named(tenant, group_names)  # built-ins by key
                                 template.default_groups.set(groups)
 
                             self.stdout.write(

@@ -218,17 +218,12 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         invitation_id = None
         if user_created or (not user.is_active) or (
                 user.last_login is None and not user.has_usable_password()):
-            # user-lookup-ok: keyed to the invitee; no link is returned, the email goes
-            # to their own address.
-            pending = UserInvitation.objects.filter(
-                user=user,
-                accepted_at__isnull=True,
-                expires_at__gt=timezone.now()
-            ).first()
-
             # The same link rule as every invitation (sign_in): an order invite reaches the
             # portal account it just made; any other account is its home organisation's.
-            from Tracker.services.core.sign_in import create_invitation, invitation_link_refusal
+            # A pending one is reused only if it would work when used.
+            from Tracker.services.core.sign_in import (
+                create_invitation, invitation_link_refusal, live_pending_invitation)
+            pending = live_pending_invitation(user)
             refusal = invitation_link_refusal(user, issuer=request.user, tenant=self.tenant)
             if pending and not refusal:
                 invitation_id = pending.id

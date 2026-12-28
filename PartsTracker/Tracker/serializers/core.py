@@ -1,4 +1,6 @@
 # serializers/core.py - Core infrastructure (Users, Companies, Auth, Approvals, Audit Logs, Shared Mixins)
+import uuid
+
 from auditlog.models import LogEntry
 from dj_rest_auth.forms import AllAuthPasswordResetForm
 from dj_rest_auth.serializers import LoginSerializer as BaseLoginSerializer
@@ -260,6 +262,8 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
         read_only_fields = BaseUserDetailsSerializer.Meta.read_only_fields + (
             'is_staff', 'is_superuser', 'is_active', 'groups', 'work_center_memberships',
             'default_shift', 'full_name', 'date_joined', 'parent_company', 'user_type',
+            # Always the account's email (User.save), never edited on its own.
+            'username',
         )
 
     def get_full_name(self, obj) -> str:
@@ -287,16 +291,6 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
                     tenant = None
             self.context['_working_tenant'] = tenant
         return self.context['_working_tenant']
-
-    def validate_username(self, value):
-        """One account per email: a username set to someone else's email squatted their
-        address (Forgot password searches email only, so it couldn't be reclaimed)."""
-        parent = getattr(super(), 'validate_username', None)
-        value = parent(value) if callable(parent) else value
-        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
-        if value != getattr(self.instance, 'username', None) and email_taken(value, exclude=self.instance):
-            raise serializers.ValidationError(EMAIL_TAKEN)
-        return value
 
     @extend_schema_field(AuthUserTenantGroupSerializer(many=True))
     def get_groups(self, obj):
@@ -344,18 +338,21 @@ class UserWriteRules:
 
     is_staff / is_superuser / is_active / user_permissions / groups are never written
     here (every User serializer lists them read-only): platform rights are the platform
-    admin's, and a tenant suspends a MEMBERSHIP, never the account. Email and username
-    belong to the account: changing another member's email and then using Forgot password
-    takes the account over, so only the person themselves or a superuser changes them.
+    admin's, and a tenant suspends a MEMBERSHIP, never the account. The email belongs to
+    the account: changing another member's email and then using Forgot password takes the
+    account over, so only the person themselves or a superuser changes it. The username
+    follows it (User.save) and is read-only everywhere.
     """
 
     def validate(self, attrs):
         request = self.context.get('request')
         instance = self.instance
-        # One account per email, on create and on an email or username change — a
-        # username set to someone else's email is the same clash (services/core/user).
+        # One account per email, on create and on an email change (services/core/user).
+        # The username isn't written here: it is always the email (User.save).
         from Tracker.services.core.user import EMAIL_TAKEN, company_refusal, email_taken
-        for field in ('email', 'username'):
+        if instance is None and not (attrs.get('email') or '').strip():
+            raise serializers.ValidationError({'email': "An email is required — it is how the person signs in."})
+        for field in ('email',):
             if field in attrs and (instance is None or attrs[field] != getattr(instance, field)) \
                     and email_taken(attrs[field], exclude=instance):
                 raise serializers.ValidationError({field: EMAIL_TAKEN})
@@ -368,7 +365,7 @@ class UserWriteRules:
         if request is not None and instance is not None and not request.user.is_superuser \
                 and instance.pk != request.user.pk:
             errors = {field: "Only the person themselves can change this."
-                      for field in ('email', 'username')
+                      for field in ('email',)
                       if field in attrs and attrs[field] != getattr(instance, field)}
             if errors:
                 raise serializers.ValidationError(errors)
@@ -477,7 +474,7 @@ class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['username', 'first_name', 'last_name', 'email', 'is_staff', 'parent_company', 'id']
-        read_only_fields = ['is_staff']
+        read_only_fields = ['is_staff', 'username']
 
 
 class UserDetailSerializer(UserWriteRules, serializers.ModelSerializer):
@@ -493,7 +490,7 @@ class UserDetailSerializer(UserWriteRules, serializers.ModelSerializer):
         fields = (
             'id', 'username', 'first_name', 'last_name', 'email', 'is_staff', 'is_active', 'date_joined',
             'parent_company', 'parent_company_id', 'user_type', 'user_type_display')
-        read_only_fields = ('date_joined', 'user_type', 'user_type_display', 'is_staff', 'is_active')
+        read_only_fields = ('date_joined', 'user_type', 'user_type_display', 'is_staff', 'is_active', 'username')
 
 
 class TenantMinimalSerializer(serializers.Serializer):
@@ -601,7 +598,7 @@ class UserSerializer(UserWriteRules, SecureModelMixin):
             'default_shift')
         read_only_fields = ('date_joined', 'last_login', 'full_name', 'tenant', 'user_type', 'user_type_display',
                             'tenant_membership_status', 'job_role_name', 'invitation_state', 'is_set_up',
-                            'is_staff', 'is_active')
+                            'is_staff', 'is_active', 'username')
         extra_kwargs = {'password': {'write_only': True}}
 
     @extend_schema_field(serializers.CharField())
@@ -998,13 +995,25 @@ class ApprovalTemplateSerializer(SecureModelMixin):
         request = self.context.get('request')
         tenant = getattr(request, 'tenant', None)
         cleaned = []
+        from Tracker.services.core.tenant_membership import active_member_q
         for i, stage in enumerate(value or [], start=1):
-            users = [int(u) for u in (stage.get('users') or [])]
+            if not isinstance(stage, dict):
+                raise serializers.ValidationError(f"Stage {i} isn't a list of approvers.")
+            try:
+                users = [int(u) for u in (stage.get('users') or [])]
+            except (TypeError, ValueError):
+                raise serializers.ValidationError(f"Stage {i} names a user by something other than their id.")
             groups = [str(g) for g in (stage.get('groups') or [])]
+            try:
+                [uuid.UUID(g) for g in groups]
+            except ValueError:
+                raise serializers.ValidationError(f"Stage {i} names a group by something other than its id.")
             if not users and not groups:
                 raise serializers.ValidationError(f"Stage {i} has no approvers.")
             if tenant is not None:
-                found_u = set(User.objects.filter(id__in=users, tenant=tenant).values_list('id', flat=True))
+                # Members here, wherever homed, not suspended (the one membership rule).
+                found_u = set(User.objects.filter(active_member_q(tenant), id__in=users)
+                              .values_list('id', flat=True))
                 found_g = {str(g) for g in TenantGroup.objects.filter(  # tenant-safe: filtered by tenant
                     id__in=groups, tenant=tenant).values_list('id', flat=True)}
                 if set(users) - found_u or set(groups) - found_g:

@@ -4362,11 +4362,6 @@ class Parts(SecureModel):
         """Get optimized queryset with common select_related/prefetch_related"""
         qs = cls.objects.select_related('part_type', 'step', 'order', 'work_order', 'sampling_rule',
                                         'sampling_ruleset').prefetch_related('error_reports')
-
-        # Filter to only show customer's orders if user is in 'customer' group (tenant-scoped)
-        if user and (user.has_tenant_group('customer') if hasattr(user, 'has_tenant_group') else False):
-            qs = qs.filter(order__customer=user)
-
         return qs
 
     def save(self, *args, **kwargs):

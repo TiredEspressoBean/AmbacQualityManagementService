@@ -1957,6 +1957,14 @@ class User(AbstractUser):
             # Avoid circular import by checking via FK
             if hasattr(self.parent_company, 'tenant_id') and self.parent_company.tenant_id != self.tenant_id:
                 raise ValueError("User's parent_company must belong to the same tenant")
+        # One person, one identifier: the username is always the account's email (filled
+        # here, never edited separately), so no account can carry another person's
+        # address as its name. An account with no email keeps the username it has.
+        if self.email and self.username != self.email:
+            self.username = self.email
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None and 'username' not in update_fields:
+                kwargs['update_fields'] = list(update_fields) + ['username']
         super().save(*args, **kwargs)
 
     def deactivate(self, reason=""):

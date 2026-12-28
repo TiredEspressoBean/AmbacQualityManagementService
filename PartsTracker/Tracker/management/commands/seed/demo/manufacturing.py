@@ -688,9 +688,7 @@ class DemoManufacturingSeeder(BaseSeeder):
         for step_data in DEMO_PROCESS['steps']:
             role_name = step_data.get('revisit_role_name')
             if role_name and role_name not in group_map:
-                group_map[role_name] = TenantGroup.objects.filter(
-                    tenant=self.tenant, name=role_name,
-                ).first()
+                group_map[role_name] = self.preset_group(role_name)
 
         # Create steps with ALL fields explicitly set from config
         steps = []
@@ -828,7 +826,7 @@ class DemoManufacturingSeeder(BaseSeeder):
                 step_type = 'TASK'
             role_name = step_data.get('revisit_role_name')
             if role_name and role_name not in groups:
-                groups[role_name] = TenantGroup.objects.filter(tenant=self.tenant, name=role_name).first()
+                groups[role_name] = self.preset_group(role_name)
             step, _ = Steps.objects.update_or_create(
                 tenant=self.tenant, part_type=part_type, external_id=step_key('build', name),
                 defaults={

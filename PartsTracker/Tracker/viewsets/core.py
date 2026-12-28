@@ -585,13 +585,10 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
                              "code": "already_set_up"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Check if user already has a pending invitation
-        existing_invitation = UserInvitation.objects.filter(  # tenant-safe: keyed to a user of this tenant
-            user=user_to_invite, accepted_at__isnull=True, expires_at__gt=timezone.now()).first()
         # Only a link that would work when used is handed back; a dead one (its issuer
         # gone, say) is replaced by the new one below.
-        from Tracker.services.core.sign_in import invitation_refusal
-        if existing_invitation and invitation_refusal(existing_invitation):
-            existing_invitation = None
+        from Tracker.services.core.sign_in import live_pending_invitation
+        existing_invitation = live_pending_invitation(user_to_invite)
 
         if existing_invitation:
             # Return the live link so an admin can copy it instead of hitting a
@@ -1344,7 +1341,10 @@ class UserInvitationViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         # them. This is an explicit user choice, not a silent default —
         # `opt_in_notifications=False` (unchecked) creates nothing, and the
         # user can always set up / change cadence from /profile.
-        if opt_in_notifications and user.tenant_id:
+        # The summary is of the person's own company's orders (forced_customer_id reads
+        # parent_company), so it's created only for someone who has one — without it
+        # every fire failed its params and sent nothing.
+        if opt_in_notifications and user.tenant_id and user.parent_company_id:
             from datetime import time
             from Tracker.models import NotificationSchedule
             from Tracker.utils.tenant_context import tenant_context
@@ -2167,7 +2167,8 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
         # the browse list below unless the record is one the reader can open.
         # A content type is a number; anything else is a 400, not a 500 from the query.
         raw_ct = self.request.query_params.get('content_type')
-        if raw_ct not in (None, '') and not str(raw_ct).isdigit():
+        from Tracker.utils.ids import whole_number
+        if raw_ct not in (None, '') and whole_number(raw_ct) is None:
             from rest_framework.exceptions import ValidationError
             raise ValidationError({'content_type': 'A content type id is a whole number.'})
 
@@ -2321,7 +2322,8 @@ class RecordEditViewSet(viewsets.ReadOnlyModelViewSet):
         if not (ct and oid):
             raise ValidationError("Corrections are read per record: pass content_type and object_id.")
         # A content type is its id; a name (`parts`) reached the lookup and 500ed.
-        if not str(ct).isdigit():
+        from Tracker.utils.ids import whole_number
+        if whole_number(ct) is None:
             raise ValidationError({"content_type": "A content type id (a number)."})
         try:
             import uuid

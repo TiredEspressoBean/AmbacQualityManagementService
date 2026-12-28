@@ -20,6 +20,7 @@ import logging
 from django.db import transaction
 
 from Tracker.models import TenantGroup
+from Tracker.services.core.user import preset_groups_named
 
 logger = logging.getLogger(__name__)
 
@@ -408,7 +409,7 @@ def seed_approval_templates(tenant=None, update_existing: bool = False) -> dict:
 
                         # Update M2M (TenantGroup requires tenant filtering)
                         if tenant and group_names:
-                            groups = TenantGroup.objects.filter(tenant=tenant, name__in=group_names)
+                            groups = preset_groups_named(tenant, group_names)  # built-ins by key
                             existing.default_groups.set(groups)
 
                         results['updated'] += 1
@@ -426,7 +427,7 @@ def seed_approval_templates(tenant=None, update_existing: bool = False) -> dict:
 
                     # Set M2M (TenantGroup requires tenant filtering)
                     if tenant and group_names:
-                        groups = TenantGroup.objects.filter(tenant=tenant, name__in=group_names)
+                        groups = preset_groups_named(tenant, group_names)  # built-ins by key
                         template.default_groups.set(groups)
 
                     results['created'] += 1

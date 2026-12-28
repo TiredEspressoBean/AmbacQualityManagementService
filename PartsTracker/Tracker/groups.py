@@ -136,9 +136,10 @@ class GroupSeeder:
     SKIP_FOR_TENANT_SEEDING = {'system_admin'}
 
     @classmethod
-    def seed_for_tenant(cls, tenant):
+    def seed_for_tenant(cls, tenant, *, restore=False):
         """
-        Create default groups for a new tenant with permissions.
+        Create default groups for a new tenant with permissions. `restore`: recreate
+        every missing preset, ignoring which were seeded before (the demo only).
 
         Called automatically via signal when a Tenant is created.
         Returns list of created TenantGroup instances.
@@ -161,12 +162,18 @@ class GroupSeeder:
         # full permissions. A preset added to GROUP_PRESETS later still reaches existing
         # tenants. A tenant seeded before the marker existed counts every preset as
         # seeded once, so nothing it removed comes back.
-        settings_ = dict(tenant.settings or {})
+        settings_ = dict(tenant.settings or {}) if isinstance(tenant.settings, dict) else {}
         have = set(TenantGroup.objects.filter(tenant=tenant).exclude(preset_key='')  # tenant-safe: explicit tenant filter
                    .values_list('preset_key', flat=True))
-        if 'seeded_presets' in settings_:
-            seeded = set(settings_['seeded_presets'])
+        marker = settings_.get('seeded_presets')
+        if restore:
+            # Every missing preset comes back (the demo's Regenerate).
+            seeded = set()
+        elif isinstance(marker, list) and all(isinstance(k, str) for k in marker):
+            seeded = set(marker)
         elif have:
+            # No readable marker (never written, or not a list of keys): a tenant with
+            # built-in groups counts every preset as seeded, so nothing removed returns.
             seeded = set(GROUP_PRESETS)
         else:
             seeded = set()
@@ -204,7 +211,7 @@ class GroupSeeder:
 
                     created.append(group)
 
-        if sorted(seeded) != sorted(settings_.get('seeded_presets', [])):
+        if not isinstance(marker, list) or sorted(seeded) != sorted(map(str, marker)):
             settings_['seeded_presets'] = sorted(seeded)
             type(tenant).objects.filter(pk=tenant.pk).update(settings=settings_)  # tenant-safe: this tenant's own row
             tenant.settings = settings_
@@ -219,9 +226,20 @@ class GroupSeeder:
         """
         from Tracker.models import Tenant
 
-        results = {'tenants': 0, 'groups_created': 0}
+        # One tenant's failure is logged and skipped: this runs before the web service
+        # starts, so a raise here kept every tenant offline.
+        import logging
+        from django.db import transaction
+        results = {'tenants': 0, 'groups_created': 0, 'failed': 0}
         for tenant in Tenant.objects.all():
-            created = cls.seed_for_tenant(tenant)
+            try:
+                with transaction.atomic():
+                    created = cls.seed_for_tenant(tenant)
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "group seeding failed for tenant %s; skipped", tenant.pk)
+                results['failed'] += 1
+                continue
             results['tenants'] += 1
             results['groups_created'] += len(created)
 

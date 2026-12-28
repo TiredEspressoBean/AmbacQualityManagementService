@@ -190,9 +190,12 @@ class DocumentSeeder(BaseSeeder):
             self.log("  No DOCUMENT_RELEASE approval template found")
             return
 
+        # The QA Manager built-in by its preset key (the name was misspelt 'QA_Manager'
+        # here, so the lookup never matched).
+        qa_group_for_role = self.preset_group('QA Manager')
         qa_managers = [
             u for u in users.get('qa_staff', [])
-            if u.user_roles.filter(group__name='QA_Manager', group__tenant=self.tenant).exists()
+            if qa_group_for_role is not None and u.user_roles.filter(group=qa_group_for_role).exists()
         ]
         if not qa_managers:
             qa_managers = users.get('managers', users['employees'][:2])
@@ -227,7 +230,7 @@ class DocumentSeeder(BaseSeeder):
             )
 
             # Add approvers from QA group (TenantGroup)
-            qa_group = TenantGroup.objects.filter(name='QA_Manager', tenant=self.tenant).first()
+            qa_group = self.preset_group('QA Manager')
             if qa_group:
                 approval_request.approver_groups.add(qa_group)
             for approver in qa_managers[:2]:

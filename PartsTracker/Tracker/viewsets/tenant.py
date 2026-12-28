@@ -320,10 +320,10 @@ class TenantSettingsView(APIView):
             tenant.name = request.data['name']
 
         if 'settings' in request.data:
-            if not isinstance(request.data['settings'], dict):
-                raise ValidationError({'settings': 'Must be an object of settings.'})
-            # Merge settings (don't replace entirely)
-            tenant.settings.update(request.data['settings'])
+            # Merge (don't replace entirely) the admin-editable keys only; system and
+            # platform keys stay as they are (services/core/tenant_settings).
+            from Tracker.services.core.tenant_settings import editable_settings
+            tenant.settings.update(editable_settings(request.data['settings']))
 
         # Update organization fields. The columns are blank-not-null; the client sends
         # null for a cleared field (its generated body schema can't express "" for an
@@ -638,8 +638,8 @@ class TenantCreateSerializer(serializers.ModelSerializer):
         )
 
         # Grant Tenant Admin role
-        from Tracker.services.core.user import add_user_to_tenant_group
-        add_user_to_tenant_group(user, 'Tenant Admin', tenant=tenant)
+        from Tracker.services.core.user import add_user_to_tenant_group, preset_group
+        add_user_to_tenant_group(user, preset_group(tenant, 'tenant_admin'), tenant=tenant)
 
         return tenant
 
@@ -913,8 +913,8 @@ class SignupSerializer(serializers.Serializer):
         )
 
         # Grant Tenant Admin role
-        from Tracker.services.core.user import add_user_to_tenant_group
-        add_user_to_tenant_group(user, 'Tenant Admin', tenant=tenant)
+        from Tracker.services.core.user import add_user_to_tenant_group, preset_group
+        add_user_to_tenant_group(user, preset_group(tenant, 'tenant_admin'), tenant=tenant)
 
         return {
             'tenant': tenant,

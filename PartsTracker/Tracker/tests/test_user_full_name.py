@@ -49,7 +49,7 @@ class UserGetFullNameTests(TenantContextMixin, VectorTestCase):
     def test_the_or_username_idiom_now_reaches_its_fallback(self):
         """This is what ~50 call sites actually do."""
         u = self._user("fallback-me")
-        self.assertEqual(u.get_full_name() or u.username, 'fallback-me')
+        self.assertEqual(u.get_full_name() or u.username, 'fallback-me@test.test')  # username = email
 
     def test_report_adapter_idiom_now_reaches_its_fallback(self):
         """The report adapters do `full.strip() or email or username`."""
@@ -72,7 +72,7 @@ class UserGetFullNameTests(TenantContextMixin, VectorTestCase):
 
     def test_display_name_falls_back_to_username(self):
         u = self._user("dn-user")
-        self.assertEqual(u.display_name, 'dn-user')
+        self.assertEqual(u.display_name, 'dn-user@test.test')  # username = email
 
     def test_display_name_uses_full_name_when_set(self):
         u = self._user("dn-named", first_name="Dana", last_name="Reyes")

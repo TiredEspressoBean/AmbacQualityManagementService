@@ -103,10 +103,7 @@ class BaseSeeder:
             'Customer',
         ]
 
-        missing_groups = []
-        for group_name in required_groups:
-            if not TenantGroup.objects.filter(name=group_name, tenant=self.tenant).exists():
-                missing_groups.append(group_name)
+        missing_groups = [name for name in required_groups if self.preset_group(name) is None]
 
         if missing_groups:
             self.log(
@@ -119,17 +116,27 @@ class BaseSeeder:
             self.log(f"  Verified {len(required_groups)} TenantGroups exist")
             return True
 
+    def preset_group(self, preset_name):
+        """The tenant's built-in group for the preset called `preset_name` (presets.py),
+        found by its preset_key — a renamed built-in is still it, and a custom group given
+        the name isn't. None if the tenant has none."""
+        from Tracker.presets import GROUP_PRESETS
+        key = next((k for k, p in GROUP_PRESETS.items() if p['name'] == preset_name), None)
+        if key is None:
+            return None
+        return TenantGroup.objects.filter(tenant=self.tenant, preset_key=key).first()
+
     def assign_user_to_group(self, user, group_name, granted_by=None):
-        """Assign user to a TenantGroup by name within the seeder's tenant."""
-        try:
-            add_user_to_tenant_group(
-                user, group_name, tenant=self.tenant, granted_by=granted_by
-            )
-        except TenantGroup.DoesNotExist:
+        """Assign user to the seeder tenant's built-in group named `group_name` in the
+        presets (preset_group)."""
+        group = self.preset_group(group_name)
+        if group is None:
             self.log(
                 f"  Warning: TenantGroup '{group_name}' not found in tenant",
                 warning=True,
             )
+            return
+        add_user_to_tenant_group(user, group, tenant=self.tenant, granted_by=granted_by)
 
     # =========================================================================
     # User Activity Weighting (80/20 Rule)

@@ -108,8 +108,10 @@ def _holder_notes(tenant, required: dict, op_ids: set) -> list[str]:
                 reason = None   # holds it; the account or roster decides
             # First disqualifying reason across the required types wins.
             why[uid] = why.get(uid) or reason
-    users = {u.id: u for u in User.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in=why)}
+    from Tracker.services.core.tenant_membership import tenant_user_q
+    # Members here, wherever homed (a guest operator was left out of the notes).
+    users = {u.id: u for u in User.objects.filter(  # tenant-safe: membership filter
+        tenant_user_q(tenant), id__in=why)}
     notes = []
     for uid, reason in why.items():
         u = users.get(uid)

@@ -44,6 +44,7 @@ from Tracker.tasks import queue_dispatch, queue_solve
 from Tracker.services.scheduling.run_status import (
     current_run, mark_finished, mark_started,
 )
+from Tracker.services.core.tenant_membership import active_member_q
 from .base import TenantScopedMixin
 from Tracker.serializers.csv_import import create_import_serializer_for_model
 from .core import ListMetadataMixin
@@ -1335,7 +1336,7 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         op_id = body.validated_data['operator_id']
         operator = None
         if op_id is not None:
-            operator = User.objects.filter(pk=op_id, tenant=self.tenant).first()
+            operator = User.objects.filter(active_member_q(self.tenant), pk=op_id).first()  # a member here, wherever homed
             if operator is None:
                 return Response({'detail': 'Unknown operator.'}, status=status.HTTP_400_BAD_REQUEST)
             why = _not_on_crew(operator, self.tenant)
@@ -1378,7 +1379,7 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         op_id = body.validated_data['operator_id']
         operator = None
         if op_id is not None:
-            operator = User.objects.filter(pk=op_id, tenant=self.tenant).first()
+            operator = User.objects.filter(active_member_q(self.tenant), pk=op_id).first()  # a member here, wherever homed
             if operator is None:
                 return Response({'detail': 'Unknown operator.'}, status=status.HTTP_400_BAD_REQUEST)
             why = _not_on_crew(operator, self.tenant)

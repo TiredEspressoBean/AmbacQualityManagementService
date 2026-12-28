@@ -438,9 +438,9 @@ class Command(BaseCommand):
 
         # Separate managers and QA staff
         for user in users['employees']:
-            if user.user_roles.filter(group__name__in=['Production Manager', 'Tenant Admin']).exists():
+            if user.user_roles.filter(group__preset_key__in=['production_manager', 'tenant_admin']).exists():
                 users['managers'].append(user)
-            if user.user_roles.filter(group__name__in=['QA Manager', 'QA Inspector']).exists():
+            if user.user_roles.filter(group__preset_key__in=['qa_manager', 'qa_inspector']).exists():
                 users['qa_staff'].append(user)
 
         return users

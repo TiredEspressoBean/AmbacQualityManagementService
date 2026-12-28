@@ -87,6 +87,24 @@ def clear_user_permission_cache(user, tenant=None) -> None:
         cache.delete(f'user_{user.id}_tenant_{tenant.id}_perms')
 
 
+def preset_group(tenant, key):
+    """`tenant`'s built-in group for preset `key` (presets.GROUP_PRESETS), by its
+    preset_key — never by name, which an admin may change or give to another group.
+    TenantGroup.DoesNotExist when the tenant has none (deleted)."""
+    from Tracker.models import TenantGroup
+    return TenantGroup.objects.get(tenant=tenant, preset_key=key)  # tenant-safe: explicit tenant filter
+
+
+def preset_groups_named(tenant, preset_names):
+    """`tenant`'s built-in groups for the presets CALLED `preset_names` in presets.py
+    (what starter data names), found by preset_key: a renamed built-in still counts, a
+    custom group given the name doesn't. A queryset."""
+    from Tracker.models import TenantGroup
+    from Tracker.presets import GROUP_PRESETS
+    keys = [k for k, p in GROUP_PRESETS.items() if p['name'] in set(preset_names)]
+    return TenantGroup.objects.filter(tenant=tenant, preset_key__in=keys)  # tenant-safe: explicit tenant filter
+
+
 def add_user_to_tenant_group(user, group_or_name, tenant=None, granted_by=None):
     """Add *user* to a TenantGroup within *tenant*.
 

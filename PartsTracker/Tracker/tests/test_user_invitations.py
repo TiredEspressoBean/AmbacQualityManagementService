@@ -120,6 +120,13 @@ class UserInvitationTestCase(VectorTestCase):
 
     def test_invitation_acceptance(self):
         """Test accepting an invitation and creating user account"""
+        # The weekly summary is of the person's own company's orders, so the invitee
+        # has one (without it the opt-in creates nothing).
+        from Tracker.models import Companies
+        from Tracker.utils.tenant_context import tenant_context
+        with tenant_context(self.tenant.id):
+            self.invited_user.parent_company = Companies.objects.create(tenant=self.tenant, name="Invitee Co")
+        self.invited_user.save(update_fields=["parent_company"])
         # Create a valid invitation
         invitation = UserInvitation.objects.create(
             user=self.invited_user,

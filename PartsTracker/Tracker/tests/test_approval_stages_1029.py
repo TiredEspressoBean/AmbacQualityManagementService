@@ -44,7 +44,7 @@ class SequentialStagesTests(TenantTestCase):
         with self.assertRaisesRegex(ValidationError, "Not your turn"):
             submit_approval_response(self.req, self.qa1, "REJECTED", comments="no")
         self._approve(self.eng)
-        self.assertEqual(sorted(u.username for u in self.req.get_pending_approvers()), ["qa1", "qa2"])
+        self.assertEqual(sorted(u.username for u in self.req.get_pending_approvers()), ["qa1@a.test", "qa2@a.test"])  # username = email
         self._approve(self.qa2)      # any one member satisfies the group stage
         self.assertEqual(self.req.get_pending_approvers(), [self.mgr])
         with self.assertRaises(ValidationError):

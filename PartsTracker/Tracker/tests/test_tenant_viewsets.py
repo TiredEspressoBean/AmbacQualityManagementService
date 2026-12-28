@@ -1237,7 +1237,7 @@ class SaaSModeTestCase(TenantTestCase):
         """
         # Use login instead of force_authenticate for session-based auth
         # This ensures request.user is set when middleware runs
-        self.client.login(username='user_a', password='testpass123')
+        self.client.login(username='user_a@tenant-a.com', password='testpass123')  # the username is the email
 
         response = self.client.get(
             '/api/tenant/current/',

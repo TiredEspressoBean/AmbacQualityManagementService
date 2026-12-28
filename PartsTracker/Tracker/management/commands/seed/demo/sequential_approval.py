@@ -56,7 +56,7 @@ class DemoSequentialApprovalSeeder(BaseSeeder):
         jordan = by_email.get('jordan.eng@demo.ambac.com')
         jennifer = by_email.get('jennifer.mgr@demo.ambac.com')
         lisa = by_email.get('lisa.docs@demo.ambac.com')
-        qa_group = TenantGroup.objects.filter(tenant=self.tenant, name=QA_GROUP).first()
+        qa_group = self.preset_group(QA_GROUP)
         if not all((jordan, jennifer, lisa, qa_group)):
             self.log("  Warning: a user or the QA Manager group is missing; skipping.",
                      warning=True)

@@ -336,6 +336,10 @@ class Command(BaseCommand):
         tenant = base.create_or_get_tenant(slug=self.TENANT_SLUG, name=self.TENANT_NAME)
 
         with tenant_context(tenant.id):
+            # The demo gets its built-in groups back: a deleted Tenant Admin left the
+            # reseeded admin persona with no role, so nobody could regenerate again.
+            from Tracker.groups import GroupSeeder
+            GroupSeeder.seed_for_tenant(tenant, restore=True)
             scenario = DemoScenario(self.stdout, self.style, tenant=tenant, scale=self.scale)
             scenario.verbose = self.verbose
             scenario.seed()

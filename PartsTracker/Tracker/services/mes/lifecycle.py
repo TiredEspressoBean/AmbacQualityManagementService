@@ -326,7 +326,7 @@ def check_revisit_rule(part, step, operator, *, visit_number, authorizer=None,
         if role is None:
             refusal = (f"This is visit {visit_number} to {step.name}, and its repeat-visit "
                        "rule names a role that no longer exists.")
-        elif not operator.has_group(role.name, tenant=part.tenant):
+        elif not operator.user_roles.filter(group=role).exists():  # the group itself, not its name
             refusal = (f"This is visit {visit_number} to {step.name}, and a repeat visit "
                        f"needs the {role.name} role.")
     if refusal is None:

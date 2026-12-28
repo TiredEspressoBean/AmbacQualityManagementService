@@ -207,54 +207,140 @@ class SecurityLintTests(SimpleTestCase):
             "A task's stand-in request without user._current_tenant = tenant — "
             "has_tenant_perm then judges the user's home tenant:\n  " + "\n  ".join(found)))
 
+    # Where L1 and L2 look: every module that runs in the product, the seeders and
+    # integrations included.
+    _SCAN = ('services', 'viewsets', 'serializers', 'models', 'filters.py', 'adapters.py',
+             'ai_viewsets.py', 'api_views.py', 'groups.py', 'tasks.py', 'signals.py',
+             'management', '../integrations')
+
+    def _scan(self, check, allowed):
+        """Run `check(tree)` -> [(lineno, what)] over every scanned module (tests and
+        migrations aside); a finding is allowed when `allowed` has a (path suffix, text
+        on that line) key for it."""
+        found = []
+        for sub in self._SCAN:
+            if not os.path.exists(os.path.join(ROOT, sub)):
+                continue
+            for rel, src in _files(sub):
+                if '/tests/' in f'/{rel}' or '/migrations/' in f'/{rel}':
+                    continue
+                lines = src.splitlines()
+                for lineno, what in check(ast.parse(src)):
+                    line = lines[lineno - 1]
+                    if any((rel.endswith(path) or (path.endswith('/') and rel.startswith(path)))
+                           and text in line for path, text in allowed):
+                        continue
+                    found.append(f"{rel}:{lineno}: {what}: {line.strip()}")
+        return found
+
     # (L1) No group found by its NAME: groups are renamable and deletable (user ruling
     # 12/28), so a role is reached by its preset key, a permission, or the account type.
-    # Each allowed site says why a name is right there.
+    # Read off the syntax tree, so a variable, name__in, a multi-line call or a helper
+    # given a name is caught as well as a literal. Each allowed site says why a name is
+    # right there.
     _GROUP_NAME_OK = {
-        'models/core.py': "User.has_group / has_any_group: name accessors; callers are the literal rule's",
-        'services/core/tenant_membership.py': "active_role_members: approval-template role names, kept in step by rename_group",
-        'services/mes/shift_notes.py': "audience names chosen in the editor, resolved when the note is published",
-        'services/defaults_service.py': "comment",
+        ('models/core.py', 'UserRole.objects.filter('): "User.has_group / has_any_group: the name accessors themselves",
+        ('models/core.py', 'self.has_group('): "is_internal_staff / is_customer accessors: callers are the literal rule's",
+        ('services/core/tenant_membership.py', 'return (active_staff(tenant_id)'):
+            "active_role_members: approval-template role names, kept in step by rename_group",
+        ('services/core/approval_stages.py', 'auto_assign_by_role'):
+            "an approval template's role name, kept in step by rename_group",
+        ('services/mes/shift_notes.py', 'UserRole.objects.filter('):
+            "audience names chosen in the editor, resolved when the note is published",
+        ('services/core/user.py', 'name=group_or_name'): "add_user_to_tenant_group's name form; its callers are linted",
+        ('services/core/user.py', 'TenantGroup.objects.get_or_create('):
+            "grant_group_to_user: a custom group by the name its caller gives",
+        ('services/core/user_reconcile.py', 'name__iexact=name'):
+            "the users sheet's Roles column: the group names the admin typed",
+        ('viewsets/tenant.py', 'taken = TenantGroup.objects.filter('): "a new group's name must be unused",
+        ('groups.py', "name=preset['name']"): "a custom group holding a preset's name keeps it",
+        ('management/commands/create_user.py', 'name=group_name'): "the --group name the operator typed",
+        ('management/commands/seed/demo/users.py', 'in roles:'):
+            "a persona's role list in the seed data (preset names); the group is found by key",
     }
-    _GROUP_NAME = re.compile(
-        r"group__name(__in|__iexact)?\s*=|TenantGroup\.objects\.(get|filter|get_or_create)\([^)]*\bname(__iexact)?\s*=\s*['\"]"
-        r"|==\s*['\"](Customer|Customers|Tenant Admin)['\"]|<=\s*\{['\"](Customer|Tenant Admin)"
+    _GROUP_KW = re.compile(r'^(\w+__)?group__name(__\w+)?$')
+    _NAME_KW = re.compile(r'^name(__\w+)?$')
+    _NAME_HELPERS = {'has_group', 'has_any_group', 'is_customer', 'has_tenant_group'}
+    _QS = {'filter', 'get', 'exclude', 'get_or_create', 'update_or_create'}
+    _GROUP_NAME_TEXT = re.compile(
+        r"==\s*['\"](Customer|Customers|Tenant Admin)['\"]|<=\s*\{['\"](Customer|Tenant Admin)"
         r"|['\"](Customer|Customers|Tenant Admin)['\"]\s+(not\s+)?in\s"
         r"|\b\w+\.name\s*:\s*\w+\s+for\s+\w+\s+in\s+TenantGroup\b")  # a lookup keyed on the name
 
+    def _group_by_name(self, tree):
+        out = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            attr = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, 'id', '')
+            kws = [k.arg for k in node.keywords if k.arg]
+            if any(self._GROUP_KW.match(k) for k in kws):
+                out.append((node.lineno, 'group__name'))
+            elif 'TenantGroup' in _names(fn) and attr in self._QS and any(self._NAME_KW.match(k) for k in kws):
+                out.append((node.lineno, 'TenantGroup by name'))
+            elif attr == 'add_user_to_tenant_group' and len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+                out.append((node.lineno, 'group given by name'))
+            elif attr in self._NAME_HELPERS:
+                out.append((node.lineno, attr))
+        return out
+
     def test_l1_no_group_found_by_name(self):
-        found = []
-        for sub in ('services', 'viewsets', 'serializers', 'models', 'filters.py', 'adapters.py',
-                    'ai_viewsets.py', 'groups.py', 'management/commands/create_temp_admin.py',
-                    'management/commands/setup_tenant.py'):
+        found = self._scan(self._group_by_name, self._GROUP_NAME_OK)
+        for sub in self._SCAN:
+            if not os.path.exists(os.path.join(ROOT, sub)):
+                continue
             for rel, src in _files(sub):
-                if any(rel.endswith(k) for k in self._GROUP_NAME_OK):
+                if '/tests/' in f'/{rel}' or '/migrations/' in f'/{rel}':
                     continue
                 for i, line in enumerate(src.splitlines(), 1):
-                    if self._GROUP_NAME.search(line.split('#', 1)[0]):
+                    if self._GROUP_NAME_TEXT.search(line.split('#', 1)[0]) and not any(
+                            rel.endswith(path) and text in line for path, text in self._GROUP_NAME_OK):
                         found.append(f"{rel}:{i}: {line.strip()}")
         self.assertFalse(found, (
             "A group found by its name — use its preset_key, a permission, or user_type "
             "(groups are renamable):\n  " + "\n  ".join(found)))
 
     # (L2) No home-tenant roster: a tenant's people are its MEMBERS (tenant_user_q /
-    # active_member_q), wherever homed. Allowed where the home organisation is the rule.
+    # active_member_q), wherever homed. Any User query (User / UserModel /
+    # get_user_model()) keyed on tenant, tenant_id or tenant__…, in any argument position.
+    # Allowed where the home organisation is the rule.
     _HOME_ROSTER_OK = {
-        'services/core/user_reconcile.py': "uninvited list: an invitation is the person's home organisation's",
-        'services/core/demo_regenerate.py': "the homed set: a session with no chosen tenant lands at home",
-        'services/core/audit_visibility.py': "entries written before the tenant stamp fall back to the actor's home",
+        ('services/core/user_reconcile.py', 'User.objects.filter(tenant=tenant'):
+            "uninvited list: an invitation is the person's home organisation's",
+        ('services/core/demo_regenerate.py', 'homed = '): "the homed set: a session with no chosen tenant lands at home",
+        ('services/core/tenant_membership.py', 'exclude(tenant__isnull=True)'):
+            "backfill_memberships: a membership row for each account's home tenant",
+        ('management/commands/seed/', ''): "seeders read the accounts they created, homed in the seeded tenant",
+        ('management/commands/seed_demo.py', ''): "the seed summary counts the accounts it created",
+        ('management/commands/seed_demo_training.py', ''): "the training seed's own homed accounts",
+        ('management/commands/seed_dev.py', ''): "the dev seed's own homed accounts",
+        ('management/commands/populate_test_data.py', ''): "the test-data command's own homed accounts",
     }
-    _HOME_ROSTER = re.compile(r"User\.objects\.filter\(\s*tenant\s*=|actor__tenant")
+    _TENANT_KW = re.compile(r'^tenant(_id|__\w+)?$')
+
+    def _home_roster(self, tree):
+        out = []
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in self._QS):
+                continue
+            recv = node.func.value
+            if not (isinstance(recv, ast.Attribute) and recv.attr in ('objects', 'unscoped', '_default_manager')):
+                continue
+            base = recv.value
+            is_user = (isinstance(base, ast.Name) and base.id in ('User', 'UserModel')) or \
+                (isinstance(base, ast.Call) and getattr(base.func, 'id', '') == 'get_user_model')
+            if is_user and any(k.arg and self._TENANT_KW.match(k.arg) for k in node.keywords):
+                out.append((node.lineno, 'User by tenant'))
+        return out
 
     def test_l2_no_home_tenant_roster(self):
-        found = []
-        for sub in ('services', 'viewsets', 'serializers', 'filters.py', 'ai_viewsets.py'):
-            for rel, src in _files(sub):
-                if any(rel.endswith(k) for k in self._HOME_ROSTER_OK):
-                    continue
-                for i, line in enumerate(src.splitlines(), 1):
-                    if self._HOME_ROSTER.search(line.split('#', 1)[0]):
-                        found.append(f"{rel}:{i}: {line.strip()}")
+        found = self._scan(self._home_roster, self._HOME_ROSTER_OK)
+        found += [f for f in self._scan(
+            lambda tree: [(n.lineno, 'actor__tenant') for n in ast.walk(tree) if isinstance(n, ast.Call)
+                          and any(k.arg and k.arg.startswith('actor__tenant') for k in n.keywords)],
+            {('services/core/audit_visibility.py', ''): "entries before the tenant stamp fall back to the actor's home"})]
         self.assertFalse(found, (
             "A roster by home tenant — a tenant's people are its members (tenant_user_q / "
             "active_member_q):\n  " + "\n  ".join(found)))

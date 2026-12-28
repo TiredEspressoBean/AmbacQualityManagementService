@@ -60,7 +60,8 @@ def _subtract_intervals(base: list[tuple], holes: list[tuple]) -> list[tuple]:
 def _parse_days(raw: str) -> set:
     if not raw:
         return set()
-    return {int(x) for x in raw.split(',') if x.strip().isdigit()}
+    from Tracker.utils.ids import whole_number
+    return {n for n in (whole_number(x) for x in raw.split(',')) if n is not None}
 
 
 def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tuple]:

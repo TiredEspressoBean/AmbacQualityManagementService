@@ -46,7 +46,6 @@ import { isFieldRequired } from "@/lib/zod-config";
 
 // Use generated schema - error messages handled by global error map
 const formSchema = schemas.UserRequest.pick({
-    username: true,
     first_name: true,
     last_name: true,
     email: true,
@@ -59,7 +58,6 @@ type FormValues = z.infer<typeof formSchema>;
 
 // Pre-compute required fields for labels
 const required = {
-    username: isFieldRequired(formSchema.shape.username),
     first_name: isFieldRequired(formSchema.shape.first_name),
     last_name: isFieldRequired(formSchema.shape.last_name),
     email: isFieldRequired(formSchema.shape.email),
@@ -88,7 +86,6 @@ export default function UserFormPage() {
     const form = useForm<FormValues>({
         resolver: zodResolver(formSchema),
         defaultValues: {
-            username: "",
             first_name: "",
             last_name: "",
             email: "",
@@ -102,7 +99,6 @@ export default function UserFormPage() {
     useEffect(() => {
         if (mode === "edit" && user) {
             form.reset({
-                username: user.username ?? "",
                 first_name: user.first_name ?? "",
                 last_name: user.last_name ?? "",
                 email: user.email ?? "",
@@ -178,7 +174,6 @@ export default function UserFormPage() {
     function onSubmit(values: FormValues) {
         // Clean up the data before sending
         const submitData: Record<string, unknown> = {
-            username: values.username,
             first_name: values.first_name || undefined,
             last_name: values.last_name || undefined,
             email: values.email || undefined,
@@ -280,25 +275,6 @@ export default function UserFormPage() {
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                    <FormField
-                        control={form.control}
-                        name="username"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel required={required.username}>Username</FormLabel>
-                                <FormControl>
-                                    <Input
-                                        placeholder="e.g. john.doe or user@company.com"
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormDescription>
-                                    Used to sign in. Letters, digits and @ . + - _ only.
-                                </FormDescription>
-                                <FormMessage />
-                            </FormItem>
-                        )}
-                    />
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField
@@ -353,7 +329,7 @@ export default function UserFormPage() {
                                     />
                                 </FormControl>
                                 <FormDescription>
-                                    Valid email address up to 254 characters.
+                                    Used to sign in — it is also the account's username.
                                 </FormDescription>
                                 <FormMessage />
                             </FormItem>

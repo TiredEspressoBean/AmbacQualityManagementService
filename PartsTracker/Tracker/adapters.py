@@ -87,7 +87,7 @@ class TenantAccountAdapter(DefaultAccountAdapter):
 
         # If they created their own tenant, make them admin
         if getattr(request, '_created_tenant', False):
-            add_user_to_tenant_group(user, 'Tenant Admin', tenant=tenant)
+            add_user_to_tenant_group(user, preset_group(tenant, 'tenant_admin'), tenant=tenant)
 
 
 class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
@@ -211,7 +211,7 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
 
         # If they created their own tenant via SSO, make them admin
         if getattr(request, '_created_tenant', False):
-            add_user_to_tenant_group(user, 'Tenant Admin', tenant=tenant)
+            add_user_to_tenant_group(user, preset_group(tenant, 'tenant_admin'), tenant=tenant)
             logger.info(f"Assigned Tenant Admin group to SSO user {user.email}")
 
     def populate_user(self, request, sociallogin, data):

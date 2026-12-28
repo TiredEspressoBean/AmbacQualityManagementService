@@ -69,6 +69,9 @@ class Command(BaseCommand):
                 f"  Seeded groups for {result['tenants']} tenant(s); "
                 f"created {result['groups_created']} new group(s)."
             )
+            if result['failed']:
+                self.stdout.write(self.style.WARNING(
+                    f"  {result['failed']} tenant(s) failed group seeding (logged); skipped."))
             self.stdout.write('')
 
         # 3. Row-Level Security

@@ -306,11 +306,12 @@ def takes_floor_work(user, tenant) -> bool:
     records substeps here — not a customer-portal account, not a read-only role. The one
     rule for the hand-off list and the reassign itself (batch 61, 17)."""
     from Tracker.services.core.tenant_membership import is_active_staff
+    from Tracker.services.core.user import is_portal_user
     # Working staff here (active, internal, a member not suspended here) who records
-    # substeps.
+    # substeps; a customer account by its type, never a group's name.
     return bool(is_active_staff(user, tenant)
                 and user.has_tenant_perm('add_substepcompletion', tenant)
-                and not user.is_customer(tenant))
+                and not is_portal_user(user))
 
 
 def hand_off_candidates(execution) -> list[HandOffCandidate]:

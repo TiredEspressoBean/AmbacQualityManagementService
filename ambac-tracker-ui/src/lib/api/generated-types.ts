@@ -34898,8 +34898,6 @@ export interface components {
          *     puts them in the Zod shape, which lets them through.
          */
         PatchedTenantAwareUserDetailsRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username?: string;
             first_name?: string | null;
             last_name?: string | null;
         };
@@ -35178,8 +35176,6 @@ export interface components {
         };
         /** @description Detailed user serializer with company info */
         PatchedUserDetailRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username?: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -35192,8 +35188,6 @@ export interface components {
         };
         /** @description Enhanced user serializer with company and permission info */
         PatchedUserRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username?: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -41130,7 +41124,7 @@ export interface components {
             /** ID */
             readonly pk: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
+            readonly username: string;
             /**
              * Email address
              * Format: email
@@ -41170,8 +41164,6 @@ export interface components {
          *     puts them in the Zod shape, which lets them through.
          */
         TenantAwareUserDetailsRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
             first_name?: string | null;
             last_name?: string | null;
         };
@@ -42466,7 +42458,7 @@ export interface components {
         User: {
             readonly id: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
+            readonly username: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -42523,7 +42515,7 @@ export interface components {
         UserDetail: {
             readonly id: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
+            readonly username: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -42549,8 +42541,6 @@ export interface components {
         };
         /** @description Detailed user serializer with company info */
         UserDetailRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -42584,8 +42574,6 @@ export interface components {
         };
         /** @description Enhanced user serializer with company and permission info */
         UserRequest: {
-            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
-            username: string;
             first_name?: string | null;
             last_name?: string | null;
             /**
@@ -49297,7 +49285,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UserDetailRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["UserDetailRequest"];
@@ -49347,7 +49335,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UserDetailRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["UserDetailRequest"];
@@ -74901,7 +74889,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UserRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["UserRequest"];
@@ -74949,7 +74937,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UserRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["UserRequest"];
@@ -82380,7 +82368,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["TenantAwareUserDetailsRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["TenantAwareUserDetailsRequest"];

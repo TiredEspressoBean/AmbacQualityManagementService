@@ -515,23 +515,24 @@ class DemoUserSeeder(BaseSeeder):
             self.log(f"    Warning: Unknown role '{role_name}' - skipping group assignment")
             return
 
-        try:
-            tenant_group = TenantGroup.objects.get(tenant=self.tenant, name=group_name)
-
-            # Use update_or_create to ensure fields are set correctly
-            # Explicitly set all fields - do NOT rely on model defaults
-            UserRole.objects.update_or_create(
-                user=user,
-                group=tenant_group,
-                facility=None,  # Part of unique_together constraint
-                company=None,   # Part of unique_together constraint
-                defaults={
-                    'granted_by': None,  # System-created
-                    'granted_at': timezone.now(),  # Explicitly set timestamp
-                }
-            )
-        except TenantGroup.DoesNotExist:
+        # The built-in group by its preset key (preset_group): a renamed one is still it.
+        tenant_group = self.preset_group(group_name)
+        if tenant_group is None:
             self.log(f"    Warning: TenantGroup '{group_name}' not found for tenant")
+            return
+
+        # Use update_or_create to ensure fields are set correctly
+        # Explicitly set all fields - do NOT rely on model defaults
+        UserRole.objects.update_or_create(
+            user=user,
+            group=tenant_group,
+            facility=None,  # Part of unique_together constraint
+            company=None,   # Part of unique_together constraint
+            defaults={
+                'granted_by': None,  # System-created
+                'granted_at': timezone.now(),  # Explicitly set timestamp
+            }
+        )
 
     @property
     def verbose(self):

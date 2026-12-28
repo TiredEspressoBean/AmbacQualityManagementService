@@ -103,6 +103,16 @@ def invitation_refusal(invitation) -> str | None:
     return INVITE_REPLACED if newer else INVITE_EXPIRED
 
 
+def live_pending_invitation(user):
+    """`user`'s pending invitation if its link would work when used, else None — the
+    one rule every "hand back the existing invitation" path reads; a dead one (replaced,
+    its issuer gone) is left for create_invitation to replace."""
+    from Tracker.models import UserInvitation
+    pending = UserInvitation.objects.filter(  # tenant-safe: keyed to the user
+        user=user, accepted_at__isnull=True, expires_at__gt=timezone.now()).first()
+    return pending if pending is not None and not invitation_refusal(pending) else None
+
+
 def invitation_url(invitation) -> str:
     return f"{settings.FRONTEND_URL}/signup?token={invitation.token}"
 

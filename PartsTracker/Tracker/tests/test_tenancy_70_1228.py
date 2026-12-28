@@ -77,8 +77,9 @@ class AccountFieldTests(TenantTestCase):
         me = _user(self.tenant_a, "hfme70")
         c = APIClient()
         c.force_authenticate(me)
-        r = c.patch("/auth/user/", {"username": victim.email.upper()}, format="json")
-        self.assertEqual(r.status_code, 400, r.content)
+        c.patch("/auth/user/", {"username": victim.email.upper()}, format="json")
+        me.refresh_from_db()
+        self.assertEqual(me.username, me.email)   # read-only: the username is always the email
 
 
 class SeedTests(TenantTestCase):

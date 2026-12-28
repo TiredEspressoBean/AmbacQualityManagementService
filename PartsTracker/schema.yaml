@@ -7664,7 +7664,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/UserDetailRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -7721,7 +7720,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/UserDetailRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -43054,7 +43052,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/UserRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -43111,7 +43108,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/UserRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -53017,7 +53013,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/TenantAwareUserDetailsRequest'
-        required: true
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -78021,13 +78016,6 @@ components:
         affordances). Declaring them here puts them in the schema, which
         puts them in the Zod shape, which lets them through.
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -78520,13 +78508,6 @@ components:
       type: object
       description: Detailed user serializer with company info
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -78548,13 +78529,6 @@ components:
       type: object
       description: Enhanced user serializer with company and permission info
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -90531,10 +90505,9 @@ components:
           title: ID
         username:
           type: string
+          readOnly: true
           description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
             only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         email:
           type: string
           format: email
@@ -90621,13 +90594,6 @@ components:
         affordances). Declaring them here puts them in the schema, which
         puts them in the Zod shape, which lets them through.
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -90636,8 +90602,6 @@ components:
           type: string
           nullable: true
           maxLength: 150
-      required:
-      - username
     TenantCreate:
       type: object
       description: Serializer for creating a new tenant with admin user.
@@ -93533,10 +93497,9 @@ components:
           readOnly: true
         username:
           type: string
+          readOnly: true
           description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
             only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -93661,10 +93624,9 @@ components:
           readOnly: true
         username:
           type: string
+          readOnly: true
           description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
             only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -93717,13 +93679,6 @@ components:
       type: object
       description: Detailed user serializer with company info
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -93741,8 +93696,6 @@ components:
           type: string
           format: uuid
           writeOnly: true
-      required:
-      - username
     UserInvitation:
       type: object
       description: Serializer for user invitations
@@ -93819,13 +93772,6 @@ components:
       type: object
       description: Enhanced user serializer with company and permission info
       properties:
-        username:
-          type: string
-          minLength: 1
-          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
-            only.
-          pattern: ^[\w.@+-]+$
-          maxLength: 150
         first_name:
           type: string
           nullable: true
@@ -93867,8 +93813,6 @@ components:
           description: The shift this operator is rostered to. Layer-2 dispatch only
             assigns work during this shift's windows; an operator with no shift is
             not dispatchable.
-      required:
-      - username
     UserRole:
       type: object
       description: Serializer for UserRole (group membership).
