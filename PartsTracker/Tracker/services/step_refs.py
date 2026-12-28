@@ -62,6 +62,8 @@ def resolve_step_ref(value, what: str = 'step'):
         return None
     steps = Steps.objects.filter(archived=False)  # tenant-safe: .objects auto-scopes
     try:
+        # An ID is exact: a process may use a pinned older step version, so it isn't
+        # moved to the newest one.
         found = steps.filter(id=UUID(raw)).first()
         if found:
             return found
@@ -71,12 +73,13 @@ def resolve_step_ref(value, what: str = 'step'):
 
     if SEPARATOR in raw:
         process_name, step_name = (p.strip() for p in raw.split(SEPARATOR, 1))
-        processes = Processes.objects.filter(name__iexact=process_name, archived=False)  # tenant-safe: .objects auto-scopes
+        # The process's CURRENT version only — never a non-current one standing in (a
+        # deleted process's line is gone). Its steps may be pinned older step versions
+        # (steps are shared across process versions), so steps aren't filtered by version.
+        processes = Processes.objects.filter(  # tenant-safe: .objects auto-scopes
+            name__iexact=process_name, archived=False, is_current_version=True)
         if not processes.exists():
             raise serializers.ValidationError({what: f"No process is called '{process_name}'."})
-        current = processes.filter(is_current_version=True)
-        if current.exists():
-            processes = current
         in_process = steps.filter(
             id__in=ProcessStep.objects.filter(process__in=processes).values('step_id'),  # tenant-safe: scoped by the processes above
             name__iexact=step_name)
@@ -89,10 +92,9 @@ def resolve_step_ref(value, what: str = 'step'):
                 {what: f"'{process_name}' has more than one step called '{step_name}'. Use its ID."})
         return found[0]
 
-    named = steps.filter(name__iexact=raw)
-    current = named.filter(is_current_version=True)
-    if current.exists():
-        named = current
+    # A bare name finds a CURRENT step only: an old version keeps the name it had, and a
+    # step renamed since must not resolve to its superseded row.
+    named = steps.filter(name__iexact=raw, is_current_version=True)
     found = list(named[:2])
     if not found:
         raise serializers.ValidationError({what: f"No step is called '{raw}'."})

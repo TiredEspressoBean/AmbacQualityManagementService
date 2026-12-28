@@ -505,22 +505,42 @@ def parse_decimal(value: Any) -> Optional[float]:
     Returns:
         Float or None
     """
+    import math
     if value is None or value == "":
         return None
 
     if isinstance(value, (int, float)):
-        return float(value)
+        # "nan" / "inf" aren't numbers a sheet means (and NaN compares false to anything).
+        return float(value) if math.isfinite(float(value)) else None
 
     if isinstance(value, str):
         value = value.strip()
         if not value:
             return None
         try:
-            return float(value)
+            parsed = float(value)
         except ValueError:
             return None
+        return parsed if math.isfinite(parsed) else None
 
     return None
+
+
+def parse_finite_decimal(value: Any, what: str):
+    """A cell as a finite Decimal, or ValueError naming `what`. Decimal("nan") parses,
+    and NaN <= 0 then raised InvalidOperation — a 500 on an upload. The one parser the
+    stock, expected-receipt and BOM quantities read."""
+    from decimal import Decimal, InvalidOperation
+    text = "" if value is None else str(value).strip()
+    if isinstance(value, float) and value.is_integer():
+        text = str(int(value))
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"{what} '{text}' isn't a number")
+    if not number.is_finite():
+        raise ValueError(f"{what} '{text}' isn't a number")
+    return number
 
 
 # A database uniqueness refusal while a group of rows is written: reported on those rows,

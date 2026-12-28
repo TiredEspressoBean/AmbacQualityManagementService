@@ -1762,7 +1762,7 @@ class MaterialLotQuerySet(SecureQuerySet):
         check does ("po-77" and "PO-77" are one order)."""
         return self.filter(erp_po_number__iexact=(po or '').strip(),
                            erp_po_line__iexact=(line or '').strip(),
-                           erp_po_release=normalize_po_release(release))
+                           erp_po_release__iexact=normalize_po_release(release))
 
     def on_delivery_line_of(self, lot):
         """`lot`'s own delivery line (on_delivery_line)."""
@@ -1805,6 +1805,14 @@ def normalize_po_release(value) -> str:
     """A PO release as stored: blank for release 1 (blank or "1" typed), else as typed."""
     text = str(value or "").strip()
     return "" if text in ("", "1") else text
+
+
+def delivery_key(po, line, release="") -> tuple:
+    """One scheduled delivery's identity — PO + line + release, trimmed and any case,
+    as on_delivery_line matches it. The one key an import's duplicate check and the
+    workbook's one-row-per-delivery export read."""
+    return (str(po or "").strip().upper(), str(line or "").strip().upper(),
+            normalize_po_release(release).upper())
 
 
 def _lot_queryset(qs):

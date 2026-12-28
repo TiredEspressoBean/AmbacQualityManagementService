@@ -114,6 +114,13 @@ def _is_steps(model) -> bool:
 ITEM_REF_FIELD = {'Tracker.PartTypes': 'ERP_id', 'Tracker.Material': 'part_number'}
 
 
+def _related_model_of_path(model, path: str):
+    """The model a FK path (`component_type`, `bom__part_type`) ends at."""
+    for part in path.split('__'):
+        model = model._meta.get_field(part).related_model
+    return model
+
+
 def _is_user(model) -> bool:
     from django.contrib.auth import get_user_model
     return model is get_user_model()
@@ -559,7 +566,10 @@ class DataExportMixin:
         # POSITION: two queries whose row order agreed only when the ordering had no
         # ties, so a row could carry another row's related values — and the second
         # pass cost a query per relation per row. `.values()` follows `fk__name` itself.
-        virtual = virtual_export_columns(queryset.model)
+        # The model's own computed columns, plus any the viewset declares
+        # (`export_virtual_columns`: a ref through a path, a percentage written with its %).
+        virtual = {**virtual_export_columns(queryset.model),
+                   **(getattr(self, 'export_virtual_columns', None) or {})}
         wanted_virtual = [f for f in fields if f in virtual]
         db_fields = [f for f in fields if f not in virtual]
         need_id = bool(wanted_virtual) and 'id' not in db_fields
@@ -606,8 +616,16 @@ class DataExportMixin:
                 for row in data:
                     row[column] = by_row.get(row['id'])
                 continue
+            if kind == 'percent':
+                # Written with its sign ("0.5%"), as the import reads a percentage back:
+                # a bare 0.5 under 1 is refused there as a likely fraction.
+                pairs = dict(model.objects.filter(pk__in=ids).values_list('pk', field_name))  # tenant-safe: .objects auto-scopes
+                for row in data:
+                    v = pairs.get(row['id'])
+                    row[column] = None if v is None else f"{v.normalize():f}%"
+                continue
             if kind == 'item_ref':
-                rel_model = model._meta.get_field(field_name).related_model
+                rel_model = _related_model_of_path(model, field_name)
                 ref = ITEM_REF_FIELD[rel_model._meta.label]
                 pairs = list(model.objects.filter(pk__in=ids).values_list('pk', field_name))  # tenant-safe: .objects auto-scopes
                 labels = {pk: (code or name) for pk, code, name in rel_model.objects.filter(  # tenant-safe: .objects auto-scopes

@@ -93,10 +93,15 @@ def _part_type(value, what):
             return found
     except ValueError:
         pass
-    for field in ('ERP_id', 'name'):
-        found = _unique(current, field, value, what)
-        if found:
-            return found
+    # By ERP id or name — and when the text is one part's ERP id and ANOTHER part's name,
+    # refused rather than guessed (ERP id first picked the wrong one).
+    by_erp = _unique(current, 'ERP_id', value, what)
+    by_name = _unique(current, 'name', value, what)
+    if by_erp and by_name and by_erp.pk != by_name.pk:
+        raise serializers.ValidationError({what: (
+            f"'{value}' is one part type's ERP id and another's name — use its ERP id.")})
+    if by_erp or by_name:
+        return by_erp or by_name
     raise serializers.ValidationError({what: f"No part type matches '{value}'."})
 
 
@@ -127,10 +132,11 @@ def _line_values(row: dict) -> dict:
         vals['material'] = _material(row['material'])
     if _blank(row.get('quantity')):
         raise serializers.ValidationError({'quantity': "Every line needs a quantity."})
+    from Tracker.services.csv_utils import parse_finite_decimal
     try:
-        vals['quantity'] = Decimal(str(row['quantity']).strip())
-    except InvalidOperation:
-        raise serializers.ValidationError({'quantity': f"'{row['quantity']}' isn't a number."})
+        vals['quantity'] = parse_finite_decimal(row['quantity'], "Quantity")
+    except ValueError as e:
+        raise serializers.ValidationError({'quantity': str(e)})
     for f in ('unit_of_measure', 'find_number', 'reference_designator', 'notes'):
         if not _blank(row.get(f)):
             vals[f] = str(row[f]).strip()
@@ -148,6 +154,8 @@ def _line_values(row: dict) -> dict:
         raw_pct = str(row['usage_percent']).strip()
         try:
             pct = Decimal(raw_pct.rstrip('%'))
+            if not pct.is_finite():
+                raise InvalidOperation
         except InvalidOperation:
             raise serializers.ValidationError(
                 {'usage_percent': f"'{row['usage_percent']}' isn't a percentage."})

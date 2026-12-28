@@ -945,7 +945,7 @@ class SamplingSeverityStateViewSet(TenantScopedMixin, ListMetadataMixin, viewset
 # Export labels ARE the import column names, so an exported file imports back.
 _SAMPLING_STEP_REF = 'ruleset__step__ref'
 _SAMPLING_SHEET = [
-    ('ruleset__part_type__name', 'part_type'), (_SAMPLING_STEP_REF, 'step'),
+    ('ruleset__part_type__ref', 'part_type'), (_SAMPLING_STEP_REF, 'step'),
     ('ruleset__supplier__name', 'supplier'), ('ruleset__name', 'ruleset'),
     ('order', 'order'), ('rule_type', 'rule_type'), ('value', 'value'),
 ]
@@ -985,8 +985,10 @@ class SamplingRuleViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, 
     export_fields = [path for path, _ in _SAMPLING_SHEET]
     export_field_labels = {path: col for path, col in _SAMPLING_SHEET}
     # The parent ruleset's identity, on every row.
-    export_extra_paths = frozenset({'ruleset__part_type__name', _SAMPLING_STEP_REF,
+    export_extra_paths = frozenset({'ruleset__part_type__ref', _SAMPLING_STEP_REF,
                                     'ruleset__supplier__name', 'ruleset__name'})
+    # The ruleset's part type by its ERP id (names repeat), as an import reads it back.
+    export_virtual_columns = {'ruleset__part_type__ref': ('item_ref', 'ruleset__part_type')}
     export_filename = 'sampling_rules'
     csv_template_generator = _sampling_template()
     # The import runs through services.mes.sampling_import; this importer only tells the

@@ -152,8 +152,9 @@ def import_expected_rows(*, tenant, rows: list[dict]) -> dict:
               lot_svc.IMPORT_UNCHANGED: 0, lot_svc.IMPORT_REOPENED: 0, "ERROR": 0}
 
     def key(row):
-        return (_text(row.get("po")).upper(), _text(row.get("line")),
-                normalize_po_release(_text(row.get("release"))))
+        # The one delivery key (PO, line and release in any case), as matching reads it.
+        from Tracker.models.mes_standard import delivery_key
+        return delivery_key(_text(row.get("po")), _text(row.get("line")), _text(row.get("release")))
 
     # One delivery twice in one file: every row of it refused, naming them — never the
     # last row winning (user decision 2026-12-21).
@@ -178,10 +179,8 @@ def import_expected_rows(*, tenant, rows: list[dict]) -> dict:
                     f"{', '.join(str(r) for r in others)} — one delivery, one row. Give each "
                     "scheduled delivery its own Release.")
             material, part_type = resolve_item(tenant, _text(row.get("item")))
-            try:
-                quantity = Decimal(_text(row.get("quantity")))
-            except InvalidOperation:
-                raise ValueError(f"Quantity '{_text(row.get('quantity'))}' isn't a number")
+            from Tracker.services.csv_utils import parse_finite_decimal
+            quantity = parse_finite_decimal(_text(row.get("quantity")), "Quantity")
             promised = parse_date(row.get("promised"))
             if promised is None:
                 raise ValueError("No promised date, or not a date")

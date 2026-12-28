@@ -249,11 +249,10 @@ def _service_rows(sheet: Sheet, request):
         # and an RTV replacement are two open lots of one delivery, and two rows of it
         # were refused as a duplicate. Its open quantity is their total, its promised
         # date the earliest (material_lot.upsert_expected_receipt reads it back so).
-        from Tracker.models.mes_standard import normalize_po_release
+        from Tracker.models.mes_standard import delivery_key
         deliveries: dict = {}
         for l in on_order:
-            key = (l.erp_po_number.strip().upper(), l.erp_po_line.strip().upper(),
-                   normalize_po_release(l.erp_po_release))
+            key = delivery_key(l.erp_po_number, l.erp_po_line, l.erp_po_release)
             if key not in deliveries:
                 deliveries[key] = [l.erp_po_number, l.erp_po_line, l.erp_po_release, item(l),
                                    l.quantity, l.promised_date, company(l.supplier), l.unit_of_measure]

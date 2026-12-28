@@ -94,10 +94,8 @@ def _read(tenant, row) -> dict:
     if not lot_number:
         raise ValueError("No lot number")
     material, part_type = resolve_item(tenant, _text(row.get("item")))
-    try:
-        quantity = Decimal(_text(row.get("quantity")))
-    except InvalidOperation:
-        raise ValueError(f"Quantity '{_text(row.get('quantity'))}' isn't a number")
+    from Tracker.services.csv_utils import parse_finite_decimal
+    quantity = parse_finite_decimal(_text(row.get("quantity")), "Quantity")
     if quantity <= 0:
         raise ValueError("Quantity must be more than zero — leave a used-up lot off the sheet")
     flag = _text(row.get("needs_inspection")).lower()
@@ -115,8 +113,9 @@ def _read(tenant, row) -> dict:
         "material": material,
         "material_type": part_type,
         "quantity": quantity,
-        "unit_of_measure": (_text(row.get("unit"))
-                            or getattr(material, "unit_of_measure", "") or "EA"),
+        # Blank = not given: the item's unit (EA otherwise) for a new lot, in _apply;
+        # left alone on a loaded one (a blank overwrote a lot's unit).
+        "unit_of_measure": _text(row.get("unit")),
         # A location the sheet names that UQMES doesn't have yet is created: the opening
         # balance is where the stock IS, and the list is set up from it.
         "location": (_resolve_location(tenant, _text(row.get("location")))
@@ -182,7 +181,13 @@ def _untouched_since_import(lot) -> bool:
 
 
 def _resolve_location(tenant, name: str):
-    from Tracker.services.mes.locations import resolve_location
+    """The location a row names. An INACTIVE one is returned as it is — a lot may sit in
+    a retired location (locations.in_use), and its row names it; _apply refuses moving
+    a lot INTO one."""
+    from Tracker.services.mes.locations import find_location, resolve_location
+    found = find_location(tenant, name)
+    if found is not None and not found.is_active:
+        return found
     return resolve_location(tenant, name, create=True, revive_deleted=False)
 
 
@@ -212,7 +217,13 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
         # row was refused (inventory hunt 2026-12-08 #13).
         fields = {k: v for k, v in fields.items()
                   if not (k in ("manufacture_date", "expiration_date") and v is None)}
+    location = fields.get("location")
     if existing is None:
+        if not fields.get("unit_of_measure"):
+            fields = {**fields, "unit_of_measure":
+                      getattr(fields.get("material"), "unit_of_measure", "") or "EA"}
+        if location is not None and not location.is_active:
+            raise ValueError(f"{location.name} is no longer in use")
         try:
             with transaction.atomic():
                 if needs_inspection:
@@ -234,45 +245,63 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
         return CREATED
 
     # A blank cell is "not given": it never clears a value set since (a heat number
-    # typed in UQMES after loading).
+    # typed in UQMES after loading). The item is one value — a material OR a part type —
+    # so switching between them carries both (dropping the None kept the old FK and broke
+    # the either-or constraint).
+    item = ("material", "material_type")
     changes = {k: v for k, v in fields.items()
-               if k != "lot_number" and v not in (None, "") and getattr(existing, k) != v}
-    if existing.import_signature:
-        # Loaded by this sheet before, and the row now says something else (an unchanged
-        # row never gets here): it applies only while the lot is as the sheet left it.
-        if not changes:
+               if k != "lot_number" and k not in item and v not in (None, "")
+               and getattr(existing, k) != v}
+    if (existing.material_id, existing.material_type_id) != (
+            getattr(fields.get("material"), "id", None), getattr(fields.get("material_type"), "id", None)):
+        changes.update({k: fields.get(k) for k in item})
+    asks_inspection = needs_inspection and existing.status == "ACCEPTED"
+
+    # Untouched: the lot is as the sheet left it — accepted stock nobody has drawn from,
+    # moved, edited or held since (updated_at still imported_at); a lot loaded before
+    # the signature existed, by the old rule (accepted, no PO, undrawn).
+    undrawn = existing.quantity_remaining == existing.quantity
+    accepted = existing.status == "ACCEPTED" and not existing.erp_po_number
+    untouched = accepted and undrawn and (
+        _untouched_since_import(existing) if existing.import_signature else True)
+
+    if not changes and not asks_inspection:
+        # The row says what was loaded: unchanged, wherever the lot has gone since. It
+        # renews the baseline only for a lot still untouched — agreeing with the sheet
+        # once never gives a lot UQMES has changed back to the sheet (ruling 12/28).
+        if untouched:
             _stamp(existing, signature)
-            return UNCHANGED
-        if existing.quantity_remaining != existing.quantity:
-            return IN_USE   # drawn from: its balance is UQMES's now
-        if not _untouched_since_import(existing):
-            raise ValueError(f"Lot {existing.lot_number} has changed in UQMES since it was "
-                             "loaded — edit it there")
-        untouched = True
-    else:
-        # Loaded before the sheet recorded what it loaded: an opening lot it made, still
-        # untouched, follows the sheet. Anything else — drawn from, received (a Needs
-        # inspection lot is), on order — is UQMES's record now.
-        untouched = (existing.status == "ACCEPTED" and not existing.erp_po_number
-                     and existing.quantity_remaining == existing.quantity)
-        if not changes:
-            # The row says what was loaded: unchanged, wherever the lot has gone since.
-            if untouched:
-                _stamp(existing, signature)
-            return UNCHANGED
-    if needs_inspection and existing.status == "ACCEPTED":
+        return UNCHANGED
+    if asks_inspection:
         # Inspection is decided when the lot is first loaded, not by a re-upload.
         raise ValueError("Already loaded as accepted stock; to stop it being used, "
                          "place a hold on the lot's page")
+    if not undrawn:
+        return IN_USE   # drawn from: its balance is UQMES's now
+    if existing.status != "ACCEPTED":
+        # Still at receiving (a Needs inspection lot): its inspection, sample size and
+        # holds were set from what it was loaded as. Rewriting it here skipped all that.
+        raise ValueError(f"Lot {existing.lot_number} is at receiving ({existing.status.lower()}); "
+                         "change it on its receiving inspection")
     if not untouched:
+        if existing.import_signature:
+            raise ValueError(f"Lot {existing.lot_number} has changed in UQMES since it was "
+                             "loaded — edit it there")
         return IN_USE
     if "expiration_date" in changes or "manufacture_date" in changes:
         raise ValueError("Its shelf life is already running; change the dates on the lot's page")
+    if "location" in changes and location is not None and not location.is_active:
+        raise ValueError(f"{location.name} is no longer in use — a lot can't move into it")
     for k, v in changes.items():
         setattr(existing, k, v)
     if "quantity" in changes:
         existing.quantity_remaining = changes["quantity"]
-    existing.save()
+    try:
+        with transaction.atomic():
+            existing.save()
+    except IntegrityError:
+        raise ValueError(f"Lot {existing.lot_number} couldn't take this row's values "
+                         "(it conflicts with another record); edit it on its page")
     _stamp(existing, signature)
     return UPDATED
 

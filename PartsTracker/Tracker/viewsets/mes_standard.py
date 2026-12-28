@@ -1895,13 +1895,13 @@ class BOMViewSet(TenantScopedMixin, viewsets.ModelViewSet):
 # part type + revision + type (see services.mes.bom_import). Export labels ARE the
 # import column names, so an exported file imports back.
 _BOM_SHEET = [
-    ('bom__part_type__name', 'part_type'), ('bom__revision', 'revision'),
+    ('bom__part_type__ref', 'part_type'), ('bom__revision', 'revision'),
     ('bom__bom_type', 'bom_type'), ('line_number', 'line_number'),
     ('component_type__ref', 'component_type'), ('material__ref', 'material'),
     ('quantity', 'quantity'), ('unit_of_measure', 'unit_of_measure'),
     ('source', 'source'), ('consumed_at_step__ref', 'consumed_at_step'),
     ('find_number', 'find_number'), ('reference_designator', 'reference_designator'),
-    ('is_optional', 'is_optional'), ('usage_percent', 'usage_percent'),
+    ('is_optional', 'is_optional'), ('usage_percent__pct', 'usage_percent'),
     ('allow_harvested', 'allow_harvested'),
     ('notes', 'notes'),
 ]
@@ -1941,7 +1941,12 @@ class BOMLineViewSet(TenantScopedMixin, CSVImportMixin, DataExportMixin, viewset
     export_fields = [path for path, _ in _BOM_SHEET]
     export_field_labels = {path: col for path, col in _BOM_SHEET}
     # The parent BOM's part type / revision / type name the sheet's BOM on every row.
-    export_extra_paths = frozenset({'bom__part_type__name', 'bom__revision', 'bom__bom_type'})
+    export_extra_paths = frozenset({'bom__part_type__ref', 'bom__revision', 'bom__bom_type',
+                                    'usage_percent__pct'})
+    # Computed columns: the parent part type by its ERP id (names repeat), and the usage
+    # percentage with its % sign (the import refuses a bare value under 1).
+    export_virtual_columns = {'bom__part_type__ref': ('item_ref', 'bom__part_type'),
+                              'usage_percent__pct': ('percent', 'usage_percent')}
     export_filename = 'bom_lines'
     csv_template_generator = _bom_template()
     # The import runs through services.mes.bom_import; this importer only tells the
