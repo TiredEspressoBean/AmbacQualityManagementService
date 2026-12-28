@@ -18,6 +18,8 @@ credential values are masked on the way out.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import CharField, Q
 from django.db.models.functions import Cast
@@ -30,30 +32,85 @@ TENANT_KEY = 'tenant_id'
 def stamp_entry_tenant(sender, instance, **kwargs):
     """pre_save on LogEntry: stamp the tenant the change belongs to in additional_data,
     so the trail is scoped by the RECORD's tenant, not the actor's home tenant (a
-    member working in two tenants put their changes in the wrong one). The tenant
-    context the write ran in (every request and tenant_context sets it); outside one,
-    the record's own tenant column."""
+    member working in two tenants put their changes in the wrong one). The record's own
+    tenant (_tenant_path) — else the tenant context the write ran in (a role in B
+    granted from a request in A belongs to B)."""
     if instance.pk:
         return
     data = instance.additional_data if isinstance(instance.additional_data, dict) else {}
     if data.get(TENANT_KEY):
         return
     from Tracker.utils.tenant_context import get_current_tenant_id
-    tenant_id = get_current_tenant_id() or _record_tenant_id(instance)
+    tenant_id = _record_tenant_id(instance) or get_current_tenant_id()
     if tenant_id:
         instance.additional_data = {**data, TENANT_KEY: str(tenant_id)}
 
 
+@lru_cache(maxsize=None)
+def _tenant_path(model):
+    """How a row of `model` reaches its tenant: its own tenant column, else its first
+    foreign key to a tenant-scoped parent (a role's group, a process step's process, a
+    chunk's document, an assignment's approval request…) — through a User only when
+    nothing else leads anywhere (an invitation or reset link is about an account: its
+    home organisation's). A Tenant row is its own. None only for models with no route
+    (outside Tracker's records); there the write's tenant context stands — so an
+    anonymous request's unchecked header never stamps a record of ours."""
+    from django.contrib.auth import get_user_model
+    from Tracker.models import Tenant
+    if model is Tenant:
+        return 'pk'
+    fields = model._meta.concrete_fields
+    if any(f.name == 'tenant' for f in fields):
+        return 'tenant_id'
+    via_user = None
+    for f in fields:
+        rel = f.related_model if f.is_relation else None
+        if rel is None or not any(x.name == 'tenant' for x in rel._meta.concrete_fields):
+            continue
+        if rel is get_user_model():
+            via_user = via_user or f'{f.name}__tenant_id'
+            continue
+        return f'{f.name}__tenant_id'
+    return via_user
+
+
 def _record_tenant_id(entry):
     model = entry.content_type.model_class() if entry.content_type_id else None
-    if model is None or not any(f.name == 'tenant' for f in model._meta.concrete_fields):
+    if model is None:
         return None
-    from django.core.exceptions import ValidationError
+    path = _tenant_path(model)
+    if path is None:
+        return None
+    from django.core.exceptions import FieldError, ValidationError
     try:
         return (model._base_manager.filter(pk=entry.object_pk)  # tenant-safe: reads the record's own tenant
-                .values_list('tenant_id', flat=True).first())
-    except (ValueError, TypeError, ValidationError):
+                .values_list(path, flat=True).first())
+    except (ValueError, TypeError, ValidationError, FieldError):
         return None
+
+
+def stamp_entries(entries) -> None:
+    """stamp_entry_tenant for LogEntries about to be bulk_create'd (which skips pre_save):
+    one query per model, not per entry."""
+    from Tracker.utils.tenant_context import get_current_tenant_id
+    by_model: dict = {}
+    for e in entries:
+        data = e.additional_data if isinstance(e.additional_data, dict) else {}
+        if not data.get(TENANT_KEY):
+            by_model.setdefault(e.content_type_id, []).append(e)
+    context = get_current_tenant_id()
+    for ct_id, group in by_model.items():
+        model = ContentType.objects.get_for_id(ct_id).model_class()
+        path = _tenant_path(model) if model is not None else None
+        found = {}
+        if path is not None:
+            found = {str(pk): t for pk, t in model._base_manager.filter(  # tenant-safe: reads the records' own tenant
+                pk__in=[e.object_pk for e in group]).values_list('pk', path)}
+        for e in group:
+            tenant_id = found.get(str(e.object_pk)) or context
+            if tenant_id:
+                data = e.additional_data if isinstance(e.additional_data, dict) else {}
+                e.additional_data = {**data, TENANT_KEY: str(tenant_id)}
 
 
 def tenant_entries_q(tenant) -> Q:

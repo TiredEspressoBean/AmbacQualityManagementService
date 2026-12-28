@@ -901,6 +901,8 @@ class SecureQuerySet(models.QuerySet):
                                              'bulk_operation': action, 'reason': reason}), actor=actor,
                          timestamp=timezone.now()))
 
+        from Tracker.services.core.audit_visibility import stamp_entries
+        stamp_entries(log_entries)   # bulk_create skips the pre_save stamp
         LogEntry.objects.bulk_create(log_entries)
 
     def hard_delete(self):

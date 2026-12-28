@@ -179,7 +179,9 @@ class GroupPermissionAuditTests(TenantTestCase):
         t = self.tenant_a
         target = TenantGroup.objects.create(tenant=t, name="CE Inspectors",
                                             description="ce", is_custom=True)
-        self.grant_tenant_permissions(self.user_a, t, ["change_tenantgroup", "view_tenantgroup"])
+        # Holding what it grants: a role is given only permissions its grantor holds.
+        self.grant_tenant_permissions(self.user_a, t, ["change_tenantgroup", "view_tenantgroup",
+                                                        "view_parts", "change_parts"])
         # A session login, as the browser makes: the audit middleware names the actor
         # from it (force_authenticate happens past the middleware, so it would not).
         self.client.force_login(self.user_a)

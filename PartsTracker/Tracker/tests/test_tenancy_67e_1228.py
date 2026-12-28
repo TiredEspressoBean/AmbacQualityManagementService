@@ -68,6 +68,36 @@ class AuditTenantTests(TenantTestCase):
         self.assertTrue(LogEntry.objects.filter(tenant_entries_q(self.tenant_a), pk=entry.pk).exists())
         self.assertFalse(LogEntry.objects.filter(tenant_entries_q(self.tenant_b), pk=entry.pk).exists())
 
+    def test_a_row_with_no_tenant_column_takes_its_parents(self):
+        """A role in B granted while A's context is set belongs to B (its group), not A."""
+        from auditlog.models import LogEntry
+        from Tracker.models import UserRole
+        member = _user(self.tenant_a, "hfrolestamp")
+        group_b = TenantGroup.objects.create(tenant=self.tenant_b, name="B stamp 67e")
+        with tenant_context(self.tenant_a.id):
+            role = UserRole.objects.create(user=member, group=group_b)
+        entry = LogEntry.objects.filter(object_pk=str(role.pk)).first()
+        self.assertEqual(entry.additional_data["tenant_id"], str(self.tenant_b.id))
+
+    def test_a_tenant_row_is_its_own_whatever_the_context(self):
+        from auditlog.models import LogEntry
+        with tenant_context(self.tenant_a.id):   # e.g. an anonymous signup's unchecked header
+            new = Tenant.objects.create(name="Signup 67e", slug="signup-67e")
+        entry = LogEntry.objects.filter(object_pk=str(new.pk), content_type__model="tenant").first()
+        self.assertEqual(entry.additional_data["tenant_id"], str(new.id))
+
+    def test_bulk_written_entries_are_stamped(self):
+        from auditlog.models import LogEntry
+        from django.contrib.contenttypes.models import ContentType
+        from Tracker.services.core.audit_visibility import stamp_entries
+        with tenant_context(self.tenant_b.id):
+            part = PartTypes.objects.create(tenant=self.tenant_b, name="Bulk 67e")
+        entry = LogEntry(content_type=ContentType.objects.get_for_model(PartTypes),
+                         object_pk=str(part.pk), object_repr="x", action=LogEntry.Action.UPDATE)
+        with tenant_context(self.tenant_a.id):
+            stamp_entries([entry])
+        self.assertEqual(entry.additional_data["tenant_id"], str(self.tenant_b.id))
+
 
 class InvitationUrlTests(TenantTestCase):
 

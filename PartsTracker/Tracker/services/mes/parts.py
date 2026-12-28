@@ -428,6 +428,8 @@ def _log_bulk_part_moves(parts, before: dict, actor) -> None:
                 content_type=ct, object_pk=str(p.pk), object_repr=str(p)[:200],
                 action=LogEntry.Action.UPDATE, changes=changes,
                 actor=actor if getattr(actor, 'is_authenticated', False) else None, cid=cid))
+    from Tracker.services.core.audit_visibility import stamp_entries
+    stamp_entries(entries)   # bulk_create skips the pre_save stamp
     LogEntry.objects.bulk_create(entries)
 
 
