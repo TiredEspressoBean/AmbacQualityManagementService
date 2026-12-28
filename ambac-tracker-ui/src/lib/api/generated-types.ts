@@ -17313,7 +17313,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Poll a queued bulk reconcile job. Mirrors the CSV-import status pattern. */
+        /**
+         * @description Poll a queued bulk reconcile job — only its own starter, in this tenant
+         *     (task_owner).
+         */
         get: operations["api_User_bulk_reconcile_status_retrieve"];
         put?: never;
         post?: never;
@@ -25562,10 +25565,6 @@ export interface components {
         DeliveryStateEnum: "OVERDUE" | "DUE_SOON";
         DemoResetForbidden: {
             detail: string;
-        };
-        DemoResetRequestRequest: {
-            /** @default small */
-            scale: components["schemas"]["ScaleEnum"];
         };
         DemoResetResponse: {
             success: boolean;
@@ -38336,13 +38335,6 @@ export interface components {
          * @enum {string}
          */
         SamplingSeverityStateSeverityEnum: "NORMAL" | "TIGHTENED" | "REDUCED";
-        /**
-         * @description * `small` - small
-         *     * `medium` - medium
-         *     * `large` - large
-         * @enum {string}
-         */
-        ScaleEnum: "small" | "medium" | "large";
         ScanResult: {
             kind: components["schemas"]["ScanResultKindEnum"];
             id: string;
@@ -81870,13 +81862,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["DemoResetRequestRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["DemoResetRequestRequest"];
-                "multipart/form-data": components["schemas"]["DemoResetRequestRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

@@ -43354,8 +43354,9 @@ paths:
   /api/User/bulk-reconcile-status/{task_id}/:
     get:
       operationId: api_User_bulk_reconcile_status_retrieve
-      description: Poll a queued bulk reconcile job. Mirrors the CSV-import status
-        pattern.
+      description: |-
+        Poll a queued bulk reconcile job — only its own starter, in this tenant
+        (task_owner).
       parameters:
       - in: path
         name: task_id
@@ -52417,17 +52418,6 @@ paths:
         Calls the reset_demo management command which clears and repopulates data.
       tags:
       - api
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DemoResetRequestRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/DemoResetRequestRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/DemoResetRequestRequest'
       security:
       - cookieAuth: []
       - tokenAuth: []
@@ -60009,13 +59999,6 @@ components:
           type: string
       required:
       - detail
-    DemoResetRequestRequest:
-      type: object
-      properties:
-        scale:
-          allOf:
-          - $ref: '#/components/schemas/ScaleEnum'
-          default: small
     DemoResetResponse:
       type: object
       properties:
@@ -85036,16 +85019,6 @@ components:
         * `NORMAL` - Normal
         * `TIGHTENED` - Tightened
         * `REDUCED` - Reduced
-    ScaleEnum:
-      enum:
-      - small
-      - medium
-      - large
-      type: string
-      description: |-
-        * `small` - small
-        * `medium` - medium
-        * `large` - large
     ScanResult:
       type: object
       properties:

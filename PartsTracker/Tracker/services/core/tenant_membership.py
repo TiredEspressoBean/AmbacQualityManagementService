@@ -180,8 +180,11 @@ def user_managers(tenant, *, without_users=(), without_roles=(), without_groups=
     from Tracker.models import UserRole
     active = active_member_q(tenant, 'user__')
     held: dict = {}
+    # Switched-on internal accounts only: a switched-off or portal account can't manage.
     rows = (UserRole.objects.filter(active, group__tenant=tenant,  # tenant-safe: explicit tenant filter
-                                    group__permissions__codename__in=USER_MANAGER_PERMS)
+                                    group__permissions__codename__in=USER_MANAGER_PERMS,
+                                    user__is_active=True)
+            .exclude(user__user_type='PORTAL')
             .values_list('user_id', 'group_id', 'group__permissions__codename'))
     gone_roles, gone_perms = set(without_roles), set(without_perms)
     for user_id, group_id, codename in rows:

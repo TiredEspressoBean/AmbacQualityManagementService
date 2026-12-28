@@ -270,11 +270,31 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
         company = getattr(obj, 'parent_company', None)
         return {'id': str(company.id), 'name': company.name} if company else None
 
+    def _working_tenant(self):
+        """The organisation the app is working in. /auth/ is tenant-exempt, so the
+        middleware hasn't resolved it: resolve it the same way (header, session, …,
+        membership-checked). None when there is none — never the home tenant by default,
+        or someone working in B got A's roles and stations."""
+        if '_working_tenant' not in self.context:
+            from Tracker.middleware import TenantMiddleware
+            request = self.context.get('request')
+            tenant = getattr(request, 'tenant', None) if request is not None else None
+            if tenant is None and request is not None:
+                try:
+                    tenant, _source = TenantMiddleware(lambda r: None)._resolve_tenant(
+                        getattr(request, '_request', request))
+                except Exception:  # noqa: BLE001 - a refused or unknown tenant is none
+                    tenant = None
+            self.context['_working_tenant'] = tenant
+        return self.context['_working_tenant']
+
     @extend_schema_field(AuthUserTenantGroupSerializer(many=True))
     def get_groups(self, obj):
-        """Tenant-scoped groups (UserRole memberships), not Django auth groups."""
-        tenant_groups = obj.get_tenant_groups() if hasattr(obj, 'get_tenant_groups') else []
-        return [{'id': str(g.id), 'name': g.name} for g in tenant_groups]
+        """Tenant-scoped groups (UserRole memberships) in the working organisation."""
+        tenant = self._working_tenant()
+        if tenant is None or not hasattr(obj, 'get_tenant_groups'):
+            return []
+        return [{'id': str(g.id), 'name': g.name} for g in obj.get_tenant_groups(tenant)]
 
     @extend_schema_field(AuthUserWorkCenterMembershipSerializer(many=True))
     def get_work_center_memberships(self, obj):
@@ -282,15 +302,11 @@ class TenantAwareUserDetailsSerializer(BaseUserDetailsSerializer):
         Powers the operator home's station-scope combobox (Phase 2 of
         Documents/WORK_CENTER_DESIGN.md).
 
-        Tenant resolution: prefer the request's active tenant (the ContextVar
-        set by TenantMiddleware), else fall back to the user's home tenant.
-        The fallback matters because /auth/user/ is on TENANT_EXEMPT_PATHS —
-        the middleware doesn't set the ContextVar there, but the natural scope
-        for a /me-style endpoint is still the user's own tenant."""
-        from Tracker.utils.tenant_context import get_current_tenant_id
-        tenant_id = get_current_tenant_id() or getattr(obj, 'tenant_id', None)
-        if not tenant_id:
+        In the working organisation (_working_tenant), none when there is none."""
+        tenant = self._working_tenant()
+        if tenant is None:
             return []
+        tenant_id = tenant.id
         memberships = (
             obj.work_center_memberships
             .filter(tenant_id=tenant_id, work_center__is_current_version=True)
@@ -326,6 +342,11 @@ class UserWriteRules:
     def validate(self, attrs):
         request = self.context.get('request')
         instance = self.instance
+        # One account per email, on create and on an email change (services/core/user).
+        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
+        if 'email' in attrs and (instance is None or attrs['email'] != instance.email) \
+                and email_taken(attrs['email'], exclude=instance):
+            raise serializers.ValidationError({'email': EMAIL_TAKEN})
         if request is not None and instance is not None and not request.user.is_superuser \
                 and instance.pk != request.user.pk:
             errors = {field: "Only the person themselves can change this."
@@ -660,13 +681,16 @@ class UserInvitationSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_invitation_url(self, obj):
-        """The signup link — only for someone who may invite (add_user). It is a way into
-        the account, so a staff member who can merely see invitations doesn't get it."""
+        """The signup link — only for a viewer who could send it (sign_in.
+        invitation_link_refusal: add_user in the person's home organisation). It is a
+        way into the account."""
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         if user is None or not getattr(user, 'has_tenant_perm', None) or not user.has_tenant_perm('add_user'):
             return None
-        from Tracker.services.core.sign_in import invitation_url
+        from Tracker.services.core.sign_in import invitation_link_refusal, invitation_url
+        if invitation_link_refusal(obj.user, issuer=user, tenant=getattr(request, 'tenant', None)):
+            return None
         return invitation_url(obj)
 
 

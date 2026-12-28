@@ -16,10 +16,12 @@ class AuditLogExportTests(TenantTestCase):
 
     def setUp(self):
         super().setUp()
+        from auditlog.context import disable_auditlog
         ct = ContentType.objects.get_for_model(Orders)
         for name, action in (("ORD-A", LogEntry.Action.CREATE), ("ORD-B", LogEntry.Action.UPDATE),
                              ("ORD-C", LogEntry.Action.UPDATE)):
-            order = Orders.objects.create(tenant=self.tenant_a, name=name, order_status="PENDING")
+            with disable_auditlog():   # only the entries written below
+                order = Orders.objects.create(tenant=self.tenant_a, name=name, order_status="PENDING")
             LogEntry.objects.create(content_type=ct, object_pk=str(order.pk), object_repr=name,
                                     action=action, changes={"name": [None, name]}, actor=self.user_a)
 

@@ -11,6 +11,24 @@ from __future__ import annotations
 from django.core.cache import cache
 
 
+EMAIL_TAKEN = ("This email already has an account; ask an administrator to add them to "
+               "this organisation.")
+
+
+def email_taken(email, *, exclude=None) -> bool:
+    """One account per email, platform-wide (as an email or a username): the rule every
+    path that makes an account, or changes its email, reads."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+    email = (email or '').strip()
+    if not email:
+        return False
+    qs = get_user_model().objects.filter(Q(email__iexact=email) | Q(username__iexact=email))  # tenant-safe: platform-wide uniqueness, existence only
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    return qs.exists()
+
+
 def deactivate_user(user) -> None:
     """Switch the account off everywhere, and cancel its pending invitations — an
     invitation activates the account it sets up, so a live one would turn it back on."""

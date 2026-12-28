@@ -111,6 +111,8 @@ NOT_THIS_TENANT = "That person isn't a member of this organisation."
 HOME_ELSEWHERE = ("This person's home organisation is another one; their password is set "
                   "there, or they can use Forgot password.")
 SWITCHED_OFF = "This account is switched off — a platform administrator can switch it back on."
+ISSUER_GONE = ("Whoever issued this link no longer manages users here, so it doesn't work. "
+               "Ask for a new one.")
 USER_MANAGER_PERM = "add_user"
 
 
@@ -128,8 +130,16 @@ def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
         return SWITCHED_OFF
     if tenant is None or not is_tenant_user(target, tenant):
         return NOT_THIS_TENANT
+    # The issuer as they stand NOW (this runs again when the link is used): switched
+    # on, and an ACTIVE member here — a removed admin keeps their roles, so the role
+    # alone let a kept copy of a link they issued take the account over.
+    if not issuer.is_active:
+        return ISSUER_GONE
     if issuer.is_superuser:
         return None
+    from Tracker.services.core.tenant_membership import user_is_tenant_member
+    if not user_is_tenant_member(issuer, tenant):
+        return ISSUER_GONE
     if target.is_staff or target.is_superuser:
         return f"This is a platform account; only a platform administrator can {what} for it."
     if target.tenant_id != tenant.id:
@@ -139,11 +149,6 @@ def _reach_refusal(target, *, issuer, tenant, what: str) -> str | None:
         return "This person's access here is suspended — restore it first."
     if not issuer.has_tenant_perm(USER_MANAGER_PERM, tenant):
         return f"Only someone who manages users in {tenant.name} can {what} for this person."
-    # A password opens everything the person may do: only for someone whose permissions
-    # the issuer holds (tenant_membership.member_change_refusal), or it's a takeover.
-    from Tracker.services.core.tenant_membership import member_change_refusal
-    if member_change_refusal(issuer, target, tenant):
-        return (f"Only someone holding all of this person's permissions can {what} for them.")
     return None
 
 

@@ -507,10 +507,10 @@ class TenantGroupViewSetTestCase(TenantTestCase):
     @unittest.skipUnless(settings.SAAS_MODE, "Requires tenant header support (SaaS mode)")
     def test_clone_group(self):
         """Admin can clone a group."""
-        # Add some permissions to original group
-        perm = Permission.objects.first()
-        if perm:
-            self.group.permissions.add(perm)
+        # Add a permission the cloner holds (a clone grants only what you hold)
+        self.grant_tenant_permissions(self.user_a, self.tenant_a, ['view_orders'])
+        self.group.permissions.add(Permission.objects.get(codename='view_orders',
+                                                          content_type__app_label='Tracker'))
 
         self.authenticate_as(self.user_a, self.tenant_a)
         response = self.client.post(

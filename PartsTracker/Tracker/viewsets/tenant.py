@@ -423,8 +423,9 @@ class TenantLogoView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     # Allowed image types for logo upload
-    ALLOWED_LOGO_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'}
-    ALLOWED_LOGO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'}
+    # No SVG: logos are served inline from a public prefix, and an SVG can carry script.
+    ALLOWED_LOGO_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp'}
+    ALLOWED_LOGO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
     MAX_LOGO_SIZE = 5 * 1024 * 1024  # 5MB
 
     def _is_tenant_admin(self, user):
@@ -750,6 +751,8 @@ class TenantViewSet(viewsets.ModelViewSet):
         from Tracker.tasks import regenerate_demo_data_task
 
         task_id = str(uuid4())
+        from Tracker.services.core.task_owner import record_task_owner
+        record_task_owner(task_id, tenant=tenant, user=user)
         transaction.on_commit(lambda: regenerate_demo_data_task.apply_async(
             kwargs={
                 "tenant_id": str(tenant.id),
@@ -804,9 +807,12 @@ class TenantViewSet(viewsets.ModelViewSet):
     def regenerate_demo_status(self, request, slug=None, task_id=None):
         """Poll the status of a queued demo-regeneration job."""
         from celery.result import AsyncResult
-        _, refusal = self._demo_regen_tenant(request, slug)
+        tenant, refusal = self._demo_regen_tenant(request, slug)
         if refusal is not None:
             return refusal
+        from Tracker.services.core.task_owner import is_task_owner
+        if not is_task_owner(task_id, tenant=tenant, user=request.user):
+            return Response({"detail": "Job not found."}, status=status.HTTP_404_NOT_FOUND)
 
         result = AsyncResult(task_id)
         payload = {"task_id": task_id, "status": result.status}
@@ -1054,6 +1060,16 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             return True
         return request.user.has_tenant_perm('change_tenantgroup')
 
+    @staticmethod
+    def _refuse_taken_name(tenant, name, exclude=None):
+        """A 400 naming the clash, never the unique constraint's 500."""
+        from Tracker.models import TenantGroup
+        taken = TenantGroup.objects.filter(tenant=tenant, name__iexact=(name or '').strip())
+        if exclude is not None:
+            taken = taken.exclude(pk=exclude.pk)
+        if taken.exists():
+            raise ValidationError({'name': 'A group with this name already exists.'})
+
     def create(self, request, *args, **kwargs):
         if not self.check_admin_permission(request):
             raise PermissionDenied("Only administrators can create groups.")
@@ -1065,6 +1081,7 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        self._refuse_taken_name(tenant, serializer.validated_data['name'])
 
         group = TenantGroup.objects.create(
             tenant=tenant,
@@ -1086,6 +1103,8 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         from django.db import transaction
         from Tracker.services.core.group_rename import rename_group
         new_name = serializer.validated_data.pop('name', None)
+        if new_name is not None and new_name != serializer.instance.name:
+            self._refuse_taken_name(serializer.instance.tenant, new_name, exclude=serializer.instance)
         with transaction.atomic():
             group = serializer.save()
             if new_name is not None:
@@ -1169,7 +1188,25 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         # Tenant-grantable only: a bare codename filter also matches Django's admin
         # permissions, which share four codenames with django-auditlog (see presets).
         from Tracker.presets import grantable_permissions
+        from Tracker.services.core.tenant_membership import lockout_refusal, permission_grant_refusal
         perms = grantable_permissions(codenames)
+
+        # Only permissions the actor holds go on or come off, and never so that no one
+        # is left able to manage users.
+        wanted = set(perms.values_list('codename', flat=True))
+        current = set(group.permissions.values_list('codename', flat=True))
+        added, removed = {
+            'PUT': (wanted - current, current - wanted),
+            'POST': (wanted - current, set()),
+            'DELETE': (set(), wanted & current),
+        }[request.method]
+        refusal = permission_grant_refusal(request.user, added | removed, group.tenant)
+        if refusal:
+            raise PermissionDenied(refusal)
+        lockout = removed and lockout_refusal(group.tenant,
+                                              without_perms={(group.id, c) for c in removed})
+        if lockout:
+            raise ValidationError({'detail': lockout})
 
         if request.method == 'PUT':
             group.permissions.set(perms)
@@ -1325,8 +1362,12 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             raise ValidationError({'name': 'This field is required.'})
 
         from Tracker.models import TenantGroup
-        if TenantGroup.objects.filter(tenant=source.tenant, name=new_name).exists():
-            raise ValidationError({'name': 'A group with this name already exists.'})
+        from Tracker.services.core.tenant_membership import permission_grant_refusal
+        self._refuse_taken_name(source.tenant, new_name)
+        refusal = permission_grant_refusal(
+            request.user, set(source.permissions.values_list('codename', flat=True)), source.tenant)
+        if refusal:
+            raise PermissionDenied(refusal)
 
         new_group = TenantGroup.objects.create(
             tenant=source.tenant,
@@ -1396,8 +1437,10 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
         preset_key = request.data.get('preset')
         custom_name = request.data.get('name')  # Optional override
 
+        from Tracker.groups import GroupSeeder
         from Tracker.presets import GROUP_PRESETS
-        if preset_key not in GROUP_PRESETS:
+        # Tenant presets only: the platform's own (system_admin) isn't one.
+        if preset_key not in GROUP_PRESETS or preset_key in GroupSeeder.SKIP_FOR_TENANT_SEEDING:
             raise ValidationError({
                 'preset': f"Unknown preset: '{preset_key}'.",
                 'available': list(GROUP_PRESETS.keys())
@@ -1411,8 +1454,17 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             raise TenantContextRequired()
 
         from Tracker.models import TenantGroup
-        if TenantGroup.objects.filter(tenant=tenant, name=name).exists():
-            raise ValidationError({'name': 'A group with this name already exists.'})
+        from Tracker.presets import grantable_permissions
+        from Tracker.services.core.tenant_membership import permission_grant_refusal
+        self._refuse_taken_name(tenant, name)
+        # Tenant-grantable permissions only (no Django admin ones), and only ones the
+        # actor holds.
+        perms = grantable_permissions(None if preset['permissions'] == '__all__'
+                                      else preset['permissions'])
+        refusal = permission_grant_refusal(
+            request.user, set(perms.values_list('codename', flat=True)), tenant)
+        if refusal:
+            raise PermissionDenied(refusal)
 
         group = TenantGroup.objects.create(
             tenant=tenant,
@@ -1420,14 +1472,7 @@ class TenantGroupViewSet(viewsets.ModelViewSet):
             description=preset['description'],
             is_custom=bool(custom_name)  # Custom if name was overridden
         )
-
-        # Assign permissions
-        Permission = self._get_permission_model()
-        if preset['permissions'] == '__all__':
-            group.permissions.set(Permission.objects.all())
-        else:
-            perms = Permission.objects.filter(codename__in=preset['permissions'])
-            group.permissions.set(perms)
+        group.permissions.set(perms)
 
         return Response(TenantGroupDetailSerializer(group).data, status=status.HTTP_201_CREATED)
 
@@ -1733,16 +1778,7 @@ class DemoResetView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        request=inline_serializer(
-            name='DemoResetRequest',
-            fields={
-                'scale': serializers.ChoiceField(
-                    choices=['small', 'medium', 'large'],
-                    default='small',
-                    required=False
-                ),
-            }
-        ),
+        request=None,
         responses={
             200: inline_serializer(
                 name='DemoResetResponse',
@@ -1772,23 +1808,13 @@ class DemoResetView(APIView):
         if not (user.is_superuser or user.is_staff or user.has_tenant_perm('change_tenantgroup')):
             raise PermissionDenied("Only administrators can reset demo data.")
 
-        scale = request.data.get('scale', 'small')
-        if scale not in ('small', 'medium', 'large'):
-            scale = 'small'
-
-        # Run the reset command
+        # The one reset path: reset_demo → regenerate_demo_data (this tenant only).
         from django.core.management import call_command
         from io import StringIO
 
         out = StringIO()
         try:
-            call_command(
-                'reset_demo',
-                slug=tenant.slug,
-                scale=scale,
-                yes=True,  # Skip confirmation
-                stdout=out,
-            )
+            call_command('reset_demo', slug=tenant.slug, yes=True, stdout=out)
         except Exception as e:
             return Response(
                 {'detail': f'Reset failed: {str(e)}'},

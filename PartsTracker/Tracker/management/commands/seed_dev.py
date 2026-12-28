@@ -84,15 +84,16 @@ from .seed import (
 class Command(BaseCommand):
     help = "Seed development tenant with random Faker data for testing"
 
-    # Platform admin (never deleted)
-    PLATFORM_ADMIN_EMAIL = 'admin@ambac.local'
-    PLATFORM_ADMIN_PASSWORD = 'admin'
+    # Platform admin (never deleted; created only with --create-platform-admin)
+    from Tracker.management.platform_admin import PLATFORM_ADMIN_EMAIL
 
     # Tenant settings
     TENANT_SLUG = 'dev'
     TENANT_NAME = 'Development'
 
     def add_arguments(self, parser):
+        from Tracker.management.platform_admin import add_platform_admin_argument
+        add_platform_admin_argument(parser)
         parser.add_argument(
             '--scale',
             type=str,
@@ -143,8 +144,10 @@ class Command(BaseCommand):
             self._show_dry_run_plan()
             return
 
-        # Ensure platform admin exists
-        self._ensure_platform_admin()
+        # The platform superuser only when asked (management/platform_admin).
+        if options.get('create_platform_admin'):
+            from Tracker.management.platform_admin import ensure_platform_admin
+            ensure_platform_admin(self.stdout)
 
         # Clear existing data unless --no-clear
         if not self.no_clear:
@@ -155,26 +158,6 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"\nGenerated realistic {self.scale} scale dev data!"))
         self._show_data_summary()
-
-    def _ensure_platform_admin(self):
-        """Ensure platform admin exists. This user is never deleted."""
-        admin, created = User.objects.get_or_create(
-            email=self.PLATFORM_ADMIN_EMAIL,
-            defaults={
-                'username': self.PLATFORM_ADMIN_EMAIL,
-                'first_name': 'Platform',
-                'last_name': 'Admin',
-                'is_superuser': True,
-                'is_staff': True,
-                'tenant': None,
-            }
-        )
-        if created:
-            admin.set_password(self.PLATFORM_ADMIN_PASSWORD)
-            admin.save()
-            self.stdout.write(f"  Created platform admin: {self.PLATFORM_ADMIN_EMAIL}")
-        elif self.verbose:
-            self.stdout.write(f"  Platform admin exists: {self.PLATFORM_ADMIN_EMAIL}")
 
     def _show_dry_run_plan(self):
         """Show what would be created without doing it."""

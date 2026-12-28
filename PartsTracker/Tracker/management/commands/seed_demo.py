@@ -82,15 +82,16 @@ from .seed import BaseSeeder
 class Command(BaseCommand):
     help = "Seed demo tenant with deterministic preset data for demos and training"
 
-    # Platform admin (never deleted)
-    PLATFORM_ADMIN_EMAIL = 'admin@ambac.local'
-    PLATFORM_ADMIN_PASSWORD = 'admin'
+    # Platform admin (never deleted; created only with --create-platform-admin)
+    from Tracker.management.platform_admin import PLATFORM_ADMIN_EMAIL
 
     # Tenant settings
     TENANT_SLUG = 'demo'
     TENANT_NAME = 'Demo Company'
 
     def add_arguments(self, parser):
+        from Tracker.management.platform_admin import add_platform_admin_argument
+        add_platform_admin_argument(parser)
         parser.add_argument(
             '--no-clear',
             action='store_true',
@@ -122,8 +123,11 @@ class Command(BaseCommand):
             self._show_dry_run_plan()
             return
 
-        # Ensure platform admin exists
-        self._ensure_platform_admin()
+        # The platform superuser only when asked (management/platform_admin) — never on
+        # an in-app regenerate, which runs this command without the flag.
+        if options.get('create_platform_admin'):
+            from Tracker.management.platform_admin import ensure_platform_admin
+            ensure_platform_admin(self.stdout)
 
         # Clear existing data unless --no-clear
         if not self.no_clear:
@@ -134,26 +138,6 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("\nDemo tenant seeded with deterministic data!"))
         self._show_data_summary()
-
-    def _ensure_platform_admin(self):
-        """Ensure platform admin exists. This user is never deleted."""
-        admin, created = User.objects.get_or_create(
-            email=self.PLATFORM_ADMIN_EMAIL,
-            defaults={
-                'username': self.PLATFORM_ADMIN_EMAIL,
-                'first_name': 'Platform',
-                'last_name': 'Admin',
-                'is_superuser': True,
-                'is_staff': True,
-                'tenant': None,
-            }
-        )
-        if created:
-            admin.set_password(self.PLATFORM_ADMIN_PASSWORD)
-            admin.save()
-            self.stdout.write(f"  Created platform admin: {self.PLATFORM_ADMIN_EMAIL}")
-        elif self.verbose:
-            self.stdout.write(f"  Platform admin exists: {self.PLATFORM_ADMIN_EMAIL}")
 
     def _show_dry_run_plan(self):
         """Show what would be created without doing it."""
@@ -272,11 +256,20 @@ class Command(BaseCommand):
                             f'(SELECT id FROM "{m._meta.db_table}" WHERE tenant_id=%s)',
                             [tid], through,
                         )
-                # 2) Generic tenant-scoped sweep (data only; config preserved).
+                # 2) The audit entries of THIS tenant's rows being wiped — matched by
+                #    content type and object id while the rows still exist. Never the
+                #    whole table: the audit log holds every tenant's history.
+                from django.contrib.contenttypes.models import ContentType
+                for m in tenant_models:
+                    _sql(
+                        'DELETE FROM "auditlog_logentry" WHERE content_type_id=%s AND object_pk IN '
+                        f'(SELECT id::text FROM "{m._meta.db_table}" WHERE tenant_id=%s)',
+                        [ContentType.objects.get_for_model(m, for_concrete_model=False).id, tid],
+                        f"{m._meta.object_name} audit entries",
+                    )
+                # 3) Generic tenant-scoped sweep (data only; config preserved).
                 for m in tenant_models:
                     _sql(f'DELETE FROM "{m._meta.db_table}" WHERE tenant_id=%s', [tid], m._meta.object_name)
-                # 3) Audit log (not tenant-scoped).
-                _sql('DELETE FROM "auditlog_logentry";', [], "audit log entries")
                 # 4) Whatever pointed at the deleted rows: the child tables without a
                 #    tenant column, and preserved config (users, customers, contacts).
                 #    FK enforcement is off, so each field's own on_delete is applied by

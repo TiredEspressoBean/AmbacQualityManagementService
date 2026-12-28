@@ -24,6 +24,43 @@ from django.db.models.functions import Cast
 
 BROWSE_PERM = 'view_auditlog'
 MASK = '[redacted]'
+TENANT_KEY = 'tenant_id'
+
+
+def stamp_entry_tenant(sender, instance, **kwargs):
+    """pre_save on LogEntry: stamp the tenant the change belongs to in additional_data,
+    so the trail is scoped by the RECORD's tenant, not the actor's home tenant (a
+    member working in two tenants put their changes in the wrong one). The tenant
+    context the write ran in (every request and tenant_context sets it); outside one,
+    the record's own tenant column."""
+    if instance.pk:
+        return
+    data = instance.additional_data if isinstance(instance.additional_data, dict) else {}
+    if data.get(TENANT_KEY):
+        return
+    from Tracker.utils.tenant_context import get_current_tenant_id
+    tenant_id = get_current_tenant_id() or _record_tenant_id(instance)
+    if tenant_id:
+        instance.additional_data = {**data, TENANT_KEY: str(tenant_id)}
+
+
+def _record_tenant_id(entry):
+    model = entry.content_type.model_class() if entry.content_type_id else None
+    if model is None or not any(f.name == 'tenant' for f in model._meta.concrete_fields):
+        return None
+    from django.core.exceptions import ValidationError
+    try:
+        return (model._base_manager.filter(pk=entry.object_pk)  # tenant-safe: reads the record's own tenant
+                .values_list('tenant_id', flat=True).first())
+    except (ValueError, TypeError, ValidationError):
+        return None
+
+
+def tenant_entries_q(tenant) -> Q:
+    """Entries belonging to `tenant`: stamped with it, or — written before the stamp —
+    made by an actor homed there."""
+    return (Q(**{f'additional_data__{TENANT_KEY}': str(tenant.id)})
+            | (Q(**{f'additional_data__{TENANT_KEY}__isnull': True}) & Q(actor__tenant=tenant)))
 
 
 def credential_fields() -> frozenset[str]:

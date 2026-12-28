@@ -30,6 +30,12 @@ User = get_user_model()
 # `UserRole` grant in a tenant. ensure_membership is idempotent and never
 # reactivates a suspended row, so this only ever *adds* missing memberships.
 
+# Every audit entry carries the tenant its change belongs to (audit_visibility).
+from auditlog.models import LogEntry  # noqa: E402
+from Tracker.services.core.audit_visibility import stamp_entry_tenant  # noqa: E402
+pre_save.connect(stamp_entry_tenant, sender=LogEntry, dispatch_uid="stamp_entry_tenant")
+
+
 @receiver(post_save, sender=User)
 def ensure_home_membership(sender, instance, **kwargs):
     if instance.tenant_id:

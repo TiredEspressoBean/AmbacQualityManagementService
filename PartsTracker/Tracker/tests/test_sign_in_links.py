@@ -221,9 +221,8 @@ class ResetLinkTests(_Fixture):
         r = self._link(self.newbie)                                           # never set up
         self.assertEqual(r.json()["detail"], "Not set up yet — send an invitation instead.")
         self.authenticate_as(self.manager, self.tenant_a)
-        r = self._link(self.admin)                                            # a lesser manager, an admin
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertIn("all of this person's permissions", r.json()["detail"])
+        r = self._link(self.admin)                                            # any user manager at home
+        self.assertEqual(r.status_code, 200, r.content)                       # (user ruling 12/28)
         self.assertEqual(self._link(self.worker).status_code, 200)           # a manager, a worker
         self.authenticate_as(self.worker, self.tenant_a)                      # can't invite
         self.assertEqual(self._link(self.manager).status_code, 403)

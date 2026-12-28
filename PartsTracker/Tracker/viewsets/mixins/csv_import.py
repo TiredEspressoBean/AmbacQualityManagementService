@@ -619,8 +619,8 @@ class CSVImportMixin:
         api_class = self.get_serializer_class()
         api_serializer_path = f"{api_class.__module__}.{api_class.__qualname__}"
         # Who may read this task's status: the user who started it, in this tenant.
-        from django.core.cache import cache
-        cache.set(f"import-owner:{task_id}", f"{tenant_id}:{user_id}", 60 * 60 * 24)
+        from Tracker.services.core.task_owner import record_task_owner
+        record_task_owner(task_id, tenant=tenant_id, user=user_id)
         transaction.on_commit(lambda: _queue_import(
             kwargs={
                 'rows': rows,
@@ -675,10 +675,9 @@ class CSVImportMixin:
         # Only the import's own starter may read it. Without this any user could read
         # any Celery task's result — another tenant's import, or an unrelated task — by
         # id. Ids are random, but a result is not a capability to leave lying about.
-        from django.core.cache import cache
+        from Tracker.services.core.task_owner import is_task_owner
         tenant = getattr(self, 'tenant', None)
-        owner = cache.get(f"import-owner:{task_id}")
-        if owner != f"{getattr(tenant, 'id', None)}:{request.user.id}":
+        if not is_task_owner(task_id, tenant=str(tenant.id) if tenant else None, user=request.user):
             return Response({"detail": "Import not found."}, status=status.HTTP_404_NOT_FOUND)
 
         result = AsyncResult(task_id)

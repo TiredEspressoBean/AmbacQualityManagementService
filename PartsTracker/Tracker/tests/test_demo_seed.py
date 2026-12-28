@@ -25,6 +25,10 @@ class DemoSeedFlowsTests(TestCase):
         call_command("seed_demo", stdout=StringIO())
         cls.tenant = Tenant.objects.get(slug="demo")
 
+    def test_a_seed_makes_no_platform_superuser_unless_asked(self):
+        from django.contrib.auth import get_user_model
+        self.assertFalse(get_user_model().objects.filter(email="admin@ambac.local").exists())
+
     def test_new_builds_have_their_own_route_ending_at_ship(self):
         with tenant_context(self.tenant.id):
             build = Processes.objects.get(name="Injector Build")

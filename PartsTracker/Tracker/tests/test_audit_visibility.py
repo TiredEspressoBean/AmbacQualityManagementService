@@ -91,15 +91,18 @@ class AuditVisibilityTests(TenantTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()["results"], [])
 
-    def test_system_changes_stay_out_of_the_browse_list(self):
-        """Browsing across records keeps the actor's tenant as its scope: nothing on an
-        actor-less entry says whose record it is."""
+    def test_the_browse_list_follows_the_records_tenant(self):
+        """Every entry carries the tenant its change belongs to, so an actor-less change
+        to this tenant's record is browsable here, and nowhere else."""
         system = self._system_entry(self.part)
+        self.assertEqual(system.additional_data["tenant_id"], str(self.tenant_a.id))
         resp = self._get(LINE + ['view_auditlog'], "/api/auditlog/")
         self.assertEqual(resp.status_code, 200, resp.content)
         ids = [e["id"] for e in resp.json()["results"]]
         self.assertIn(self.entry.id, ids)
-        self.assertNotIn(system.id, ids)
+        self.assertIn(system.id, ids)
+        from Tracker.services.core.audit_visibility import tenant_entries_q
+        self.assertFalse(LogEntry.objects.filter(tenant_entries_q(self.tenant_b), pk=system.pk).exists())
 
     def test_an_access_entry_shows_what_was_done_not_who_the_person_is(self):
         """Walk 2026-12-02: a document's history listed "User Citizenship: USA" and

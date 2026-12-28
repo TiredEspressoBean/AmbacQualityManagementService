@@ -210,6 +210,35 @@ def with_int_pk_schema(cls):
 
 # ===== USER & COMPANY VIEWSETS =====
 
+class SuspendOnDestroyMixin:
+    """DELETE on a user endpoint suspends their membership in this tenant — it never
+    deletes the account. Every writable viewset over User uses it (a lint checks).
+
+    `User` isn't a soft-deleting SecureModel, so the default destroy deleted the row,
+    and with it (CASCADE) their approval responses — signatures — the approvals they
+    requested, their training records and CAPA task assignments, and their memberships
+    of every OTHER tenant; a user with PROTECTed links (lots they received) errored
+    instead. Suspension keeps every record they made and is reversible: reactivate them
+    from User Management. The same checks as every other change to someone's access.
+    """
+
+    def perform_destroy(self, instance):
+        from rest_framework.exceptions import PermissionDenied, ValidationError
+        from Tracker.services.core.tenant_membership import (
+            lockout_refusal, member_change_refusal, suspend_membership)
+        if instance.id == self.request.user.id:
+            raise ValidationError({"detail": "You can't remove your own access."})
+        if self.tenant is None:
+            raise ValidationError({"detail": "No tenant context to remove the user from."})
+        refusal = member_change_refusal(self.request.user, instance, self.tenant)
+        if refusal:
+            raise PermissionDenied(refusal)
+        lockout = lockout_refusal(self.tenant, without_users={instance.id})
+        if lockout:
+            raise ValidationError({"detail": lockout})
+        suspend_membership(instance, self.tenant, by=self.request.user)
+
+
 class EmployeeSelectViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
     """Select list for employees (the tenant's internal workforce)."""
     queryset = User.objects.all()
@@ -232,7 +261,7 @@ class EmployeeSelectViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 .distinct())
 
 
-class CustomerViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
+class CustomerViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
     """Customer (non-staff user) management."""
     queryset = User.objects.all()
     serializer_class = UserDetailSerializer
@@ -249,7 +278,7 @@ class CustomerViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
 
 
 @with_int_pk_schema
-class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
+class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewsets.ModelViewSet):
     """Enhanced User ViewSet with comprehensive filtering, ordering, and search"""
     queryset = User.objects.all()  # Base queryset - filtered in get_queryset()
     serializer_class = UserSerializer
@@ -356,31 +385,6 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             "queryset_count": queryset_count,
         })
 
-    def perform_destroy(self, instance):
-        """Removing a user from this tenant suspends their membership here — it never
-        deletes the account.
-
-        `User` isn't a soft-deleting SecureModel, so the default destroy deleted the
-        row, and with it (CASCADE) their approval responses — signatures — the
-        approvals they requested, their training records and CAPA task assignments,
-        and their memberships of every OTHER tenant; a user with PROTECTed links
-        (lots they received) errored instead. Suspension keeps every record they made
-        and is reversible: reactivate them from User Management.
-        """
-        from rest_framework.exceptions import PermissionDenied, ValidationError
-        from Tracker.services.core.tenant_membership import (
-            lockout_refusal, member_change_refusal, suspend_membership)
-        if instance.id == self.request.user.id:
-            raise ValidationError({"detail": "You can't remove your own access."})
-        if self.tenant is None:
-            raise ValidationError({"detail": "No tenant context to remove the user from."})
-        refusal = member_change_refusal(self.request.user, instance, self.tenant)
-        if refusal:
-            raise PermissionDenied(refusal)
-        lockout = lockout_refusal(self.tenant, without_users={instance.id})
-        if lockout:
-            raise ValidationError({"detail": lockout})
-        suspend_membership(instance, self.tenant, by=self.request.user)
 
     @extend_schema(request=inline_serializer(name="BulkUserActivationInput", fields={
         "user_ids": serializers.ListField(child=serializers.IntegerField()), "is_active": serializers.BooleanField()}),
@@ -447,12 +451,14 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         if not user_ids:
             return Response({"detail": "No user IDs provided"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Validate company exists if provided
+        # A company of THIS organisation (the .update() below skips User.save's check).
         company = None
         if company_id:
+            if self.tenant is None:
+                return Response({"detail": "No tenant context."}, status=status.HTTP_400_BAD_REQUEST)
             try:
-                company = Companies.objects.for_user(self.request.user).get(id=company_id)
-            except Companies.DoesNotExist:
+                company = Companies.objects.for_user(self.request.user).get(id=company_id, tenant=self.tenant)
+            except (Companies.DoesNotExist, ValueError, DjangoValidationError):
                 return Response({"detail": "Company not found"}, status=status.HTTP_404_NOT_FOUND)
 
         # Filter to only users accessible by the requesting user
@@ -496,7 +502,8 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
             | (Q(content_type=ur_ct)
                & (Q(changes__group__0__in=group_ids) | Q(changes__group__1__in=group_ids))
                & (Q(changes__user__0=uid) | Q(changes__user__1=uid))))
-        entries = (LogEntry.objects.filter((Q(actor__tenant=self.tenant) & about_them) | system)
+        from Tracker.services.core.audit_visibility import tenant_entries_q
+        entries = (LogEntry.objects.filter((tenant_entries_q(self.tenant) & about_them) | system)
                    .select_related('actor').order_by('-timestamp')[:200])
         return Response(AuditLogSerializer(entries, many=True).data)
 
@@ -804,8 +811,10 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         SYNC_LIMIT = 25
         if len(rows) >= SYNC_LIMIT:
             from uuid import uuid4
+            from Tracker.services.core.task_owner import record_task_owner
             from Tracker.tasks import bulk_reconcile_users_task
             task_id = str(uuid4())
+            record_task_owner(task_id, tenant=tenant, user=request.user)
             transaction.on_commit(lambda: bulk_reconcile_users_task.apply_async(
                 kwargs={
                     "rows": rows,
@@ -1023,8 +1032,12 @@ class UserViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, viewset
         url_path=r"bulk-reconcile-status/(?P<task_id>[^/.]+)",
     )
     def bulk_reconcile_status(self, request, task_id=None):
-        """Poll a queued bulk reconcile job. Mirrors the CSV-import status pattern."""
+        """Poll a queued bulk reconcile job — only its own starter, in this tenant
+        (task_owner)."""
         from celery.result import AsyncResult
+        from Tracker.services.core.task_owner import is_task_owner
+        if not is_task_owner(task_id, tenant=self.tenant, user=request.user):
+            return Response({"detail": "Job not found."}, status=status.HTTP_404_NOT_FOUND)
 
         result = AsyncResult(task_id)
         payload: Dict[str, Any] = {"task_id": task_id, "status": result.status}
@@ -2118,11 +2131,10 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return LogEntry.objects.none()
 
-        # LogEntry has no tenant column (and no SecureManager), so scope by
-        # the acting user's tenant. Conservative by design: entries with no
-        # actor (system/service writes) are visible to superusers only —
-        # they can't be attributed to a tenant without joining every audited
-        # table, and showing them would leak other tenants' changes.
+        # LogEntry has no tenant column (and no SecureManager): scoped by the tenant
+        # stamped on each entry when written (audit_visibility.tenant_entries_q — the
+        # record's tenant, not the actor's home one). Entries with no actor stay out of
+        # the browse list below unless the record is one the reader can open.
         if self.request.user.is_superuser:
             return self.queryset
 
@@ -2130,7 +2142,9 @@ class LogEntryViewSet(viewsets.ReadOnlyModelViewSet):
         if not tenant:
             return LogEntry.objects.none()
 
-        qs = self.queryset.filter(actor__tenant=tenant)
+        from Tracker.services.core.audit_visibility import tenant_entries_q
+        qs = self.queryset.filter(tenant_entries_q(tenant)).exclude(
+            actor__isnull=True, additional_data__tenant_id__isnull=True)
         if self.action == 'list':
             # One record's history includes the changes nobody made in a request — a
             # Celery task, a beat job, an import, a command (actor None). Hidden by the
@@ -2850,17 +2864,19 @@ class ScopeView(viewsets.ViewSet):
         if not root_param or ':' not in root_param:
             raise ValueError("root must be in format 'model:id' (e.g., 'orders:123')")
 
-        model_name, obj_id = root_param.split(':', 1)
-
-        try:
-            obj_id = int(obj_id)
-        except ValueError:
-            raise ValueError(f"Invalid object ID: {obj_id}")
+        model_name, raw_id = root_param.split(':', 1)
 
         try:
             model_class = apps.get_model('Tracker', model_name)
         except LookupError:
             raise ValueError(f"Unknown model: {model_name}")
+
+        # The model's own primary key type: SecureModels use UUIDs, a few models ints.
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            obj_id = model_class._meta.pk.to_python(raw_id)
+        except (DjangoValidationError, TypeError, ValueError):
+            raise ValueError(f"Invalid object ID: {raw_id}")
 
         return model_class, obj_id
 
@@ -3024,15 +3040,13 @@ def _authorize_media_path(request, rel_path):
     if user.is_superuser or user.is_staff:
         return True
 
-    from Tracker.models import Documents, ThreeDModel, MaterialLot, UserRole
+    from Tracker.models import Documents, ThreeDModel, MaterialLot
     from Tracker.utils.tenant_context import tenant_context
 
     def can_reach(tenant):
-        if tenant is None:
-            return False
-        if getattr(user, 'tenant_id', None) == tenant.id:
-            return True
-        return UserRole.objects.filter(user=user, group__tenant=tenant).exists()
+        # An ACTIVE member (the one membership rule): a suspended one keeps no files.
+        from Tracker.services.core.tenant_membership import user_is_tenant_member
+        return tenant is not None and user_is_tenant_member(user, tenant)
 
     # Documents: full access gate (tenant + classification + export-control).
     # tenant-safe: cross-tenant lookup to resolve the file's owning record;

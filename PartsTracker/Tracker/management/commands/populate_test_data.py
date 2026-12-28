@@ -82,11 +82,12 @@ from .seed import (
 class Command(BaseCommand):
     help = "Generate realistic production data for diesel fuel injector remanufacturing business"
 
-    # Admin users that are never deleted during clear
-    PLATFORM_ADMIN_EMAIL = 'admin@ambac.local'
-    PLATFORM_ADMIN_PASSWORD = 'admin'
+    # Admin users that are never deleted during clear (created only with --create-platform-admin)
+    from Tracker.management.platform_admin import PLATFORM_ADMIN_EMAIL
 
     def add_arguments(self, parser):
+        from Tracker.management.platform_admin import add_platform_admin_argument
+        add_platform_admin_argument(parser)
         parser.add_argument(
             '--mode',
             type=str,
@@ -160,12 +161,14 @@ class Command(BaseCommand):
             self._show_dry_run_plan(tenants_to_seed)
             return
 
-        # Ensure platform admin exists (never deleted)
-        self._ensure_platform_admin()
+        # The platform superuser only when asked (management/platform_admin).
+        if options.get('create_platform_admin'):
+            from Tracker.management.platform_admin import ensure_platform_admin
+            ensure_platform_admin(self.stdout)
 
         # Clear existing data unless --no-clear
         if not self.no_clear:
-            self.clear_data()
+            self.clear_data(own_slugs={slug for slug, _ in tenants_to_seed})
 
         # Seed each tenant
         for tenant_slug, tenant_name in tenants_to_seed:
@@ -180,26 +183,6 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"\nGenerated realistic {self.scale} scale production data!"))
         self.show_data_summary()
-
-    def _ensure_platform_admin(self):
-        """Ensure platform admin exists. This user is never deleted."""
-        admin, created = User.objects.get_or_create(
-            email=self.PLATFORM_ADMIN_EMAIL,
-            defaults={
-                'username': self.PLATFORM_ADMIN_EMAIL,
-                'first_name': 'Platform',
-                'last_name': 'Admin',
-                'is_superuser': True,
-                'is_staff': True,
-                'tenant': None,  # Platform-level, not tenant-scoped
-            }
-        )
-        if created:
-            admin.set_password(self.PLATFORM_ADMIN_PASSWORD)
-            admin.save()
-            self.stdout.write(f"  Created platform admin: {self.PLATFORM_ADMIN_EMAIL}")
-        elif self.verbose:
-            self.stdout.write(f"  Platform admin exists: {self.PLATFORM_ADMIN_EMAIL}")
 
     def _show_dry_run_plan(self, tenants_to_seed):
         """Show what would be created without actually doing it."""
@@ -491,8 +474,19 @@ class Command(BaseCommand):
         if created:
             self.stdout.write(f"Created {created} HubSpot pipeline stage mappings")
 
-    def clear_data(self):
-        """Clear existing data in dependency order (most dependent first)."""
+    def clear_data(self, own_slugs=()):
+        """Clear existing data in dependency order (most dependent first).
+
+        Platform-wide — every tenant, every non-superuser, the whole audit log — so it
+        runs only on a database holding nothing but this command's own tenants (an empty
+        dev or test database). Resetting a demo is demo_regenerate's job."""
+        from django.core.management.base import CommandError
+        others = Tenant.objects.exclude(slug__in=list(own_slugs))
+        if others.exists():
+            raise CommandError(
+                "Refusing to clear: this database has other organisations ("
+                + ", ".join(others.values_list('slug', flat=True)[:5])
+                + "). Use --no-clear, or reset a demo with reset_demo.")
         self.stdout.write("Clearing existing data...")
 
         # Order matters - delete dependent models first

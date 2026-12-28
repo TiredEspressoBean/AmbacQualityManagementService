@@ -114,21 +114,9 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
                     "error": f"group {name!r} not found in tenant",
                 }
             target_groups.append(tg)
-        # Setting groups is a group grant: change_tenantgroup, as everywhere groups are
-        # granted — add_user alone gave any role — and only a role whose permissions the
-        # grantor holds (tenant_membership.group_grant_refusal).
-        if not acting_user.has_tenant_perm("change_tenantgroup", tenant):
-            return {"outcome": "error",
-                    "error": "setting groups needs permission to manage groups"}
-        from Tracker.services.core.tenant_membership import group_grant_refusal
-        for tg in target_groups:
-            refusal = group_grant_refusal(acting_user, tg)
-            if refusal:
-                return {"outcome": "error", "error": refusal}
 
     # ---- Lookup user ------------------------------------------------------
     # A member of this tenant, wherever they're homed (tenant_user_q).
-    from django.db.models import Q
     from Tracker.services.core.tenant_membership import tenant_user_q
     matches = list(User.objects.filter(tenant_user_q(tenant), email__iexact=email).distinct()[:2])
     if len(matches) > 1:
@@ -136,13 +124,29 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
                 "error": "more than one member here has this email; change it on their page"}
     existing = matches[0] if matches else None
 
-    if existing is None and User.objects.filter(  # tenant-safe: platform-wide email check, existence only
-            Q(email__iexact=email) | Q(username__iexact=email)).exists():
+    from Tracker.services.core.user import EMAIL_TAKEN, email_taken
+    if existing is None and email_taken(email):
         # One account per email: never a second beside it, and no database error
         # saying so. Joining this tenant is an invitation's job, not a sheet row's.
-        return {"outcome": "error",
-                "error": "this email already has an account; ask an administrator to add "
-                         "them to this organisation"}
+        return {"outcome": "error", "error": EMAIL_TAKEN}
+
+    # Changing someone's groups is a group grant: change_tenantgroup, as everywhere groups
+    # are granted — add_user alone gave any role — and only a role whose permissions the
+    # grantor holds (group_grant_refusal; a removed role is checked in _reconcile_existing).
+    # Only groups the row ADDS or REMOVES: an unchanged roster row needs no group rights.
+    if target_groups is not None:
+        current_ids = (set(existing.user_roles.filter(group__tenant=tenant)
+                           .values_list("group_id", flat=True)) if existing else set())
+        added = [tg for tg in target_groups if tg.id not in current_ids]
+        if added or current_ids - {tg.id for tg in target_groups}:
+            if not acting_user.has_tenant_perm("change_tenantgroup", tenant):
+                return {"outcome": "error",
+                        "error": "setting groups needs permission to manage groups"}
+            from Tracker.services.core.tenant_membership import group_grant_refusal
+            for tg in added:
+                refusal = group_grant_refusal(acting_user, tg)
+                if refusal:
+                    return {"outcome": "error", "error": refusal}
 
     if existing is None:
         # CREATE + INVITE path

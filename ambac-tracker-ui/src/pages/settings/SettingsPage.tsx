@@ -141,7 +141,7 @@ function DemoResetCard() {
     const handleReset = async () => {
         setIsResetting(true);
         try {
-            const data = await api.api_tenant_demo_reset_create({ scale: "small" });
+            const data = await api.api_tenant_demo_reset_create(undefined);
             toast.success(data.message || "Data has been reset successfully.");
             setDialogOpen(false);
             // Reload the page to reflect new data

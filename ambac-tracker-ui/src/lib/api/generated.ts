@@ -3345,21 +3345,6 @@ export type DefectRow = {
    */
   string | undefined;
 };
-export type DemoResetRequestRequest = Partial<{
-  /**
-   * @default "small"
-   */
-  scale: ScaleEnum;
-}>;
-export type ScaleEnum =
-  /**
-   * * `small` - small
-   * `medium` - medium
-   * `large` - large
-   *
-   * @enum small, medium, large
-   */
-  "small" | "medium" | "large";
 export type DockMetrics = {
   days: number;
   receipts: Array<DockReceiptDay>;
@@ -31876,10 +31861,6 @@ const CurrentTenantResponse = z.object({
   limits: z.object({}).partial().passthrough().nullable(),
   user: z.object({}).partial().passthrough().nullable(),
 });
-const ScaleEnum = z.enum(["small", "medium", "large"]);
-const DemoResetRequestRequest = z
-  .object({ scale: ScaleEnum.default("small") })
-  .partial();
 const DemoResetResponse = z.object({
   success: z.boolean(),
   message: z.string(),
@@ -33456,8 +33437,6 @@ export const schemas = {
   ModeEnum,
   DeploymentInfo,
   CurrentTenantResponse,
-  ScaleEnum,
-  DemoResetRequestRequest,
   DemoResetResponse,
   DemoResetForbidden,
   TenantLogoResponse,
@@ -63390,13 +63369,6 @@ Authenticated users trying to access other tenants will be blocked.`,
 Only available for demo tenants and requires admin permissions.
 Calls the reset_demo management command which clears and repopulates data.`,
     requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: DemoResetRequestRequest,
-      },
-    ],
     response: DemoResetResponse,
     errors: [
       {
@@ -66211,7 +66183,8 @@ untouched. Request/response shape is unchanged.`,
     method: "get",
     path: "/api/User/bulk-reconcile-status/:task_id/",
     alias: "api_User_bulk_reconcile_status_retrieve",
-    description: `Poll a queued bulk reconcile job. Mirrors the CSV-import status pattern.`,
+    description: `Poll a queued bulk reconcile job — only its own starter, in this tenant
+(task_owner).`,
     requestFormat: "json",
     parameters: [
       {

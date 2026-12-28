@@ -4,7 +4,6 @@ See `Tracker.services.core.master_workbook`. Each sheet checks its own table's a
 change permissions as it loads, so this endpoint asks only for tenant membership; the
 sheet list says up front which sheets this user may load.
 """
-from django.core.cache import cache
 from django.db import transaction
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
@@ -27,10 +26,6 @@ from Tracker.serializers.master_workbook import (
 INLINE_ROWS = 500
 
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-
-def _owner_key(task_id):
-    return f"master-workbook-owner:{task_id}"
 
 
 class MasterWorkbookViewSet(viewsets.ViewSet):
@@ -107,7 +102,8 @@ class MasterWorkbookViewSet(viewsets.ViewSet):
         from Tracker.tasks import run_master_workbook_task
         task_id = str(uuid4())
         tenant_id, user_id = str(request.tenant.id), request.user.id
-        cache.set(_owner_key(task_id), f"{tenant_id}:{user_id}", 60 * 60 * 24)
+        from Tracker.services.core.task_owner import record_task_owner
+        record_task_owner(task_id, tenant=request.tenant, user=request.user)
         transaction.on_commit(lambda: run_master_workbook_task.apply_async(
             kwargs={'rows_by_sheet': rows_by_sheet, 'ignored': ignored, 'tenant_id': tenant_id,
                     'user_id': user_id, 'dry_run': dry_run},
@@ -122,7 +118,8 @@ class MasterWorkbookViewSet(viewsets.ViewSet):
     def run_status(self, request, task_id=None):
         from celery.result import AsyncResult
         # Only the run's own starter may read it (as the per-table import status).
-        if cache.get(_owner_key(task_id)) != f"{request.tenant.id}:{request.user.id}":
+        from Tracker.services.core.task_owner import is_task_owner
+        if not is_task_owner(task_id, tenant=request.tenant, user=request.user):
             return Response({'detail': 'Run not found.'}, status=status.HTTP_404_NOT_FOUND)
         res = AsyncResult(task_id)
         body = {'task_id': task_id, 'status': res.status, 'progress': None, 'result': None,

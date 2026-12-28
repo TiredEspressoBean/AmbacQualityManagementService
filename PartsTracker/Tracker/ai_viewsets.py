@@ -502,7 +502,7 @@ class AISearchViewSet(viewsets.GenericViewSet):
             'chunks': [{
                 'id': chunk.id,
                 'index': chunk.span_meta.get('i', 0),
-                'is_center': chunk.id == chunk_id,
+                'is_center': chunk.id == center_chunk.id,
                 'preview_text': chunk.preview_text,
                 'full_text': chunk.full_text,
                 'span_meta': chunk.span_meta
@@ -906,9 +906,9 @@ class QueryViewSet(viewsets.GenericViewSet):
                         {"detail": "No tenant context for user query"},
                         status=status.HTTP_403_FORBIDDEN,
                     )
-                queryset = UserModel.objects.filter(
-                    Q(tenant=tenant) | Q(user_roles__group__tenant=tenant)
-                ).distinct()
+                # The tenant's members (the one membership rule).
+                from Tracker.services.core.tenant_membership import tenant_user_q
+                queryset = UserModel.objects.filter(tenant_user_q(tenant)).distinct()
             else:
                 return Response(
                     {"detail": f"Model '{model_name}' cannot be queried without tenant scoping"},
