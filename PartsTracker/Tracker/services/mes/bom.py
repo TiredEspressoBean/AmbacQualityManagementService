@@ -131,16 +131,11 @@ def discard_bom(bom: BOM) -> None:
     version it was made from: making the draft flipped that one non-current, and left so,
     the part type read as having no BOM (active_current) while its released one stood."""
     from django.db import transaction
+    from Tracker.services.core.versioning import hand_back_current
     with transaction.atomic():
-        hand_back = bom.status == 'DRAFT' and bom.is_current_version and bom.previous_version_id
-        if hand_back:
-            # Not current first: the predecessor often has the same revision, and only one
-            # current BOM may hold it (bom_tenant_parttype_rev_type_uniq).
-            bom.is_current_version = False
+        if bom.status == 'DRAFT':
+            hand_back_current(bom)
         bom.delete()
-        if hand_back:
-            BOM.objects.filter(  # tenant-safe: the draft's own predecessor
-                pk=bom.previous_version_id, archived=False).update(is_current_version=True)
 
 
 def create_new_bom_version(

@@ -722,7 +722,7 @@ export type BOM = {
   version: number;
   created_at: string;
   updated_at: string;
-  archived?: boolean | undefined;
+  archived: boolean;
 };
 export type BOMTypeEnum =
   /**
@@ -923,7 +923,6 @@ export type BOMRequest = {
   revision: string;
   bom_type?: BOMTypeEnum | undefined;
   description?: string | undefined;
-  archived?: boolean | undefined;
 };
 export type BatchExecution = {
   id: string;
@@ -14067,7 +14066,6 @@ export type PatchedBOMRequest = Partial<{
   revision: string;
   bom_type: BOMTypeEnum;
   description: string;
-  archived: boolean;
 }>;
 export type PatchedCAPARequest = Partial<{
   capa_type: CapaTypeEnum;
@@ -20810,7 +20808,6 @@ const BOMRequest = z.object({
   revision: z.string().min(1).max(10),
   bom_type: BOMTypeEnum.optional(),
   description: z.string().optional(),
-  archived: z.boolean().optional(),
 });
 const BOM = z.object({
   id: z.string().uuid(),
@@ -20829,7 +20826,7 @@ const BOM = z.object({
   version: z.number().int(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
-  archived: z.boolean().optional(),
+  archived: z.boolean(),
 });
 const PatchedBOMRequest = z
   .object({
@@ -20837,7 +20834,6 @@ const PatchedBOMRequest = z
     revision: z.string().min(1).max(10),
     bom_type: BOMTypeEnum,
     description: z.string(),
-    archived: z.boolean(),
   })
   .partial();
 const CreateBOMRevisionInputRequest = z.object({

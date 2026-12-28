@@ -1552,6 +1552,10 @@ class DocumentViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vie
             doc.chunks.all().delete()  # Clean up old chunks
             # Note: Re-embedding is automatically triggered by the post_save signal in signals.py
 
+    def perform_destroy(self, instance):
+        from Tracker.services.core.documents import discard_document
+        discard_document(instance)
+
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
 

@@ -180,3 +180,30 @@ def raise_not_versioned(self, **_):
         f"to modify this row, edit it directly and rely on "
         f"django-auditlog for change history."
     )
+
+
+def hand_back_current(draft) -> None:
+    """A discarded draft gives up "current", and hands it back to the version it was
+    made from. Call before archiving the draft.
+
+    A discarded draft never stays current: an archived current row still holds the
+    one-current-per-revision slot, and the next create of that revision breaks the
+    constraint. A revision that superseded its source flipped that source non-current;
+    when the draft dies (deleted, rejected, cancelled) the source is current again, or
+    the record reads as having no version in force while its released one still stands.
+    An archived predecessor stays as it is (something else superseded it), and a fork
+    that never superseded its source leaves the source current, so nothing changes.
+    """
+    if not draft.is_current_version:
+        return
+    # Not current first: the predecessor often shares the draft's revision.
+    draft.is_current_version = False
+    draft.save(update_fields=['is_current_version', 'updated_at'])
+    if not draft.previous_version_id:
+        return
+    # tenant-safe: pk lookup of this chain's own predecessor (versions never cross tenants)
+    predecessor = type(draft).all_tenants.filter(
+        pk=draft.previous_version_id, tenant_id=draft.tenant_id, archived=False).first()
+    if predecessor is not None and not predecessor.is_current_version:
+        predecessor.is_current_version = True
+        predecessor.save(update_fields=['is_current_version', 'updated_at'])

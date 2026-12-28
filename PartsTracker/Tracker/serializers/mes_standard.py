@@ -1214,6 +1214,8 @@ class BOMSerializer(SecureModelMixin):
             # Released only through release_bom (which obsoletes its predecessor) and
             # obsoleted through its action.
             'status',
+            # Archived only by DELETE (bom.discard_bom), which hands "current" back.
+            'archived',
         )
 
     @extend_schema_field(serializers.IntegerField())

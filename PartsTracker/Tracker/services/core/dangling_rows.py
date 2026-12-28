@@ -84,6 +84,20 @@ def count_dangling(models) -> dict[str, int]:
     return counts
 
 
+def count_archived_current() -> dict[str, int]:
+    """Model → archived rows still marked current (nonzero only), across tenants. Such a
+    row holds the one-current-per-revision slot, so the next create of that revision
+    fails. Counted only: which version should be current is a person's call, not a sweep's."""
+    from Tracker.models import BOM, Documents, Processes
+    counts = {}
+    for model in (BOM, Processes, Documents):
+        # tenant-safe: cross-tenant on purpose, an operator's count over the whole database
+        n = model.all_tenants.filter(archived=True, is_current_version=True).count()
+        if n:
+            counts[model.__name__] = n
+    return counts
+
+
 def fix_dangling(refs_for, run=None) -> int:
     """Apply every ref `refs_for()` returns until none changes a row (a deleted row can
     orphan the rows under it). `run(sql, params, label) -> rowcount` executes one; the

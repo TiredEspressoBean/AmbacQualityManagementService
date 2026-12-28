@@ -521,6 +521,22 @@ def parse_decimal(value: Any) -> Optional[float]:
     return None
 
 
+# A database uniqueness refusal while a group of rows is written: reported on those rows,
+# never a 500 that loses the rest of the file.
+CONFLICT_DETAIL = ("This conflicts with a record that already exists (the same name or "
+                   "revision), so it wasn't imported.")
+
+
+def rollback_conflict(sid) -> None:
+    """Undo a group's writes to its savepoint after a database error. The failed write
+    marked the enclosing atomic block for rollback; rolling back to the savepoint clears
+    the error, so the flag is cleared with it (as Atomic.__exit__ does)."""
+    from django.db import transaction
+    if transaction.get_connection().in_atomic_block:
+        transaction.set_rollback(False)
+    transaction.savepoint_rollback(sid)
+
+
 class ImportResult:
     """
     Container for import operation results.

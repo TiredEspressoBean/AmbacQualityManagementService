@@ -66,6 +66,17 @@ def release_document(document, user, effective_date=None):
                 mark_document_obsolete(earlier, user)
 
 
+def discard_document(document) -> None:
+    """Delete (archive) a document. A discarded draft revision hands "current" back to
+    the version it was made from, so the document doesn't read as having none in force."""
+    from django.db import transaction
+    from Tracker.services.core.versioning import hand_back_current
+    with transaction.atomic():
+        if document.status == 'DRAFT':
+            hand_back_current(document)
+        document.delete()
+
+
 def superseded_by_version(document):
     """The later revision that replaced an obsolete document, or None (obsoleted
     with nothing to replace it, or not obsolete at all)."""

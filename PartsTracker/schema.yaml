@@ -54723,9 +54723,11 @@ components:
           readOnly: true
         archived:
           type: boolean
+          readOnly: true
       required:
       - approved_at
       - approved_by
+      - archived
       - created_at
       - effective_date
       - id
@@ -55002,8 +55004,6 @@ components:
           $ref: '#/components/schemas/BOMTypeEnum'
         description:
           type: string
-        archived:
-          type: boolean
       required:
       - part_type
       - revision
@@ -74303,8 +74303,6 @@ components:
           $ref: '#/components/schemas/BOMTypeEnum'
         description:
           type: string
-        archived:
-          type: boolean
     PatchedCAPARequest:
       type: object
       description: CAPA main serializer

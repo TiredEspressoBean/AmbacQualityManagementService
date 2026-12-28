@@ -47,3 +47,14 @@ class DanglingRowsTests(TenantTestCase):
         call_command("purge_dangling_rows", "--apply", stdout=io.StringIO())
         self.assertFalse(StepExecutionEquipment.objects.filter(pk=link.pk).exists())
         self.assertTrue(StepExecutionEquipment.objects.filter(pk=keep.pk).exists())
+
+    def test_archived_current_rows_are_counted_never_changed(self):
+        from Tracker.models import BOM
+        pt = PartTypes.objects.create(tenant=self.tenant_a, name="PT bom")
+        bom = BOM.objects.create(tenant=self.tenant_a, part_type=pt, revision="A", archived=True)
+        for args in ((), ("--apply",)):
+            out = io.StringIO()
+            call_command("purge_dangling_rows", *args, stdout=out)
+            self.assertIn("BOM archived but still current (count only): 1", out.getvalue())
+        bom.refresh_from_db()
+        self.assertTrue(bom.is_current_version)

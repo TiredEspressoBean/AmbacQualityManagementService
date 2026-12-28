@@ -29,10 +29,11 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from Tracker.services.csv_utils import ImportResult, parse_boolean
+from Tracker.services.csv_utils import (
+    CONFLICT_DETAIL, ImportResult, parse_boolean, rollback_conflict)
 from Tracker.services.mes.bom_import import _RowError, _blank
 
 COLUMNS = OrderedDict([
@@ -182,4 +183,8 @@ def import_milestone_rows(rows, *, tenant, user, context=None) -> dict:
             detail = getattr(e, 'detail', None) or str(e)
             for i in row_numbers:
                 result.add_error(i, detail)
+        except IntegrityError:
+            rollback_conflict(sid)
+            for i in row_numbers:
+                result.add_error(i, CONFLICT_DETAIL)
     return result.to_response()

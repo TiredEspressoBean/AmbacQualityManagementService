@@ -23109,7 +23109,7 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
-            archived?: boolean;
+            readonly archived: boolean;
         };
         /**
          * @description BOM line item serializer.
@@ -23255,7 +23255,6 @@ export interface components {
             revision: string;
             bom_type?: components["schemas"]["BOMTypeEnum"];
             description?: string;
-            archived?: boolean;
         };
         /**
          * @description * `DRAFT` - Draft
@@ -32659,7 +32658,6 @@ export interface components {
             revision?: string;
             bom_type?: components["schemas"]["BOMTypeEnum"];
             description?: string;
-            archived?: boolean;
         };
         /** @description CAPA main serializer */
         PatchedCAPARequest: {

@@ -446,10 +446,13 @@ def archive_draft(draft: Processes) -> None:
     bring-up — and take the step versions forked only for it off the line: a draft fork
     doesn't supersede its source, so left current it out-versioned the step in force and
     the step's history followed the dead draft (change-control round 4, 8). The one rule
-    every place a draft dies calls. No-op for no draft, a draft that isn't DRAFT any more,
-    or one already archived."""
+    every place a draft dies calls. A revision that superseded its source hands "current"
+    back to it. No-op for no draft, a draft that isn't DRAFT any more, or one already
+    archived."""
+    from Tracker.services.core.versioning import hand_back_current
     if draft is None or draft.status != ProcessStatus.DRAFT or draft.archived:
         return
+    hand_back_current(draft)
     draft.archived = True
     draft.is_current_version = False
     draft.save(update_fields=['archived', 'is_current_version', 'updated_at'])

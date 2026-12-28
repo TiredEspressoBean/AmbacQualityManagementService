@@ -33,10 +33,10 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from Tracker.services.csv_utils import ImportResult
+from Tracker.services.csv_utils import CONFLICT_DETAIL, ImportResult, rollback_conflict
 from Tracker.services.mes.bom_import import _RowError, _blank, _part_type
 
 # The columns, as an export writes them and an import reads them.
@@ -286,4 +286,8 @@ def import_sampling_rows(rows, *, tenant, user, context=None) -> dict:
             detail = getattr(e, 'detail', None) or str(e)
             for i in row_numbers:
                 result.add_error(i, detail)
+        except IntegrityError:
+            rollback_conflict(sid)
+            for i in row_numbers:
+                result.add_error(i, CONFLICT_DETAIL)
     return result.to_response()

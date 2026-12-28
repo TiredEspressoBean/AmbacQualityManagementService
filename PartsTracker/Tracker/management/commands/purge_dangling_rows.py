@@ -11,7 +11,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from Tracker.services.core.dangling_rows import (
-    count_dangling, dangling_refs, fix_dangling, untenanted_models)
+    count_archived_current, count_dangling, dangling_refs, fix_dangling, untenanted_models)
 
 
 class Command(BaseCommand):
@@ -22,6 +22,9 @@ class Command(BaseCommand):
                             help="Delete / null the dangling rows instead of counting them.")
 
     def handle(self, *args, **options):
+        # Reported, never changed by --apply: which version is current is a person's call.
+        for name, n in sorted(count_archived_current().items()):
+            self.stdout.write(f"  {name} archived but still current (count only): {n}")
         models = untenanted_models(exclude={'Tenant'})
         counts = count_dangling(models)
         for label, n in sorted(counts.items()):
