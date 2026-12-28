@@ -364,8 +364,12 @@ Each lot remembers the row it was loaded from.
   UQMES since it was loaded — edit it there*. Once something has been done to a
   lot in UQMES, the sheet can't change it any more, even if a later upload
   agrees with it.
+- **Only lots the sheet loaded** can be changed by it. A lot received in UQMES
+  (a walk-in delivery, say) or split off another lot is UQMES's record, and the
+  sheet leaves it alone.
 - **A lot still at receiving** (loaded with Needs Inspection) is changed on its
-  receiving inspection, not by the sheet.
+  receiving inspection, not by the sheet. Accepted stock put on hold since is
+  refused with *edit it there*.
 - **Needs Inspection = Yes** on a lot already loaded as accepted is refused:
   *"Already loaded as accepted stock; to stop it being used, place a hold on
   the lot's page"*.
@@ -391,8 +395,9 @@ UQMES. Uploading it back:
 
 PO, line and release match ignoring case and surrounding spaces.
 
-The ERP **Receipts** sheet lists what was taken into stock, so a lot accepted
-**use-as-is** under a concession reads as accepted there. The supplier's
+The ERP **Receipts** sheet lists what was received into stock in UQMES, so a lot
+accepted **use-as-is** under a concession reads as accepted there. Lots loaded by
+**Stock on Hand** aren't on it: they are opening balances the ERP already holds. The supplier's
 scorecard and sampling switching still count it as a reject.
 
 !!! important "A column a sheet doesn't read stops the load"
