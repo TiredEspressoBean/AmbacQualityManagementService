@@ -280,6 +280,10 @@ Counting rules (every Nth, first N, last N, exact count) count each unit by its
 position in the work order it was planned on, through any split: a split doesn't
 change which units are sampled.
 
+Switching a sampling plan off, replacing it or deleting it ends any tightened
+inspection it had started. Activating one supplier's receiving plan leaves other
+suppliers' plans, and the all-suppliers plan, in force.
+
 See [Sampling Rules Configuration](../../admin/setup/sampling-rules.md) for setup.
 
 ## Sampling History

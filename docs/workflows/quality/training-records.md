@@ -82,8 +82,8 @@ these up on the training type:
 | **Required of all staff** | Every active staff member must hold it, whatever their job role. Nobody falls through for lacking a role. It's a switch on the form, and saves as soon as you flip it (*Now required of all staff*) |
 | **Completion only** | Done or not done. Records read *Completed* instead of a competency level, and the record form doesn't ask for one. If steps require this training, any in-date record then satisfies them, whatever its level, and the form warns you how many steps that affects: keep levels for training that qualifies people for work |
 
-Deleting a training type removes the requirements that named it, so it no longer
-gates anyone's work.
+Deleting a training type removes every version of it and the requirements that
+named it, so it no longer gates anyone's work.
 | **Days to complete after joining** | A new person isn't counted as *missing* until this many days after they joined. When you add the requirement, everyone already here gets the same number of days from that point |
 | **Validity** | How long a completion lasts, as for any training: 730 days for a two-year cycle |
 
