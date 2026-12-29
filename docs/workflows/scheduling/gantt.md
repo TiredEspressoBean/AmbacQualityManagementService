@@ -354,8 +354,12 @@ step. Click a bar on the live board and the task panel shows them beside the pla
 days against the plan, opening on the hour scale at now. **By machine** or **By
 person** chooses the rows. It shows the live plan only, not a draft. Each plan is
 judged only from when it went live until the next one did, so a committed what-if
-isn't blamed for the days before you committed it. A planned repeat visit to a
-step (after rework) that never starts shows as missed like any other.
+isn't blamed for the days before you committed it. Each operation counts once,
+against the plan in force when it fell due: work finished after a plan was solved
+but before it went live counts as done, and an operation re-planned and started
+late shows once, as late against its first slot. A planned repeat visit to a step
+(after rework) that never starts shows as missed; an unplanned repeat visit isn't
+judged against the first visit's plan.
 
 | On the board | Means |
 |--------------|-------|
@@ -532,7 +536,7 @@ applies):
 | **No timings authored** | Steps exist with no cycle time — nothing to place |
 | **No qualified operator rostered** | No one qualified could run a training-gated step; planned up to the step before (see [When nobody can run a step](#when-nobody-can-run-a-step)) |
 | **No machine available** | Every machine eligible for a step has downtime for the whole window; planned up to the step before |
-| **Past its life limit** | A unit has reached its life limit, so the scheduler leaves it out |
+| **Past its life limit** | A unit has reached its life limit, so the scheduler leaves it out (one already running stays planned) |
 | **No tooling available** | A tool or fixture the step needs has none available (every tracked item out of service or at its life limit); planned up to the step before |
 | **Past the deviation's end** | The order's temporary change has ended, or would end before the work could start |
 | **Starts past the horizon** | It releases beyond the planning window |

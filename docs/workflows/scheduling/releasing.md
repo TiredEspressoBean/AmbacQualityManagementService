@@ -98,7 +98,8 @@ can't be released at all: they're listed as not releasable and never recommended
     not as a per-row explanation. The blockers and warnings on a row are a
     separate readiness check, not the workload verdict.
 
-**Load if released** starts from work already released; the orders you tick are
+**Load if released** starts from work already released, including released
+orders now on hold (their hours are still spoken for); the orders you tick are
 added on top, so ticking the recommendation shows the load it would really make.
 
 **Recommend** pre-selects the recommended rows; nothing is released until you

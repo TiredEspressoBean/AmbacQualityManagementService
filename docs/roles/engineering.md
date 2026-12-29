@@ -110,7 +110,7 @@ refurbishment. See [Life Tracking](../workflows/tracking/life-tracking.md).
 | **Raise a CAPA** | QA, the leads, Production Manager, Purchasing, Receiving |
 | **Author sampling rules** | QA Manager, QA Inspector, Tenant Admin |
 | **Solve the schedule** | [Planner](planner.md), Production Manager, Tenant Admin |
-| **Delete a work centre** | Manager tier |
+| **Delete a work centre** | Manager tier. Refused while steps are still stationed at it — move the steps first |
 
 These are the default groups an organisation starts with. Group permissions can be changed, so check your own in [Roles & Groups](../admin/users/roles.md).
 

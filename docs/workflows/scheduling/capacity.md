@@ -258,7 +258,8 @@ reads *340 of the 500 were already forecast (150 in 2027-03, 190 in 2027-02);
       the same reason.
 
     It is also **cumulative**, so a later date can fit what an earlier one
-    cannot.
+    cannot. Overdue work counts **in full** before any new due date: it is owed
+    now, so it isn't shared out across the month.
 
 !!! info "It checks lead time too"
     A promise also has to clear the routing's lead time: the work itself at that
