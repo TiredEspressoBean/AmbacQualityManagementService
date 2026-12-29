@@ -107,6 +107,19 @@ def custom_exception_handler(exc, context):
     if isinstance(exc, StatusChangeRefused):
         exc = DRFValidationError({'detail': str(exc)})
 
+    # A work-start refusal (lifecycle.StartGateError) that reached here — a hand-off the
+    # repeat-visit rule refused sent a bare 500. Answered as the start paths answer it
+    # (start_gate_refusal), through DRF's handler so the request's transaction rolls back.
+    raw_body = None
+    from Tracker.services.mes.lifecycle import StartGateError
+    if isinstance(exc, StartGateError):
+        from Tracker.viewsets.mixins.start_gate import start_gate_refusal
+        refusal = start_gate_refusal(exc)
+        if refusal is not None:
+            raw_body, code = refusal
+            exc = APIException(detail=raw_body)
+            exc.status_code = code
+
     # Handle Django's Http404
     if isinstance(exc, Http404):
         exc = ResourceNotFound(detail=str(exc) if str(exc) else None)
@@ -144,5 +157,8 @@ def custom_exception_handler(exc, context):
     # the exception's own detail, which get_codes() above walks.
     if response is not None and raw_blockers is not None and isinstance(response.data, dict):
         response.data['blockers'] = raw_blockers
+    # Likewise a start refusal's body (its `missing` list) goes back as built.
+    if response is not None and raw_body is not None:
+        response.data = raw_body
 
     return response

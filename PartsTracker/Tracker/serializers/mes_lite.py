@@ -2585,6 +2585,13 @@ class EquipmentsSerializer(SecureModelMixin):
                 check_status_change(self.instance, attrs['status'])
             except ValueError as e:
                 raise serializers.ValidationError({'status': str(e)})
+        # A machine is placed at a live, active location, as stock is (locations.location_refusal).
+        new_loc = attrs.get('location')
+        if new_loc is not None and new_loc.pk != getattr(self.instance, 'location_id', None):
+            from Tracker.services.mes.locations import location_refusal
+            refusal = location_refusal(new_loc)
+            if refusal:
+                raise serializers.ValidationError({'location': refusal})
         return attrs
 
     def update(self, instance, validated_data):

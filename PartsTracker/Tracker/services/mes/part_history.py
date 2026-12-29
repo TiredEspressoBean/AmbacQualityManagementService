@@ -70,12 +70,12 @@ def _related_objects(part) -> list[tuple[type, list[str]]]:
             qs = qs.filter(tenant_id=part.tenant_id)
         return list(qs.values_list('pk', flat=True))
 
-    def linked_to(target, ids, *, skip=()):
+    def linked_to(target, ids, *, skip=(), only=None):
         """Every row of a Tracker model with a foreign key (many-to-one OR one-to-one —
         a core, a return, a harvested component point at their part one-to-one) to
-        `target` rows `ids`."""
+        `target` rows `ids`; of the `only` models when given."""
         out: dict = {}
-        for model in tracker_models:
+        for model in (only if only is not None else tracker_models):
             for f in model._meta.get_fields():
                 if not (f.concrete and f.related_model is target
                         and (getattr(f, 'many_to_one', False) or getattr(f, 'one_to_one', False))):
@@ -95,11 +95,17 @@ def _related_objects(part) -> list[tuple[type, list[str]]]:
     # inspection measurements are the report's, not the part's).
     hops = []
     if _VIA_STEP_EXECUTION and direct.get(StepExecution):
-        hops.append((StepExecution, direct[StepExecution]))
+        hops.append((StepExecution, direct[StepExecution], None))
     if direct.get(QualityReports):
-        hops.append((QualityReports, direct[QualityReports]))
-    for target, ids in hops:
-        for model, pks in linked_to(target, ids).items():
+        # The inspection's own rows only. Sampling and gate counters also point at a
+        # report (the one that triggered or switched them), but they're the work order's,
+        # moved by other units' passes — not this serial's history.
+        from Tracker.models import (
+            MeasurementResult, QualityReportDefect, QualityReportEquipment, QualityReportPersonnel)
+        hops.append((QualityReports, direct[QualityReports],
+                     (MeasurementResult, QualityReportDefect, QualityReportEquipment, QualityReportPersonnel)))
+    for target, ids, only in hops:
+        for model, pks in linked_to(target, ids, only=only).items():
             if model is not target:
                 found.append((model, [str(pk) for pk in pks]))
 

@@ -383,7 +383,11 @@ class StorageLocationSerializer(SecureModelMixin):
         # or a pick would resolve to the wrong one) — locations.label_clash.
         from Tracker.services.mes.locations import delete_refusal, label_clash
         tenant = getattr(self.context.get('request'), 'tenant', None)
-        if tenant is not None:
+        # Judged when the name or code is set or changed: a pair that clashed before the
+        # rule could otherwise not be edited at all, not even made inactive.
+        changing = self.instance is None or any(
+            k in attrs and (attrs[k] or '') != (getattr(self.instance, k, '') or '') for k in ('name', 'code'))
+        if tenant is not None and changing:
             clash = label_clash(
                 tenant, name=attrs.get('name', getattr(self.instance, 'name', None)),
                 code=attrs.get('code', getattr(self.instance, 'code', None)),
@@ -567,10 +571,11 @@ class MaterialLotSerializer(SecureModelMixin):
         # controls, and recorded (old → new, who) in update() — services/mes/locations.py.
         new_loc = attrs.get('location')
         if self.instance is not None and new_loc is not None and new_loc.pk != self.instance.location_id:
-            from Tracker.services.mes.locations import check_accepts
+            from Tracker.services.mes.locations import check_accepts, location_refusal
             try:
-                if not new_loc.is_active:
-                    raise ValueError(f"{new_loc.name} is no longer in use.")
+                refusal = location_refusal(new_loc)
+                if refusal:
+                    raise ValueError(refusal)
                 check_accepts(new_loc, lot=self.instance)
             except ValueError as e:
                 raise serializers.ValidationError({'location': str(e)})
@@ -677,12 +682,13 @@ class MaterialLotSerializer(SecureModelMixin):
         return obj.location.path if obj.location_id else None
 
     def update(self, instance, validated_data):
-        old = instance.storage_location or ''
+        old_loc = instance.location
         lot = super().update(instance, validated_data)
-        if (lot.storage_location or '') != old:
+        if lot.location_id != getattr(old_loc, 'pk', None):
             from Tracker.services.mes.locations import record_move
             request = self.context.get('request')
-            record_move(lot, old, lot.storage_location, getattr(request, 'user', None), "Edited")
+            record_move(lot, old_loc=old_loc, new_loc=lot.location,
+                        user=getattr(request, 'user', None), reason="Edited")
         return lot
 
 

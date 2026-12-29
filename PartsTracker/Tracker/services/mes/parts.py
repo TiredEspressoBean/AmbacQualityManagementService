@@ -1200,32 +1200,36 @@ def end_open_executions(part) -> int:
     """Close the visit a part was on when it left the flow without finishing it —
     scrapped, or returned to its supplier. Marked CANCELLED, not COMPLETED: the step's
     work wasn't done. Left open, the traveler reads the step "In Progress" forever and
-    the unit still counts in that step's queue. Returns how many were closed.
-
-    An override still pending on a visit that ends can't be used any more: it expires
-    with it (pattern search 12/17), rather than waiting in a supervisor's queue."""
-    from Tracker.models.qms import OverrideStatus, StepOverride
-    ids = close_open_visits(part, 'CANCELLED')
-    if not ids:
-        return 0
-    StepOverride.objects.filter(  # tenant-safe: keyed to the part's own visits
-        step_execution_id__in=ids, status=OverrideStatus.PENDING).update(status=OverrideStatus.EXPIRED)
-    return len(ids)
+    the unit still counts in that step's queue. Returns how many were closed."""
+    return len(close_open_visits(part, 'CANCELLED'))
 
 
-def close_open_visits(part, status: str) -> list:
-    """End the part's open visits with `status` (CANCELLED when it left the flow,
-    ROLLED_BACK when a rework split sends it back) — saved one by one, so the audit log
-    and the part's history show each visit ending; a bulk update wrote no entry.
-    Returns the closed visits' ids."""
+def close_open_visits(part, status: str, *, step=None) -> list:
+    """End the part's open visits with `status` (CANCELLED when it left the flow or was
+    placed elsewhere, ROLLED_BACK when a rework split or an undone correction sends it
+    back, COMPLETED when MRB routes it on) — the one way a visit is ended other than by
+    working it through. Saved one by one, so the
+    audit log and the part's history show each visit ending; a bulk update wrote no
+    entry. An override still pending on an ended visit can't be used any more: it expires
+    with it (pattern search 12/17), rather than waiting in a supervisor's queue to be
+    approved for a visit that's gone. `step`: only the visits at that step. Returns the
+    closed visits' ids."""
     from Tracker.models import StepExecution
+    from Tracker.models.qms import OverrideStatus, StepOverride
     now = timezone.now()
     closed = []
-    for visit in (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
-                  .filter(part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS'])):
+    visits = (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
+              .filter(part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']))
+    if step is not None:
+        visits = visits.filter(step=step)
+    for visit in visits:
         visit.status, visit.exited_at = status, now
         visit.save(update_fields=['status', 'exited_at', 'updated_at'])
         closed.append(visit.pk)
+    for override in StepOverride.objects.filter(  # tenant-safe: keyed to the part's own visits
+            step_execution_id__in=closed, status=OverrideStatus.PENDING):
+        override.status = OverrideStatus.EXPIRED
+        override.save(update_fields=['status'])
     return closed
 
 
@@ -1341,9 +1345,7 @@ def place_part_at_step(part, step, *, user=None, reason: str, restart: bool = Fa
     if part.step_id == step.id and not restart:
         return False
     with transaction.atomic():
-        now = timezone.now()
-        StepExecution.objects.open().filter(  # tenant-safe: by the part FK
-            part=part).update(status='CANCELLED', exited_at=now)
+        close_open_visits(part, 'CANCELLED')
         arrive_at_step(part, step)
         StepTransitionLog.objects.create(tenant=part.tenant, part=part, step=step,
                                          operator=user, reason=reason)

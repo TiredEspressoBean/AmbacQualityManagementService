@@ -58,33 +58,12 @@ class StartGateMixin(SecondPersonMixin):
 
     def _start_gate_error_response(self, exc):
         """Translate a work-start domain error (`services/mes/lifecycle`) → Response."""
-        from Tracker.services.mes.lifecycle import (
-            NotQualified, NeedsReassignment, OverrideReasonRequired, RevisitRefused,
-        )
-        if isinstance(exc, NeedsReassignment):
-            who = (exc.current_operator.get_full_name()
-                   or exc.current_operator.get_username())
-            return Response({
-                'detail': f"Assigned to {who}. A supervisor must reassign it.",
-                'code': 'assigned_to_other',
-                'assigned_to_name': who,
-            }, status=status.HTTP_409_CONFLICT)
-        if isinstance(exc, NotQualified):
-            return Response({
-                'detail': 'You are not qualified for this step.',
-                'code': 'training_not_authorized',
-                'missing': exc.missing,
-            }, status=status.HTTP_409_CONFLICT)
-        if isinstance(exc, RevisitRefused):
-            # The step's revisit rule (DIFFERENT / ROLE) on a repeat visit.
-            return Response({'detail': exc.detail, 'code': 'revisit_rule'},
-                            status=status.HTTP_409_CONFLICT)
-        if isinstance(exc, OverrideReasonRequired):
-            body = {'detail': exc.detail, 'code': 'override_reason_required'}
-            if exc.missing is not None:
-                body['missing'] = exc.missing
-            return Response(body, status=status.HTTP_400_BAD_REQUEST)
-        raise exc
+        refusal = start_gate_refusal(exc)
+        if refusal is None:
+            raise exc
+        body, code = refusal
+        return Response(body, status=code)
+
 
     def _gated_start(self, request, apply):
         """Run a work-start op, escalating to a second-person supervisor override
@@ -123,3 +102,36 @@ class StartGateMixin(SecondPersonMixin):
                 return apply(authorizer), None
             except StartGateError as second:
                 return None, self._start_gate_error_response(second)
+
+
+def start_gate_refusal(exc):
+    """(body, HTTP status) for a work-start refusal (`lifecycle.StartGateError`), or None
+    for anything else. The one translation the start paths and the API's exception
+    handler read, so a path that lets one propagate (a hand-off refused by the
+    repeat-visit rule) answers with the reason, not a 500."""
+    from Tracker.services.mes.lifecycle import (
+        NotQualified, NeedsReassignment, OverrideReasonRequired, RevisitRefused,
+    )
+    if isinstance(exc, NeedsReassignment):
+        who = (exc.current_operator.get_full_name()
+               or exc.current_operator.get_username())
+        return {
+            'detail': f"Assigned to {who}. A supervisor must reassign it.",
+            'code': 'assigned_to_other',
+            'assigned_to_name': who,
+        }, status.HTTP_409_CONFLICT
+    if isinstance(exc, NotQualified):
+        return {
+            'detail': 'You are not qualified for this step.',
+            'code': 'training_not_authorized',
+            'missing': exc.missing,
+        }, status.HTTP_409_CONFLICT
+    if isinstance(exc, RevisitRefused):
+        # The step's revisit rule (DIFFERENT / ROLE) on a repeat visit.
+        return {'detail': exc.detail, 'code': 'revisit_rule'}, status.HTTP_409_CONFLICT
+    if isinstance(exc, OverrideReasonRequired):
+        body = {'detail': exc.detail, 'code': 'override_reason_required'}
+        if exc.missing is not None:
+            body['missing'] = exc.missing
+        return body, status.HTTP_400_BAD_REQUEST
+    return None

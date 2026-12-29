@@ -475,12 +475,17 @@ def reassign_execution(execution, *, by, to, reason):
     if execution.training_authorization:
         snapshot['previous'] = execution.training_authorization
 
-    if not already:
-        execution.assigned_to = to
-        execution.training_authorization = snapshot
-        execution.save(update_fields=['assigned_to', 'training_authorization', 'updated_at'])
-    carry_to_load(execution, to=to, snapshot=snapshot,
-                  authorizer=by if may_authorize else None, reason=reason)
+    # All or nothing: a load member's refusal in carry_to_load undoes the primary visit's
+    # hand-off too — a caller that answers the refusal (a 400) would otherwise commit
+    # half a hand-off.
+    from django.db import transaction
+    with transaction.atomic():
+        if not already:
+            execution.assigned_to = to
+            execution.training_authorization = snapshot
+            execution.save(update_fields=['assigned_to', 'training_authorization', 'updated_at'])
+        carry_to_load(execution, to=to, snapshot=snapshot,
+                      authorizer=by if may_authorize else None, reason=reason)
     return execution
 
 

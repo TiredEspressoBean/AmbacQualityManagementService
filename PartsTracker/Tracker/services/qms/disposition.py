@@ -745,10 +745,8 @@ def _undo_part_effect(disposition, user, reason: str) -> None:
     else:
         fields = ['part_status', 'status_before_quarantine', 'total_rework_count', 'updated_at']
         if effect['kind'] != ENDED and effect.get('from_step') and _sid(part.step_id) != effect['from_step']:
-            StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
-                part=part, step=part.step).update(
-                    status='ROLLED_BACK', exited_at=timezone.now())
-            from Tracker.services.mes.parts import arrive_at_step
+            from Tracker.services.mes.parts import arrive_at_step, close_open_visits
+            close_open_visits(part, 'ROLLED_BACK', step=part.step)
             fields += arrive_at_step(part, Steps.objects.get(pk=effect['from_step']),  # tenant-safe: .objects auto-scopes
                                      save=False)
         part.part_status = effect['from_status']

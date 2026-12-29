@@ -260,6 +260,9 @@ function ReassignDialog({ item, mode, meId, onClose, onTaken }: {
     const qc = useQueryClient();
     const [reason, setReason] = useState("");
     const [to, setTo] = useState<string>("");
+    // Someone the step's repeat-visit rule refuses can be handed it only under the
+    // training override (recorded on the visit); without it the server refuses.
+    const canOverride = usePermissionSet().has("override_training_gate");
     // A load is moved through one of its visits; the rest of the load follows it.
     const executionId = item.kind === "load" ? (item.resume_execution_id as string) : item.id;
     const { data: people } = useQuery({ ...handOffCandidatesOptions(executionId), enabled: mode === "hand" });
@@ -310,11 +313,14 @@ function ReassignDialog({ item, mode, meId, onClose, onTaken }: {
                             <SelectTrigger><SelectValue placeholder="Pick an operator" /></SelectTrigger>
                             <SelectContent>
                                 {(people ?? []).map((c) => (
-                                    <SelectItem key={c.user_id} value={String(c.user_id)}>
+                                    <SelectItem key={c.user_id} value={String(c.user_id)}
+                                        disabled={!!c.revisit_refusal && !canOverride}>
                                         {c.name}
                                         <span className="ml-2 text-xs text-muted-foreground">
                                             {c.revisit_refusal
-                                                ? "the step's repeat-visit rule refuses them"
+                                                ? (canOverride
+                                                    ? "the step's repeat-visit rule refuses them — your override is recorded"
+                                                    : "the step's repeat-visit rule refuses them")
                                                 : c.trained ? "trained" : "not trained for this step"}
                                             {c.at_station ? " · at this station" : ""}
                                         </span>

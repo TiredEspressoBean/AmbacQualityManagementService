@@ -4043,12 +4043,18 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
         except NotQualified as e:
             names = [m.get('training', '') for m in e.missing if isinstance(m, dict)]
             who = "You aren't" if to.id == request.user.id else f"{to.get_full_name() or to.get_username()} isn't"
+            if to.id == request.user.id:
+                path = "A second person can authorize you through Start Work's supervisor override."
+            elif request.user.has_tenant_perm('override_training_gate', self.tenant):
+                # They hold the override, but a hand-off authorizes training only on a
+                # step in progress: Start Work is the path for one not started.
+                path = "The step hasn't started: authorize them at Start Work with the supervisor override."
+            else:
+                path = "Handing it to them needs the training override."
             return Response({
                 'detail': f"{who} trained for this step"
                           + (f" (missing: {', '.join(n for n in names if n)})" if any(names) else "")
-                          + ". " + ("A second person can authorize you through Start Work's "
-                                    "supervisor override." if to.id == request.user.id else
-                                    "Handing it to them needs the training override."),
+                          + ". " + path,
                 'missing_training': names,
             }, status=status.HTTP_400_BAD_REQUEST)
         except DjangoValidationError as e:

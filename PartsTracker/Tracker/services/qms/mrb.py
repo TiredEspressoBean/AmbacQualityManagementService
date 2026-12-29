@@ -159,11 +159,9 @@ def _move(part, step, user, *, rework: bool = False) -> None:
 
     from Tracker.services.mes.optional_usage import note_skipped_draw
     with transaction.atomic():
-        StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
-            part=part, step=part.step).update(
-                status='COMPLETED', exited_at=timezone.now())
+        from Tracker.services.mes.parts import arrive_at_step, close_open_visits, open_visit
+        close_open_visits(part, 'COMPLETED', step=part.step)
         note_skipped_draw(part, part.step, "MRB routing")
-        from Tracker.services.mes.parts import arrive_at_step, open_visit
         fields = arrive_at_step(part, step, save=False)   # judged for sampling there (round 4, 6)
         old_status = part.part_status
         if part.part_status == PartsStatus.QUARANTINED:

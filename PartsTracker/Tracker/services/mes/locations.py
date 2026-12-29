@@ -90,8 +90,9 @@ def resolve_location(tenant, value, *, create: bool = False, parent=None, revive
             deleted.restore()
             return deleted
         return StorageLocation.objects.create(tenant=tenant, name=name[:100], parent=parent)
-    if not loc.is_active:
-        raise ValueError(f"{loc.name} is no longer in use.")
+    refusal = location_refusal(loc)
+    if refusal:
+        raise ValueError(refusal)
     return loc
 
 
@@ -101,6 +102,19 @@ def seed_location(tenant, name: str, **defaults):
     from Tracker.models import StorageLocation
     found = StorageLocation.objects.filter(tenant=tenant, name__iexact=name).first()  # tenant-safe: explicit tenant filter
     return found or StorageLocation.objects.create(tenant=tenant, name=name, **defaults)
+
+
+def location_refusal(loc) -> str | None:
+    """Why nothing can be put at ``loc`` now, or None: a deleted location, or one made
+    inactive. The rule every write that names a location reads (resolve_location, every
+    move, a lot edit, a machine)."""
+    if loc is None:
+        return None
+    if loc.archived:
+        return f"{loc.name} was deleted."
+    if not loc.is_active:
+        return f"{loc.name} is no longer in use."
+    return None
 
 
 def check_accepts(loc, *, lot=None, part=None) -> None:
@@ -116,13 +130,21 @@ def check_accepts(loc, *, lot=None, part=None) -> None:
 def in_use(loc) -> str:
     """What still points at ``loc`` ('' when nothing does) — a location in use can't be
     removed, only made inactive."""
-    from Tracker.models import CycleCount, Equipments, MaterialLot, Parts, StorageLocation
-    # Worded as history, not contents: a lot used up there still names it, so the
-    # location may be empty now (ruling 12/29).
+    from django.db.models import Q
+    from Tracker.models import CycleCount, Equipments, MaterialLot, Parts, RecordEdit, StorageLocation
+    # Worded as history, not contents: a lot used up there still names it, and stock
+    # moved out still has its moves in or out — the location may be empty now and still
+    # have held stock (rulings 12/29).
+    ref = str(loc.pk)
+    moves = (RecordEdit.objects.filter(tenant_id=loc.tenant_id, field_name="storage_location")  # tenant-safe: explicit tenant filter
+             .filter(Q(old_ref=ref) | Q(new_ref=ref)
+                     # A move recorded before ids were kept names the location.
+                     | Q(old_ref="", new_ref="") & (Q(old_value__iexact=loc.name) | Q(new_value__iexact=loc.name))))
     checks = [
         ("held stock", MaterialLot.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
         ("held units", Parts.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
         ("held machines", Equipments.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
+        ("held stock", moves),
         ("been counted", CycleCount.objects.filter(location=loc)),  # tenant-safe: FK to a scoped location
         ("locations inside it", StorageLocation.objects.filter(parent=loc, archived=False)),  # tenant-safe: FK to a scoped location
     ]
@@ -175,9 +197,11 @@ def _name(loc) -> str:
     return loc.name if loc is not None else ""
 
 
-def record_move(obj, old: str, new: str, user, reason: str, *, old_loc=None, new_loc=None) -> None:
-    """Write the record of a location change made outside move_lot / move_parts."""
-    _record(obj, old, new, user, reason, old_loc=old_loc, new_loc=new_loc)
+def record_move(obj, *, old_loc, new_loc, user, reason: str) -> None:
+    """Write the record of a location change made outside move_lot / move_parts, from the
+    locations themselves (names and ids) — given names alone, a lot edit's move was
+    matched by name and a rename lost it."""
+    _record(obj, _name(old_loc), _name(new_loc), user, reason, old_loc=old_loc, new_loc=new_loc)
 
 
 def _record(obj, old: str, new: str, user, reason: str, *, old_loc=None, new_loc=None) -> None:
@@ -203,6 +227,9 @@ def move_refusal(dest, *, lot=None, part=None) -> str | None:
                 "it isn't on the shelf to move.")
     if part is not None and part.part_status in UNMOVABLE_PART_STATUSES:
         return f"{part.ERP_id} is {part.get_part_status_display().lower()} — it isn't here to move."
+    refusal = location_refusal(dest)
+    if refusal:
+        return refusal
     try:
         check_accepts(dest, lot=lot, part=part)
     except ValueError as e:
