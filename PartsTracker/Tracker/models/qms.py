@@ -3790,6 +3790,12 @@ class FPIRecord(SecureModel):
         blank=True,
         help_text='When the pending request was acknowledged'
     )
+    ready_for_buyoff_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the operator had the first piece done and it waited only on the "
+                  "buy-off (the hand-off to QA). Measured setup and run stop here, so the "
+                  "QA wait isn't counted as work (the timing adds the buy-off on its own).",
+    )
 
     waived = models.BooleanField(
         default=False,

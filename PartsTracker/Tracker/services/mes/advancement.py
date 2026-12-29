@@ -27,6 +27,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 
 from Tracker.utils.tenant_context import tenant_context
+from Tracker.services.qms.first_piece import note_ready_for_buyoff
 
 if TYPE_CHECKING:
     from Tracker.models import Parts, Steps, WorkOrder
@@ -317,6 +318,7 @@ def _evaluate_and_advance(
                     continue
             else:
                 can_advance, blockers = step.can_advance_from_step(se, wo)
+                note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
                 if not can_advance:
                     result.blockers_by_part[str(p.id)] = _with_hold(p, blockers)
                     continue
@@ -375,6 +377,7 @@ def _evaluate_and_advance(
                     per_part_blockers[str(p.id)] = [_not_started_note(p)]
                 continue
             can_advance, blockers = step.can_advance_from_step(se, wo)
+            note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
             if not can_advance:
                 per_part_blockers[str(p.id)] = _with_hold(p, blockers)
             elif is_held_by_hand(p):
@@ -476,6 +479,7 @@ def _evaluate_and_advance(
                 [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
             continue
         can_advance, blockers = step.can_advance_from_step(se, wo)
+        note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
         if not can_advance:
             result.split_parts_blocked[str(p.id)] = _with_hold(p, blockers)
             continue

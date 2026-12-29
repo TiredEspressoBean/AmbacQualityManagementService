@@ -158,12 +158,30 @@ def _runs(tenant, since, now, step_ids) -> dict:
     if step_ids is not None:
         qs = qs.filter(step_id__in=step_ids)
     rows = list(qs.values(
-        'step_id', 'part__work_order_id', 'started_at', 'exited_at',
+        'step_id', 'part_id', 'part__work_order_id', 'started_at', 'exited_at',
         'assigned_to_id', 'completed_by_id',
         'outside_process_shipment__shipped_at', 'outside_process_shipment__returned_at',
     ))
     if not rows:
         return {}
+
+    # A first piece waits at its step for QA's buy-off (its visit stays open until it may
+    # advance). From the hand-off (FPIRecord.ready_for_buyoff_at) to the verdict is that
+    # wait, cut out as holds are: the timing adds the buy-off on its own
+    # (first_piece_buyoff_minutes), and left in, it counted twice. A record with no
+    # hand-off stamp keeps today's measurement.
+    from django.db.models import F, Q
+    from Tracker.models import FPIRecord
+    buyoff = defaultdict(list)
+    part_ids = {r['part_id'] for r in rows}
+    for f in (FPIRecord.objects.filter(  # tenant-safe: explicit tenant filter
+                  tenant=tenant, archived=False, ready_for_buyoff_at__isnull=False)
+              .filter(Q(designated_part_id__in=part_ids) | Q(first_piece_parts__in=part_ids))
+              .annotate(piece=F('first_piece_parts'))
+              .values('designated_part_id', 'piece', 'step_id', 'ready_for_buyoff_at', 'inspected_at')):
+        wait = (f['ready_for_buyoff_at'], f['inspected_at'] or now)
+        for pid in {f['designated_part_id'], f['piece']} - {None}:
+            buyoff[(pid, f['step_id'])].append(wait)
 
     uids = {r['assigned_to_id'] or r['completed_by_id'] for r in rows} - {None}
     clock_outs = _clock_outs(tenant, min(r['started_at'] for r in rows), now, uids)
@@ -184,7 +202,7 @@ def _runs(tenant, since, now, step_ids) -> dict:
             e = min(e, outs[i])  # stops at the operator's next clock-out
         if e <= s:
             continue
-        cuts = list(holds.get(r['part__work_order_id'], []))
+        cuts = list(holds.get(r['part__work_order_id'], [])) + buyoff.get((r['part_id'], r['step_id']), [])
         if r['outside_process_shipment__shipped_at']:
             cuts.append((r['outside_process_shipment__shipped_at'],
                          r['outside_process_shipment__returned_at'] or now))

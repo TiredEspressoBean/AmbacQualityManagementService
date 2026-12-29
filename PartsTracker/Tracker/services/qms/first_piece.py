@@ -136,6 +136,29 @@ def join_on_start(execution) -> None:
         transaction.on_commit(lambda: notify_fpi_requested(created))
 
 
+FPI_BLOCKER = "First Piece Inspection required"
+
+
+def note_ready_for_buyoff(execution, blockers) -> None:
+    """A completion attempt held only by the first piece's buy-off is the hand-off to QA:
+    the operator has the piece done. Stamp it on the pending first-piece record that
+    holds this part (`ready_for_buyoff_at`, the first time only) — measured setup and run
+    stop there. Every completion path calls this with the blockers it got."""
+    if execution is None or execution.part_id is None or not blockers:
+        return
+    if not all(str(b).startswith(FPI_BLOCKER) for b in blockers):
+        return
+    from django.db.models import Q
+    from django.utils import timezone
+    from Tracker.models import FPIRecord, FPIStatus
+    ids = list(FPIRecord.objects.filter(  # tenant-safe: keyed to an in-tenant part and step
+        step_id=execution.step_id, status=FPIStatus.PENDING, ready_for_buyoff_at__isnull=True,
+    ).filter(Q(designated_part_id=execution.part_id) | Q(first_piece_parts=execution.part_id))
+        .values_list('pk', flat=True).distinct())
+    if ids:
+        FPIRecord.objects.filter(pk__in=ids).update(ready_for_buyoff_at=timezone.now())  # tenant-safe: ids from above
+
+
 def pieces_missing(fpi) -> int:
     """How many more pieces the first piece needs before it can be bought off: it is
     bought off as a whole, all N — fewer only when the work order hasn't N parts that

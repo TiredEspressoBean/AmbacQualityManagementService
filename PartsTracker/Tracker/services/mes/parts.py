@@ -586,6 +586,8 @@ def advance_part_step(
             part.work_order,
             part=part,
         )
+        from Tracker.services.qms.first_piece import note_ready_for_buyoff
+        note_ready_for_buyoff(current_execution, blockers)   # only the buy-off holds it: the hand-off
         if not can_advance:
             raise ValueError(f"Cannot advance: {', '.join(blockers)}")
     # An unanswered "used?" question on an optional part is a release blocker
