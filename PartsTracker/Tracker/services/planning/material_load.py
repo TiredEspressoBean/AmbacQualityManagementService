@@ -101,6 +101,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     from Tracker.models import Core
     from Tracker.services.mes.consumption import drawn_by_work_order, net_of_drawn
     from Tracker.services.reman.demand import work_order_line_demand
+    from Tracker.services.mes.requirements import hold_note
+    held_from: dict = defaultdict(list)   # key -> [{work_order, qty, hold_reason, hold_kind}]
     drawn = drawn_by_work_order(tenant, list(wo_starts))
     # A reman work order's demand is read per core, from where each core is — the
     # reading the Requirements page uses — not its BOM times its quantity, which asked
@@ -112,17 +114,21 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     # round 6, 4).
     shop_pool: set = set()
     # tenant-safe: explicit tenant filter
-    for wo in sorted(WorkOrder.objects.filter(tenant=tenant, id__in=list(wo_starts)),
-                     key=lambda w: wo_starts.get(w.id, 0)):
-        idx = wo_starts.get(wo.id)
-        if idx is None or not (0 <= idx < n):
-            continue
+    # Only work starting inside the view: a work order starting after it has no bucket
+    # (its start is None), and sorting None beside an index raised (a 500 on the page).
+    in_view = [wid for wid, idx in wo_starts.items() if idx is not None and 0 <= idx < n]
+    for wo in sorted(WorkOrder.objects.filter(tenant=tenant, id__in=in_view),
+                     key=lambda w: wo_starts[w.id]):
+        idx = wo_starts[wo.id]
         pt = pt_of_process.get(wo.process_id)
         if pt is None:
             continue
         # MAKE lines are their own work orders with their own demand. An optional line
         # counts at its usage % on a new build (planned_share), and not on reman, whose
         # replace-if-worn runs through findings — the Requirements page's rule.
+        # A held order's material is still demand (ruling 12/17), marked as the
+        # Requirements page marks it (requirements.hold_note).
+        held = hold_note(wo)
         is_reman = wo.id in reman_wos
         lines = [line for line in _lines(pt)
                  if not line.is_optional or (not is_reman and planned_share(line) is not None)]
@@ -140,6 +146,10 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
                     Decimal(str(line.quantity)) * planned_share(line) * wo.quantity))
             if qty:
                 _add(buy, qty, idx, 'firm')
+                if held['held']:
+                    held_from[buy.key].append({'work_order': wo.ERP_id, 'qty': qty,
+                                               'hold_reason': held['hold_reason'],
+                                               'hold_kind': held['hold_kind']})
 
     # Demand no work order carries yet: explode through MAKE lines, since no child work
     # order exists to carry the components.
@@ -331,7 +341,11 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
                     'order_by_late': order_by is not None and order_by < today,
                     'watch_from': watch_from,
                     'watch_on': watch_on,
-                    'safety_stock': safety.get(mid, 0.0), 'series': series})
+                    'safety_stock': safety.get(mid, 0.0),
+                    'held': bool(held_from.get(mid)),
+                    'held_qty': round(sum(h['qty'] for h in held_from.get(mid, [])), 2),
+                    'held_from': held_from.get(mid, []),
+                    'series': series})
 
     out.sort(key=lambda m: m['name'])
     return out

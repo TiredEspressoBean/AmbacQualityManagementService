@@ -35,11 +35,13 @@ class ScheduleActualsCaptureTests(TenantContextMixin, TestCase):
             tenant=self.tenant, ERP_id="P-A", part_type=self.pt,
             work_order=self.wo, step=self.step)
 
-    def _schedule(self, *, is_active=True, is_draft=False):
+    def _schedule(self, *, is_active=True, is_draft=False, live_since=None):
+        """`live_since`: when it went live (default: now, as saving an active plan
+        stamps it). A plan is judged only from then."""
         now = timezone.now()
         return ScheduleResult.objects.create(
             tenant=self.tenant, horizon_start=now, horizon_end=now + timedelta(days=1),
-            is_active=is_active, is_draft=is_draft, is_stale=False)
+            is_active=is_active, is_draft=is_draft, is_stale=False, activated_at=live_since)
 
     def _task(self, schedule):
         now = timezone.now()
@@ -163,7 +165,7 @@ class ScheduleActualsCaptureTests(TenantContextMixin, TestCase):
 
     def test_an_op_due_and_never_started_is_missed(self):
         from Tracker.services.scheduling.adherence import adherence_ops
-        sched = self._schedule()
+        sched = self._schedule(live_since=timezone.now() - timedelta(days=1))   # governed the slot
         past = timezone.now() - timedelta(hours=3)
         ScheduledTask.objects.create(tenant=self.tenant, schedule=sched, part=self.part, step=self.step,
                                      start_time=past, end_time=past + timedelta(hours=1))
@@ -172,7 +174,7 @@ class ScheduleActualsCaptureTests(TenantContextMixin, TestCase):
 
     def test_a_part_waiting_past_its_slot_is_missed(self):
         from Tracker.services.scheduling.adherence import adherence_ops
-        sched = self._schedule()
+        sched = self._schedule(live_since=timezone.now() - timedelta(days=1))   # governed the slot
         past = timezone.now() - timedelta(hours=3)
         ScheduledTask.objects.create(tenant=self.tenant, schedule=sched, part=self.part, step=self.step,
                                      start_time=past, end_time=past + timedelta(hours=1))

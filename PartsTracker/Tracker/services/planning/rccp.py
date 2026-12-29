@@ -827,7 +827,7 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *
         .values_list('id', flat=True))
 
     today = _plant_date(buckets, start)
-    for wo in sched_data.get_active_workorders(tenant, within_horizon=False):
+    for wo in sched_data.get_active_workorders(tenant, within_horizon=False, include_held=True):
         counts = _route_counts(wo)
         labor_h, pool_h, wc_h = _route_hours(ref, counts)
         lo, hi, planned_start = _load_span(buckets, wo, ref, labor_h, wc_h, start, counts)
@@ -848,7 +848,8 @@ def build_capacity_load(tenant, months: int = 24, critical_only: bool = False, *
         # The actionable half. A heatmap says WHERE it is tight; this says what to do
         # about it. Only work whose release is genuinely still ahead of us or already
         # overdue — an order that started is not a release decision any more.
-        if planned_start and not any(getattr(p, 'at_step', False) for p in wo.parts):
+        # A held order is load, not a release to make: nothing goes until its hold clears.
+        if planned_start and not wo.held and not any(getattr(p, 'at_step', False) for p in wo.parts):
             # No dates at all means "as soon as possible": its due date fell back to
             # today and its release to today less the lead time, so it always read as
             # already late. It goes now, not late.
@@ -1062,7 +1063,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         _add_spread_load(labor_h, wc_h, lo, hi, n, band_wc[band], band_labor[band],
                          pool_h, band_pool[band])
 
-    for wo in sched_data.get_active_workorders(tenant, within_horizon=False):
+    for wo in sched_data.get_active_workorders(tenant, within_horizon=False, include_held=True):
         counts = _route_counts(wo)
         labor_h, pool_h, wc_h = _route_hours(ref, counts)
         lo, hi, _ = _load_span(buckets, wo, ref, labor_h, wc_h, start, counts)
@@ -1233,18 +1234,38 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     if tgt is None:
         return {'feasible': False, 'reason': 'Target date is outside the planning horizon.'}
 
+    # Elapsed lead time: hours that fit are not enough if the order can't get through its
+    # route by then — vendor trips, measured queue and move, and the work at the
+    # requested quantity's rate (_lead_days, the one home release dates use). A date
+    # before now + lead is infeasible, whatever capacity is free (user ruling 12/29).
+    import math
+    tz = buckets[0].start.tzinfo
+    lead_days = _lead_days(buckets[tgt], ref, full_labor, full_wc, {s: quantity for s in cand_steps})
+    earliest_by_lead = start.astimezone(tz).date() + timedelta(days=math.ceil(lead_days))
+    lead_short = target_date < earliest_by_lead
+    lead_idx = _bucket_index(buckets, earliest_by_lead)
+
     # The promise is measured to the END of the due date, not to month-end.
-    target_end = plant_midnight(target_date + timedelta(days=1), tz=buckets[0].start.tzinfo)
+    target_end = plant_midnight(target_date + timedelta(days=1), tz=tz)
     fits, binding = _fits(tgt, target_end)
     # Earliest fit: cumulative free capacity only grows with time, so scan forward for
     # the first bucket whose running total absorbs the order. Measured to each
     # bucket's end — the question there is "by the end of which month could we?", so
     # a whole final month is the right span, while the near end still starts at now.
-    earliest = next((buckets[i].label for i in range(tgt, n)
-                     if _fits(i, buckets[i].end)[0]), None)
+    # Never before the lead time allows.
+    first = tgt if lead_idx is None else max(tgt, lead_idx)
+    earliest = (next((buckets[i].label for i in range(first, n)
+                      if _fits(i, buckets[i].end)[0]), None)
+                if lead_idx is not None or not lead_short else None)
 
     return {
-        'feasible': fits,
+        'feasible': fits and not lead_short,
+        # The elapsed time the route needs, and the earliest date it allows. When the
+        # due date is earlier, the promise fails on lead time — named, as a capacity
+        # shortfall names its resource.
+        'lead_time_days': round(lead_days, 1),
+        'earliest_by_lead_time': earliest_by_lead.isoformat(),
+        'lead_time_short': lead_short,
         'target_bucket': buckets[tgt].label,
         # The refusal is measured to the DUE DATE; the earliest-fit scan starts at
         # the same bucket but measures to its END. Reporting only the bucket label

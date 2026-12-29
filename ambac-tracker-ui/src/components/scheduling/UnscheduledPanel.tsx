@@ -35,6 +35,7 @@ const TONE: Record<UnscheduledReason, string> = {
   machine_down: "border-l-destructive",
   tooling_unavailable: "border-l-destructive",
   deviation_expired: "border-l-destructive",
+  life_limit: "border-l-destructive",
   outside_horizon: "border-l-info",
   material_gated: "border-l-warning",
   material_short: "border-l-warning",

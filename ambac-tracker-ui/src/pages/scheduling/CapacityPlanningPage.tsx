@@ -929,6 +929,16 @@ export function CapacityPlanningPage() {
                 </p>
               )}
 
+              {/* Hours that fit aren't enough if the route can't get through by then:
+                  vendor trips, queue and move time, and the work itself. */}
+              {quote.data.lead_time_short && (
+                <p className="text-sm">
+                  <strong>Lead time:</strong> the route needs about {quote.data.lead_time_days} days, so the
+                  earliest it can be done is <strong>{quote.data.earliest_by_lead_time
+                    ? formatDate(quote.data.earliest_by_lead_time, quote.data.earliest_by_lead_time) : "—"}</strong>.
+                </p>
+              )}
+
               {/* "No" without a reason is useless to whoever has to answer the
                   customer — always name what runs out, and when it would work. */}
               {!quote.data.feasible && !!quote.data.binding_resources?.length && (

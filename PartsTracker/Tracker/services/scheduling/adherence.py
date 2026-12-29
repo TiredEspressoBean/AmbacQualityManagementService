@@ -85,20 +85,31 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
                              activated_at__lte=now)
                      .order_by('activated_at').values_list('id', 'activated_at'))
     # Started, not merely arrived: a part waiting in the queue past its slot is missed.
-    # A visit advanced without ever being started counts as worked.
-    entered = set(StepExecution.objects  # tenant-safe: explicit tenant filter
-                  .filter(Q(started_at__lte=now) | Q(exited_at__lte=now),
-                          tenant=tenant, part_id__isnull=False)
-                  .values_list('part_id', 'step_id'))
+    # A visit advanced without ever being started counts as worked. A visit counts for a
+    # schedule only if it was under way in that schedule's window (begun before the
+    # window closed, not finished before it opened) — not "ever": a planned rework
+    # revisit never started hid behind the first visit.
+    visits: dict[tuple, list] = {}
+    for part_id, step_id, started_at, exited_at in (
+            StepExecution.objects  # tenant-safe: explicit tenant filter
+            .filter(Q(started_at__lte=now) | Q(exited_at__lte=now), tenant=tenant, part_id__isnull=False)
+            .values_list('part_id', 'step_id', 'started_at', 'exited_at')):
+        visits.setdefault((part_id, step_id), []).append((started_at or exited_at, exited_at))
     missed: dict[tuple, object] = {}
-    for i, (sid, created) in enumerate(schedules):
+    for i, (sid, activated) in enumerate(schedules):
         retired = schedules[i + 1][1] if i + 1 < len(schedules) else now
         if retired < since:
             continue
+        # Judged only from the schedule's own going-live until the next one's: a
+        # committed draft's tasks due before its commit governed nothing, and a plan
+        # re-activated later is judged from then.
         for t in base.filter(schedule_id=sid, actual_start__isnull=True,
-                             end_time__gte=since, end_time__lt=min(retired, now)):
+                             end_time__gte=max(since, activated), end_time__lt=min(retired, now)):
             key = (t.part_id, t.step_id)
-            if key in entered or key in started:
+            # Not "started at all in the window" (`started`): a task's actual start comes
+            # from its visit, and the first visit's started task hid the revisit's miss.
+            if any(began < retired and (ended is None or ended >= activated)
+                   for began, ended in visits.get(key, ())):
                 continue
             missed[key] = t   # a later schedule's miss replaces an earlier one
     # Why a missed op didn't begin, when a start was tried and refused: the refusal kept

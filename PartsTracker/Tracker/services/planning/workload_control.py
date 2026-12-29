@@ -48,6 +48,10 @@ class ReleaseDecision:
     reason: str
     blocking_resource: str | None = None
     hours: dict = field(default_factory=dict)   # resource key -> hours this order adds
+    # False when release itself would refuse the order (services.mes.release.
+    # evaluate_release: on hold, no process…): never recommended, not even to keep a
+    # resource from starving.
+    releasable: bool = True
 
     def as_dict(self, names: dict) -> dict:
         return {
@@ -56,7 +60,9 @@ class ReleaseDecision:
             'release': self.release,
             'reason': self.reason,
             'blocking_resource': self.blocking_resource,
-            'hours': {names.get(k, k): round(v, 1) for k, v in self.hours.items() if v > 0},
+            # str(): a work centre since archived keeps its id as the key, and a UUID
+            # key broke the response (a 500 on the release queue).
+            'hours': {names.get(k, str(k)): round(v, 1) for k, v in self.hours.items() if v > 0},
         }
 
 
@@ -223,11 +229,25 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
 
     norms = policy.norms(ref, capacity)
     names = {LABOR: f"Labor ({ref.crew_size} crew)", **ref.wc_names}
+    # What is committed now — released work only. The walk below adds its
+    # recommendations to a copy (projected): the release dialog adds the ticked orders
+    # itself, so returning the projected figure as committed counted them twice.
+    released_committed = dict(committed)
 
+    from Tracker.services.mes.release import build_release_context, evaluate_release
+    release_ctx = build_release_context(tenant)
     cache: dict = {}
     decisions: list[ReleaseDecision] = []
     for wo in releasable_work_orders(tenant):
         hours = work_content(ref, wo, cache)
+        # Only what release would let through (evaluate_release — one rule, not a copy):
+        # a held order or one with no process took norm hours from real work.
+        readiness = evaluate_release(wo, release_ctx)
+        if not readiness.ok:
+            first = readiness.blockers[0]['detail'] if readiness.blockers else "It can't be released as it stands."
+            decisions.append(ReleaseDecision(
+                str(wo.id), wo.ERP_id, False, f"Not releasable: {first}", hours=hours, releasable=False))
+            continue
         blocking = _first_breach(hours, committed, norms)
         if blocking is None:
             for k, v in hours.items():
@@ -238,7 +258,7 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
         else:
             decisions.append(ReleaseDecision(
                 str(wo.id), wo.ERP_id, False,
-                f"Would push {names.get(blocking, blocking)} past its workload norm.",
+                f"Would push {names.get(blocking, str(blocking))} past its workload norm.",
                 blocking_resource=names.get(blocking, str(blocking)), hours=hours))
 
     _starvation_releases(decisions, committed, norms, names)
@@ -250,10 +270,12 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
         'window_days': round((horizon.end - horizon.start).total_seconds() / 86400),
         'resources': [
             {'name': names.get(k, str(k)),
-             'committed_hours': round(committed.get(k, 0.0), 1),
+             'committed_hours': round(released_committed.get(k, 0.0), 1),
+             # With this run's recommendations released too.
+             'projected_hours': round(committed.get(k, 0.0), 1),
              'norm_hours': round(norms[k], 1),
              'capacity_hours': round(capacity.get(k, 0.0), 1),
-             'utilization': (round(committed.get(k, 0.0) / norms[k], 3)
+             'utilization': (round(released_committed.get(k, 0.0) / norms[k], 3)
                              if norms[k] > 0 else None)}
             for k in sorted(norms, key=lambda k: names.get(k, str(k)))
         ],
@@ -297,13 +319,13 @@ def _starvation_releases(decisions, committed, norms, names) -> None:
         if committed.get(key, 0.0) > 0:
             continue
         for i, d in enumerate(decisions):
-            if d.release or d.hours.get(key, 0.0) <= 0:
+            if d.release or not d.releasable or d.hours.get(key, 0.0) <= 0:
                 continue
             for k, v in d.hours.items():
                 committed[k] = committed.get(k, 0.0) + v
             decisions[i] = ReleaseDecision(
                 d.work_order_id, d.erp_id, True,
-                f"Released to keep {names.get(key, key)} from standing idle — "
+                f"Released to keep {names.get(key, str(key))} from standing idle — "
                 f"holding work while a resource starves costs hours that can't be "
                 f"recovered.",
                 hours=d.hours)

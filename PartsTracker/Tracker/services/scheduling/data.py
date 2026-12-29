@@ -182,6 +182,9 @@ class WorkOrderData:
     # finished or not). Capacity planning loads them over the whole route; without this a
     # released order with no parts carried no hours at all (audit C, 2026-11-19).
     unstarted: int = 0
+    # On hold: only with include_held (the planning layer, where it is load but no
+    # release to make).
+    held: bool = False
 
 
 @dataclass(frozen=True)
@@ -560,7 +563,7 @@ def _life_limited_part_ids(tenant) -> set:
     return {str(b) for b in blocked}
 
 
-def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrderData]:
+def get_active_workorders(tenant, within_horizon: bool = True, *, include_held: bool = False) -> list[WorkOrderData]:
     """Schedulable work orders with a process, each carrying its schedulable parts
     (current step) and the process routing graph (steps + edges). Excludes finished
     (COMPLETED/CANCELLED) and held (ON_HOLD) WOs, and drops parts in a state that
@@ -572,13 +575,18 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
     `within_horizon=False` keeps work releasing beyond the detailed window. The
     rough-cut layer (RCCP/CTP) must pass it: those surfaces exist precisely to see
     past the solver's horizon, and the filter below is a solver-arithmetic guard, not
-    a statement that far-dated work is unreal. See the comment on the filter."""
+    a statement that far-dated work is unreal. See the comment on the filter.
+
+    `include_held=True` keeps held (ON_HOLD) work orders: the planning layer (RCCP, CTP,
+    the material lane) counts them as load — a hold pauses the work, it doesn't cancel
+    the demand, and its order line is already planned so nothing else carries it (user
+    ruling 12/29). Only the detailed scheduler leaves them out."""
     from Tracker.models import (
         StepExecution, WorkOrder,
     )
     from Tracker.models.scheduling import ReleaseMode
 
-    excluded = order_status_meaning.WO_NOT_WORKING
+    excluded = order_status_meaning.WO_ENDED if include_held else order_status_meaning.WO_NOT_WORKING
     wos = (
         WorkOrder.objects.filter(archived=False, tenant=tenant, process__isnull=False)
         .exclude(workorder_status__in=excluded)
@@ -668,6 +676,7 @@ def get_active_workorders(tenant, within_horizon: bool = True) -> list[WorkOrder
             process_id=wo.process_id, parts=parts, steps=steps, edges=edges,
             unstarted=max(0, (wo.quantity or 0)
                           - sum(1 for p in wo.parts.all() if not p.archived)),
+            held=wo.workorder_status == 'ON_HOLD',
         ))
     return result
 

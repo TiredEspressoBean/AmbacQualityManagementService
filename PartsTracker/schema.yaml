@@ -56674,6 +56674,13 @@ components:
         earliest_feasible_bucket:
           type: string
           nullable: true
+        lead_time_days:
+          type: number
+          format: double
+        earliest_by_lead_time:
+          type: string
+        lead_time_short:
+          type: boolean
         earliest_is_target_bucket:
           type: boolean
         quantity:
@@ -66565,12 +66572,25 @@ components:
         safety_stock:
           type: number
           format: double
+        held:
+          type: boolean
+        held_qty:
+          type: number
+          format: double
+        held_from:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
         series:
           type: array
           items:
             $ref: '#/components/schemas/MaterialBucket'
       required:
       - first_short_month
+      - held
+      - held_from
+      - held_qty
       - id
       - incoming
       - incoming_late

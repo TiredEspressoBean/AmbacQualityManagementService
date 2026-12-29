@@ -3034,7 +3034,9 @@ class OrderLine(SecureModel):
 
         def _pegged(line) -> int:
             # tenant-safe: reverse FK from an in-tenant OrderLine row.
-            agg = line.work_orders.exclude(
+            # Live work orders only: a deleted one covers nothing, and kept covering the
+            # line, so its demand vanished from planning (the archived-link rule).
+            agg = line.work_orders.filter(archived=False).exclude(
                 workorder_status=WorkOrderStatus.CANCELLED
             ).aggregate(q=Sum(good), back=Sum('short_close_returned_quantity'))
             return max(0, (agg['q'] or 0) - (agg['back'] or 0))

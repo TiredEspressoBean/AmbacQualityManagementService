@@ -24033,6 +24033,10 @@ export interface components {
             target_date?: string | null;
             binding_resources?: components["schemas"]["CtpBindingResource"][];
             earliest_feasible_bucket?: string | null;
+            /** Format: double */
+            lead_time_days?: number;
+            earliest_by_lead_time?: string;
+            lead_time_short?: boolean;
             earliest_is_target_bucket?: boolean;
             quantity?: number;
             forecast_absorbed?: number;
@@ -28646,6 +28650,12 @@ export interface components {
             watch_on: string | null;
             /** Format: double */
             safety_stock: number;
+            held: boolean;
+            /** Format: double */
+            held_qty: number;
+            held_from: {
+                [key: string]: unknown;
+            }[];
             series: components["schemas"]["MaterialBucket"][];
         };
         /**

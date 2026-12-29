@@ -1732,6 +1732,9 @@ export type CapableToPromise = {
   target_date?: (string | null) | undefined;
   binding_resources?: Array<CtpBindingResource> | undefined;
   earliest_feasible_bucket?: (string | null) | undefined;
+  lead_time_days?: number | undefined;
+  earliest_by_lead_time?: string | undefined;
+  lead_time_short?: boolean | undefined;
   earliest_is_target_bucket?: boolean | undefined;
   quantity?: number | undefined;
   forecast_absorbed?: number | undefined;
@@ -1867,6 +1870,9 @@ export type MaterialLoad = {
   watch_from: string | null;
   watch_on: string | null;
   safety_stock: number;
+  held: boolean;
+  held_qty: number;
+  held_from: Array<{}>;
   series: Array<MaterialBucket>;
 };
 export type MaterialBucket = {
@@ -27068,6 +27074,9 @@ const CapableToPromise = z.object({
   target_date: z.string().nullish(),
   binding_resources: z.array(CtpBindingResource).optional(),
   earliest_feasible_bucket: z.string().nullish(),
+  lead_time_days: z.number().optional(),
+  earliest_by_lead_time: z.string().optional(),
+  lead_time_short: z.boolean().optional(),
   earliest_is_target_bucket: z.boolean().optional(),
   quantity: z.number().int().optional(),
   forecast_absorbed: z.number().int().optional(),
@@ -27188,6 +27197,9 @@ const MaterialLoad = z.object({
   watch_from: z.string().nullable(),
   watch_on: z.string().nullable(),
   safety_stock: z.number(),
+  held: z.boolean(),
+  held_qty: z.number(),
+  held_from: z.array(z.object({}).partial().passthrough()),
   series: z.array(MaterialBucket),
 });
 const CapacityLoad = z.object({

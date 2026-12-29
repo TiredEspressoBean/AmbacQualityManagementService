@@ -653,6 +653,11 @@ export type CtpQuote = {
   /** The earliest fit is the due date's own month: it fits by month END but not by
    *  the date asked for. Render "end of <bucket>" when this is true. */
   earliest_is_target_bucket?: boolean;
+  /** Elapsed days the route needs (work at this quantity, vendor trips, queue and
+   *  move), the earliest date that allows (ISO), and whether the due date is earlier. */
+  lead_time_days?: number;
+  earliest_by_lead_time?: string;
+  lead_time_short?: boolean;
   quantity?: number;
   /** Of the quantity, how much the unclaimed forecast already expected — it carries
    *  that load, so only `needs_capacity_quantity` had to find free hours. */
@@ -808,7 +813,7 @@ export function useRecordPick() {
  *  row carrying the single most actionable reason and the fix for it. */
 export type UnscheduledReason =
   | "on_hold" | "not_released" | "no_process" | "no_units" | "awaiting_shipment" | "no_open_units" | "no_routing" | "no_timings"
-  | "unstaffable" | "machine_down" | "tooling_unavailable" | "deviation_expired"
+  | "unstaffable" | "machine_down" | "tooling_unavailable" | "deviation_expired" | "life_limit"
   | "outside_horizon" | "material_gated" | "material_short"
   | "stale_schedule" | "past_horizon" | "not_solved";
 export type UnscheduledRow = {

@@ -34,6 +34,7 @@ REASON_ORDER = (
     'machine_down',
     'tooling_unavailable',
     'deviation_expired',
+    'life_limit',
     'outside_horizon',
     'material_gated',
     'material_short',
@@ -55,6 +56,7 @@ REASON_LABELS = {
     'machine_down': "No machine available",
     'tooling_unavailable': "No tooling available",
     'deviation_expired': "Past the deviation's end",
+    'life_limit': "Past a life limit",
     'material_short': "Material short",
     'material_gated': "Waiting on material",
     'outside_horizon': "Starts past the horizon",
@@ -64,13 +66,16 @@ REASON_LABELS = {
 }
 
 
-def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
+def diagnose_unscheduled(tenant, horizon_days: int | None = None) -> dict:
     """Explain every work order the active schedule doesn't fully cover.
 
     Returns ``{schedule, horizon, counts, work_orders[]}``. ``work_orders`` holds one
     entry per WO with ``open_units > scheduled_units``, each carrying ``reason``,
     ``reason_label``, ``detail`` (the specific thing that's wrong) and ``fix`` (what
     the planner does about it). Empty ⇒ every open unit is on the board.
+
+    `horizon_days`: None is the tenant's own solve horizon (OptimizationConfig), the
+    window the solver uses.
     """
     from Tracker.models import (
         ScheduledTask, ScheduleResult, WorkOrder, WorkOrderStatus,
@@ -131,6 +136,7 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
             gated_by_wo[key[0]].append(msg)
 
     graph_cache: dict = {}
+    life_limited = data._life_limited_part_ids(tenant)
     rows = []
     total_open = 0
     open_route: set = set()   # every step some open unit still has to pass
@@ -144,10 +150,17 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
         # longer" (PM walk 2026-10-21). It's waiting to ship, not to be scheduled.
         at_end = sum(1 for p in live if p.step_id and p.step.is_terminal)
         open_parts = [p for p in live if not (p.step_id and p.step.is_terminal)]
+        # A unit past its life limit can't start, so the solver doesn't plan it
+        # (data._life_limited_part_ids): left out of open, and reported as itself — it
+        # fell through to "not placed by the last solve, re-solve longer".
+        limited = [p for p in open_parts if p.id in life_limited]
+        open_parts = [p for p in open_parts if p.id not in life_limited]
         open_units = len(open_parts)
         total_open += open_units
 
-        covered = len(scheduled_parts.get(wo.id, ()))
+        # Of the open units only: a scrapped or finished unit's old tasks hid an
+        # unplaced make-up unit, and read "5 scheduled of 3".
+        covered = len(scheduled_parts.get(wo.id, set()) & {p.id for p in open_parts})
         # An unreleased order under MANUAL is on borrowed time: its bars come from a
         # solve that predates the gate, and the next solve drops them. Report it even
         # while it still looks covered — "why did my work vanish?" asked in advance is
@@ -163,14 +176,21 @@ def diagnose_unscheduled(tenant, horizon_days: int = 30) -> dict:
         # with tasks can still have the rest of its route waiting — report it.
         cut_short = any((str(sid), wo.process_id) in unstaffable or sid in unrunnable
                         for sid in wo_route)
-        if open_units and covered >= open_units and not doomed and not cut_short:
-            continue  # fully on the board — nothing to explain
-
-        reason, detail, fix = _classify(
-            wo, open_parts, open_units, covered, schedule, horizon_end_date,
-            timings, unstaffable, short_by_wo, gated_by_wo, graph_cache, resolve_route,
-            manual_release, at_end=at_end, unrunnable=unrunnable,
-        )
+        if covered >= open_units and not doomed and not cut_short and (open_units or limited):
+            if not limited:
+                continue  # fully on the board — nothing to explain
+            names = ", ".join(p.ERP_id for p in limited[:5]) + ("…" if len(limited) > 5 else "")
+            reason, detail, fix = (
+                'life_limit',
+                f"{len(limited)} unit(s) past a life limit can't start: {names}.",
+                "Extend or reset the life tracking if it was recorded wrong; otherwise retire "
+                "or scrap the unit.")
+        else:
+            reason, detail, fix = _classify(
+                wo, open_parts, open_units, covered, schedule, horizon_end_date,
+                timings, unstaffable, short_by_wo, gated_by_wo, graph_cache, resolve_route,
+                manual_release, at_end=at_end, unrunnable=unrunnable,
+            )
         rows.append({
             'work_order_id': str(wo.id),
             'erp_id': wo.ERP_id,
@@ -252,13 +272,15 @@ def _lapsing_in_horizon(tenant, horizon, route_step_ids: set) -> list[dict]:
     for a in StepEquipmentAffinity.objects.filter(  # tenant-safe: explicit tenant filter
             archived=False, tenant=tenant, step_id__in=route_step_ids).values('equipment_id', 'step_id'):
         eq_steps[('machine', a['equipment_id'])].add(a['step_id'])
+    # The definition in force (an old version's gauge isn't the one measured with now).
     for md in MeasurementDefinition.objects.filter(  # tenant-safe: explicit tenant filter
-            archived=False, tenant=tenant, step_id__in=route_step_ids,
+            archived=False, is_current_version=True, tenant=tenant, step_id__in=route_step_ids,
             default_equipment__isnull=False).values('default_equipment_id', 'step_id'):
         eq_steps[('gauge', md['default_equipment_id'])].add(md['step_id'])
-    # `requires_calibration` is a property (type default + per-unit override).
+    # `requires_calibration` is a property (type default + per-unit override). A deleted
+    # machine or gauge isn't a resource the work needs (the archived-link rule).
     eqs = {e.id: e for e in Equipments.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, id__in={k[1] for k in eq_steps}).select_related('equipment_type')}
+        tenant=tenant, archived=False, id__in={k[1] for k in eq_steps}).select_related('equipment_type')}
     for (kind, eid), sids in eq_steps.items():
         e = eqs.get(eid)
         if e is None or not e.requires_calibration:

@@ -768,8 +768,11 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         (held / no routing / no timings / unstaffable / material / outside horizon /
         not solved) and the fix for it."""
         from Tracker.services.scheduling.diagnostics import diagnose_unscheduled
-        return Response(diagnose_unscheduled(
-            self.tenant, horizon_days=_int_param(request, 'horizon_days', 30, 1, 365)))
+        # The tenant's own solve horizon unless asked: judged over 30 days, the panel
+        # explained gaps over a window the solver doesn't use.
+        days = (_int_param(request, 'horizon_days', 30, 1, 365)
+                if request.query_params.get('horizon_days') else None)
+        return Response(diagnose_unscheduled(self.tenant, horizon_days=days))
 
     # --- Rough-cut capacity planning (the coarse layer above CP-SAT) ---------
 
@@ -919,6 +922,11 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                     'watch_from': serializers.CharField(allow_null=True),
                     'watch_on': serializers.CharField(allow_null=True),
                     'safety_stock': serializers.FloatField(),
+                    # Demand from held work orders: still owed, marked as Requirements
+                    # marks it — how much, and from which order and why.
+                    'held': serializers.BooleanField(),
+                    'held_qty': serializers.FloatField(),
+                    'held_from': serializers.ListField(child=serializers.DictField()),
                     'series': inline_serializer(
                         name='MaterialBucket', many=True, fields={
                             'bucket': serializers.CharField(),
@@ -1062,6 +1070,12 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                     'load_by_band': serializers.DictField(child=serializers.FloatField())}),
             'earliest_feasible_bucket': serializers.CharField(
                 required=False, allow_null=True),
+            # Elapsed lead time the route needs (work at this quantity, vendor trips,
+            # measured queue and move), the earliest date it allows, and whether the
+            # due date is earlier — a refusal on lead time rather than hours.
+            'lead_time_days': serializers.FloatField(required=False),
+            'earliest_by_lead_time': serializers.CharField(required=False),
+            'lead_time_short': serializers.BooleanField(required=False),
             # True when the earliest fit is the due date's own month — it fits by
             # month end but not by the date asked for, so the caller should say
             # "end of <bucket>" rather than a bare label that reads as the refusal.
@@ -1100,6 +1114,12 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         part_type = request.query_params.get('part_type')
         if not part_type:
             return Response({'detail': '`part_type` is required.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        import uuid
+        try:
+            uuid.UUID(str(part_type))
+        except ValueError:
+            return Response({'detail': '`part_type` must be a part type id.'},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
             quantity = int(request.query_params.get('quantity', 0))

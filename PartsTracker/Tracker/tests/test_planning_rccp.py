@@ -215,14 +215,20 @@ class RccpTests(_RccpFixture, TestCase):
         total = sum(r["load_hours"] for r in out["labor"]["series"])
         self.assertAlmostEqual(total, 10.0, places=1)
 
-    def test_completed_and_held_orders_carry_no_load(self):
-        """Only schedulable work counts — a finished or held order isn't demand."""
+    def test_a_completed_order_carries_no_load_and_a_held_one_does(self):
+        """A finished order isn't demand; a held one still is — a hold pauses the work,
+        it doesn't cancel it (user ruling 12/29). Only the detailed scheduler leaves held
+        work out; it is load, but not a release to make."""
         today = timezone.now().date()
         wo = self._wo(10, due=today + timedelta(days=5), erp="WO-DONE")
         WorkOrder.objects.filter(pk=wo.pk).update(
             workorder_status=WorkOrderStatus.COMPLETED)
         out = rccp.build_capacity_load(self.tenant, months=2)
         self.assertEqual(sum(r["load_hours"] for r in out["labor"]["series"]), 0.0)
+        WorkOrder.objects.filter(pk=wo.pk).update(workorder_status=WorkOrderStatus.ON_HOLD)
+        out = rccp.build_capacity_load(self.tenant, months=2)
+        self.assertGreater(sum(r["load_hours"] for r in out["labor"]["series"]), 0.0)
+        self.assertNotIn("WO-DONE", [r["erp_id"] for r in out.get("planned_releases", [])])
 
     # --- capable-to-promise ------------------------------------------------
 
