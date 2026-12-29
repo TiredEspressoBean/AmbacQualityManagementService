@@ -134,8 +134,9 @@ def rework_done(disposition) -> bool:
     effect = disposition.effect or {}
     if effect.get('kind') == 'WAITING':
         return False   # not carried out yet
-    visits = StepExecution.objects.filter(  # tenant-safe: keyed to an in-tenant part
-        part_id=disposition.part_id, status='COMPLETED', exited_at__isnull=False)
+    # Completions that stand: a rework visit a rollback undid isn't rework carried out.
+    visits = StepExecution.objects.completed().filter(  # tenant-safe: keyed to an in-tenant part
+        part_id=disposition.part_id, exited_at__isnull=False)
     if disposition.decision_authorized_at:
         visits = visits.filter(exited_at__gt=disposition.decision_authorized_at)
     # The rework step: where the effect left the part — the decision's own step when it

@@ -1603,6 +1603,12 @@ class StepExecutionQuerySet(SecureQuerySet):
         three shapes read it, some forgetting `archived`."""
         return self.filter(exited_at__isnull=True, archived=False)
 
+    def completed(self):
+        """Completions that stand: finished, and not undone by a step rollback (undone_at)
+        — what counts as a step done (operator day, rework carried out, repair passes,
+        the visit a rollback undoes next). An undone visit stays on record as worked."""
+        return self.filter(status='COMPLETED', undone_at__isnull=True, archived=False)
+
 
 def _step_execution_queryset(qs):
     return StepExecutionQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
@@ -1617,6 +1623,9 @@ class StepExecutionManager(SecureManager):
     def open(self):
         return self.get_queryset().open()
 
+    def completed(self):
+        return self.get_queryset().completed()
+
 
 class UnscopedStepExecutionManager(UnscopedSecureManager):
     """`unscoped` / `all_tenants` with the same rules (cross-tenant reads). Also the
@@ -1627,6 +1636,9 @@ class UnscopedStepExecutionManager(UnscopedSecureManager):
 
     def open(self):
         return self.get_queryset().open()
+
+    def completed(self):
+        return self.get_queryset().completed()
 
 
 class StepExecution(SecureModel):
@@ -1704,6 +1716,14 @@ class StepExecution(SecureModel):
         related_name='completed_step_executions',
         help_text="Operator who completed this step"
     )
+    # Set when a step rollback undoes this finished visit (services.mes.parts.
+    # rollback_part_step): it stays COMPLETED on record — the work was done — but no
+    # longer counts as a step done (StepExecutionQuerySet.completed).
+    undone_at = models.DateTimeField(null=True, blank=True,
+                                     help_text="When a step rollback undid this completion")
+    undone_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name='undone_step_executions',
+        help_text="Who rolled the step back")
     next_step = models.ForeignKey(
         Steps, null=True, blank=True,
         on_delete=models.SET_NULL,
@@ -4299,11 +4319,10 @@ class Parts(SecureModel):
         if current_execution is None or current_execution.step_id != self.step_id:
             return (False, "The part has no open visit at its step to roll back", False)
 
-        # Get the previous step execution (the one that led to current)
-        previous_execution = StepExecution.objects.filter(
+        # The finished visit that led here and still stands (rollback_part_step's lookup)
+        previous_execution = StepExecution.objects.completed().filter(
             part=self,
             next_step=self.step,
-            status='COMPLETED'
         ).order_by('-exited_at').first()
 
         if not previous_execution:

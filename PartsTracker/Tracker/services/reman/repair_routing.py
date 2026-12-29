@@ -117,8 +117,9 @@ def owed_codes(core, raised=None, slots=None) -> set:
             continue
         findings = sum(1 for s in slots if s.resolution == code.trigger and raised_by(code, s))
         owed[code.code] = max(1, findings)
-    passes = Counter(StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-        part_id=core.part_id, status='COMPLETED', step__repair_code__isnull=False,
+    # Passes that stand: a repair pass a rollback undid is owed again.
+    passes = Counter(StepExecution.objects.completed().filter(  # tenant-safe: scoped by the part FK
+        part_id=core.part_id, step__repair_code__isnull=False,
     ).values_list('step__repair_code__code', flat=True))
     return {c for c in raised if passes[c] < owed.get(c, 1)}
 

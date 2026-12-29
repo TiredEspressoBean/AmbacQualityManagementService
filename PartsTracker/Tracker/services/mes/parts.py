@@ -605,7 +605,7 @@ def advance_part_step(
     recorded = None
     if current_execution is None and part.part_status == PartsStatus.READY_FOR_NEXT_STEP:
         staged = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-                  .filter(part=part, step=part.step, status='COMPLETED', next_step__isnull=False)
+                  .completed().filter(part=part, step=part.step, next_step__isnull=False)
                   .select_related('next_step').order_by('-visit_number').first())
         recorded = staged.next_step if staged else None
     next_step = recorded or part.get_next_step(decision_result)
@@ -1087,10 +1087,10 @@ def rollback_part_step(
     # The open visit at the part's step — what the rollback ends (see can_rollback_step).
     current_execution = StepExecution.get_current_execution(part)
 
-    previous_execution = StepExecution.objects.filter(archived=False,
+    # The finished visit that led here and still stands (StepExecutionQuerySet.completed).
+    previous_execution = StepExecution.objects.completed().filter(
         part=part,
         next_step=part.step,
-        status='COMPLETED',
     ).order_by('-exited_at').first()
 
     if not current_execution or not previous_execution:
@@ -1148,6 +1148,12 @@ def rollback_part_step(
     current_execution.status = 'ROLLED_BACK'
     current_execution.exited_at = timezone.now()
     current_execution.save(update_fields=['status', 'exited_at'])
+    # The finished visit it undoes: still worked, no longer a step done — out of every
+    # count of completions (StepExecutionQuerySet.completed); saved, so the part's
+    # history shows it undone and by whom.
+    previous_execution.undone_at = current_execution.exited_at
+    previous_execution.undone_by = operator if getattr(operator, 'pk', None) else None
+    previous_execution.save(update_fields=['undone_at', 'undone_by', 'updated_at'])
 
     visit_number = StepExecution.get_visit_count(part, previous_step) + 1
     # The part waits at the step, not started and nobody's: whoever works it presses

@@ -1953,7 +1953,7 @@ class StepExecutionSerializer(SecureModelMixin):
             'part_info', 'step_info',
             'entered_at', 'exited_at', 'duration_seconds',
             'assigned_to', 'assigned_to_info',
-            'completed_by', 'completed_by_info',
+            'completed_by', 'completed_by_info', 'undone_at', 'undone_by',
             'next_step', 'decision_result', 'status', 'is_active',
             'training_authorization', 'repair_result_offered',
             'created_at', 'updated_at', 'archived', 'equipment',
@@ -1961,6 +1961,8 @@ class StepExecutionSerializer(SecureModelMixin):
         read_only_fields = (
             'created_at', 'updated_at', 'part_info', 'step_info',
             'assigned_to_info', 'completed_by_info', 'duration_seconds', 'is_active',
+            # Set by a step rollback (rollback_part_step), never by an edit.
+            'undone_at', 'undone_by',
             # Server-computed competence snapshot / override log — never client-set.
             'training_authorization',
             # Who holds the visit is set by its start (to whoever starts it) or by the

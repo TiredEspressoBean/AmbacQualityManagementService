@@ -539,7 +539,7 @@ def move_staged_lot(wo, step, operator) -> list:
         ready = list(group.order_by('ERP_id'))
         carrier = ready[0]
         finished = (StepExecution.objects  # tenant-safe: keyed to an in-tenant part
-                    .filter(part=carrier, step=step, status='COMPLETED')
+                    .completed().filter(part=carrier, step=step)
                     .order_by('-visit_number').first())
         with transaction.atomic():
             advance_part_step(carrier, operator=operator, skip_gate_check=True,

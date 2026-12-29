@@ -57,8 +57,9 @@ def my_day(tenant, user) -> dict:
 
     start = plant_midnight(tenant_today(tenant), tenant)
     end = start + timedelta(days=1)
-    mine = StepExecution.objects.filter(tenant=tenant, completed_by=user, status='COMPLETED',
-                                        exited_at__isnull=False)
+    # Completions that stand: one a rollback undid isn't a step done (completed()).
+    mine = StepExecution.objects.completed().filter(tenant=tenant, completed_by=user,  # tenant-safe: explicit tenant filter
+                                                    exited_at__isnull=False)
     completed = mine.filter(exited_at__gte=start, exited_at__lt=end).count()
     from Tracker.services.qms.quality_report import detected_by_q
     flagged = (QualityReports.objects.live().filter(detected_by_q(user), tenant=tenant,  # tenant-safe: explicit tenant filter
@@ -98,7 +99,7 @@ def _undo_state(execution, user) -> tuple[bool, bool]:
     part = execution.part if execution else None
     if part is None or part.step_id is None:
         return False, False
-    led_here = (StepExecution.objects.filter(part=part, next_step_id=part.step_id, status='COMPLETED')
+    led_here = (StepExecution.objects.completed().filter(part=part, next_step_id=part.step_id)
                 .order_by('-exited_at').values_list('id', flat=True).first())
     if led_here != execution.id:
         return False, False

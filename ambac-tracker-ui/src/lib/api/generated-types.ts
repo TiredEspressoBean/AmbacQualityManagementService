@@ -39274,6 +39274,13 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
+             * Format: date-time
+             * @description When a step rollback undid this completion
+             */
+            readonly undone_at: string | null;
+            /** @description Who rolled the step back */
+            readonly undone_by: number | null;
+            /**
              * Format: uuid
              * @description The step this part moved to (for audit trail)
              */

@@ -87098,6 +87098,17 @@ components:
           additionalProperties: {}
           nullable: true
           readOnly: true
+        undone_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When a step rollback undid this completion
+        undone_by:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: Who rolled the step back
         next_step:
           type: string
           format: uuid
@@ -87153,6 +87164,8 @@ components:
       - step
       - step_info
       - training_authorization
+      - undone_at
+      - undone_by
       - updated_at
     StepExecutionCreateRequest:
       type: object

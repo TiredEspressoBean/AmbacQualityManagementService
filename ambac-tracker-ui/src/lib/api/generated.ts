@@ -11063,6 +11063,14 @@ export type StepExecution = {
     | undefined;
   completed_by_info: {};
   /**
+   * When a step rollback undid this completion
+   */
+  undone_at: string | null;
+  /**
+   * Who rolled the step back
+   */
+  undone_by: number | null;
+  /**
    * The step this part moved to (for audit trail)
    */
   next_step: string | null;
@@ -27778,6 +27786,8 @@ const StepExecution = z.object({
   assigned_to_info: z.object({}).partial().passthrough().nullable(),
   completed_by: z.number().int().nullish(),
   completed_by_info: z.object({}).partial().passthrough().nullable(),
+  undone_at: z.string().datetime({ offset: true }).nullable(),
+  undone_by: z.number().int().nullable(),
   next_step: z.string().uuid().nullable(),
   decision_result: z.string(),
   status: StepExecutionStatusEnum.optional(),

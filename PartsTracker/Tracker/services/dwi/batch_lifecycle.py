@@ -644,7 +644,7 @@ def remove_part_from_sealed_batch(*, batch: "BatchExecution", part, user: "User"
             # Moved on with the cohort: back one step to the batch's step, if that's where
             # it came from.
             came_from = (StepExecution.objects  # tenant-safe: FK-correlated to a scoped part
-                         .filter(part=part, next_step_id=part.step_id, status="COMPLETED", archived=False)
+                         .completed().filter(part=part, next_step_id=part.step_id)
                          .order_by("-exited_at").values_list("step_id", flat=True).first())
             if came_from != batch.step_id:
                 raise ValidationError(
