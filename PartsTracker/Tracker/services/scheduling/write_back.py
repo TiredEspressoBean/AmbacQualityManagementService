@@ -151,6 +151,7 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
     result = ScheduleResult.objects.create(
         tenant=tenant,
         horizon_start=horizon.start, horizon_end=horizon.end,
+        data_read_at=getattr(horizon, 'read_at', None),
         solver_status=SolverStatus.QUICK if quick else _map_status(cp_status),
         solve_time_ms=(machine_solve_ms + operator_solve_ms) if tasks else 0,
         machine_solve_ms=machine_solve_ms,
@@ -176,7 +177,7 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
                      start_of, end_of, machine_of)
         if not draft and not failed:
             from Tracker.services.scheduling.scenario import go_live
-            go_live(tenant, result, fresh=True)
+            go_live(tenant, result)   # stale if the shop changed after the solve read it (out_of_date)
     if tasks and placed:
         # Attribute a binding-constraint reason to any late task (heuristic, E7).
         from Tracker.services.scheduling.late_cause import attribute_late_causes

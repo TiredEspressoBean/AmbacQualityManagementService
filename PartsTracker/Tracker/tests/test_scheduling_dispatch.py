@@ -207,8 +207,9 @@ class DispatchTests(TenantContextMixin, TestCase):
         wo2 = self._wo("WO-B", 1)
         m2 = self._second_machine()
         # Fixed mid-day anchor so the 60-min task stays well inside the 00:00–23:59 shift
-        # (t≈now would flake near midnight).
-        base = timezone.now().replace(hour=8, minute=0, second=0, microsecond=0)
+        # (t≈now would flake near midnight) — tomorrow's: Dispatch doesn't fill a slot
+        # already past, and today's 08:00 is past for most of the day.
+        base = (timezone.now() + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
         sched = ScheduleResult.objects.create(
             tenant=self.tenant, horizon_start=base, horizon_end=base + timedelta(days=1),
             solver_status=SolverStatus.OPTIMAL, is_active=True)

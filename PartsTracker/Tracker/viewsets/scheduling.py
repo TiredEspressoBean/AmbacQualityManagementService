@@ -42,7 +42,7 @@ from Tracker.services.scheduling.scenario import (
 )
 from Tracker.tasks import queue_dispatch, queue_solve
 from Tracker.services.scheduling.run_status import (
-    current_run, mark_finished, mark_started,
+    activity_refusal, current_run, mark_finished, mark_started,
 )
 from Tracker.services.core.tenant_membership import active_member_q
 from .base import TenantScopedMixin
@@ -324,6 +324,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
     def solve(self, request):
         """Kick off the Layer-1 machine solve in the background, replacing the live
         schedule. Returns a task id; poll `solve_status?task_id=`, then re-read `current`."""
+        if (busy := activity_refusal(self._get_config())):
+            return Response({"detail": busy, "code": "run_in_flight"}, status=status.HTTP_409_CONFLICT)
         task = queue_solve(self.tenant.id)
         mark_started(self._get_config(), task.id, 'solve')
         return Response({'task_id': task.id}, status=status.HTTP_202_ACCEPTED)
@@ -334,6 +336,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         """Kick off a what-if solve in the background that produces a *draft* — the live
         schedule is untouched. Returns a task id; poll `solve_status?task_id=`, then read
         `draft` / `compare` and `commit` or `discard`."""
+        if (busy := activity_refusal(self._get_config())):
+            return Response({"detail": busy, "code": "run_in_flight"}, status=status.HTTP_409_CONFLICT)
         task = queue_solve(self.tenant.id, draft=True)
         mark_started(self._get_config(), task.id, 'draft')
         return Response({'task_id': task.id}, status=status.HTTP_202_ACCEPTED)
@@ -459,6 +463,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
     def run_dispatch(self, request):
         """Kick off Layer-2 operator dispatch in the background. Returns a task id; poll
         `solve_status?task_id=` for the coverage summary."""
+        if (busy := activity_refusal(self._get_config())):
+            return Response({"detail": busy, "code": "run_in_flight"}, status=status.HTTP_409_CONFLICT)
         task = queue_dispatch(self.tenant.id)
         mark_started(self._get_config(), task.id, 'dispatch')
         return Response({'task_id': task.id}, status=status.HTTP_202_ACCEPTED)

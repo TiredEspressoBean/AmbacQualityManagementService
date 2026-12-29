@@ -107,6 +107,8 @@ class HorizonData:
     # day, a New York evening already tomorrow. Read the plant's days below instead
     # (batch 61) — None falls back to the current tenant's zone.
     tz: object = None
+    # The unfloored instant the horizon was taken, before the shop is read.
+    read_at: datetime | None = None
 
     @property
     def start_day(self):
@@ -478,13 +480,15 @@ def get_schedule_horizon(tenant, horizon_days: int | None = None) -> HorizonData
     # solves rounded differently, and back-to-back held operations collided by a
     # minute: the fixed set went infeasible and the fence fell back to re-planning it
     # all. Aligned, a time converts to the same minute whenever the solve runs.
-    start = timezone.now().replace(second=0, microsecond=0)
+    now = timezone.now()
+    start = now.replace(second=0, microsecond=0)
     return HorizonData(
         start=start,
         end=start + timedelta(days=horizon_days),
         frozen_end=start + timedelta(days=frozen_days),
         slushy_end=start + timedelta(days=frozen_days + slushy_days),
         tz=plant_tz(tenant),
+        read_at=now,
     )
 
 

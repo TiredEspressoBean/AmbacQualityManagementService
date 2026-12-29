@@ -130,6 +130,11 @@ def _lots(wo, prev_map) -> list[dict]:
             # A core under rebuild: its scope is its own, so it never moves in
             # lock-step with another unit. (Teardown cores batch like parts.)
             return ('u', p.part_id)
+        if p.in_progress:
+            # Parts running at a step are one load on one machine now, whatever their
+            # later pins: split by those pins, each piece was held on the same machine
+            # from minute 0 and the solve went infeasible.
+            return ('r',)
         if p.split_from_lot:
             return ('q',)  # quality carve-out → its own lot
         pins = pins_by_part.get(p.part_id)
@@ -204,6 +209,7 @@ class _Phase:
         # First pieces (item 7): a running lot holding a pending first piece -> its end;
         # the waiting lots at that step -> (their start, buy-off minutes).
         self.fp_running: dict = {}
+        self.running_on: set = set()   # machines already holding a running op
         self.fp_waiters: dict = defaultdict(list)
 
     def labor_model(self, step_id) -> str:
@@ -545,8 +551,14 @@ class _Phase:
                     for s, e in shop.machine_downtime.get(fixed_m, ()))
                     or (lapse is not None and lapse < run_end)):
                 fixed_m = None
+        # One running hold per machine: two both mandatory from minute 0 on one machine
+        # can't both fit, and that made the whole solve infeasible. The second keeps its
+        # time but isn't held on the machine.
+        if fixed_m is not None and fixed_m in self.running_on:
+            fixed_m = None
         choices = []
         if fixed_m is not None:
+            self.running_on.add(fixed_m)
             lit = model.NewBoolVar(f"ip_{key}_{fixed_m}")
             model.Add(lit == 1)
             iv = model.NewOptionalFixedSizeIntervalVar(start, remaining, lit, f"ipi_{key}")

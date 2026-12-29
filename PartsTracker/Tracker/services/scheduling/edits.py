@@ -33,14 +33,13 @@ def edit_refusal(schedule) -> str | None:
       plan went live since it was loaded.
     """
     from Tracker.models import OptimizationConfig, ScheduleResult
-    from Tracker.services.scheduling.run_status import current_run
+    from Tracker.services.scheduling.run_status import activity_refusal
     cfg = OptimizationConfig.objects.filter(tenant=schedule.tenant).first()  # tenant-safe: explicit tenant filter
-    if cfg is not None and cfg.active_run_task_id and cfg.active_run_kind in ('solve', 'draft'):
-        # Still in flight — not merely marked: a finished run's marker stays until someone
-        # polls, and a dead one's past its limits (current_run clears or flags both).
-        run = current_run(cfg)
-        if run.get('running') and not run.get('stale'):
-            return "A solve is running; edit when it lands."
+    # A solve or a Dispatch truly in flight (run_status.in_flight): its write replaces or
+    # overwrites the board, and the edit would be lost.
+    refusal = activity_refusal(cfg)
+    if refusal:
+        return refusal.replace("wait for it to land", "edit when it lands")
     if schedule.is_draft and not schedule.archived:
         return None
     current = ScheduleResult.objects.in_force().filter(tenant=schedule.tenant).first()  # tenant-safe: explicit tenant filter

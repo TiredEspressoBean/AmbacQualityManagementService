@@ -371,6 +371,11 @@ class OptimizationConfig(SecureModel):
                   "past the cap plus a grace period with no result means the worker "
                   "died, and the board must stop claiming a solve is running.",
     )
+    active_run_limit_seconds = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="The in-flight run's own time limit, recorded when it was queued: whether "
+                  "it died is judged by it, not by the setting as it stands now.",
+    )
     plan_changed_at = models.DateTimeField(
         null=True, blank=True,
         help_text="When something last changed that makes a plan out of date (set where "
@@ -550,6 +555,10 @@ class ScheduleResult(SecureModel):
 
     horizon_start = models.DateTimeField()
     horizon_end = models.DateTimeField()
+    # When the solve read the shop: a change after it makes the plan out of date as it
+    # goes live (staleness.out_of_date). horizon_start is floored to the minute, so it
+    # can't say whether a change in that minute came before or after.
+    data_read_at = models.DateTimeField(null=True, blank=True)
     solver_status = models.CharField(
         max_length=15, choices=SolverStatus.choices, default=SolverStatus.UNKNOWN,
     )

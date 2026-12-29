@@ -41,6 +41,11 @@ def out_of_date(schedule) -> bool:
     from Tracker.models import OptimizationConfig
     changed = (OptimizationConfig.all_tenants.filter(tenant_id=schedule.tenant_id)  # tenant-safe: explicit tenant_id
                .values_list('plan_changed_at', flat=True).first())
-    if changed is not None and changed > schedule.created_at:
+    # Against when its data was READ (the solve's horizon start), not when the row was
+    # written: a change during a long solve made after it read the shop is missed by it.
+    # The exact read time where recorded: horizon_start is floored to the minute, and a
+    # change earlier in that minute, already read, made every such plan stale.
+    read_at = schedule.data_read_at or schedule.horizon_start or schedule.created_at
+    if changed is not None and changed > read_at:
         return True
     return schedule.edits.filter(undone_at__isnull=True).exists()

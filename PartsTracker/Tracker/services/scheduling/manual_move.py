@@ -164,6 +164,10 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
     duration = task.end_time - task.start_time
     new_end = new_start + duration
 
+    # 0) A running op is fixed at now: it's happening, not planned.
+    if task.in_progress or (task.actual_start is not None and task.actual_end is None):
+        raise MoveRejected("That operation is running; it can't be moved.")
+
     # 1) Not in the past, and inside the horizon. The horizon's start is when the plan
     #    was solved, not a bound: the past is (nothing can be planned to have started
     #    already); the planner reads it on the plant's clock, an instant is the same.

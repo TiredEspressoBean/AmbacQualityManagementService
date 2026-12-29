@@ -97,9 +97,10 @@ def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tupl
     return _merge_intervals(windows)
 
 
-def _expand_breaks(shift, start: datetime, end: datetime, tz=None) -> list[tuple]:
+def _expand_breaks(shift, start: datetime, end: datetime, tz=None, *, every_day: bool = False) -> list[tuple]:
     """The shift's scheduled breaks (`Shift.break_windows`, [{"start": "HH:MM", "end":
-    "HH:MM"}]) as [start, end] datetimes on each day it runs over [start, end]. A break
+    "HH:MM"}]) as [start, end] datetimes on each day it runs over [start, end] (every day
+    with every_day, for its overtime runs). A break
     timed before the shift's start belongs to an overnight shift's second day. Operators
     are out of them; machines run through them (a lights-out run doesn't stop for
     lunch) — so they come off operator windows only."""
@@ -119,7 +120,8 @@ def _expand_breaks(shift, start: datetime, end: datetime, tz=None) -> list[tuple
     out = []
     day = timezone.localtime(start, tz).date() - timedelta(days=1)
     last = timezone.localtime(end, tz).date()
-    active_days = _parse_days(shift.days_of_week)
+    # every_day: on days the shift itself doesn't run too — its overtime runs keep its breaks.
+    active_days = set() if every_day else _parse_days(shift.days_of_week)
     while day <= last:
         if not active_days or day.weekday() in active_days:
             for bs, be in rows:
@@ -343,11 +345,12 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
     tz = plant_tz(tenant)
     # The shift's hours less its scheduled breaks (break_windows, as its help text and
     # the settings promise): attended work and operator assignment stay out of them.
-    by_shift = {
-        s.id: _subtract_intervals(_expand_shifts([s], horizon.start, horizon.end, tz),
-                                  _expand_breaks(s, horizon.start, horizon.end, tz))
-        for s in Shift.objects.active_current().filter(tenant=tenant, id__in=shift_ids, is_active=True)
-    }
+    shifts = list(Shift.objects.active_current().filter(tenant=tenant, id__in=shift_ids, is_active=True))  # tenant-safe: explicit tenant filter
+    by_shift = {s.id: _expand_shifts([s], horizon.start, horizon.end, tz) for s in shifts}
+    # The shift's scheduled breaks, on every day — subtracted after its overtime runs
+    # are added, so overtime keeps the breaks too and a week-long one-off overtime
+    # doesn't paper over the weekday lunches.
+    breaks_of = {s.id: _expand_breaks(s, horizon.start, horizon.end, tz, every_day=True) for s in shifts}
     overtime_by_shift = get_overtime_windows(tenant, horizon)  # {shift_id: [(s,e)]}
     company_blocks, user_blocks = get_labor_calendar_blocks(tenant, horizon)
     out: dict[int, list[tuple]] = {}
@@ -356,6 +359,7 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
         # runs of the shift they're rostered to.
         overtime = overtime_by_shift.get(sid, [])
         windows = _merge_intervals(by_shift.get(sid, []) + overtime)  # shift + its overtime
+        windows = _subtract_intervals(windows, breaks_of.get(sid, []))   # less its breaks, overtime too
         windows = _subtract_intervals(windows, closures)             # closures always win
         own = user_blocks.get(uid)
         blocks = _merge_intervals(company_blocks + own) if own else company_blocks

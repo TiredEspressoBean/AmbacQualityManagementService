@@ -391,7 +391,7 @@ export function SchedulingGanttPage() {
   const canTouch = has("change_scheduledtask");
   // No dragging while a solve runs: its go-live replaces the board's rows, and the edit
   // would vanish (the server refuses it too).
-  const canDrag = canTouch && !solve.isRunning && !solveDraft.isRunning;
+  const canDrag = canTouch && !solve.isRunning && !solveDraft.isRunning && !dispatch.isRunning;
   const canSolve = has("add_scheduleresult");
   const canConfig = has("change_optimizationconfig");
   const canPlanWo = has("add_workorder");
@@ -639,8 +639,9 @@ export function SchedulingGanttPage() {
   // Drag is wired only for users who can actually reschedule (change_scheduledtask) —
   // without onMove the bar renders statically, so viewers can't "move" a bar that
   // would never persist.
-  const barProps = (f: { id: string; is_late: boolean }) => ({
-    onMove: canDrag ? onMoveTask : undefined,
+  const barProps = (f: { id: string; is_late: boolean; in_progress?: boolean }) => ({
+    // A running op is fixed at now: not draggable (the server refuses it too).
+    onMove: canDrag && !f.in_progress ? onMoveTask : undefined,
     onSelect: handleSelect,
     cardClassName: selectedIds.has(f.id)
       ? "ring-2 ring-inset ring-info ring-offset-1"
@@ -655,9 +656,9 @@ export function SchedulingGanttPage() {
 
   // Collapsed-lane bars: a merged WO batch drags as a whole (re-anchor all its
   // parts); a single-task bar drags per-task.
-  const laneBarProps = (f: { id: string; is_late: boolean }) => ({
+  const laneBarProps = (f: { id: string; is_late: boolean; in_progress?: boolean }) => ({
     ...barProps(f),
-    onMove: canDrag ? (isBatchId(f.id) ? onMoveBatch : onMoveTask) : undefined,
+    onMove: canDrag && !f.in_progress ? (isBatchId(f.id) ? onMoveBatch : onMoveTask) : undefined,
   });
 
   // Working windows → Date pairs; the Gantt shades the non-working complement.
@@ -755,7 +756,7 @@ export function SchedulingGanttPage() {
       return `${pin}${step}${unit ? " · " + unit : ""}`;
     };
 
-    type Feat = GanttFeature & { is_pinned: boolean; is_late: boolean };
+    type Feat = GanttFeature & { is_pinned: boolean; is_late: boolean; in_progress?: boolean };
     const toFeature = (t: Task): Feat => {
       const zone = FENCE[t.fence_zone] ?? FENCE.liquid;
       return {
@@ -766,6 +767,7 @@ export function SchedulingGanttPage() {
         status: { id: t.fence_zone, name: zone.name, color: zone.color },
         is_pinned: t.is_pinned,
         is_late: t.is_late,
+        in_progress: t.in_progress,
       };
     };
     // A work order's batch key on a lane (parts of the same WO run contiguously).
@@ -1480,13 +1482,13 @@ export function SchedulingGanttPage() {
           )}
           {canSolve && (
             <>
-              <Button onClick={solve.run} disabled={solve.isRunning}>
+              <Button onClick={solve.run} disabled={solve.isRunning || solveDraft.isRunning || dispatch.isRunning}>
                 {solve.isRunning ? "Solving…" : "Solve"}
               </Button>
               <Button
                 variant="outline"
                 onClick={solveDraft.run}
-                disabled={solveDraft.isRunning}
+                disabled={solveDraft.isRunning || solve.isRunning || dispatch.isRunning}
                 title="Explore a what-if without touching the live schedule"
               >
                 {solveDraft.isRunning ? "Solving…" : "What-if"}
@@ -1507,7 +1509,7 @@ export function SchedulingGanttPage() {
                   dispatch.run();
                 }
               }}
-              disabled={dispatch.isRunning || !live}
+              disabled={dispatch.isRunning || solve.isRunning || solveDraft.isRunning || !live}
             >
               {dispatch.isRunning ? "Dispatching…" : "Dispatch"}
             </Button>

@@ -99,7 +99,7 @@ _CONT_SAME_WO = 3     # strong: an operator's consecutive lots on the same work 
 _CONT_SAME_STEP = 1   # weak: consecutive lots on the same step but a different WO
 
 
-def _improve_continuity(covered: dict, lots: list) -> dict:
+def _improve_continuity(covered: dict, lots: list, busy: dict | None = None) -> dict:
     """Coverage-preserving local search over the assignment: swap operators between
     two already-covered lots when it (a) stays feasible — the receiving operator is
     eligible and doesn't double-book — and (b) raises continuity (an operator doing
@@ -126,9 +126,15 @@ def _improve_continuity(covered: dict, lots: list) -> dict:
                 sc += _CONT_SAME_STEP
         return sc
 
+    busy = busy or {}
+
     def feasible(o):
+        # No overlap between its own lots, nor with the time it's already held on (kept
+        # ops: running, pinned, chosen by hand) — a swap double-booked a kept operator.
         seq = op_seq(o)
-        return all(lots[a]['e'] <= lots[b]['s'] for a, b in zip(seq, seq[1:]))
+        if not all(lots[a]['e'] <= lots[b]['s'] for a, b in zip(seq, seq[1:])):
+            return False
+        return not any(lots[li]['s'] < e and s < lots[li]['e'] for li in seq for s, e in busy.get(o, ()))
 
     def assign(li, o):
         by_op[covered[li]].discard(li)
@@ -249,36 +255,78 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         bonus_terms = []                             # assign lits that hit primary WC
         lot_meta = []                                # dict per lot (see below)
 
-        # Who is running each running op: the operator on its open visit. A running op
-        # keeps that person, and occupies them — dispatch assigned someone else and
-        # treated the real operator as free.
-        from Tracker.models import StepExecution
-        running_parts = {t.part_id for t in tasks if t.in_progress and t.part_id}
+        # What's true NOW, not at solve time. Who is running each op: the operator on its
+        # open visit (started since the solve, or running then). The units' state now: a
+        # held order, or a part scrapped, quarantined or moved on, isn't filled.
+        from django.utils import timezone as _tz
+        from Tracker.models import Parts, StepExecution, WorkOrder
+        now = _tz.now()
+        now_min = int((now - H0).total_seconds() // 60)
+        part_ids = {t.part_id for t in tasks if t.part_id}
         running_by = {(r['part_id'], r['step_id']): r['assigned_to_id']
                       for r in StepExecution.objects.open().filter(  # tenant-safe: keyed to in-tenant parts
-                          part_id__in=running_parts).values('part_id', 'step_id', 'assigned_to_id')}
+                          part_id__in=part_ids, started_at__isnull=False)
+                      .values('part_id', 'step_id', 'assigned_to_id')}
+        part_now = {p['id']: p for p in Parts.objects.filter(  # tenant-safe: keyed to in-tenant parts
+            id__in=part_ids).values('id', 'step_id', 'part_status', 'archived', 'work_order_id')}
+        held_wos = set(WorkOrder.objects.filter(  # tenant-safe: keyed to in-tenant parts' orders
+            id__in={p['work_order_id'] for p in part_now.values()}, workorder_status='ON_HOLD')
+            .values_list('id', flat=True))
+        from Tracker.models import part_status_meaning as status_meaning
+        gone = status_meaning.NOT_SHIPPABLE | status_meaning.ENDED   # held/rework/ended: nothing to fill
+        # Moved on: the part already finished that step (a completion that stands). A plan
+        # holds each part's later steps too, so "not at it now" isn't "moved on".
+        done_here = set(StepExecution.objects.completed().filter(  # tenant-safe: keyed to in-tenant parts
+            part_id__in=part_ids, exited_at__gte=H0).values_list('part_id', 'step_id'))
+
+        def _fillable(t) -> bool:
+            p = part_now.get(t.part_id)
+            return bool(p and not p['archived'] and p['part_status'] not in gone
+                        and p['work_order_id'] not in held_wos and (t.part_id, t.step_id) not in done_here)
+
+        # Kept assignments are FACTS (user ruling 12/29): each kept op's attended span goes
+        # into its operator's blocked time (merged with breaks and off-shift below), never
+        # a hard interval of its own — kept-vs-kept and kept-vs-break overlaps are what
+        # happened, and as hard intervals they made the whole model INFEASIBLE.
+        kept_spans: dict = defaultdict(list)
+
+        def _attended(rows, rep, dur_total):
+            timing = timings.get(rep.step_id)
+            if timing is not None and timing.attention_type != 'full':
+                return min(dur_total, max(0, int(round(timing.operator_attended_time(len(rows))))))
+            return dur_total
 
         for key, rows in lot_map.items():
             rep = rows[0]
             count = len(rows)
             start_min = max(0, min(H, int((rep.start_time - H0).total_seconds() // 60)))
             end_min = min(H, max(start_min, int((rep.end_time - H0).total_seconds() // 60)))
-            # Kept, not dispatched: a running op keeps whoever runs it;
-            # a frozen-zone op (the fence), a planner-pinned op and an operator chosen by
-            # hand keep theirs. A kept operator still occupies their time, so nobody is
-            # double-booked against them.
-            running = any(t.in_progress for t in rows)
-            # Kept means an operator to keep: a frozen or pinned op nobody holds yet is
-            # still Dispatch's to fill (it never changes one that is held).
-            held = rep.fence_zone == 'frozen' or rep.is_pinned or rep.operator_pinned
-            if running or (held and rep.assigned_operator_id is not None):
-                op = (running_by.get((rep.part_id, rep.step_id), rep.assigned_operator_id) if running
-                      else rep.assigned_operator_id)
-                if op is not None and op in op_ids and end_min > start_min:
-                    per_op_intervals[op].append(model.NewFixedSizeIntervalVar(
-                        start_min, end_min - start_min, f"kept_{rep.id}"))
+            # Finished since the solve: books nobody, and isn't Dispatch's to touch.
+            if all(t.actual_end is not None for t in rows):
+                continue
+            # Running now — started since the solve, or running then and not finished —
+            # keeps whoever runs it, and occupies them from now.
+            running = [t for t in rows if (t.part_id, t.step_id) in running_by
+                       or (t.actual_start is not None and t.actual_end is None) or t.in_progress]
+            # Held: ANY row of the lot pinned, chosen by hand or frozen with an operator —
+            # judged from the first row alone, another row's pin was overwritten. Kept
+            # means an operator to keep: one nobody holds is still Dispatch's to fill.
+            held_row = next((t for t in rows if (t.is_pinned or t.operator_pinned or t.fence_zone == 'frozen')
+                             and t.assigned_operator_id is not None), None)
+            if running or held_row is not None:
+                r0 = running[0] if running else None
+                op = (running_by.get((r0.part_id, r0.step_id), r0.assigned_operator_id) if r0
+                      else held_row.assigned_operator_id)
+                dur_total = max(1, int((rep.end_time - rep.start_time).total_seconds() // 60))
+                s = max(start_min, now_min) if r0 else start_min
+                e = min(H, start_min + _attended(rows, rep, dur_total))
+                if op is not None and op in op_ids and e > s:
+                    kept_spans[op].append((s, e))
                 lot_meta.append({'rows': rows, 'lits': {}, 'kept': op,
-                                 'requires_op': rep.requires_operator if running else True})
+                                 'requires_op': rep.requires_operator if r0 else True})
+                continue
+            # Not filled: a slot already past, or units no longer there to work.
+            if end_min <= now_min or not any(_fillable(t) for t in rows):
                 continue
             timing = timings.get(rep.step_id)
             attention = timing.attention_type if timing else 'full'
@@ -345,7 +393,8 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 spans.append((max(0, int((bs - H0).total_seconds() // 60)),
                               min(H, int((be - H0).total_seconds() // 60))))
             spans += _off_shift_gaps(op_windows.get(op_id, []), H0, H)
-            # Merged first: overlapping blockers can't share a no-overlap (_merge).
+            spans += kept_spans.get(op_id, [])   # kept ops: facts, merged in as blocked time
+            # Merged first: overlapping blockers (and kept spans) can't share a no-overlap (_merge).
             blocked = [model.NewFixedSizeIntervalVar(s, e - s, f"blk_{op_id}_{s}")
                        for s, e in _merge(spans)]
             model.AddNoOverlap(intervals + blocked)
@@ -378,7 +427,7 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 if solver.Value(lit) == 1:
                     covered_map[idx] = op_id
                     break
-        covered_map = _improve_continuity(covered_map, lot_meta)
+        covered_map = _improve_continuity(covered_map, lot_meta, busy=kept_spans)
 
         attended_n = kept_n = filled_n = 0
         changed = []

@@ -69,6 +69,16 @@ def go_live(tenant, schedule, *, superseded=None, fresh: bool = False, restamp: 
     return schedule
 
 
+def _refuse_while_running(tenant) -> None:
+    """Commit and restore wait for any run in flight (one activity at a time): a live solve
+    landing replaced the commit, and a Dispatch wrote over it."""
+    from Tracker.models import OptimizationConfig
+    from Tracker.services.scheduling.run_status import activity_refusal
+    refusal = activity_refusal(OptimizationConfig.objects.filter(tenant=tenant).first())  # tenant-safe: explicit tenant filter
+    if refusal:
+        raise ValueError(refusal)
+
+
 def commit_draft(tenant):
     """Promote the current draft to the live schedule, superseding the previous live
     one. Returns the promoted ScheduleResult, or None when there's no draft.
@@ -77,6 +87,7 @@ def commit_draft(tenant):
     board, which a failed live solve is never allowed to do (write_back)."""
     from Tracker.models.scheduling import ScheduleResult
 
+    _refuse_while_running(tenant)
     with transaction.atomic():
         # The draft is read under the tenant's lock: two commits read it outside, and
         # the second committed a draft the first had already promoted.
@@ -109,6 +120,7 @@ def restore_previous(tenant, user, reason: str):
     reason = (reason or '').strip()
     if not reason:
         raise ValueError("Say why the previous plan is being restored.")
+    _refuse_while_running(tenant)
     with transaction.atomic():
         _lock(tenant)
         live = _active(tenant)
@@ -170,20 +182,24 @@ def _moved_task_count(live, draft) -> int:
     """Tasks the draft reschedules vs live — matched by unit+step, counting a change
     of start time or machine (and any task the draft adds).
 
-    A start counts as changed only past the gap between the two solves' horizon starts
-    (plus a minute): both are anchored on "now", so a draft solved two minutes after
-    live shifts every early task by those minutes without anyone moving it. Counting
-    that jitter reported every task on the board as moved."""
+    Starts are compared in absolute time, within a minute. The one exception is the
+    clock: a task live had starting before the draft's "now" can start no earlier than
+    that now in the draft, so one the draft starts right at its now hasn't moved.
+    Allowing the whole gap between the two solves' starts instead let an old live plan
+    hide every move smaller than its age."""
     def key(t):
         return (t.part_id, t.step_id)
 
-    slack = abs(draft.horizon_start - live.horizon_start) + timedelta(minutes=1)
+    tol = timedelta(minutes=1)
+    now = draft.horizon_start
     live_map = {key(t): t for t in live.tasks.all()}
     moved = 0
     for t in draft.tasks.all():
         prev = live_map.get(key(t))
-        if (prev is None or prev.machine_id != t.machine_id
-                or abs(prev.start_time - t.start_time) > slack):
+        if prev is None or prev.machine_id != t.machine_id:
+            moved += 1
+        elif abs(prev.start_time - t.start_time) > tol and not (
+                prev.start_time <= now and t.start_time <= now + tol):
             moved += 1
     return moved
 

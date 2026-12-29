@@ -31,7 +31,11 @@ _GRACE_SECONDS = TASK_MARGIN_SECONDS + 60
 
 
 def _limit_seconds(config) -> int:
-    return int(getattr(config, 'solver_time_limit_seconds', 180) or 180)
+    """The in-flight run's own limit, recorded when it started — not today's setting: a
+    planner lengthening the limit mid-run made a short run read alive for hours, and
+    shortening it read a long one dead."""
+    own = getattr(config, 'active_run_limit_seconds', None)
+    return int(own or getattr(config, 'solver_time_limit_seconds', 180) or 180)
 
 
 def _is_stale(config, now) -> bool:
@@ -42,14 +46,39 @@ def _is_stale(config, now) -> bool:
     return now > started + timedelta(seconds=_limit_seconds(config) + _GRACE_SECONDS)
 
 
+def in_flight(config) -> str | None:
+    """The kind of run truly in flight for the tenant ('solve', 'draft', 'dispatch'), or
+    None — not merely marked: a finished run's marker stays until someone polls, and a
+    dead one is past its limits (current_run clears or flags both)."""
+    if config is None or not getattr(config, 'active_run_task_id', ''):
+        return None
+    run = current_run(config)
+    return run.get('kind') if run.get('running') and not run.get('stale') else None
+
+
+_RUN_WORDS = {'solve': "A solve", 'draft': "A what-if solve", 'dispatch': "A Dispatch"}
+
+
+def activity_refusal(config, kinds=('solve', 'draft', 'dispatch')) -> str | None:
+    """Why something can't start now: one activity at a time (user ruling 12/29). A run
+    of one of `kinds` in flight refuses it — so the single run marker is never
+    overwritten by another kind, and nothing a landing run replaces is lost."""
+    kind = in_flight(config)
+    if kind in kinds:
+        return f"{_RUN_WORDS.get(kind, 'A run')} is running; wait for it to land."
+    return None
+
+
 def mark_started(config, task_id: str, kind: str) -> None:
-    """Record a queued run so every client can see it, not just the requester."""
+    """Record a queued run so every client can see it, not just the requester — with
+    its own time limit, which judges whether it died."""
     from django.utils import timezone
 
     config.active_run_task_id = task_id or ''
     config.active_run_kind = kind
     config.active_run_started_at = timezone.now()
-    config.save(update_fields=['active_run_task_id', 'active_run_kind',
+    config.active_run_limit_seconds = int(getattr(config, 'solver_time_limit_seconds', 180) or 180)
+    config.save(update_fields=['active_run_task_id', 'active_run_kind', 'active_run_limit_seconds',
                                'active_run_started_at'])
 
 
@@ -98,7 +127,7 @@ def current_run(config) -> dict:
     res = AsyncResult(task_id)
     if res.ready():
         # Finished while nobody was polling — clear it so the next reader sees the truth.
-        mark_finished(config)
+        mark_finished(config, task_id=task_id)   # only if still this run's (in the DB)
         return {'running': False, 'last_state': res.state}
 
     if _is_stale(config, now):
