@@ -15,14 +15,9 @@ its eligibility/setup configuration on the superseded row, so the solver's
 machine world would silently drift. This service carries the configuration
 forward, the way `services.mes.shifts` does for a Shift.
 
-Deliberately NOT repointed — history stays where it happened:
-`CalibrationRecord`, `DowntimeEvent`, `TimeEntry`, `StepExecutionEquipment`,
-`QualityReportEquipment`, `FPIRecord`, `StepExecutionMeasurement`, and
-`ScheduledTask.machine` (a solve's output, replaced wholesale by the next solve).
-
-Also not repointed: `MeasurementDefinition.default_equipment` / `backup_equipment`.
-MeasurementDefinition is itself a versioned spec, so rewriting its FK in place
-would mutate a controlled row outside `create_new_version`.
+Which references to a machine follow it to its new version, and which stay where
+they were written, is `services.core.version_links`' table (`Equipments` section):
+the one place that says, so a list here can't drift from it.
 """
 from __future__ import annotations
 

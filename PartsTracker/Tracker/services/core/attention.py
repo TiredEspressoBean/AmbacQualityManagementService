@@ -184,17 +184,25 @@ def _approvals(tenant, user) -> Iterable[AttentionItem]:
 
 
 def _disposition_rows(tenant, user, *, assigned_to, whole_lot_requests=True):
+    from django.db.models import Q
     from Tracker.models import QuarantineDisposition
     from Tracker.services.qms.lot_reject import HOLD_WHOLE_LOT_REJECT_REQUESTED
     qs = (QuarantineDisposition.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
           .open().select_related('ncr'))
-    qs = qs.filter(assigned_to__isnull=True) if assigned_to is None else qs.filter(assigned_to=assigned_to)
-    if not whole_lot_requests:
-        # lot_reject._open_request's rule: the lot still held on the request, its
-        # decision not confirmed.
-        qs = qs.exclude(material_lot__status='QUARANTINE',
-                        material_lot__hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED],
-                        decision_authorized_by__isnull=True)
+    if assigned_to is not None:
+        qs = qs.filter(assigned_to=assigned_to)
+    else:
+        # Nobody's yet: only what waits on a decision — undecided (the dashboard's
+        # undecided()), or an open whole-lot request (lot_reject._open_request's rule)
+        # for whoever may confirm it. A decided disposition still being carried out (an
+        # operator's send-to-rework) isn't waiting on a lead.
+        requests = qs.filter(material_lot__status='QUARANTINE',
+                             material_lot__hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED],
+                             decision_authorized_by__isnull=True).values('pk')
+        waiting = Q(pk__in=qs.undecided().values('pk'))
+        qs = qs.filter(assigned_to__isnull=True)
+        qs = (qs.filter(waiting | Q(pk__in=requests)) if whole_lot_requests
+              else qs.filter(waiting).exclude(pk__in=requests))
     for d in qs.order_by('due_date')[:SOURCE_CAP]:
         yield AttentionItem(
             kind='disposition', object_id=str(d.id),

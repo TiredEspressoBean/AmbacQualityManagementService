@@ -1009,9 +1009,13 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                          # isn't waiting on anyone (is_whole_lot_request_open's rule).
                          .filter(archived=False, status='QUARANTINE',
                                  hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED])
+                         # One item per delivery: a piece following it is decided with it
+                         # (its own link led to a confirm that refused it).
+                         .deliveries()
                          .select_related('supplier').order_by('updated_at'))
+            from Tracker.services.mes.inventory import delivery_quantity
             for lot in requested:
-                qty = f"{lot.quantity_remaining.normalize():f} {lot.unit_of_measure}".strip()
+                qty = f"{delivery_quantity(lot).normalize():f} {lot.unit_of_measure}".strip()
                 who = f", {lot.supplier.name}" if lot.supplier_id else ""
                 data.append({
                     'type': 'whole_lot_reject',
@@ -1361,7 +1365,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Get disposition info if exists
         disposition = next(iter(report.dispositions.all()), None)   # the prefetch: live, newest first
         disposition_status = disposition.current_state if disposition else None
-        disposition_type = disposition.disposition_type if disposition else None
+        # An unconfirmed whole-lot request carries the type asked for, not one decided
+        # (is_decided): none yet, which the table and export show as Pending.
+        disposition_type = disposition.disposition_type if disposition and disposition.is_decided else None
 
         return {
                 'id': report.id,

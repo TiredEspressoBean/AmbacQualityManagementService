@@ -44,15 +44,18 @@ class DowntimeSummary:
 
 
 def _stops(events):
-    """`events` ((lo, hi, category, is_open) on one machine) merged into stops: events
-    whose spans overlap are one stop, reported more than once. Each stop is
-    (lo, hi, category, is_open) — its cause the first-reported event's (the earliest
-    start), so a stop logged under two causes is counted once, under one."""
+    """`events` ((lo, hi, category, is_open, began, created) on one machine; lo/hi clipped
+    to the window, `began` the real start) merged into stops: events whose spans overlap
+    are one stop, reported more than once. One ending as the next starts is two stops
+    (a breakdown, then the changeover after it). Each stop is (lo, hi, category,
+    is_open) — its cause the first-reported event's: the earliest real start, then the
+    first created. Ordered by the clipped start, stops begun before the window tied and
+    the cause changed with the window."""
     stops = []
-    for lo, hi, category, is_open in sorted(events, key=lambda e: e[0]):
-        if stops and lo <= stops[-1][1]:
+    for lo, hi, category, is_open, _began, _created in sorted(events, key=lambda e: (e[4], e[5])):
+        if stops and lo < stops[-1][1]:
             s_lo, s_hi, s_cat, s_open = stops[-1]
-            stops[-1] = (s_lo, max(s_hi, hi), s_cat, s_open or is_open)
+            stops[-1] = (min(s_lo, lo), max(s_hi, hi), s_cat, s_open or is_open)
         else:
             stops.append((lo, hi, category, is_open))
     return stops
@@ -79,7 +82,7 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
     # Merged per machine first, then attributed (one rule for hours and counts): two
     # people logging the same outage on one machine — under the same cause or two — is
     # one stop, counted once in the total, its machine and one cause. Events with no
-    # machine aren't known to be the same stop; each stands.
+    # machine (a work centre's, or none) aren't known to be the same stop; each stands.
     eq_label = {}
     by_machine = defaultdict(list)
     for i, e in enumerate(events):
@@ -88,13 +91,17 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
         if e.equipment_id:
             key = str(e.equipment_id)
             eq_label[key] = e.equipment.name
+            group = key
         elif e.work_center_id:
             key = f"wc:{e.work_center_id}"
             eq_label[key] = e.work_center.name
+            group = f"{key}:{i}"
         else:
             key = ''
             eq_label[key] = 'No machine'
-        by_machine[(key, key or f"none:{i}")].append((lo, hi, e.category, e.end_time is None))
+            group = f"none:{i}"
+        by_machine[(key, group)].append((lo, hi, e.category, e.end_time is None,
+                                         e.start_time, e.created_at))
 
     cat_hours, cat_count = defaultdict(float), defaultdict(int)
     eq_hours, eq_count = defaultdict(float), defaultdict(int)

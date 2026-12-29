@@ -30,8 +30,10 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     start = today - timedelta(days=days - 1)
     lots = MaterialLot.objects.filter(tenant=tenant, archived=False)  # tenant-safe: explicit tenant filter
     lot_ct = ContentType.objects.get_for_model(MaterialLot)
-    # A split lot carries its parent's receipt date but isn't a second delivery.
-    deliveries = lots.filter(parent_lot__isnull=True)
+    # A split lot carries its parent's receipt date but isn't a second delivery; an
+    # opening balance the Stock on Hand sheet loaded never came across the dock
+    # (received_here, ruling 12/28) — counted, it padded receipts and diluted PPM.
+    deliveries = lots.filter(parent_lot__isnull=True).received_here()
 
     # Receipts per day, every day in the window (zero days included, so a gap reads as one).
     per_day = {r["received_date"]: r for r in (

@@ -187,9 +187,12 @@ class NumbersTests(_Fixture):
         for lot, qty in ((ours, 10), (theirs, 10), (kilos, 100)):
             make_disposition(tenant=self.tenant, material_lot=lot,
                                                  disposition_type="SCRAP", quantity=qty)
+        # A declined whole-lot request, as decline_whole_lot_request leaves it: the type
+        # asked for cleared, nobody's decision, closed with the note.
         make_disposition(
-            tenant=self.tenant, material_lot=ours, disposition_type="RETURN_TO_SUPPLIER",
-            quantity=1000, current_state="CLOSED", resolution_notes="Whole-lot reject declined: fine")
+            tenant=self.tenant, material_lot=ours, disposition_type="", decided=False,
+            quantity=1000, current_state="CLOSED",
+            resolution_notes="Whole-lot reject declined (asked: Return to supplier): fine")
         m = dock_metrics(self.tenant)
         self.assertEqual(m["pieces_rejected"], 10.0)
         self.assertEqual(m["ppm_rejected"], 10_000)  # 10 of our 1,000 pieces

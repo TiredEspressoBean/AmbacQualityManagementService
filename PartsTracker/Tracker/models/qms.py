@@ -363,9 +363,12 @@ class QualityReportsQuerySet(SecureQuerySet):
     def of_process(self):
         """Reports that judge the shop's own steps: not a customer return's receipt
         inspection — its FAIL is a field failure, not the step's (user rulings 11/30,
-        12/29). Every process/step view reads this; the defect records list keeps them,
-        labelled "Customer return"."""
-        return self.filter(customer_return_receipt__isnull=True)
+        12/29) — and not a receiving inspection of a purchased lot (a report on a lot,
+        with no unit): incoming quality is the dock's and the supplier's, not production
+        FPY (12/29). First-pass yield, the rates and every process/step view read this;
+        the defect records list keeps both."""
+        return (self.filter(customer_return_receipt__isnull=True)
+                .exclude(material_lot__isnull=False, part__isnull=True))
 
 
 def _report_queryset(qs):

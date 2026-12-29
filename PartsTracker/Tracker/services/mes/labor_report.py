@@ -378,8 +378,9 @@ def planned_operator_hours(work_order):
         if step.step_type != 'REWORK':
             route.append(step.id)
         step = process.get_next_step(step)
-    timings = {t.step_id: t for t in StepTiming.objects.filter(tenant=work_order.tenant,
-                                                                step_id__in=route)}
+    # A cleared (archived) standard is no standard — zero, as the solver reads it.
+    timings = {t.step_id: t for t in StepTiming.objects.filter(tenant=work_order.tenant,  # tenant-safe: explicit tenant filter
+                                                                step_id__in=route, archived=False)}
     if not timings:
         return None
     qty = work_order.quantity or 0
