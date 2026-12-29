@@ -269,7 +269,11 @@ Under someone else's step:
 - **Hand off…** — *Hand off this step*: pick who it goes to (**Hand to**) and
   say why. It then appears in their own list. **Hand to** lists staff who can
   work steps, those trained for it first — *"Dave Wilson — trained · at this
-  station"*, *"… not trained for this step"*.
+  station"*, *"… not trained for this step"*, and marks anyone the step's
+  repeat-visit rule refuses. A hand-off applies that rule to the new holder, as
+  Start Work does; a supervisor who holds the training override may override it
+  with a reason, recorded on the visit. Training is checked on a hand-off only
+  where the step has the *Operator trained* gate.
 
 No second person signs: the supervisor is the one signed in, and the record
 keeps who it moved from and to, who moved it, why, and when. A load row has the

@@ -235,9 +235,15 @@ Each location carries:
     What this page adds is the ability to *organise* them afterwards: nest them,
     give them kinds and codes, and retire the ones you stopped using.
 
-!!! warning "Remove only works on an empty location"
-    A location holding anything cannot be removed. Turn **In use** off instead —
-    it stops accepting new stock while keeping the record of what was there.
+!!! warning "Remove only works on a location that never held anything"
+    A location that has held stock, units, machines or counts, or has locations
+    inside it, can't be removed — *"&lt;name&gt; has held stock; make it inactive
+    instead."* Turn **In use** off: it stops accepting new stock while keeping the
+    record of what was there.
+
+A location's name can't be another location's label code, and a code can't be
+another location's name, so a scan or a typed name always finds one place. This
+is checked on create, edit and import.
 
 **Renaming a location renames it everywhere.** It is one record, so there is no
 re-tagging to do.

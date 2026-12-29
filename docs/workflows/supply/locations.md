@@ -95,7 +95,8 @@ Serialised units have a location too, not just material lots.
     [Data management](../../admin/data/data-management.md#storage-locations).
 
 **Renaming a location renames it everywhere.** It is one record, so nothing is
-stranded and nothing needs re-tagging.
+stranded and nothing needs re-tagging. Its move history follows it under the new
+name; a new location given an old name starts with no history.
 
 **Every move is recorded.** That is what makes the 7-day history on a location
 page, and what lets a cycle count compare the record against the shelf.
