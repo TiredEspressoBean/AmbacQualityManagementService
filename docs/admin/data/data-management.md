@@ -245,7 +245,9 @@ A location's name can't be another location's label code, and a code can't be
 another location's name, so a scan or a typed name always finds one place. This
 is checked whenever a name or code is set, on create, edit and import; a pair
 that clashed before the rule can still be edited and made inactive. Nothing can
-be put at a deleted or inactive location, machines included.
+be put at a deleted or inactive location, machines included: a new lot can't be
+received into one, or into a held-stock-only location unless it is held, and a
+lot that's used up or gone can't be moved by editing its location.
 
 **Renaming a location renames it everywhere.** It is one record, so there is no
 re-tagging to do.

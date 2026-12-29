@@ -374,6 +374,7 @@ Each lot remembers the row it was loaded from.
   *"Already loaded as accepted stock; to stop it being used, place a hold on
   the lot's page"*.
 - A lot's item can be switched between a part type and a material.
+- A new location for an untouched lot is recorded as a move.
 - **A blank cell never clears a value.** A heat number typed in after loading
   survives a sheet that leaves it empty, and a blank Unit leaves the unit as it
   is.

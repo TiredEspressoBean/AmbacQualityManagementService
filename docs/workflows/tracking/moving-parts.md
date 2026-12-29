@@ -188,7 +188,8 @@ rollback is a correction, so those checks never refuse the rollback itself.
 Rolling a step back marks the finished step as **undone**. It stays in the part's
 history as worked, with who rolled it back and when, but it no longer counts as
 done: it isn't in *completed today*, and it's no longer the last finished step.
-The time spent on it still counts as worked time.
+The time spent on it still counts as worked time. Any override request still
+pending for that visit is cancelled.
 
 The step the part is at now sets **how long** after the part arrived a rollback
 can be done directly (15 minutes by default), and whether every rollback needs
