@@ -34,8 +34,8 @@ anything in it worth keeping, commit it or write the numbers down first.
 What you do while viewing the draft acts on the draft: **Undo** reverses the
 draft's last edit and the double-booking highlights are the draft's own. The live
 plan is never touched until you commit. A committed draft, or a restored plan,
-shows as out of date if something changed after it was solved or it was edited
-since; restoring a plan keeps when it first went live, for plan vs actual.
+shows as out of date if something changed after its solve read the shop, or it
+was edited since — the same holds for a plan going live from a solve; restoring a plan keeps when it first went live, for plan vs actual.
 
 ### Committed one by mistake
 
@@ -56,8 +56,9 @@ The board compares the two and shows the difference — *"makespan X → Y h"*,
 weighted lateness, makespan, task count, and **uncovered** (tasks needing an
 operator that have none).
 
-A task counts as *moved* when the draft gives it a different start or a
-different machine, or adds it outright.
+A task counts as *moved* when the draft starts it more than a minute apart or on a
+different machine, or adds it outright. One the draft starts at its own "now"
+only because time has passed since the live plan isn't counted.
 
 The bar also shows **solver gap** for each side, *"X% live · Y% draft"*: how far
 each solve could still be from the best possible schedule when it stopped (0%
@@ -197,9 +198,14 @@ Two things worth knowing:
   training records at the required level. Training gaps show up here as
   unassignable work.
 - It **keeps** an operator already on running work, on frozen-zone or pinned
-  operations, and anyone you chose by hand, and fills the rest. Kept people
-  count as busy, so nobody is double-booked against them.
-- Breaks on a shift keep operator-attended work and assignments out of them;
+  operations, and anyone you chose by hand, and fills the rest. A lot counts as
+  held if any of its parts is. Kept time counts as busy, breaks included, so a
+  kept person is never handed clashing work.
+- It works from what's true now: it doesn't book finished operations, orders on
+  hold, units scrapped, quarantined or already past that step, or slots already
+  in the past.
+- Breaks on a shift keep operator-attended work and assignments out of them,
+  on overtime runs too (a one-off overtime never removes the weekday breaks);
   machines keep running through a break.
 - If it can't find an assignment at all, it changes nothing and says so.
 - **Undo** reverses a Dispatch like any other board edit.
@@ -260,9 +266,12 @@ Dragging a merged batch bar works the same way: the batch moves and its
 downstream steps follow. Moving or pinning one part at a later step takes that
 part out of its lot there, so a re-solve keeps your change.
 
-While a solve is running the board can't be edited (dragging is off until it
-lands). An edit on a plan that is no longer live is refused with a prompt to
-reload.
+One scheduling activity runs at a time. While a solve, a what-if solve or a
+Dispatch is running, the others can't start, a what-if can't be committed or
+restored, and the board can't be edited: the buttons are off, and the server
+refuses with *"… is running; wait for it to land."* An edit on a plan that is no
+longer live is refused with a prompt to reload. A running operation can't be
+moved; parts running at a step stay one load, whatever later pins they have.
 
 ### Why a drop is refused
 
