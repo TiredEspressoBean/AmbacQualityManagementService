@@ -236,14 +236,16 @@ Each location carries:
     give them kinds and codes, and retire the ones you stopped using.
 
 !!! warning "Remove only works on a location that never held anything"
-    A location that has held stock, units, machines or counts, or has locations
-    inside it, can't be removed — *"&lt;name&gt; has held stock; make it inactive
+    A location that has ever held stock (including stock since moved out),
+    units, machines or counts, or has locations inside it, can't be removed — *"&lt;name&gt; has held stock; make it inactive
     instead."* Turn **In use** off: it stops accepting new stock while keeping the
     record of what was there.
 
 A location's name can't be another location's label code, and a code can't be
 another location's name, so a scan or a typed name always finds one place. This
-is checked on create, edit and import.
+is checked whenever a name or code is set, on create, edit and import; a pair
+that clashed before the rule can still be edited and made inactive. Nothing can
+be put at a deleted or inactive location, machines included.
 
 **Renaming a location renames it everywhere.** It is one record, so there is no
 re-tagging to do.

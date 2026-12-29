@@ -42,7 +42,17 @@ Focus improvement efforts on the "vital few":
 | **Process** | Click a bar in **By Process** |
 
 Active filters show as chips below the trend chart; click a chip's **×** to
-remove it, or **Clear all** to remove them all.
+remove it, or **Clear all** to remove them all. Clicking a bar filters by that
+exact name: *Leak* doesn't also pick up *Seal leak*.
+
+Every figure counts only results that stand: a voided-and-recaptured or deleted
+inspection drops off. *N total defects* is every defect in the window, not only
+the bars shown. Each "last N days" figure covers the plant's last N calendar
+days, today included.
+
+A failure recorded on a customer return is a field failure: it's left out of
+**By Process**, the rates, the trend and the step filter, and kept in
+**Records**, labelled *Customer return*.
 
 Across the top, four cards: **Total Defects**, **Defect Rate**, **Top Type** and
 **Trend**, with a **Defect Trend** chart beneath. Then the two breakdowns, **By

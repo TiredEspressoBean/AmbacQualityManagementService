@@ -27,9 +27,9 @@ to the attention list.
 
 | KPI | Description | Opens |
 |-----|-------------|-------|
-| **First Pass Yield** | Passed ÷ decided (passed + failed) over the last 7 days, against a **95%** target. Pending results and planned repairs are left out; the repairs' share is shown as *needed repair*. The arrow compares this week with last, in percentage points (*pts*), counting every result; with fewer than 10 decided results in either week it shows no trend | SPC |
-| **Scrap Rate** | Percentage of parts scrapped | NCR Analysis |
-| **Rework Rate** | Percentage of parts reworked | NCR Analysis |
+| **First Pass Yield** | Passed ÷ decided (passed + failed) over the plant's last 7 calendar days (today and the six before), against a **95%** target. With no decided result in the window it shows *—*, not 0%. Pending results and planned repairs are left out; the repairs' share is shown as *needed repair*. The arrow compares this week with last, in percentage points (*pts*), counting every result; with fewer than 10 decided results in either week it shows no trend | SPC |
+| **Scrap Rate** | Percentage of decided inspections scrapped (pending inspections left out) | NCR Analysis |
+| **Rework Rate** | Percentage of decided inspections reworked (pending inspections left out) | NCR Analysis |
 | **Open Issues** | Open NCRs plus parts in quarantine | Dispositions |
 | **Active CAPAs** | CAPAs not yet closed | CAPAs |
 | **Overdue** | CAPAs past their due date | CAPAs |

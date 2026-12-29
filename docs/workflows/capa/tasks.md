@@ -51,7 +51,7 @@ Tasks are numbered automatically.
 | **Not Started** | Task created but not yet begun |
 | **In Progress** | Actively being worked |
 | **Completed** | Task finished |
-| **Cancelled** | No longer needed |
+| **Cancelled** | No longer needed. It leaves Needs you, My tasks and the overdue filter, as do the tasks of a cancelled CAPA |
 
 ### Completion Mode
 

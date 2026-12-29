@@ -270,9 +270,10 @@ Under someone else's step:
   say why. It then appears in their own list. **Hand to** lists staff who can
   work steps, those trained for it first — *"Dave Wilson — trained · at this
   station"*, *"… not trained for this step"*, and marks anyone the step's
-  repeat-visit rule refuses. A hand-off applies that rule to the new holder, as
-  Start Work does; a supervisor who holds the training override may override it
-  with a reason, recorded on the visit. Training is checked on a hand-off only
+  repeat-visit rule refuses (greyed out unless you hold the training override,
+  which is then recorded). A hand-off applies that rule to the new holder, as
+  Start Work does, and says so when it refuses. A hand-off of a load is all or
+  nothing: if anyone in it can't take it, nothing changes hands. Training is checked on a hand-off only
   where the step has the *Operator trained* gate.
 
 No second person signs: the supervisor is the one signed in, and the record

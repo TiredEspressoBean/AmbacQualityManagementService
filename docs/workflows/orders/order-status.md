@@ -51,7 +51,8 @@ Click an order to open it. The page carries:
   it needs `change_orders`, and customers do not see it
 - **Shipping** — shipped against ordered per line (**Not shipped**, **Part
   shipped** or **Shipped**), and the shipments themselves, each marked on time or
-  late
+  late. They include the customer's own units being repaired on their teardown
+  work order; a unit returned and shipped again isn't a second delivery
 - **Details**
 - **Documents** attached to the order
 - **People** — the order's customer, then everyone else who can see it, each
