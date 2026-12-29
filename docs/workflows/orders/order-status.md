@@ -54,9 +54,11 @@ Click an order to open it. The page carries:
   late. They include the customer's own units being repaired on their teardown
   work order; a unit returned and shipped again isn't a second delivery. Past its
   due date with anything still owed and undelivered, an order (and each of its
-  work orders) reads Late; extra units built to cover scrap, installed units and
-  a met exchange don't count as owed. *Ready to ship* leaves out units on hold,
-  quarantined or in rework
+  work orders) reads Late, including units waiting at Ship and work not yet
+  scheduled; extra units built to cover scrap, installed units and a met exchange
+  don't count as owed. *Ready to ship* leaves out units on hold, quarantined or in
+  rework. The due date is the order's estimated completion, else its latest line's
+  due date, else its work orders'; on-time delivery uses the same date
 - **Details**
 - **Documents** attached to the order
 - **People** — the order's customer, then everyone else who can see it, each

@@ -795,7 +795,7 @@ through receiving, and where it is stuck.
 
 | Card | |
 |------|---|
-| **Lots received** | Deliveries in the window |
+| **Lots received** | Deliveries in the window. Opening balances loaded from the Stock-on-Hand sheet aren't receipts and don't count here or in PPM |
 | **Waiting for a decision** | With *Oldest waiting N days* — amber past **5 days**, and it links straight to Incoming Inspection |
 | **Median days to a decision** | Receipt to accepted or rejected |
 | **Rejected** | Pieces, lots, and **PPM** — confirmed rejects of supply only (not an unconfirmed whole-lot request, and not accepted stock damaged in house). A delivery split into pieces counts once, here and in *waiting* |

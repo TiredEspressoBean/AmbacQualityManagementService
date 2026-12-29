@@ -27,7 +27,7 @@ to the attention list.
 
 | KPI | Description | Opens |
 |-----|-------------|-------|
-| **First Pass Yield** | Passed ÷ decided (passed + failed) over the plant's last 7 calendar days (today and the six before), against a **95%** target. With no decided result in the window it shows *—*, not 0%. Pending results and planned repairs are left out; the repairs' share is shown as *needed repair*. The arrow compares this week with last, in percentage points (*pts*), counting every result; with fewer than 10 decided results in either week it shows no trend | SPC |
+| **First Pass Yield** | Passed ÷ decided (passed + failed) over the plant's last 7 calendar days (today and the six before), against a **95%** target. With no decided result in the window it shows *—*, not 0%. Pending results, planned repairs and receiving inspections of purchased lots (incoming quality is on the dock and supplier pages) are left out; the repairs' share is shown as *needed repair*. The arrow compares this week with last, in percentage points (*pts*), counting every result; with fewer than 10 decided results in either week it shows no trend | SPC |
 | **Scrap Rate** | Percentage of decided inspections scrapped (pending inspections left out) | NCR Analysis |
 | **Rework Rate** | Percentage of decided inspections reworked (pending inspections left out) | NCR Analysis |
 | **Open Issues** | Open NCRs plus parts in quarantine | Dispositions |
@@ -43,8 +43,11 @@ to the attention list.
 - **Top Defects** — the five most frequent error types, with **Full Analysis**
   linking to Defect Analysis
 - **Downtime** — hours lost over the period, **By cause** and **By machine**. A
-  stop logged twice, even under two causes, counts once, under the first cause
-  reported, so the cause bars add up to the total
+  stop logged twice on the same machine, even under two causes, counts once,
+  under the cause of the report that started first (whatever period you view), so
+  the cause bars add up to the total. Stops logged against a work centre with no
+  machine each count on their own, and two events where one ends exactly as the
+  next starts are two stops
 - **Explore** links to **NCR Analysis**, **Defect Patterns**, **CAPA
   Management** and **All Reports**
 
