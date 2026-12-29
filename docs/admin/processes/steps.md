@@ -444,9 +444,11 @@ In **Edit Mode**, select the step and click **Delete Step** at the foot of its
 properties panel, then **Save**. The step is taken out of this process only; the
 step row itself is kept, because other versions of the process may share it.
 
-A step that parts have already been worked at can't be removed. The save is
-refused — *"Cannot remove steps with execution history: &lt;steps&gt;."* — and
-the editor shows *Failed to save process*.
+A draft may remove a step it inherited from an earlier version, even if that
+version's work orders ran it: the earlier version and its history keep the step.
+Only a step that parts have been worked at under *this* process can't be
+removed. The save is then refused — *"Cannot remove steps with execution
+history: &lt;steps&gt;."* — and the editor shows *Failed to save process*.
 
 ## Step History
 

@@ -57,7 +57,7 @@ are in:
 | **Job roles** | `/quality/training/roles` |
 | **Training types** | `/quality/training/types` |
 | **Calibration records** | `/quality/calibrations/records` |
-| **Training requirements** | The **Required competencies** section, on a job role, an equipment type, a process, or the process-flow step panel. Exports just that role/step/process/equipment type; import rows name their own scope. Hidden when the section is read-only. |
+| **Training requirements** | The **Required competencies** section, on a job role, an equipment type, a process, or the process-flow step panel. Exports just that role/step/process/equipment type; import rows name their own scope. Hidden when the section is read-only. A row naming an approved process or step is refused: change those through a new version or change request |
 | **Measurement definitions** | `/quality/measurement-definitions` for the whole list, or the per-step **Measurements** header (process-flow step panel, receiving plan step, step or process edit form) to export just that step. Editing and versioning stay in the step editor. |
 | **Plant closures** | `/production/calendar`, *Plant closures* card |
 | **Recurring labour blocks** | `/production/calendar`, *Recurring blocks* card |

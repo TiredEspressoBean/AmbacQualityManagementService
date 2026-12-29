@@ -127,6 +127,11 @@ Three places author sampling:
 |-----------|-------------|
 | **Value (N)** | Inspect every Nth part (e.g., 5 = every 5th part) |
 
+Each unit is counted by its position in its work order: *every 5th* means the
+5th, 10th and so on of the order, however the units move through the step — one
+at a time or as a lot. The counting rules below work the same way, and **Last N
+Parts** and **Exact Count** count against the work order's planned quantity.
+
 Use for consistent spread across the lot.
 
 ### Percentage of Parts

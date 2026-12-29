@@ -19,7 +19,7 @@ signed off is still refused the work until their record exists.
 | **Training Type** | The qualification being awarded |
 | **Completion Date** | The date of the assessment, not the day you enter it |
 | **Competency Level** | The level the person actually demonstrated (below) |
-| **Expiration Date** | Usually leave it empty. It is calculated from the training type's validity period; with no validity period, the record never expires |
+| **Expiration Date** | Usually leave it empty. It is calculated from the training type's validity period; with no validity period, the record never expires. A calculated date is recalculated if you later correct the completion date or the training type; a date you typed in is kept, and clearing it recalculates |
 | **Trainer** | Whoever conducted and assessed it |
 | **Notes** | What was assessed and how, if your procedure asks for it |
 
@@ -61,7 +61,8 @@ training is the highest level among their in-date records for it.
   **missing**, **below the required level**, **overdue** (and for how long), or
   **expiring** within a window you choose, by person and training. Someone with an
   in-date record at a lower level than the work needs reads *Below required
-  level (L1 of L3)*, not missing. Missing means no in-date record at all. Filter by status. People who record
+  level (L1 of L3)*, not missing. An expiring record is only treated as renewed
+  by a newer record at the same or a higher level, here and in reminders. Missing means no in-date record at all. Filter by status. People who record
   training (`change_trainingrecord`: QA Manager, Production Manager, Shift
   Lead, Document Controller, Engineering, Tenant Admin) see everyone. Anyone
   else sees **Your Training Due**: only their own. Suspended people aren't
@@ -77,6 +78,9 @@ these up on the training type:
 |-------|--|
 | **Required of all staff** | Every active staff member must hold it, whatever their job role. Nobody falls through for lacking a role. It's a switch on the form, and saves as soon as you flip it (*Now required of all staff*) |
 | **Completion only** | Done or not done. Records read *Completed* instead of a competency level, and the record form doesn't ask for one. If steps require this training, any in-date record then satisfies them, whatever its level, and the form warns you how many steps that affects: keep levels for training that qualifies people for work |
+
+Deleting a training type removes the requirements that named it, so it no longer
+gates anyone's work.
 | **Days to complete after joining** | A new person isn't counted as *missing* until this many days after they joined. When you add the requirement, everyone already here gets the same number of days from that point |
 | **Validity** | How long a completion lasts, as for any training: 730 days for a two-year cycle |
 

@@ -184,7 +184,9 @@ draft named *&lt;process&gt; (Copy)*, and opens it; you then modify and approve
 it as above.
 
 The copy carries the process's part type, **Remanufactured**, **Disassembly**,
-**Category** and default scrap rate, and its currently attached documents. Its
+**Category** and default scrap rate, its currently attached documents, and the
+training required for the whole process (remove it from the copy if the copy
+doesn't need it). Its
 steps and connections are the original's — the copy uses the same step rows, at
 their current version, rather than copies of them. Sampling follows the step,
 so the copy samples as the original does, even after its part type is changed.
