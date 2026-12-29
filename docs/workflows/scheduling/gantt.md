@@ -31,6 +31,12 @@ away. Committing supersedes the previous live plan; older drafts are cleared.
 **Discard is final** — a discarded draft is gone, not archived. If there is
 anything in it worth keeping, commit it or write the numbers down first.
 
+What you do while viewing the draft acts on the draft: **Undo** reverses the
+draft's last edit and the double-booking highlights are the draft's own. The live
+plan is never touched until you commit. A committed draft, or a restored plan,
+shows as out of date if something changed after it was solved or it was edited
+since; restoring a plan keeps when it first went live, for plan vs actual.
+
 ### Committed one by mistake
 
 After a commit from a what-if, the board reads *This plan was committed from a
@@ -190,6 +196,13 @@ Two things worth knowing:
 - An operator is only given a step they're **qualified** for, based on their
   training records at the required level. Training gaps show up here as
   unassignable work.
+- It **keeps** an operator already on running work, on frozen-zone or pinned
+  operations, and anyone you chose by hand, and fills the rest. Kept people
+  count as busy, so nobody is double-booked against them.
+- Breaks on a shift keep operator-attended work and assignments out of them;
+  machines keep running through a break.
+- If it can't find an assignment at all, it changes nothing and says so.
+- **Undo** reverses a Dispatch like any other board edit.
 
 ## Who can touch the board
 
@@ -243,6 +256,14 @@ A forward drag pushes the unit's later operations along ahead of it. You'll see
     the planner's most ordinary action would be the one the board said no to —
     so the route follows the move instead.
 
+Dragging a merged batch bar works the same way: the batch moves and its
+downstream steps follow. Moving or pinning one part at a later step takes that
+part out of its lot there, so a re-solve keeps your change.
+
+While a solve is running the board can't be edited (dragging is off until it
+lands). An edit on a plan that is no longer live is refused with a prompt to
+reload.
+
 ### Why a drop is refused
 
 Two checks run on the drop itself, before anything ripples:
@@ -250,6 +271,7 @@ Two checks run on the drop itself, before anything ripples:
 | Refusal | What it means |
 |---------|---------------|
 | *"That start is before the schedule horizon."* / *"That would push the task past the schedule horizon."* | The board only plans a fixed window. You cannot park work outside it. |
+| A start before now | Nothing can be moved to start in the past. |
 | *"That start is before the work order's release date (Mmm DD)."* | Nothing starts before its order is released. Move the release date if that is what you meant. |
 
 Then the ripple runs, and it has two stops of its own:
@@ -284,20 +306,20 @@ something else did, not because you decided where they go.
 
 ### Undo
 
-**Undo** on the board reverses the last manual move *including everything it
-pushed* — the whole cascade is snapshotted, not just the task you dragged.
+**Undo** on the board reverses the last edit (a move, a pin, a reassignment or a
+Dispatch) *including everything it pushed* — the whole cascade is snapshotted,
+not just the task you dragged.
 
 ### Dragging to a different lane
 
 In the **Machines** and **People** views, dropping a task on a different lane
 reassigns it — the machine or the operator — and applies immediately.
 
-!!! warning "Reassignment warns but does not block"
-    Dropping onto a machine the step isn't authored for, or an operator without
-    the required training, **is allowed**. You get a warning, not a refusal.
-
-    So a lane drag can put work somewhere the solver would never have placed it.
-    That is the point — you know something it doesn't — but it is on you.
+!!! warning "Machines are refused, operators warned"
+    A task can only go on one of its step's machines; dropping it on any other
+    is refused. Dropping onto an operator without the required training **is
+    allowed**, with a warning, not a refusal: you know something the board
+    doesn't, but it is on you.
 
 Lane changes do nothing in the **Work orders** view, which groups by order
 rather than by resource.
@@ -448,7 +470,7 @@ task.
 
 A stale schedule is normal, not an error. It goes stale when the world changes
 under the plan: a quality hold, new demand, lost capacity, a material receipt, or
-a hand edit on the board. Pages derived from the schedule — the [staging
+a hand edit on the board, or a change to the scheduling settings. Pages derived from the schedule — the [staging
 list](overview.md#staging-list) especially — warn when they're working from a
 stale solve.
 
