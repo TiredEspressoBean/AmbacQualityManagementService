@@ -4261,6 +4261,12 @@ class RecordEdit(SecureModel):
         blank=True,
         help_text='New value (serialized)'
     )
+    # The records the values name, by id, where the value is a record (a location move):
+    # a value is a display name, which a rename changes and a new record can take.
+    old_ref = models.CharField(max_length=64, blank=True, default='',
+                               help_text='Id of the record the old value names, if any')
+    new_ref = models.CharField(max_length=64, blank=True, default='',
+                               help_text='Id of the record the new value names, if any')
 
     # Why
     reason = models.TextField(

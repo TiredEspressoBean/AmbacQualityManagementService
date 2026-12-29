@@ -1204,17 +1204,29 @@ def end_open_executions(part) -> int:
 
     An override still pending on a visit that ends can't be used any more: it expires
     with it (pattern search 12/17), rather than waiting in a supervisor's queue."""
-    from Tracker.models import StepExecution
     from Tracker.models.qms import OverrideStatus, StepOverride
-    open_visits = (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
-                   .filter(part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']))
-    ids = list(open_visits.values_list('pk', flat=True))
+    ids = close_open_visits(part, 'CANCELLED')
     if not ids:
         return 0
     StepOverride.objects.filter(  # tenant-safe: keyed to the part's own visits
         step_execution_id__in=ids, status=OverrideStatus.PENDING).update(status=OverrideStatus.EXPIRED)
-    return (StepExecution.objects  # tenant-safe: ids of the part's own visits
-            .filter(pk__in=ids).update(status='CANCELLED', exited_at=timezone.now()))
+    return len(ids)
+
+
+def close_open_visits(part, status: str) -> list:
+    """End the part's open visits with `status` (CANCELLED when it left the flow,
+    ROLLED_BACK when a rework split sends it back) — saved one by one, so the audit log
+    and the part's history show each visit ending; a bulk update wrote no entry.
+    Returns the closed visits' ids."""
+    from Tracker.models import StepExecution
+    now = timezone.now()
+    closed = []
+    for visit in (StepExecution.objects.open()  # tenant-safe: keyed to an in-tenant part
+                  .filter(part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS'])):
+        visit.status, visit.exited_at = status, now
+        visit.save(update_fields=['status', 'exited_at', 'updated_at'])
+        closed.append(visit.pk)
+    return closed
 
 
 # Statuses that must survive a step transition intact. `advance_part_step`

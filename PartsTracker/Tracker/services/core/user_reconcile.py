@@ -124,11 +124,12 @@ def reconcile_user_row(*, row: Dict[str, Any], tenant: "Tenant", acting_user: "U
                 "error": "more than one member here has this email; change it on their page"}
     existing = matches[0] if matches else None
 
-    from Tracker.services.core.user import EMAIL_TAKEN, email_taken
-    if existing is None and email_taken(email):
+    from Tracker.services.core.user import email_refusal
+    refusal = email_refusal(email) if existing is None else None
+    if refusal:
         # One account per email: never a second beside it, and no database error
         # saying so. Joining this tenant is an invitation's job, not a sheet row's.
-        return {"outcome": "error", "error": EMAIL_TAKEN}
+        return {"outcome": "error", "error": refusal}
 
     # Changing someone's groups is a group grant: change_tenantgroup, as everywhere groups
     # are granted — add_user alone gave any role — and only a role whose permissions the

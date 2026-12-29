@@ -313,7 +313,9 @@ function ReassignDialog({ item, mode, meId, onClose, onTaken }: {
                                     <SelectItem key={c.user_id} value={String(c.user_id)}>
                                         {c.name}
                                         <span className="ml-2 text-xs text-muted-foreground">
-                                            {c.trained ? "trained" : "not trained for this step"}
+                                            {c.revisit_refusal
+                                                ? "the step's repeat-visit rule refuses them"
+                                                : c.trained ? "trained" : "not trained for this step"}
                                             {c.at_station ? " · at this station" : ""}
                                         </span>
                                     </SelectItem>

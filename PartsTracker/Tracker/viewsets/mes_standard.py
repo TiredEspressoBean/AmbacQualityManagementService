@@ -572,6 +572,26 @@ class MaterialViewSet(TenantScopedMixin, CSVImportMixin, DataExportMixin, ListMe
     ordering = ['name']
 
 
+class _StorageLocationImport(BaseCSVImportSerializer):
+    """A sheet row may not give a location a name equal to another's code, or a code
+    equal to another's name — the serializer's rule (locations.label_clash)."""
+
+    def _refuse_clash(self, name, code, exclude_pk=None):
+        from Tracker.services.mes.locations import label_clash
+        clash = label_clash(self.tenant, name=name, code=code, exclude_pk=exclude_pk)
+        if clash:
+            raise serializers.ValidationError({'code': clash})
+
+    def create_instance(self, data):
+        self._refuse_clash(data.get('name'), data.get('code'))
+        return super().create_instance(data)
+
+    def _save_in_place(self, instance, changes):
+        self._refuse_clash(changes.get('name', instance.name), changes.get('code', instance.code),
+                           exclude_pk=instance.pk)
+        return super()._save_in_place(instance, changes)
+
+
 class StorageLocationViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExportMixin,
                              viewsets.ModelViewSet):
     """The tenant's locations — where lots, units and machines are. A location is a
@@ -580,7 +600,7 @@ class StorageLocationViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixi
     serializer_class = StorageLocationSerializer
     # A location is its name (unique per tenant).
     csv_import_serializer = create_import_serializer_for_model(
-        StorageLocation, lookup_fields=['id', 'name'])
+        StorageLocation, lookup_fields=['id', 'name'], base=_StorageLocationImport)
     filter_backends = [DjangoFilterBackend, OrderingFilter, SearchFilter]
     search_fields = ['name', 'code', 'description']
     filterset_fields = ['is_active', 'parent', 'kind', 'held_only', 'receiving_dock']
@@ -615,10 +635,10 @@ class StorageLocationViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixi
     def perform_destroy(self, instance):
         # Delete archives (SecureModel), so PROTECT never fires: a location with things in
         # it would drop out of the tree with them still pointing at it. Refuse instead.
-        from Tracker.services.mes.locations import in_use
-        reason = in_use(instance)
-        if reason:
-            raise serializers.ValidationError(f"{instance.name} still has {reason}. Make it inactive instead.")
+        from Tracker.services.mes.locations import delete_refusal
+        refusal = delete_refusal(instance)
+        if refusal:
+            raise serializers.ValidationError(refusal)
         super().perform_destroy(instance)
 
 

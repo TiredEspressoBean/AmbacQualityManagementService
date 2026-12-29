@@ -131,11 +131,5 @@ class ChatSession(models.Model):
             ),
         ]
 
-    def save(self, *args, **kwargs):
-        # Auto-populate tenant from user if not set
-        if not self.tenant_id and self.user_id:
-            self.tenant_id = self.user.tenant_id
-        super().save(*args, **kwargs)
-
     def __str__(self):
         return f"{self.title} ({self.user.username})"

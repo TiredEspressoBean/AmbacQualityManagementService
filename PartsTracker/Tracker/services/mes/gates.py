@@ -513,11 +513,10 @@ def decide_start(ctx: StartContext, *, authorizer=None, reason=None) -> StartDec
     if ctx.part is not None and ctx.work_order is not None and ctx.step.has_gate('first_piece'):
         outcomes.append(Outcome(GateCode.FIRST_PIECE_PENDING, 'PASSED'))
 
-    revisit = check_revisit_rule(ctx.part, ctx.step, ctx.operator, visit_number=ctx.visit_number,
-                                 authorizer=authorizer, reason=reason)
-    if ctx.part is not None and ctx.visit_number > 1 and ctx.step.has_gate(str(GateCode.REVISIT_RULE)):
-        outcomes.append(Outcome(GateCode.REVISIT_RULE, 'OVERRIDDEN', authorizer, reason or '')
-                        if revisit is not None else Outcome(GateCode.REVISIT_RULE, 'PASSED'))
+    # The repeat-visit rule before the reassignment, training after (the order a
+    # supervisor is asked in) — both through the one rule, competence_gates.
+    revisit = competence_gates(ctx, authorizer=authorizer, reason=reason, training=False)
+    outcomes += revisit.outcomes
 
     reassignment = None
     ex = ctx.execution
@@ -530,7 +529,36 @@ def decide_start(ctx: StartContext, *, authorizer=None, reason=None) -> StartDec
                                           authorizer=authorizer, reason=reason)
         outcomes.append(Outcome(GateCode.ASSIGNED_TO_OTHER, 'OVERRIDDEN', authorizer, reason or ''))
 
-    if ctx.step.has_gate(str(GateCode.TRAINING)):
+    competence = competence_gates(ctx, authorizer=authorizer, reason=reason, revisit=False)
+    outcomes += competence.outcomes
+    snapshot = competence.snapshot
+    if revisit.snapshot.get('revisit_override'):
+        snapshot['revisit_override'] = revisit.snapshot['revisit_override']
+    if reassignment is not None:
+        snapshot['reassignment'] = reassignment.to_dict()
+    return StartDecision(snapshot=snapshot, outcomes=outcomes)
+
+
+def competence_gates(ctx: StartContext, *, authorizer=None, reason=None,
+                     revisit: bool = True, training: bool = True) -> StartDecision:
+    """Whether `ctx.operator` may work the visit — the repeat-visit rule and training,
+    each only where the step carries its gate, training judged on the start machine.
+    The one rule a start (decide_start), a hand-off (lifecycle.reassign_execution) and the
+    hand-off list (in_flight.hand_off_candidates) read: a hand-off skipped the repeat-visit
+    rule, and enforced training where the step's gate is off (a false override on the
+    review). Raises RevisitRefused / NotQualified / OverrideReasonRequired as the start
+    does; returns the snapshot (with a revisit override when one was given) and the
+    gates' outcomes."""
+    from Tracker.services.mes.lifecycle import authorize_start, check_revisit_rule
+    outcomes = []
+    override = None
+    if (revisit and ctx.part is not None and ctx.visit_number > 1
+            and ctx.step.has_gate(str(GateCode.REVISIT_RULE))):
+        override = check_revisit_rule(ctx.part, ctx.step, ctx.operator, visit_number=ctx.visit_number,
+                                      authorizer=authorizer, reason=reason)
+        outcomes.append(Outcome(GateCode.REVISIT_RULE, 'OVERRIDDEN', authorizer, reason or '')
+                        if override is not None else Outcome(GateCode.REVISIT_RULE, 'PASSED'))
+    if training and ctx.step.has_gate(str(GateCode.TRAINING)):
         machine = start_machine(ctx.step, ctx.part, ctx.execution, ctx.machine)
         snapshot = authorize_start(ctx.operator, ctx.step, ctx.process, authorizer=authorizer,
                                    reason=reason,
@@ -541,10 +569,8 @@ def decide_start(ctx: StartContext, *, authorizer=None, reason=None) -> StartDec
         # The step doesn't carry the training gate: the start is recorded as gated (the
         # snapshot the advancement backstop trusts), with nothing checked.
         snapshot = {'authorized': True, 'missing': [], 'verified': [], 'training_gate': False}
-    if reassignment is not None:
-        snapshot['reassignment'] = reassignment.to_dict()
-    if revisit is not None:
-        snapshot['revisit_override'] = revisit
+    if override is not None:
+        snapshot['revisit_override'] = override
     return StartDecision(snapshot=snapshot, outcomes=outcomes)
 
 

@@ -164,11 +164,12 @@ class TrackerOrderViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         # with this email is refused (one account per email — never a second one, and
         # never another organisation's person quietly added to this order).
         from Tracker.services.core.tenant_membership import tenant_user_q
-        from Tracker.services.core.user import EMAIL_TAKEN, email_taken
+        from Tracker.services.core.user import email_refusal
         existing_user = User.objects.filter(  # tenant-safe: membership filter
             tenant_user_q(self.tenant), email__iexact=email).order_by("pk").first()
-        if existing_user is None and email_taken(email):
-            return Response({"detail": EMAIL_TAKEN}, status=status.HTTP_400_BAD_REQUEST)
+        refusal = email_refusal(email) if existing_user is None else None
+        if refusal:
+            return Response({"detail": refusal}, status=status.HTTP_400_BAD_REQUEST)
         if existing_user:
             if order.customer == existing_user or order.viewers.filter(id=existing_user.id).exists():
                 return Response(
@@ -350,7 +351,9 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         from Tracker.services.mes.locations import move_parts
         req = MovePartsRequestSerializer(data=request.data)
         req.is_valid(raise_exception=True)
-        parts = list(Parts.objects.filter(pk__in=req.validated_data['part_ids']))  # tenant-safe: .objects auto-scopes (request context)
+        # The units this user may see, not deleted ones (a deleted unit was movable).
+        parts = list(Parts.objects.for_user(request.user).filter(  # tenant-safe: for_user + request context
+            pk__in=req.validated_data['part_ids'], archived=False))
         try:
             n = move_parts(request.tenant, parts, to=req.validated_data['to'], user=request.user,
                            reason=req.validated_data['reason'])
@@ -3991,10 +3994,12 @@ class StepExecutionViewSet(TenantScopedMixin, ListMetadataMixin, StartGateMixin,
             'name': serializers.CharField(),
             'trained': serializers.BooleanField(),
             'at_station': serializers.BooleanField(),
+            'revisit_refusal': serializers.CharField(allow_blank=True),
         })},
         description="Who this step can be handed to: active staff who record substeps, "
-                    "not its holder, not customer or read-only accounts. Trained for the "
-                    "step first, then rostered at its station.",
+                    "not its holder, not customer or read-only accounts. Those the step's "
+                    "repeat-visit rule refuses last (with why), then trained for the step, "
+                    "then rostered at its station.",
     )
     @action(detail=True, methods=['get'], url_path='hand-off-candidates', pagination_class=None)
     def hand_off_candidates(self, request, pk=None):

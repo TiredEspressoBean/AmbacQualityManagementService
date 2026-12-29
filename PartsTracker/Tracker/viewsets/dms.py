@@ -40,8 +40,9 @@ class ChatSessionViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         return qs.filter(user=self.request.user).order_by('-updated_at')
 
     def perform_create(self, serializer):
-        """Set user to current user when creating a session."""
-        serializer.save(user=self.request.user)
+        """The current user's session, filed in the organisation being worked in — not the
+        user's home one (a guest's session in B was filed in A, invisible in B)."""
+        serializer.save(user=self.request.user, tenant=self.request.tenant)
 
     def perform_update(self, serializer):
         """Update the updated_at timestamp when session is modified."""

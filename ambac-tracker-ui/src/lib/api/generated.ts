@@ -5135,7 +5135,7 @@ export type TraceSplitLot = {
   quantity: number;
 };
 export type TraceUse = {
-  usage_id: string;
+  usage_id: string | null;
   lot_number: string;
   quantity: number;
   consumed_at: string;
@@ -24169,7 +24169,7 @@ const TracePart = z.object({
   shipped_at: z.string().datetime({ offset: true }).nullable(),
 });
 const TraceUse = z.object({
-  usage_id: z.string().uuid(),
+  usage_id: z.string().uuid().nullable(),
   lot_number: z.string(),
   quantity: z.number(),
   consumed_at: z.string().datetime({ offset: true }),
@@ -27828,6 +27828,7 @@ const HandOffCandidate = z.object({
   name: z.string(),
   trained: z.boolean(),
   at_station: z.boolean(),
+  revisit_refusal: z.string(),
 });
 const ReassignStepRequestRequest = z.object({
   to: z.number().int(),
@@ -59813,7 +59814,7 @@ logged on the execution&#x27;s &#x60;training_authorization&#x60; snapshot.`,
     method: "get",
     path: "/api/StepExecutions/:id/hand-off-candidates/",
     alias: "api_StepExecutions_hand_off_candidates_list",
-    description: `Who this step can be handed to: active staff who record substeps, not its holder, not customer or read-only accounts. Trained for the step first, then rostered at its station.`,
+    description: `Who this step can be handed to: active staff who record substeps, not its holder, not customer or read-only accounts. Those the step&#x27;s repeat-visit rule refuses last (with why), then trained for the step, then rostered at its station.`,
     requestFormat: "json",
     parameters: [
       {

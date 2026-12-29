@@ -374,9 +374,9 @@ export function MaterialLotDetailPage() {
                                                 <td className="py-2 pr-3 tabular-nums">{u.quantity} {unit}<div className="text-xs text-muted-foreground">{u.step ?? ""}</div>
                                                     {/* Drawn from a lot split off this one. */}
                                                     {u.lot_number !== lot?.lot_number && <div className="text-xs text-muted-foreground">from {u.lot_number}</div>}
-                                                    {u.lot_number === l.lot_number && hasPerm("apply_cyclecount") && (
+                                                    {u.usage_id && u.lot_number === l.lot_number && hasPerm("apply_cyclecount") && (
                                                         <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground"
-                                                            onClick={() => setWrongDraw({ id: u.usage_id, quantity: u.quantity })}>
+                                                            onClick={() => u.usage_id && setWrongDraw({ id: u.usage_id, quantity: u.quantity })}>
                                                             Wrong lot?
                                                         </button>
                                                     )}</td>

@@ -379,6 +379,22 @@ class StorageLocationSerializer(SecureModelMixin):
                 validate_parent(self.instance, attrs['parent'])
             except ValueError as e:
                 raise serializers.ValidationError({'parent': str(e)})
+        # A name may not be another location's code, nor a code another's name (a scan
+        # or a pick would resolve to the wrong one) — locations.label_clash.
+        from Tracker.services.mes.locations import delete_refusal, label_clash
+        tenant = getattr(self.context.get('request'), 'tenant', None)
+        if tenant is not None:
+            clash = label_clash(
+                tenant, name=attrs.get('name', getattr(self.instance, 'name', None)),
+                code=attrs.get('code', getattr(self.instance, 'code', None)),
+                exclude_pk=getattr(self.instance, 'pk', None))
+            if clash:
+                raise serializers.ValidationError({'code': clash})
+        # Archiving by PATCH is a delete: the same refusal (locations.delete_refusal).
+        if attrs.get('archived') and self.instance is not None and not self.instance.archived:
+            refusal = delete_refusal(self.instance)
+            if refusal:
+                raise serializers.ValidationError({'archived': refusal})
         return attrs
 
     def validate_name(self, value):
@@ -907,8 +923,9 @@ class TracePartSerializer(serializers.Serializer):
 
 
 class TraceUseSerializer(serializers.Serializer):
-    # The draw itself, so a draw recorded against the wrong lot can be corrected.
-    usage_id = serializers.UUIDField()
+    # The draw itself, so a draw recorded against the wrong lot can be corrected; null for
+    # a unit given its identity from the lot (no draw to correct).
+    usage_id = serializers.UUIDField(allow_null=True)
     # The lot drawn from: this one, or a lot split off it.
     lot_number = serializers.CharField()
     quantity = serializers.FloatField()

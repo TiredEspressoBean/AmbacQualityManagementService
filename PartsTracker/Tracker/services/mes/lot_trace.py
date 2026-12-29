@@ -107,6 +107,23 @@ def trace_lot(lot) -> dict:
             "part": _part_row(part) if part is not None else None,
             "built_into": _climb(part) if part is not None else [],
         })
+    # Units given their identity from the lot (a core lot's cores, identified one by one
+    # — the lot then reads consumed): they came out of it as surely as a draw, and a lot
+    # whose every unit went somewhere read "nothing drawn".
+    from Tracker.models import Parts
+    for part in (Parts.objects.filter(received_in_lot_id__in=family)  # tenant-safe: FK to scoped lots
+                 .select_related("received_in_lot", "part_type", "work_order__related_order__company",
+                                 "order__company", "customer_shipment").order_by("created_at")):
+        uses.append({
+            "usage_id": None,
+            "lot_number": part.received_in_lot.lot_number,
+            "quantity": 1.0,
+            "consumed_at": part.created_at,
+            "step": "Given an identity",
+            "work_order": part.work_order.ERP_id if part.work_order_id else None,
+            "part": _part_row(part),
+            "built_into": _climb(part),
+        })
     # Lots of the family that left as lots — shipped straight to a customer, not drawn
     # into a part. A recall of the lot reaches them too; the trace used to read only
     # usages and showed such a lot as never having left (reports hunt 2026-12-09, L1).

@@ -297,8 +297,9 @@ def _is_uuid(s) -> bool:
 class HandOffCandidate:
     user_id: int
     name: str
-    trained: bool  # qualified for the step, as the training gate reads it
+    trained: bool  # passes the step's training gate (on its machine), as a start reads it
     at_station: bool  # rostered at the step's work center
+    revisit_refusal: str = ''  # why the step's repeat-visit rule refuses them, if it does
 
 
 def takes_floor_work(user, tenant) -> bool:
@@ -320,11 +321,11 @@ def hand_off_candidates(execution) -> list[HandOffCandidate]:
     Trained for the step first, then rostered at its station, then the rest — a
     hand-off to someone untrained needs the training override (lifecycle.reassign)."""
     from Tracker.models import User, UserWorkCenterMembership
-    from Tracker.services.training import check_training_authorization
+    from Tracker.services.mes.gates import competence_gates, context_for_execution
+    from Tracker.services.mes.lifecycle import NotQualified, RevisitRefused
 
     tenant = execution.tenant
     step = execution.step
-    process = getattr(execution.subject_work_order, 'process', None)
     station = set()
     if getattr(step, 'work_center_id', None):
         station = set(UserWorkCenterMembership.objects
@@ -337,10 +338,22 @@ def hand_off_candidates(execution) -> list[HandOffCandidate]:
               .exclude(pk=execution.assigned_to_id).order_by('first_name', 'last_name', 'username')):
         if not takes_floor_work(u, tenant):
             continue
+        # As the hand-off itself judges them (gates.competence_gates): training only where
+        # the step carries the gate, on its machine; the repeat-visit rule named.
+        ctx = context_for_execution(execution, u)
+        try:
+            competence_gates(ctx, revisit=False)
+            trained = True
+        except NotQualified:
+            trained = False
+        try:
+            competence_gates(ctx, training=False)
+            refusal = ''
+        except RevisitRefused as exc:
+            refusal = str(exc.detail)
         out.append(HandOffCandidate(
-            user_id=u.id, name=_name(u),
-            trained=check_training_authorization(u, step, process=process).authorized,
-            at_station=u.id in station,
+            user_id=u.id, name=_name(u), trained=trained,
+            at_station=u.id in station, revisit_refusal=refusal,
         ))
-    out.sort(key=lambda c: (not c.trained, not c.at_station))
+    out.sort(key=lambda c: (bool(c.revisit_refusal), not c.trained, not c.at_station))
     return out

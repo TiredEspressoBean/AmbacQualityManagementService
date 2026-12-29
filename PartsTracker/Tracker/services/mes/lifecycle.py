@@ -313,7 +313,7 @@ def check_revisit_rule(part, step, operator, *, visit_number, authorizer=None,
     if rule == 'DIFFERENT':
         from Tracker.models import StepExecution
         before = StepExecution.objects.filter(  # tenant-safe: scoped by the part FK
-            part=part, step=step, visit_number__lt=visit_number)
+            part=part, step=step, visit_number__lt=visit_number, archived=False)  # a deleted visit wasn't worked
         worked = (set(before.values_list('completed_by_id', flat=True))
                   | set(before.values_list('assigned_to_id', flat=True))) - {None}
         if operator.pk in worked:
@@ -355,7 +355,7 @@ def assert_startable(part, work_order) -> None:
 REASSIGNABLE_STATUSES = ('PENDING', 'CLAIMED', 'IN_PROGRESS')
 
 
-def carry_to_load(execution, *, to, snapshot) -> int:
+def carry_to_load(execution, *, to, snapshot, authorizer=None, reason=None) -> int:
     """A visit that changes hands while its part is in an open load at the step takes
     the load's other open visits with it: the load is one piece of work, and the
     operator never moves through its parts one by one (walk 2026-11-03 — a take-over
@@ -380,9 +380,20 @@ def carry_to_load(execution, *, to, snapshot) -> int:
                       status__in=REASSIGNABLE_STATUSES)
               .exclude(pk=execution.pk).exclude(assigned_to=to)
               .select_related('assigned_to'))
+    # Each carried visit passes the competence gates for its own part as the new holder
+    # (a repeat visit there may refuse them) — all checked before any is moved, so a
+    # refusal moves nothing. The override given for the visit itself covers the load.
+    from Tracker.services.mes.gates import competence_gates, context_for_execution
+    others = list(others)
+    gated = {}
+    for v in others:
+        own = competence_gates(context_for_execution(v, to), authorizer=authorizer, reason=reason)
+        gated[v.pk] = own.snapshot.get('revisit_override')
     carried = 0
     for v in others:
-        snap = {k: val for k, val in snapshot.items() if k != 'previous'}
+        snap = {k: val for k, val in snapshot.items() if k not in ('previous', 'revisit_override')}
+        if gated[v.pk]:
+            snap['revisit_override'] = gated[v.pk]
         hand = dict(snap.get('reassignment') or {})
         hand.update({'from': v.assigned_to_id,
                      'from_name': _person(v.assigned_to) if v.assigned_to else ''})
@@ -438,13 +449,19 @@ def reassign_execution(execution, *, by, to, reason):
     if already and not _load_has_others(execution, to):
         raise ValidationError(f"This step is already {_person(to)}'s.")
 
-    may_authorize = by.id != to.id and by.has_tenant_perm('override_training_gate', execution.tenant)
-    process = getattr(execution.subject_work_order, 'process', None)
-    from Tracker.services.mes.gates import start_machine
-    machine = start_machine(execution.step, execution.part, execution)
-    snapshot = authorize_start(to, execution.step, process,
-                               authorizer=by if may_authorize else None, reason=reason,
-                               equipment_type=getattr(machine, 'equipment_type', None))
+    # An override at hand-off only for a visit already started: an unstarted one is
+    # judged again when its new holder starts it (without the supervisor), so the
+    # override would list on the review and apply to nothing — Start Work's supervisor
+    # override is the way for that.
+    may_authorize = (by.id != to.id and execution.status == 'IN_PROGRESS'
+                     and by.has_tenant_perm('override_training_gate', execution.tenant))
+    # The new holder passes the step's competence gates as a start would — its
+    # repeat-visit rule and its training, each where the step carries the gate
+    # (gates.competence_gates): a hand-off skipped the revisit rule, and enforced
+    # training on a step whose gate is off.
+    from Tracker.services.mes.gates import competence_gates, context_for_execution
+    snapshot = competence_gates(context_for_execution(execution, to),
+                                authorizer=by if may_authorize else None, reason=reason).snapshot
     prior = execution.assigned_to
     if prior is not None:
         snapshot['reassignment'] = build_reassignment(
@@ -462,7 +479,8 @@ def reassign_execution(execution, *, by, to, reason):
         execution.assigned_to = to
         execution.training_authorization = snapshot
         execution.save(update_fields=['assigned_to', 'training_authorization', 'updated_at'])
-    carry_to_load(execution, to=to, snapshot=snapshot)
+    carry_to_load(execution, to=to, snapshot=snapshot,
+                  authorizer=by if may_authorize else None, reason=reason)
     return execution
 
 
@@ -538,7 +556,8 @@ def start_execution(execution, operator, *, authorizer=None, reason=None, machin
     record_start(execution, decision, by=operator)
     # Taking over a part in an open load takes the load: its other visits come too.
     if reassigned:
-        carry_to_load(execution, to=operator, snapshot=decision.snapshot)
+        carry_to_load(execution, to=operator, snapshot=decision.snapshot,
+                      authorizer=authorizer, reason=reason)
     # Work has actually begun, so the work order is no longer merely pending. No-op
     # once it is past PENDING. Distinct from release, which authorizes it (release.py).
     from Tracker.services.mes.work_order import mark_started

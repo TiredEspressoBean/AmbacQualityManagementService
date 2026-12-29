@@ -68,9 +68,8 @@ def move_split_part_to_rework(part, target, user, *, why: str):
                     "manual routing (%s)", part.id, why)
         return None
     with transaction.atomic():
-        StepExecution.objects.open().filter(  # tenant-safe: scoped by the part FK
-            part=part, status__in=['PENDING', 'CLAIMED', 'IN_PROGRESS']).update(
-                status='ROLLED_BACK', exited_at=timezone.now())
+        from Tracker.services.mes.parts import close_open_visits
+        close_open_visits(part, 'ROLLED_BACK')   # each saved, so the history shows it
         from Tracker.services.mes.optional_usage import note_skipped_draw
         note_skipped_draw(part, part.step, why)
         from Tracker.services.mes.parts import arrive_at_step
@@ -133,7 +132,14 @@ def split_part_from_lot(
     # step as an inspection-point substep (Decision #7), so a rework target must
     # carry one — otherwise the part could pass straight through unverified.
     if reason == PartSplitReason.REWORK and rework_target_step is not None:
-        from Tracker.models import Substep
+        from Tracker.models import ProcessStep, Substep
+        # A step of the part's own process: any other step id sent the unit off its
+        # routing.
+        process_id = getattr(getattr(part, 'work_order', None), 'process_id', None)
+        if process_id and not ProcessStep.objects.filter(  # tenant-safe: one in-tenant process
+                process_id=process_id, step=rework_target_step).exists():
+            raise ValidationError(
+                f"Rework target step '{rework_target_step.name}' isn't on this part's process.")
         has_inspection = Substep.objects.filter(
             step=rework_target_step, is_inspection_point=True, archived=False,
         ).exists()

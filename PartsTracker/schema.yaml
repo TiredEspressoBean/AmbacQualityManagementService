@@ -34218,8 +34218,9 @@ paths:
     get:
       operationId: api_StepExecutions_hand_off_candidates_list
       description: 'Who this step can be handed to: active staff who record substeps,
-        not its holder, not customer or read-only accounts. Trained for the step first,
-        then rostered at its station.'
+        not its holder, not customer or read-only accounts. Those the step''s repeat-visit
+        rule refuses last (with why), then trained for the step, then rostered at
+        its station.'
       parameters:
       - in: query
         name: assigned_to
@@ -63496,9 +63497,12 @@ components:
           type: boolean
         at_station:
           type: boolean
+        revisit_refusal:
+          type: string
       required:
       - at_station
       - name
+      - revisit_refusal
       - trained
       - user_id
     HarvestedComponent:
@@ -92212,6 +92216,7 @@ components:
         usage_id:
           type: string
           format: uuid
+          nullable: true
         lot_number:
           type: string
         quantity:

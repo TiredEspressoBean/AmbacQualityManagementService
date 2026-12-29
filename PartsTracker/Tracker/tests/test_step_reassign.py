@@ -34,6 +34,9 @@ class StepReassignTests(TenantContextMixin, VectorTestCase):
         pt = PartTypes.objects.create(tenant=self.tenant, name="Injector")
         process = Processes.objects.create(tenant=self.tenant, name="P", part_type=pt)
         self.step = Steps.objects.create(tenant=self.tenant, part_type=pt, name="Lap", step_type="TASK")
+        # The floor gates a new step starts with — training among them.
+        from Tracker.services.mes.step_gates import floor_rows, set_step_gates
+        set_step_gates(self.step, floor_rows())
         self.substep = Substep.objects.create(tenant=self.tenant, step=self.step, order=0, title="A")
         wo = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-R", process=process,
                                       workorder_status=WorkOrderStatus.IN_PROGRESS, quantity=1)

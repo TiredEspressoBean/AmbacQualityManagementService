@@ -15,6 +15,22 @@ EMAIL_TAKEN = ("This email already has an account; ask an administrator to add t
                "this organisation.")
 
 
+EMAIL_MAX = 150   # the username's length: the username IS the email (User.save)
+EMAIL_TOO_LONG = f"An email address may be at most {EMAIL_MAX} characters — it is also the sign-in name."
+
+
+def email_refusal(email, *, exclude=None) -> str | None:
+    """Why `email` can't be an account's email, or None: longer than a username may be
+    (the username is the email — a longer one failed the save with a database error), or
+    already another account's (email_taken). The rule every account-creating or
+    email-changing path reads."""
+    if len((email or '').strip()) > EMAIL_MAX:
+        return EMAIL_TOO_LONG
+    if email_taken(email, exclude=exclude):
+        return EMAIL_TAKEN
+    return None
+
+
 def email_taken(email, *, exclude=None) -> bool:
     """One account per email, platform-wide (as an email or a username): the rule every
     path that makes an account, or changes its email, reads."""

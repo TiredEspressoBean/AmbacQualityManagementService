@@ -54,31 +54,60 @@ def _related_objects(part) -> list[tuple[type, list[str]]]:
     from django.apps import apps
     from Tracker.models import Parts, StepExecution
 
+    from Tracker.models import BatchExecution, QualityReports
+
     part_ids = [p.pk for p in part.get_version_history()] if hasattr(part, 'get_version_history') else [part.pk]
     found: list[tuple[type, list[str]]] = [(Parts, [str(pk) for pk in part_ids])]
-    exec_ids: list = []
+    tracker_models = list(apps.get_app_config('Tracker').get_models())
 
-    for model in apps.get_app_config('Tracker').get_models():
-        for f in model._meta.get_fields():
-            if not (getattr(f, 'many_to_one', False) and f.concrete):
-                continue
-            if f.related_model is Parts and f.name != 'previous_version':
-                manager = getattr(model, 'objects', model._default_manager)  # tenant-scoped
-                pks = list(manager.filter(**{f'{f.name}_id__in': part_ids}).values_list('pk', flat=True))
-                if pks:
-                    found.append((model, [str(pk) for pk in pks]))
-                    if model is StepExecution:
-                        exec_ids = pks
+    def rows(model, field, ids):
+        # The base manager with the part's tenant: a model's `objects` can hide rows the
+        # history is about — StepExecutionMeasurement / MeasurementResult read current
+        # readings only, so a superseded reading's entries (the wrong value first
+        # recorded) vanished.
+        qs = model._base_manager.filter(**{f'{field}_id__in': ids})  # tenant-safe: tenant filter below
+        if any(f.name == 'tenant' for f in model._meta.concrete_fields):
+            qs = qs.filter(tenant_id=part.tenant_id)
+        return list(qs.values_list('pk', flat=True))
 
-    if _VIA_STEP_EXECUTION and exec_ids:
-        for model in apps.get_app_config('Tracker').get_models():
+    def linked_to(target, ids, *, skip=()):
+        """Every row of a Tracker model with a foreign key (many-to-one OR one-to-one —
+        a core, a return, a harvested component point at their part one-to-one) to
+        `target` rows `ids`."""
+        out: dict = {}
+        for model in tracker_models:
             for f in model._meta.get_fields():
-                if (getattr(f, 'many_to_one', False) and f.concrete
-                        and f.related_model is StepExecution and model is not StepExecution):
-                    manager = getattr(model, 'objects', model._default_manager)
-                    pks = list(manager.filter(**{f'{f.name}_id__in': exec_ids}).values_list('pk', flat=True))
-                    if pks:
-                        found.append((model, [str(pk) for pk in pks]))
+                if not (f.concrete and f.related_model is target
+                        and (getattr(f, 'many_to_one', False) or getattr(f, 'one_to_one', False))):
+                    continue
+                if model is target and f.name in ('previous_version',) + tuple(skip):
+                    continue
+                pks = rows(model, f.name, ids)
+                if pks:
+                    out.setdefault(model, []).extend(pks)
+        return out
+
+    direct = linked_to(Parts, part_ids)
+    for model, pks in direct.items():
+        found.append((model, [str(pk) for pk in pks]))
+
+    # One hop further for the rows about a part's visits and its quality reports (the
+    # inspection measurements are the report's, not the part's).
+    hops = []
+    if _VIA_STEP_EXECUTION and direct.get(StepExecution):
+        hops.append((StepExecution, direct[StepExecution]))
+    if direct.get(QualityReports):
+        hops.append((QualityReports, direct[QualityReports]))
+    for target, ids in hops:
+        for model, pks in linked_to(target, ids).items():
+            if model is not target:
+                found.append((model, [str(pk) for pk in pks]))
+
+    # The loads it was in (a many-to-many membership).
+    batch_ids = list(BatchExecution._base_manager.filter(  # tenant-safe: explicit tenant filter
+        parts__in=part_ids, tenant_id=part.tenant_id).values_list('pk', flat=True).distinct())
+    if batch_ids:
+        found.append((BatchExecution, [str(pk) for pk in batch_ids]))
     return found
 
 

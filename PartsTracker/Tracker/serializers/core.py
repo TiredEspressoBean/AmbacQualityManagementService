@@ -349,13 +349,13 @@ class UserWriteRules:
         instance = self.instance
         # One account per email, on create and on an email change (services/core/user).
         # The username isn't written here: it is always the email (User.save).
-        from Tracker.services.core.user import EMAIL_TAKEN, company_refusal, email_taken
+        from Tracker.services.core.user import company_refusal, email_refusal
         if instance is None and not (attrs.get('email') or '').strip():
             raise serializers.ValidationError({'email': "An email is required — it is how the person signs in."})
-        for field in ('email',):
-            if field in attrs and (instance is None or attrs[field] != getattr(instance, field)) \
-                    and email_taken(attrs[field], exclude=instance):
-                raise serializers.ValidationError({field: EMAIL_TAKEN})
+        if 'email' in attrs and (instance is None or attrs['email'] != instance.email):
+            refusal = email_refusal(attrs['email'], exclude=instance)
+            if refusal:
+                raise serializers.ValidationError({'email': refusal})
         # A company of the person's home organisation (User.save's rule; a 400, not 500).
         if attrs.get('parent_company') is not None:
             refusal = company_refusal(instance, attrs['parent_company'],

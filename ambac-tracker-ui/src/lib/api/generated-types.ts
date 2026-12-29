@@ -14083,7 +14083,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Who this step can be handed to: active staff who record substeps, not its holder, not customer or read-only accounts. Trained for the step first, then rostered at its station. */
+        /** @description Who this step can be handed to: active staff who record substeps, not its holder, not customer or read-only accounts. Those the step's repeat-visit rule refuses last (with why), then trained for the step, then rostered at its station. */
         get: operations["api_StepExecutions_hand_off_candidates_list"];
         put?: never;
         post?: never;
@@ -27265,6 +27265,7 @@ export interface components {
             name: string;
             trained: boolean;
             at_station: boolean;
+            revisit_refusal: string;
         };
         /** @description Harvested component serializer */
         HarvestedComponent: {
@@ -41880,7 +41881,7 @@ export interface components {
         };
         TraceUse: {
             /** Format: uuid */
-            usage_id: string;
+            usage_id: string | null;
             lot_number: string;
             /** Format: double */
             quantity: number;

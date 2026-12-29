@@ -117,14 +117,41 @@ def in_use(loc) -> str:
     """What still points at ``loc`` ('' when nothing does) — a location in use can't be
     removed, only made inactive."""
     from Tracker.models import CycleCount, Equipments, MaterialLot, Parts, StorageLocation
+    # Worded as history, not contents: a lot used up there still names it, so the
+    # location may be empty now (ruling 12/29).
     checks = [
-        ("stock in it", MaterialLot.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
-        ("units in it", Parts.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
-        ("machines in it", Equipments.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
-        ("cycle counts", CycleCount.objects.filter(location=loc)),  # tenant-safe: FK to a scoped location
+        ("held stock", MaterialLot.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
+        ("held units", Parts.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
+        ("held machines", Equipments.objects.filter(location=loc, archived=False)),  # tenant-safe: FK to a scoped location
+        ("been counted", CycleCount.objects.filter(location=loc)),  # tenant-safe: FK to a scoped location
         ("locations inside it", StorageLocation.objects.filter(parent=loc, archived=False)),  # tenant-safe: FK to a scoped location
     ]
     return next((label for label, qs in checks if qs.exists()), "")
+
+
+def delete_refusal(loc) -> str | None:
+    """Why ``loc`` can't be deleted, or None — a location that has held stock (or units,
+    machines, counts, sub-locations) is made inactive instead. The one rule the delete and
+    a PATCH of `archived` read."""
+    reason = in_use(loc)
+    return f"{loc.name} has {reason}; make it inactive instead." if reason else None
+
+
+def label_clash(tenant, *, name=None, code=None, exclude_pk=None) -> str | None:
+    """Why a location's name or code would be ambiguous, or None: a name equal to another
+    location's code, or a code equal to another's name. A label or picker is resolved by
+    code first (find_location), so bin "A1" beside "Aisle 1" coded "A1" recorded moves
+    into Aisle 1."""
+    from Tracker.models import StorageLocation
+    others = StorageLocation.unscoped.filter(tenant=tenant)  # tenant-safe: explicit tenant filter
+    if exclude_pk is not None:
+        others = others.exclude(pk=exclude_pk)
+    name, code = (name or '').strip(), (code or '').strip()
+    if name and others.filter(code__iexact=name).exists():
+        return f'Another location has the code "{name}"; a name and a code may not match.'
+    if code and others.filter(name__iexact=code).exists():
+        return f'Another location is called "{code}"; a code and a name may not match.'
+    return None
 
 
 def default_receiving_location(tenant):
@@ -148,18 +175,23 @@ def _name(loc) -> str:
     return loc.name if loc is not None else ""
 
 
-def record_move(obj, old: str, new: str, user, reason: str) -> None:
+def record_move(obj, old: str, new: str, user, reason: str, *, old_loc=None, new_loc=None) -> None:
     """Write the record of a location change made outside move_lot / move_parts."""
-    _record(obj, old, new, user, reason)
+    _record(obj, old, new, user, reason, old_loc=old_loc, new_loc=new_loc)
 
 
-def _record(obj, old: str, new: str, user, reason: str) -> None:
+def _record(obj, old: str, new: str, user, reason: str, *, old_loc=None, new_loc=None) -> None:
+    """A move, by the locations' names (what a person reads) and their ids (what a
+    location's history matches on: a rename, or a new location given a freed name, must
+    not move the history)."""
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import RecordEdit
     RecordEdit.objects.create(
         tenant=obj.tenant, content_type=ContentType.objects.get_for_model(type(obj)),
         object_id=obj.id, field_name="storage_location", old_value=old or "",
-        new_value=new, reason=reason or "Moved", edited_by=user)
+        new_value=new, old_ref=str(old_loc.pk) if old_loc is not None else "",
+        new_ref=str(new_loc.pk) if new_loc is not None else "",
+        reason=reason or "Moved", edited_by=user)
 
 
 def move_refusal(dest, *, lot=None, part=None) -> str | None:
@@ -201,7 +233,8 @@ def move_lot(lot, *, to, user, quantity=None, reason: str = ""):
                 raise ValueError(f"Only {locked.quantity_remaining} left on lot {locked.lot_number}.")
             if qty < locked.quantity_remaining:
                 locked = split_material_lot(locked, qty, reason=f"Moved {qty} to {dest.name}")
-        _record(locked, locked.storage_location, dest.name, user, reason)
+        _record(locked, locked.storage_location, dest.name, user, reason,
+                old_loc=locked.location, new_loc=dest)
         locked.location = dest
         locked.save(update_fields=["location", "updated_at"])
     return locked
@@ -226,7 +259,8 @@ def move_parts(tenant, parts, *, to, user, reason: str = "") -> int:
             refusal = move_refusal(dest, part=p)
             if refusal:
                 raise ValueError(refusal)
-            _record(p, p.storage_location, dest.name, user, reason)
+            _record(p, p.storage_location, dest.name, user, reason,
+                    old_loc=p.location, new_loc=dest)
             p.location = dest
             p.save(update_fields=["location"])
             moved += 1
@@ -326,21 +360,28 @@ def location_contents(tenant, value, days: int = 7, *, include_children: bool = 
     machines = (Equipments.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, archived=False, location_id__in=ids)
         .select_related("equipment_type", "location").order_by("name"))
+    # Moves matched by the locations' ids (RecordEdit old_ref / new_ref); by name only for
+    # a move written before ids were kept — a rename lost its history, and a new location
+    # given a freed name inherited another's.
+    refs = {str(i) for i in ids}
     names = {locs[i].name.casefold() for i in ids if i in locs}
     since = timezone.now() - timedelta(days=days)
-    q = Q()
+    q = Q(old_ref__in=refs) | Q(new_ref__in=refs)
     for n in names:
-        q |= Q(old_value__iexact=n) | Q(new_value__iexact=n)
+        q |= Q(new_ref="", new_value__iexact=n) | Q(old_ref="", old_value__iexact=n)
     edits = list(RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, field_name="storage_location", edited_at__gte=since).filter(q)
-        .select_related("edited_by", "content_type").order_by("-edited_at")[:100]) if names else []
+        .select_related("edited_by", "content_type").order_by("-edited_at")[:100])
     labels = _labels_for(tenant, edits)
 
     def where(obj):
         return obj.location.name if obj.location_id != loc.id else None
 
+    def _in(ref, value):
+        return ref in refs if ref else value.casefold() in names
+
     def into(e):
-        return e.new_value.casefold() in names
+        return _in(e.new_ref, e.new_value)
 
     return {
         "id": loc.id, "name": loc.name, "path": _path(locs, loc), "kind": loc.kind, "code": loc.code,
@@ -366,7 +407,7 @@ def location_contents(tenant, value, days: int = 7, *, include_children: bool = 
                    "object_id": str(e.object_id), "label": labels.get(e.object_id, "—"),
                    "other": e.old_value if into(e) else e.new_value,
                    "by": ((e.edited_by.get_full_name() or "").strip() or e.edited_by.email) if e.edited_by_id else None}
-                  for e in edits if not (e.old_value.casefold() in names and into(e))],
+                  for e in edits if not (_in(e.old_ref, e.old_value) and into(e))],
     }
 
 

@@ -317,7 +317,11 @@ class TenantSettingsView(APIView):
 
         # Update allowed fields
         if 'name' in request.data:
-            tenant.name = request.data['name']
+            name = request.data['name']
+            max_len = type(tenant)._meta.get_field('name').max_length
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > max_len:
+                raise ValidationError({'name': f"The organisation's name: text, 1 to {max_len} characters."})
+            tenant.name = name.strip()
 
         if 'settings' in request.data:
             # Merge (don't replace entirely) the admin-editable keys only; system and
@@ -377,7 +381,7 @@ class TenantSettingsView(APIView):
         # Update SSO allowed domains
         if 'allowed_domains' in request.data:
             domains = request.data['allowed_domains']
-            if isinstance(domains, list):
+            if isinstance(domains, list) and all(isinstance(d, str) for d in domains):
                 # Normalize domains: lowercase, strip whitespace
                 tenant.allowed_domains = [d.strip().lower() for d in domains if d.strip()]
             else:
@@ -586,9 +590,10 @@ class TenantCreateSerializer(serializers.ModelSerializer):
 
     def validate_admin_email(self, value):
         # One account per email: a clash is a 400, not the unique constraint's 500.
-        from Tracker.services.core.user import email_taken
-        if email_taken(value):
-            raise serializers.ValidationError("An account with this email already exists.")
+        from Tracker.services.core.user import email_refusal
+        refusal = email_refusal(value)
+        if refusal:
+            raise serializers.ValidationError(refusal)
         return value
 
     def validate_admin_password(self, value):
@@ -889,9 +894,10 @@ class SignupSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         # One account per email (any case, as an email or a username): the shared rule.
-        from Tracker.services.core.user import email_taken
-        if email_taken(value):
-            raise serializers.ValidationError("An account with this email already exists.")
+        from Tracker.services.core.user import email_refusal
+        refusal = email_refusal(value)
+        if refusal:
+            raise serializers.ValidationError(refusal)
         return value
 
     @transaction.atomic

@@ -80,7 +80,7 @@ class TenantAccountAdapter(DefaultAccountAdapter):
 
     def _assign_default_groups(self, request, user, tenant):
         """Assign default group memberships after user creation."""
-        from Tracker.services.core.user import add_user_to_tenant_group
+        from Tracker.services.core.user import add_user_to_tenant_group, preset_group
 
         if not tenant:
             return
@@ -126,7 +126,9 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
         from django.core.exceptions import PermissionDenied
         email = (sociallogin.account.extra_data.get('mail')
                  or sociallogin.account.extra_data.get('userPrincipalName', '') or '').strip()
-        from Tracker.services.core.user import email_taken
+        from Tracker.services.core.user import EMAIL_MAX, EMAIL_TOO_LONG, email_taken
+        if len(email) > EMAIL_MAX:   # the username is the email
+            raise PermissionDenied(EMAIL_TOO_LONG)
         if email and email_taken(email):  # one account per email, as an email or a username
             # Not a new account to create beside the existing one, and not a link: sign in
             # with the password and connect Microsoft from there.
@@ -204,7 +206,7 @@ class TenantSocialAccountAdapter(DefaultSocialAccountAdapter):
 
     def _assign_default_groups(self, request, user, tenant, sociallogin):
         """Assign groups after SSO signup."""
-        from Tracker.services.core.user import add_user_to_tenant_group
+        from Tracker.services.core.user import add_user_to_tenant_group, preset_group
 
         if not tenant:
             return
