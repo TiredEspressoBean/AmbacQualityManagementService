@@ -23,7 +23,7 @@ from Tracker.models.lot_status_meaning import PENDING_DECISION as PENDING_STATUS
 def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     from django.contrib.contenttypes.models import ContentType
     from django.db.models import Count, Sum
-    from Tracker.models import MaterialLot, QuarantineDisposition, RecordEdit, StepExecution
+    from Tracker.models import MaterialLot, RecordEdit, StepExecution
     from Tracker.services.core.clock import plant_date, plant_midnight, plant_tz, tenant_today
 
     today = today or tenant_today(tenant)
@@ -48,12 +48,14 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # Which lots are waiting is the inspection queue's own rule (awaiting_inspection:
     # held-at-receiving lots too, a customer's bulk cores not): the tile read 4 beside
     # the queue's 6 (walk 2026-12-02, U8).
-    from django.db.models.functions import Coalesce
+    from Tracker.services.mes.inventory import delivery_roots
     from Tracker.services.qms.incoming_inspection import awaiting_inspection
-    waiting_by_delivery = dict(
-        awaiting_inspection(lots).exclude(received_date__isnull=True)
-        .annotate(delivery=Coalesce("parent_lot_id", "id"))
-        .values_list("delivery", "received_date"))
+    waiting_rows = dict(awaiting_inspection(lots).exclude(received_date__isnull=True)
+                        .values_list("id", "received_date"))
+    # The delivery at the top of each piece's split tree, at any depth (delivery_roots).
+    waiting_by_delivery = {}
+    for lot_id, root in delivery_roots(waiting_rows).items():
+        waiting_by_delivery.setdefault(root, waiting_rows[lot_id])
     waiting = list(waiting_by_delivery.values())
     oldest_wait_days = max(((today - d).days for d in waiting), default=None)
 
@@ -93,22 +95,20 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
         .exclude(old_value="")
         .values("old_value").annotate(n=Count("id")).order_by("-n"))
 
-    # Rejected in the window: live dispositions (a deleted one was no reject). A declined
-    # whole-lot request was never a reject.
-    from Tracker.services.qms.lot_reject import DECLINED_NOTE
-    rejected = (QuarantineDisposition.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, material_lot__isnull=False,
-        created_at__gte=since, created_at__lt=until)
-        .live()
-        .exclude(resolution_notes__contains=DECLINED_NOTE))
+    # Rejected in the window: confirmed rejects of supply (supplier_scorecard.supply_rejects
+    # — not an unconfirmed whole-lot request, not accepted stock damaged in house).
+    from Tracker.services.qms.supplier_scorecard import supply_rejects
+    rejected = supply_rejects().filter(
+        tenant=tenant, material_lot__isnull=False, created_at__gte=since, created_at__lt=until)
     # PPM counts pieces: lots kept in each (EA) only — 40 kg of bar stock is no number of
     # pieces — and our own stock only, as received is (customer property isn't ours to
     # count either side). Summing every unit and every owner on top, mixed kilograms
     # into pieces and divided customer rejects by a total that excluded them.
-    # Lots rejected counts deliveries: a partial reject decided in two dispositions (or
-    # on a piece split off) is one lot rejected, not two.
-    rejects = rejected.aggregate(n=Count(Coalesce("material_lot__parent_lot_id", "material_lot_id"),
-                                         distinct=True))
+    # Lots rejected counts deliveries: a partial reject decided in two dispositions, or on
+    # a piece split off at any depth, is one lot rejected (inventory.delivery_roots).
+    from Tracker.services.mes.inventory import delivery_roots
+    lot_ids = set(rejected.values_list("material_lot_id", flat=True))
+    rejects = {"n": len(set(delivery_roots(lot_ids).values()))}
     # Rejects reach the lot through a link, so they name its owner; the deliveries are
     # lots, read through MaterialLot.our_stock.
     pieces = (rejected.filter(material_lot__unit_of_measure__iexact="EA",

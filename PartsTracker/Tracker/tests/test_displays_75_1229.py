@@ -183,7 +183,7 @@ class OrderPageTests(TenantTestCase):
         super().setUp()
         self.pt = PartTypes.objects.create(tenant=self.tenant_a, name="CRI75")
         self.ship = Steps.objects.create(tenant=self.tenant_a, name="Ship", part_type=self.pt,
-                                         step_type="TERMINAL", is_terminal=True)
+                                         step_type="TERMINAL", is_terminal=True, terminal_status="SHIPPED")
         self.process = Processes.objects.create(tenant=self.tenant_a, name="Build75", part_type=self.pt)
         self.acme = Companies.objects.create(tenant=self.tenant_a, name="Lakes 75")
         self.grant_tenant_permissions(self.user_a, self.tenant_a, [
@@ -231,11 +231,11 @@ class DowntimeMergeTests(TenantTestCase):
         from Tracker.services.mes.downtime import downtime_summary
         m = Equipments.objects.create(tenant=self.tenant_a, name="Lathe 75")
         t0 = timezone.now() - timedelta(hours=5)
-        DowntimeEvent.objects.create(tenant=self.tenant_a, equipment=m, category="BREAKDOWN",
+        DowntimeEvent.objects.create(tenant=self.tenant_a, equipment=m, category="UNPLANNED",
                                      start_time=t0, end_time=t0 + timedelta(hours=2), reported_by=self.user_a)
-        DowntimeEvent.objects.create(tenant=self.tenant_a, equipment=m, category="BREAKDOWN",
+        DowntimeEvent.objects.create(tenant=self.tenant_a, equipment=m, category="UNPLANNED",
                                      start_time=t0 + timedelta(hours=1), end_time=t0 + timedelta(hours=3),
                                      reported_by=self.user_b)   # a second person logs the same stop
         s = downtime_summary(start=t0 - timedelta(hours=1), end=timezone.now())
-        self.assertEqual((s.total_hours, s.total_events), (3.0, 2))
+        self.assertEqual((s.total_hours, s.total_events), (3.0, 1))   # one stop, counted once
         self.assertEqual(s.by_equipment[0].hours, 3.0)

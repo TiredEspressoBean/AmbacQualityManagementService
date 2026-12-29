@@ -43,19 +43,19 @@ class DowntimeSummary:
     by_equipment: tuple[DowntimeBucket, ...]   # largest first
 
 
-def _merged_hours(spans) -> float:
-    """Hours covered by `spans` ((start, end) pairs), overlaps counted once."""
-    total, cur_lo, cur_hi = 0.0, None, None
-    for lo, hi in sorted(spans):
-        if cur_hi is None or lo > cur_hi:
-            if cur_hi is not None:
-                total += (cur_hi - cur_lo).total_seconds()
-            cur_lo, cur_hi = lo, hi
+def _stops(events):
+    """`events` ((lo, hi, category, is_open) on one machine) merged into stops: events
+    whose spans overlap are one stop, reported more than once. Each stop is
+    (lo, hi, category, is_open) — its cause the first-reported event's (the earliest
+    start), so a stop logged under two causes is counted once, under one."""
+    stops = []
+    for lo, hi, category, is_open in sorted(events, key=lambda e: e[0]):
+        if stops and lo <= stops[-1][1]:
+            s_lo, s_hi, s_cat, s_open = stops[-1]
+            stops[-1] = (s_lo, max(s_hi, hi), s_cat, s_open or is_open)
         else:
-            cur_hi = max(cur_hi, hi)
-    if cur_hi is not None:
-        total += (cur_hi - cur_lo).total_seconds()
-    return total / 3600
+            stops.append((lo, hi, category, is_open))
+    return stops
 
 
 def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
@@ -76,19 +76,15 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
               .filter(Q(end_time__isnull=True) | Q(end_time__gt=start))
               .select_related('equipment', 'work_center'))
 
-    cat_count = defaultdict(int)
-    eq_count, eq_label = defaultdict(int), {}
-    # Spans per machine (and per machine and category): two people logging the same
-    # outage on one machine is one outage, so overlapping spans are merged before they
-    # are summed. Events with no machine aren't known to be the same stop; each stands.
-    eq_spans, cat_spans = defaultdict(list), defaultdict(list)
-    n, open_n = 0, 0
+    # Merged per machine first, then attributed (one rule for hours and counts): two
+    # people logging the same outage on one machine — under the same cause or two — is
+    # one stop, counted once in the total, its machine and one cause. Events with no
+    # machine aren't known to be the same stop; each stands.
+    eq_label = {}
+    by_machine = defaultdict(list)
     for i, e in enumerate(events):
         lo = max(e.start_time, start)
-        hi = min(e.end_time or end, end)
-        n += 1
-        open_n += e.end_time is None
-        cat_count[e.category] += 1
+        hi = max(min(e.end_time or end, end), lo)
         if e.equipment_id:
             key = str(e.equipment_id)
             eq_label[key] = e.equipment.name
@@ -98,21 +94,20 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
         else:
             key = ''
             eq_label[key] = 'No machine'
-        eq_count[key] += 1
-        span_key = key or f"none:{i}"
-        if hi > lo:
-            eq_spans[(key, span_key)].append((lo, hi))
-            cat_spans[(e.category, span_key)].append((lo, hi))
+        by_machine[(key, key or f"none:{i}")].append((lo, hi, e.category, e.end_time is None))
 
-    eq_hours, cat_hours = defaultdict(float), defaultdict(float)
-    for (key, _), spans in eq_spans.items():
-        eq_hours[key] += _merged_hours(spans)
-    for (category, _), spans in cat_spans.items():
-        cat_hours[category] += _merged_hours(spans)
-    for category in cat_count:
-        cat_hours.setdefault(category, 0.0)
-    for key in eq_count:
-        eq_hours.setdefault(key, 0.0)
+    cat_hours, cat_count = defaultdict(float), defaultdict(int)
+    eq_hours, eq_count = defaultdict(float), defaultdict(int)
+    n, open_n = 0, 0
+    for (key, _), machine_events in by_machine.items():
+        for lo, hi, category, is_open in _stops(machine_events):
+            hours = (hi - lo).total_seconds() / 3600
+            n += 1
+            open_n += is_open
+            eq_hours[key] += hours
+            eq_count[key] += 1
+            cat_hours[category] += hours
+            cat_count[category] += 1
     total = sum(eq_hours.values())
 
     def buckets(hours, counts, label):

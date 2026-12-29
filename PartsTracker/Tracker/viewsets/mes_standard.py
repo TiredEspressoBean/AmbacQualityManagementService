@@ -522,7 +522,6 @@ class DowntimeEventViewSet(TenantScopedMixin, DataExportMixin, viewsets.ModelVie
     @action(detail=False, methods=['get'], url_path='summary', pagination_class=None,
             filter_backends=[])
     def summary(self, request):
-        from datetime import timedelta
         from Tracker.services.mes.downtime import downtime_summary
         try:
             days = int(request.query_params.get('days', 30))
@@ -530,8 +529,11 @@ class DowntimeEventViewSet(TenantScopedMixin, DataExportMixin, viewsets.ModelVie
             return Response({'detail': 'days must be a whole number.'},
                             status=status.HTTP_400_BAD_REQUEST)
         days = min(max(days, 1), 366)
-        end = timezone.now()
-        result = downtime_summary(start=end - timedelta(days=days), end=end)
+        # The plant's last N days, today included (clock.last_plant_days), as every
+        # "last N days" figure reads; an open stop counts up to now.
+        from Tracker.services.core.clock import last_plant_days
+        _first, _today, start, _until = last_plant_days(days, self.tenant)
+        result = downtime_summary(start=start, end=timezone.now())
         return Response(DowntimeSummarySerializer(result).data)
 
     @extend_schema(

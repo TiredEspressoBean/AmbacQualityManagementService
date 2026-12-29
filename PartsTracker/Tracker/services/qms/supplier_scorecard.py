@@ -70,6 +70,14 @@ def _lot_decisions(*, concession=True):
         disposition_type__in=kinds, archived=False, decision_authorized_by__isnull=False)
 
 
+def supply_rejects():
+    """Confirmed, live rejects (RETURN / SCRAP) of supply: decided at receiving, or after
+    acceptance and marked supplier-caused — not accepted stock damaged in house (an
+    internal nonconformance, user ruling 2026-12-21), and not a whole-lot request nobody
+    confirmed. What the dock's reject count and PPM read, as the scorecard does."""
+    return _lot_decisions(concession=False).exclude(supplier_caused=False)
+
+
 def piece_rejected(*, concession_is_reject=True):
     """A Q over MaterialLots: this piece itself was rejected as supply — a decision on it
     made at receiving inspection, or after acceptance marked supplier-caused (user ruling

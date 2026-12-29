@@ -12,7 +12,7 @@ Provides comprehensive API endpoints for the Analysis/Dashboard page:
 from datetime import timedelta
 from collections import defaultdict
 
-from django.db.models import Count, Q, F
+from django.db.models import Count, F, Prefetch, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiParameter
@@ -296,13 +296,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         _first, _today, since, until = last_plant_days(days, self.tenant)
 
         # The findings on the same failed reports defect-records lists (live, the same
-        # exact filters), counted per error type — QualityReportDefectQuerySet.counted_on.
+        # exact filters), tallied by name (counted_on, tally_by_name).
         reports = _narrow(_failed_reports(self.qs_for_user(QualityReports), since, until),
                           process=process, part_type=part_type)
-        error_counts = list(QualityReportDefect.objects.counted_on(reports)
-                            .filter(error_type__archived=False)
-                            .values(error_name=F('error_type__error_name'))
-                            .annotate(count=Count('id')).order_by('-count'))
+        error_counts = list(QualityReportDefect.objects.counted_on(reports).tally_by_name())
 
         # The total is every defect in the window, not only the bars shown.
         total = sum(d['count'] for d in error_counts)
@@ -552,7 +549,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'part': (disp.part.ERP_id if disp.part
                          else f"Lot {disp.material_lot.lot_number}" if disp.material_lot_id else '—'),
                 'part_id': disp.part.id if disp.part else None,
-                'disposition': disp.disposition_type or 'PENDING',
+                # A whole-lot request carries the outcome asked for, not one made
+                # (is_decided): Pending, as the breakdown reads it.
+                'disposition': disp.disposition_type if disp.is_decided else 'PENDING',
                 'reason': _short(disp.ncr.description if disp.ncr_id else ''),
                 'assignee': disp.assigned_to.get_short_name() if disp.assigned_to else 'Unassigned',
                 'created': timezone.localtime(disp.created_at).strftime('%b %d'),   # the plant's (request zone)
@@ -629,11 +628,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # inspections as above, so the rates aren't shop-wide or over returns.
         # Decided ones only: an unconfirmed whole-lot reject request carries the outcome
         # asked for, not one made (QuarantineDispositionQuerySet.decided).
-        disposition_qs = self.qs_for_user(QuarantineDisposition).live().decided().filter(
-            created_at__gte=since, created_at__lt=until,
-        ).exclude(quality_reports__customer_return_receipt__isnull=False)
-        if process or part_type:
-            disposition_qs = disposition_qs.filter(quality_reports__in=inspected).distinct()
+        # Always through the inspections counted above, filtered or not: the rate is
+        # decisions on those inspections, so a disposition on an older report, or with no
+        # report, isn't in this window's numerator.
+        disposition_qs = (self.qs_for_user(QuarantineDisposition).live().decided()
+                          .filter(quality_reports__in=inspected).distinct())
 
         disposition_counts = disposition_qs.values('disposition_type').annotate(
             count=Count('id', distinct=True)
@@ -1183,29 +1182,28 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         limit = query_int(request, 'limit', 10)
         _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Error types found at least min_occurrences times — counted as the Pareto counts
-        # them (QualityReportDefectQuerySet.counted_on).
+        # Error types found at least min_occurrences times — tallied as the Pareto tallies
+        # them (counted_on, tally_by_name: by name, defects counted).
         failed = _failed_reports(self.qs_for_user(QualityReports), since, until)
-        repeat_errors = list(QualityReportDefect.objects.counted_on(failed)
-                             .filter(error_type__archived=False)
-                             .values('error_type_id', error_name=F('error_type__error_name'))
-                             .annotate(count=Count('id')).filter(count__gte=min_occurrences)
-                             .order_by('-count')[:limit])
+        repeat_errors = list(QualityReportDefect.objects.counted_on(failed).tally_by_name()
+                             .filter(count__gte=min_occurrences)[:limit])
 
         data = []
         total_repeat = 0
 
         for error in repeat_errors:
-            # The part types and steps it was found on.
+            # The part types and steps it was found on (one filter: the same defect row).
             related_reports = failed.filter(
-                defects__error_type_id=error['error_type_id'], defects__is_correction=False,
-            ).select_related('part__part_type', 'step')
+                defects__error_type__error_name=error['error_name'], defects__is_correction=False,
+            ).distinct().select_related('part__part_type', 'step')
 
             part_types = set()
             processes = set()
             for r in related_reports:
                 if r.part and r.part.part_type:
                     part_types.add(r.part.part_type.name)
+            # Steps are a step view: a customer return's receipt FAIL isn't a step's.
+            for r in related_reports.of_process():
                 if r.step:
                     processes.add(r.step.name)
 
@@ -1339,7 +1337,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         ).prefetch_related(
             'errors',
             'personnel_links__user',
-            'dispositions',
+            # Live decisions, newest first: a deleted newest one supplied the row's type.
+            Prefetch('dispositions', queryset=QuarantineDisposition.objects.live().order_by('-created_at')),
         ).order_by('-created_at')
 
         return _narrow(queryset, defect_type=defect_type, process=process, part_type=part_type)
@@ -1360,7 +1359,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             is_return = False
 
         # Get disposition info if exists
-        disposition = report.dispositions.first()
+        disposition = next(iter(report.dispositions.all()), None)   # the prefetch: live, newest first
         disposition_status = disposition.current_state if disposition else None
         disposition_type = disposition.disposition_type if disposition else None
 
@@ -1490,11 +1489,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         _first, _today, since, until = last_plant_days(days, self.tenant)
         failed = _failed_reports(self.qs_for_user(QualityReports), since, until)
 
-        # Defect types, counted as the Pareto counts them.
-        defect_types = (QualityReportDefect.objects.counted_on(failed)
-                        .filter(error_type__archived=False)
-                        .values(error_name=F('error_type__error_name'))
-                        .annotate(count=Count('id')).order_by('-count'))
+        # Defect types, tallied as the Pareto tallies them.
+        defect_types = QualityReportDefect.objects.counted_on(failed).tally_by_name()
 
         defect_type_options = [
             {'value': d['error_name'], 'label': d['error_name'] or 'Unknown', 'count': d['count']}
@@ -1596,21 +1592,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Build complete series
         data = []
         total = 0
-        first_half_total = 0
-        second_half_total = 0
-        midpoint = days // 2
         day_tz = plant_tz()
         current_date = start_date
-        day_index = 0
 
         while current_date <= end_date:
             count = counts_by_date.get(current_date, 0)
             total += count
-
-            if day_index < midpoint:
-                first_half_total += count
-            else:
-                second_half_total += count
 
             data.append({
                 'date': current_date.isoformat(),
@@ -1620,10 +1607,17 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'ts': int(plant_midnight(current_date, tz=day_tz).timestamp() * 1000),
             })
             current_date += timedelta(days=1)
-            day_index += 1
 
         # Calculate trend
         daily_avg = round(total / days, 1) if days > 0 else 0
+
+        # Two equal halves of whole days: today's partial day is left out, and an odd
+        # count of whole days drops its oldest — 7 days split 3 against 4, with today in
+        # the second, read a steady rate as +33%.
+        whole = [d['count'] for d in data[:-1]]
+        half = len(whole) // 2
+        first_half_total = sum(whole[len(whole) - 2 * half:len(whole) - half]) if half else 0
+        second_half_total = sum(whole[len(whole) - half:]) if half else 0
 
         # Compare first half to second half for trend
         if first_half_total > 0:

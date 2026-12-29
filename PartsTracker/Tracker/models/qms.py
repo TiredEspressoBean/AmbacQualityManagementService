@@ -93,6 +93,16 @@ class QualityReportDefectQuerySet(models.QuerySet):
         so a voided-and-recaptured FAIL kept its bar while its drill-down didn't."""
         return self.findings().filter(report__in=reports.live())
 
+    def tally_by_name(self):
+        """[{error_name, count}] largest first: defects counted (a "Scratch × 5" entry is
+        five — Sum of `count`, not rows) and grouped by NAME — the catalogue is versioned
+        (an edit is a new row) and a name repeats across part types, so grouping by row
+        split what one bar shows. A retired (archived) type's findings still count. The
+        one tally the Pareto, repeat defects and the filter options read."""
+        from django.db.models import F, Sum
+        return (self.values(error_name=F('error_type__error_name'))
+                .annotate(count=Sum('count')).order_by('-count', 'error_name'))
+
 
 class QualityReportDefect(models.Model):
     """

@@ -526,22 +526,34 @@ def delivery_performance(tenant, days: int = 90, *, units=None) -> dict:
     scoped rows is scoped too); every unit in the tenant when None.
     """
     from Tracker.models import Parts
-    from Tracker.services.core.clock import plant_tz
+    from Tracker.services.core.clock import last_plant_days, plant_tz
+    from Tracker.services.mes.order_book import linked_unit_dues
     tz = plant_tz(tenant)
-    since = timezone.now() - timedelta(days=days)
+    # The plant's last N days, today included (clock.last_plant_days).
+    _first, _today, since, until = last_plant_days(days, tz=tz)
     # A returned unit shipped again isn't a delivery against demand: the original
     # shipment already counted (customer returns, user ruling 2026-11-30).
-    rows = ((Parts.objects if units is None else units).filter(  # tenant-safe: explicit tenant filter
+    rows = list((Parts.objects if units is None else units).filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, part_status="SHIPPED", customer_shipment__isnull=False,
         customer_shipment__is_voided=False, customer_shipment__shipped_at__gte=since,
-        returned_from__isnull=True)
-        .values_list("customer_shipment_id", "customer_shipment__shipped_at",
+        customer_shipment__shipped_at__lt=until, returned_from__isnull=True)
+        .values_list("id", "order_id", "work_order__related_order_id",
+                     "customer_shipment_id", "customer_shipment__shipped_at",
                      "work_order__order_line_id", "work_order__order_line__due_date",
-                     "work_order_id", "work_order__expected_completion")
-        .distinct())
+                     "work_order_id", "work_order__expected_completion"))
+    # A unit received for an order and shipped from another order's work order (a repair
+    # core rebuilt on its teardown WO) is judged against the order's line it is dealt to,
+    # else the order's due date — as the order page judges it; it read unmeasured.
+    linked = {r[0]: r[1] for r in rows if r[1] and r[2] != r[1]}
+    dues = linked_unit_dues(set(linked.values())) if linked else {}
 
     deliveries, unmeasured = {}, set()
-    for shipment, at, line, line_due, wo, wo_due in rows:
+    for pid, order_id, _wo_order, shipment, at, line, line_due, wo, wo_due in rows:
+        if pid in linked:
+            ln, order_due = dues.get(pid, (None, None))
+            line, line_due, wo_due = (ln.id if ln else None, ln.due_date if ln else None, order_due)
+            if line is None:
+                wo = ("order", order_id)
         # One delivery per order line per shipment, as before; a work order with no
         # line is its own delivery rather than being folded into one.
         key = (shipment, "line", line) if line else (shipment, "wo", wo)

@@ -39,9 +39,9 @@ def awaiting_inspection(qs):
             # not sampled as supplier stock.
             .filter(holds_cores=False)
             # A piece split off a lot still awaiting its decision takes that decision
-            # (MaterialLotQuerySet.FOLLOWING): it isn't a second lot to inspect. A piece
+            # (MaterialLotQuerySet.following): it isn't a second lot to inspect. A piece
             # held on its own is, whatever its parent's status.
-            .exclude(MaterialLotQuerySet.FOLLOWING))
+            .exclude(MaterialLotQuerySet.following()))
 
 
 def _lot_rows(user=None):

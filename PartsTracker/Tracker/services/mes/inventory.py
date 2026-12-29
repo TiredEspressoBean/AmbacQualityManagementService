@@ -62,11 +62,12 @@ def following_children(lot) -> list:
     from Tracker.models import MaterialLot
     if lot.status not in FOLLOW_FROM:
         return []
-    # `follows_parent`: split off before the decision. A piece of accepted stock held on
-    # its own merely shares the status (inventory hunt 2026-12-08 #2).
+    # MaterialLotQuerySet.following: split off before the decision, in the parent's state,
+    # no decision of its own. A piece of accepted stock held on its own merely shares the
+    # status (inventory hunt 2026-12-08 #2).
+    from Tracker.models.mes_standard import MaterialLotQuerySet
     return list(MaterialLot.all_tenants.filter(  # tenant-safe: scoped by the parent FK
-        parent_lot_id=lot.pk, follows_parent=True, status=lot.status, archived=False,
-        dispositions__isnull=True))
+        parent_lot_id=lot.pk, archived=False).filter(MaterialLotQuerySet.following()))
 
 
 def follows_delivery(lot) -> bool:

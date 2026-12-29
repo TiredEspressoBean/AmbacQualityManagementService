@@ -263,10 +263,14 @@ def _projection(due, projected_dt, open_count, covered_count, unplanned, tenant,
     if unplanned > 0 or (open_count and covered_count < open_count):
         slip = (projected - due).days if (projected and due and projected > due) else None
         return Projection(due, projected, slip, "not_scheduled")
+    today = tenant_today(tenant)
+    if due and (open_count or unshipped) and today > due:
+        # Past due with anything undelivered is late, whatever a schedule says — a stale
+        # one (its finish already past, before the due date) read "on track".
+        late_by = max((projected or today) - due, today - due).days
+        return Projection(due, projected, late_by, "late")
     if projected is None:
-        # Nothing open to schedule: on track unless past due with anything undelivered.
-        late = bool(due and (open_count or unshipped) and tenant_today(tenant) > due)
-        return Projection(due, None, None, "late" if late else "on_track")
+        return Projection(due, None, None, "on_track")
     if due and projected > due:
         return Projection(due, projected, (projected - due).days, "late")
     return Projection(due, projected, 0 if due else None, "on_track")
@@ -318,6 +322,24 @@ def _progress(ordered, planned, parts) -> Progress:
         shipped=sum(1 for p in parts if p.part_status == 'SHIPPED'))
 
 
+def _unshipped(parts, owed: int) -> int:
+    """Units built and still here that the order is still OWED: the projection's "built
+    but not shipped". Not an installed unit (used here, never to ship) or a banked core,
+    and no more than what's owed after what has shipped — a work order's yield
+    gross-up, or an exchange core rebuilt to stock once the exchange is met, isn't owed
+    to anyone and kept a finished order Late forever. The one count the order row and
+    its work-order rows read."""
+    built = sum(1 for p in parts if p.part_status in DONE_STATUSES - {'INSTALLED', 'CORE_BANKED'})
+    shipped = sum(1 for p in parts if p.part_status == 'SHIPPED')
+    return min(built, max(0, owed - shipped))
+
+
+def _wo_owed(wo) -> int:
+    """The good units a work order is for, less any its closer gave back
+    (OrderLine.planned_quantity's measure)."""
+    return max(0, (wo.target_good_quantity or wo.quantity or 0) - (wo.short_close_returned_quantity or 0))
+
+
 def _deal_linked(lines, wos, linked) -> dict:
     """The order's linked units (received for it, worked on another order's WO), dealt out
     ONCE across its live lines of their part type, in line order, each line taking what
@@ -334,10 +356,37 @@ def _deal_linked(lines, wos, linked) -> dict:
         pool = pools.get(ln.part_type_id)
         if not pool or ln.status == 'CANCELLED':
             continue
-        pegged = sum(max(0, (w.target_good_quantity or w.quantity or 0) - (w.short_close_returned_quantity or 0))
-                     for w in wos if w.order_line_id == ln.id)
+        pegged = sum(_wo_owed(w) for w in wos if w.order_line_id == ln.id)
         take = min(len(pool), max(0, ln.quantity - pegged))
         out[ln.id], pools[ln.part_type_id] = pool[:take], pool[take:]
+    return out
+
+
+def _order_due(order, lines):
+    """The order's promised date: its estimated completion, else its latest open line's."""
+    dues = [ln.due_date for ln in lines if ln.due_date and ln.status == 'OPEN' and not ln.archived]
+    return order.estimated_completion or (max(dues) if dues else None)
+
+
+def linked_unit_dues(order_ids) -> dict:
+    """{part id: (order line or None, the order's due date)} for the orders' linked units
+    (received for an order, shipped from another order's WO — a repair-and-return core
+    rebuilt on its teardown WO): each judged against the line it is dealt to
+    (_deal_linked), else the order — as the order page judges it, so on-time delivery
+    and the page agree. Callers pass ids of orders already scoped to the tenant."""
+    from Tracker.models import Orders, Parts, WorkOrder
+    out: dict = {}
+    for order in Orders.unscoped.filter(pk__in=order_ids).prefetch_related('lines'):  # tenant-safe: ids from tenant rows
+        lines = [ln for ln in order.lines.all() if not ln.archived]
+        wos = list(WorkOrder.unscoped.filter(related_order=order, archived=False)  # tenant-safe: keyed to the order
+                   .exclude(workorder_status='CANCELLED'))
+        linked = list(Parts.unscoped.filter(order=order, archived=False, work_order__isnull=False)  # tenant-safe: keyed to the order
+                      .exclude(work_order__related_order=order))
+        due = _order_due(order, lines)
+        dealt = {p.id: ln for ln_id, ps in _deal_linked(lines, wos, linked).items()
+                 for ln in lines if ln.id == ln_id for p in ps}
+        for p in linked:
+            out[p.id] = (dealt.get(p.id), due)
     return out
 
 
@@ -371,7 +420,7 @@ def _row(order, f: _Facts) -> OrderBookRow:
     finishes += [f.finish_by_part[p.id] for p in linked if p.id in f.finish_by_part]
     projection = _projection(due, max(finishes) if finishes else None, open_count, covered,
                              unplanned + missing, order.tenant,
-                             unshipped=sum(1 for p in parts if p.part_status in DONE_STATUSES))
+                             unshipped=_unshipped(parts, ordered))
 
     blockers = _order_core_blockers(order, lines, f)
     blockers += [Blocker('quarantined', f"{p.ERP_id} quarantined", f"/workorder/{p.work_order_id}/control")
@@ -440,7 +489,8 @@ def order_detail(order, user) -> OrderDetail:
             work_order_id=str(w.id), erp_id=w.ERP_id, status=w.workorder_status,
             released=w.released_at is not None, due=_wo_due(w),
             projection=_projection(_wo_due(w), f.finish_by_wo.get(w.id), len(op), cov,
-                                   _missing_units(w, f.parts_by_wo.get(w.id, [])), order.tenant),
+                                   _missing_units(w, f.parts_by_wo.get(w.id, [])), order.tenant,
+                                   unshipped=_unshipped(f.parts_by_wo.get(w.id, []), _wo_owed(w))),
             blockers=tuple(_wo_blockers(w, f))))
     # The work orders the order's own units are worked on without being the order's —
     # a repair core on its teardown WO. Judged on those units alone, against the order.
@@ -454,7 +504,9 @@ def order_detail(order, user) -> OrderDetail:
             work_order_id=str(w.id), erp_id=w.ERP_id, status=w.workorder_status,
             released=w.released_at is not None, due=row.projection.due,
             projection=_projection(row.projection.due, max(finishes) if finishes else None, len(op),
-                                   sum(1 for p in op if p.id in f.finish_by_part), 0, order.tenant),
+                                   sum(1 for p in op if p.id in f.finish_by_part), 0, order.tenant,
+                                   # The customer's own units: each is owed back.
+                                   unshipped=_unshipped(ps, len(ps))),
             blockers=(), units=tuple(p.ERP_id for p in ps)))
 
     # One row per shipment per line, judged as delivery_performance judges it — over the
@@ -494,9 +546,11 @@ def order_detail(order, user) -> OrderDetail:
             line_number=g['line'], quantity=g['qty'],
             on_time=(shipped_on <= g['due']) if (shipped_on and g['due']) else None))
 
+    # Ready to ship is the shipping screen's own rule (shipping.shippable): not a unit on
+    # hold, quarantined or in rework at the last step, not one that has left.
+    from Tracker.services.mes.shipping import shippable
     ready = sum(1 for p in [p for w in wos for p in f.parts_by_wo.get(w.id, [])] + linked
-                # Not one that has left: an INSTALLED unit isn't ready to ship either.
-                if p.step_id and p.step.is_terminal and p.part_status not in status_meaning.LEFT_THE_WORK)
+                if shippable(p) is None)
     return OrderDetail(row=row, original_completion=order.original_completion_date,
                        estimated_completion=order.estimated_completion,
                        lines=tuple(lines), work_orders=tuple(wo_views),

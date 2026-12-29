@@ -51,12 +51,12 @@ def my_first_pieces(tenant, user) -> list[dict]:
 
 
 def my_day(tenant, user) -> dict:
-    from datetime import timedelta
     from Tracker.models import QualityReports, StepExecution
-    from Tracker.services.core.clock import plant_midnight, tenant_today
+    from Tracker.services.core.clock import last_plant_days
 
-    start = plant_midnight(tenant_today(tenant), tenant)
-    end = start + timedelta(days=1)
+    # Today on the plant's clock, midnight to midnight (last_plant_days): adding 24 hours
+    # cut the 25-hour fall-back day an hour short.
+    _first, _today, start, end = last_plant_days(1, tenant)
     # Completions that stand: one a rollback undid isn't a step done (completed()).
     mine = StepExecution.objects.completed().filter(tenant=tenant, completed_by=user,  # tenant-safe: explicit tenant filter
                                                     exited_at__isnull=False)

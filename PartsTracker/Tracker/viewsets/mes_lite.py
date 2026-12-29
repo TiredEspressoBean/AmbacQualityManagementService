@@ -4638,9 +4638,7 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
         # Counted as the dashboard Pareto counts them: findings on the failed reports that
         # stand (QualityReportDefectQuerySet.counted_on).
         from Tracker.models import QualityReportDefect
-        defect_counts = (QualityReportDefect.objects.counted_on(reports.filter(status='FAIL'))
-                         .values(error_name=F('error_type__error_name'))
-                         .annotate(count=Count('id')).order_by('-count')[:8])
+        defect_counts = QualityReportDefect.objects.counted_on(reports.filter(status='FAIL')).tally_by_name()[:8]
         defect_pareto = [
             {'error_type': d['error_name'], 'count': d['count']} for d in defect_counts
         ]

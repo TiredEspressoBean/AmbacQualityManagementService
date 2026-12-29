@@ -1799,12 +1799,18 @@ class MaterialLotQuerySet(SecureQuerySet):
     def at_dock(self):
         return self.filter(self.AT_DOCK)
 
-    # A piece still following its parent (inventory.following_children's rule): split off
-    # before the decision — a partial reject clears the flag on the piece it decides —
-    # and in its parent's state. A shared status alone isn't it: a piece held on its own
-    # while its parent is also held is its own hold.
-    FOLLOWING = models.Q(follows_parent=True, parent_lot__isnull=False,
-                         parent_lot__status=models.F('status'))
+    @staticmethod
+    def following():
+        """A Q: a piece still following its parent — split off before the decision (a
+        partial reject clears the flag on the piece it decides), in its parent's state,
+        and with no decision of its own. A shared status alone isn't it: a piece held on
+        its own while its parent is also held is its own hold. The one rule
+        inventory.following_children, deliveries() and the inspection queue read."""
+        from django.db.models import Exists, OuterRef
+        from Tracker.models.qms import QuarantineDisposition
+        own_decision = QuarantineDisposition.unscoped.filter(material_lot=OuterRef('pk'))  # tenant-safe: correlated to the lot row
+        return (models.Q(follows_parent=True, parent_lot__isnull=False, parent_lot__status=models.F('status'))
+                & ~models.Q(Exists(own_decision)))
 
     def deliveries(self):
         """Lots that take their own decisions: not a piece still following its parent
@@ -1812,7 +1818,7 @@ class MaterialLotQuerySet(SecureQuerySet):
         it). A loop over lots that holds, releases or routes each one reads this, or it
         acts on the piece twice (quality hunt 2 round 3, 1). A count of lots does too, or
         a delivery split three ways counts three."""
-        return self.exclude(self.FOLLOWING)
+        return self.exclude(self.following())
 
 
 def normalize_po_release(value) -> str:

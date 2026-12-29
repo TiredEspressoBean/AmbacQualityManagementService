@@ -109,8 +109,9 @@ class DowntimeSummaryTests(APITestCase):
             ev(cls.l1, "UNPLANNED", now - 5 * hours, now - 2 * hours)          # 3 h
             ev(cls.l1, "CHANGEOVER", now - 10 * hours, now - 9 * hours)         # 1 h
             ev(cls.l2, "UNPLANNED", now - 1 * hours, None)                      # open: ~1 h
-            # Started 40 days ago, ended 29 days ago: only its last day is in a 30-day window.
-            ev(cls.l2, "PLANNED", now - timezone.timedelta(days=40), now - timezone.timedelta(days=29))
+            # Started 40 days ago, ended 28 days ago: a 30-day window (the plant's last 30
+            # days, from midnight 29 days back) holds only its last day and a part.
+            ev(cls.l2, "PLANNED", now - timezone.timedelta(days=40), now - timezone.timedelta(days=28))
         finally:
             reset_current_tenant(token)
 
@@ -129,7 +130,8 @@ class DowntimeSummaryTests(APITestCase):
         cats = {c["key"]: c for c in body["by_category"]}
         self.assertAlmostEqual(cats["UNPLANNED"]["hours"], 4.0, delta=0.05)  # 3 + open ~1
         self.assertAlmostEqual(cats["CHANGEOVER"]["hours"], 1.0, delta=0.01)
-        self.assertAlmostEqual(cats["PLANNED"]["hours"], 24.0, delta=0.05)    # clipped to 1 day
+        # Clipped to the window: one whole plant day plus today's hours so far, whatever the time.
+        self.assertTrue(24.0 <= cats["PLANNED"]["hours"] <= 48.0, cats["PLANNED"]["hours"])
         self.assertEqual([c["key"] for c in body["by_category"]],
                          ["PLANNED", "UNPLANNED", "CHANGEOVER"])
         self.assertEqual(body["open_events"], 1)
@@ -140,4 +142,10 @@ class DowntimeSummaryTests(APITestCase):
     def test_a_shorter_period_drops_older_events(self):
         body = self.client.get("/api/DowntimeEvents/summary/?days=1").json()
         self.assertNotIn("PLANNED", [c["key"] for c in body["by_category"]])
-        self.assertEqual(body["total_events"], 3)
+        # Today on the plant's clock: the events reaching past its midnight (an event
+        # earlier this morning UTC may be yesterday's, depending on the hour).
+        from django.db.models import Q
+        from Tracker.services.core.clock import last_plant_days
+        since = last_plant_days(1, self.tenant)[2]
+        expected = DowntimeEvent.objects.filter(Q(end_time__isnull=True) | Q(end_time__gt=since)).count()
+        self.assertEqual(body["total_events"], expected)
