@@ -330,6 +330,12 @@ def apply_version_links(old, new, *, supersede_source: bool = True) -> None:
         for key, policy in GENERIC_LINKS.items():
             if policy == FOLLOWS:
                 _follow_generic(key, old, new)
+        # Ids inside work-instruction content follow a measurement definition too
+        # (FOLLOWS, like the step's requirements and decision edges) — no foreign key
+        # carries them (services/dwi/block_refs).
+        if type(old).__name__ == 'MeasurementDefinition' and getattr(new, 'step_id', None):
+            from Tracker.services.dwi.block_refs import remap_step_measurements
+            remap_step_measurements(new.step, {old.pk: new.pk})
 
 
 def _follow_generic(key, old, new) -> None:

@@ -74,19 +74,21 @@ def add_step_to_process(
 
 
 def remove_step_from_process(process: Processes, step_ids: list) -> None:
-    """Detach steps from `process` after verifying none have execution
-    history. Step rows themselves are preserved — they may be shared
-    with other process versions.
+    """Detach steps from `process` after verifying none ran under THIS process.
+    Step rows themselves are preserved — they may be shared with other process
+    versions, whose history unlinking doesn't touch: a draft may drop a step it
+    inherited even though an earlier version ran it (ruling 12/28). Approved processes
+    are locked before this is reached.
 
     Raises:
-        ValueError: any step has StepExecution rows. The names of the
-            offending steps are included in the message.
+        ValueError: a step has StepExecution rows for work orders on this process.
+            The names of the offending steps are included in the message.
     """
     if not step_ids:
         return
     # tenant-safe: step_ids sourced from a tenant-scoped ProcessStep set.
     protected = list(
-        StepExecution.objects.filter(step_id__in=step_ids)
+        StepExecution.objects.filter(step_id__in=step_ids, part__work_order__process=process)
         .values_list('step_id', flat=True)
         .distinct()
     )
@@ -272,7 +274,7 @@ def create_new_step_version(
         # Rows linked via `process` or `equipment_type` belong to those
         # aggregates' own version lifecycles and must not be duplicated here.
         from Tracker.services.training import create_training_requirement
-        for tr in TrainingRequirement.objects.filter(archived=False,
+        for tr in TrainingRequirement.objects.filter(TrainingRequirement.in_force(),
             step=step,
             process__isnull=True,
             equipment_type__isnull=True,
@@ -411,7 +413,14 @@ def apply_step_sampling_rules_update(
         # Receiving Inspection Plan doesn't archive other suppliers' plans on the same
         # step. Flow-editor steps only have null-supplier rulesets, so supplier=None
         # (the default) matches exactly the previous behavior for them.
-        step.sampling_ruleset.filter(active=True, supplier=supplier).update(active=False, archived=True)
+        replaced = list(step.sampling_ruleset.filter(active=True, supplier=supplier).values_list('pk', flat=True))
+        step.sampling_ruleset.filter(pk__in=replaced).update(active=False, archived=True)
+        # The fallbacks they had in force on work orders end with them (archiving a
+        # record handles what points at it): a trigger left live kept the replaced
+        # fallback's rules sampling.
+        from Tracker.models import SamplingTriggerState
+        SamplingTriggerState.objects.filter(  # tenant-safe: .objects auto-scopes; triggers of this step's rulesets
+            ruleset_id__in=replaced, active=True).update(active=False)
 
         fallback_ruleset = None
         if fallback_rules_data:
@@ -646,6 +655,9 @@ def _copy_uncopied_children(old: Steps, new: Steps, process: Processes) -> None:
     for old_pk, copy in md_map.items():
         # tenant-safe: requirement rows of one in-tenant step.
         StepMeasurementRequirement.objects.filter(step=new, measurement_id=old_pk).update(measurement=copy)
+    # The draft's work-instruction content names the copies too.
+    from Tracker.services.dwi.block_refs import remap_step_measurements
+    remap_step_measurements(new, {old_pk: copy.pk for old_pk, copy in md_map.items()})
 
     # Primary rule sets first, then their fallbacks, so a fallback link can be remapped.
     rs_map = {}

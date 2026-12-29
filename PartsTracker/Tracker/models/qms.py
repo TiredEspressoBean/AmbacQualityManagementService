@@ -3073,6 +3073,12 @@ class TrainingRecord(SecureModel):
     """When this training expires. Defaulted from TrainingType.validity_period_days when not
     set, by `services.training.save_training_record`."""
 
+    expiry_derived = models.BooleanField(
+        default=False, editable=False,
+        help_text="The expiry was calculated (completion + the type's validity), not typed "
+                  "in: correcting the completion date or the training type recalculates it.",
+    )
+
     trainer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -3203,6 +3209,16 @@ class TrainingRequirement(SecureModel):
         blank=True,
         help_text="Why is this required? e.g., 'Per WI-042' or 'Customer requirement'"
     )
+
+    # The requirements in force: not deleted, and neither is the training type nor (for
+    # a role's) the job role it names. A deleted type still gated Start Work and the
+    # scheduler, invisibly — the Due view and pickers had dropped it. Every reader
+    # filters by it (`path` for a query through a relation, e.g. 'training_requirements__').
+    @staticmethod
+    def in_force(path: str = ''):
+        return (models.Q(**{f'{path}archived': False, f'{path}training_type__archived': False})
+                & (models.Q(**{f'{path}job_role__isnull': True})
+                   | models.Q(**{f'{path}job_role__archived': False})))
 
     class Meta:
         verbose_name = 'Training Requirement'

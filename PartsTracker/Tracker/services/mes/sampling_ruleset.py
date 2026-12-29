@@ -28,7 +28,6 @@ def _reevaluate_active_parts_for_ruleset(ruleset: SamplingRuleSet, user=None) ->
 
     active_parts = Parts.objects.live().filter(
         step=ruleset.step,
-        part_type=ruleset.part_type,
         part_status__in=status_meaning.AT_STEP_NOT_DONE,
     )
 
@@ -59,7 +58,6 @@ def _apply_fallback_to_remaining_parts_for_ruleset(
     remaining_parts = Parts.objects.live().filter(
         work_order=triggering_part.work_order,
         step=ruleset.step,
-        part_type=ruleset.part_type,
         part_status__in=status_meaning.AT_STEP_NOT_DONE,
         id__gt=triggering_part.id,
     )
@@ -130,17 +128,18 @@ def supersede_sampling_ruleset(
 
 @transaction.atomic
 def activate_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
-    """Deactivate peer rulesets for the same step/part_type, activate *ruleset*,
-    then re-evaluate sampling for all in-flight parts at that step.
+    """Deactivate peer rulesets for the same step, activate *ruleset*, then re-evaluate
+    sampling for all in-flight parts at that step. Rulesets are keyed by step alone: a
+    part-type filter left a duplicated process's units (another part type) out of the
+    re-judging and kept a second ruleset live.
 
     Wrapped in a transaction so the three-step sequence (peer-deactivate,
     activate, re-evaluate parts) commits atomically — partial application
-    would leave the system with no active ruleset for the (step, part_type)
-    pair or leave parts evaluated against the wrong ruleset.
+    would leave the step with no active ruleset or leave parts evaluated
+    against the wrong ruleset.
     """
     SamplingRuleSet.objects.filter(
         step=ruleset.step,
-        part_type=ruleset.part_type,
         active=True,
         is_fallback=ruleset.is_fallback,
     ).exclude(pk=ruleset.pk).update(active=False)

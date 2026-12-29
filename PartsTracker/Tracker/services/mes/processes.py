@@ -474,7 +474,7 @@ def copy_process_training(source: Processes, target: Processes, *, replace: bool
         for row in TrainingRequirement.objects.filter(process=target, archived=False):  # tenant-safe: .objects auto-scopes
             row.archived = True
             row.save(update_fields=['archived', 'updated_at'])
-    for row in TrainingRequirement.objects.filter(process=source, archived=False):  # tenant-safe: .objects auto-scopes
+    for row in TrainingRequirement.objects.filter(TrainingRequirement.in_force(), process=source):  # tenant-safe: .objects auto-scopes
         TrainingRequirement.objects.create(
             tenant=target.tenant, training_type=row.training_type, min_level=row.min_level,
             process=target, notes=row.notes)
@@ -593,6 +593,10 @@ def duplicate_process(
             condition_value=edge.condition_value,
         )
 
+    # Its process-level training, as a new version gets (ruling 12/28): the copy is the
+    # same routing until the engineer removes what doesn't apply.
+    copy_process_training(process, new_process)
+
     return new_process
 
 
@@ -634,11 +638,17 @@ def _build_edges(
     covers what the client never knew about.
     """
     preserved = preserved or {}
+    # An edge joins two of THIS process's steps: an id the client sent that isn't one
+    # (another process's step, a stale id) was written as given.
+    own = {str(s) for s in ProcessStep.objects.filter(process=process)  # tenant-safe: one in-tenant process's junction
+           .values_list('step_id', flat=True)}
     for edge in edges_data:
         from_step_id = edge.get("from_step")
         to_step_id = edge.get("to_step")
         real_from_id = temp_id_map.get(from_step_id, from_step_id)
         real_to_id = temp_id_map.get(to_step_id, to_step_id)
+        if real_from_id and real_to_id and not {str(real_from_id), str(real_to_id)} <= own:
+            raise ValueError("A connection names a step that isn't part of this process.")
         if real_from_id and real_to_id:
             edge_type = edge.get("edge_type", EdgeType.DEFAULT)
             prior = preserved.get((str(real_from_id), str(real_to_id), edge_type), {})
@@ -657,9 +667,11 @@ def _build_edges(
                 max_minutes=(
                     edge["max_minutes"] if "max_minutes" in edge
                     else prior.get("max_minutes")),
-                condition_measurement_id=edge.get("condition_measurement"),
-                condition_operator=edge.get("condition_operator", ""),
-                condition_value=edge.get("condition_value"),
+                # A measurement decision's condition likewise: a save that omits it
+                # kept nothing, and every unit then took the DEFAULT route.
+                condition_measurement_id=edge.get("condition_measurement", prior.get("condition_measurement")),
+                condition_operator=edge.get("condition_operator", prior.get("condition_operator", "")),
+                condition_value=edge.get("condition_value", prior.get("condition_value")),
             )
 
 
@@ -732,6 +744,9 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
             "Cannot modify approved process. Use create_new_version() to create an editable copy."
         )
 
+    # Absent means unchanged: a PATCH without `nodes` unlinked every step of the draft,
+    # one without `edges` dropped the routing.
+    nodes_given, edges_given = "nodes" in data, "edges" in data
     nodes_data = data.pop("nodes", [])
     edges_data = data.pop("edges", [])
 
@@ -754,7 +769,7 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
     # unlink of dropped steps only runs at the end). Each node writes its final
     # order over this offset; any rows left at the offset are unlinked below.
     # Safe because the whole function is atomic.
-    if existing_process_steps:
+    if existing_process_steps and nodes_given:
         ProcessStep.objects.filter(process=instance).update(order=F('order') + 100000)
 
     for node in nodes_data:
@@ -815,6 +830,13 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
                 # doesn't look "changed" and mint a spurious step version.
                 if k.endswith("_id"):
                     return (str(cur) if cur is not None else None) != (str(v) if v is not None else None)
+                # Values arrive serialized ("0.0500", "01:00:00"); compared raw against a
+                # Decimal / timedelta every save looked changed and forked unchanged
+                # shared steps. Read them as the field does first.
+                try:
+                    v = Steps._meta.get_field(k).to_python(v)
+                except Exception:  # noqa: BLE001 - not a field, or unreadable: compare as sent
+                    pass
                 return cur != v
 
             diffed = {k: v for k, v in node.items() if _changed(k, v)}
@@ -898,7 +920,7 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
                 temp_id_map[temp_id] = step.id
             temp_id_map[step.id] = step.id
 
-    steps_to_unlink = set(existing_process_steps.keys()) - incoming_step_ids
+    steps_to_unlink = set(existing_process_steps.keys()) - incoming_step_ids if nodes_given else set()
     if steps_to_unlink:
         from Tracker.services.mes.steps import remove_step_from_process
         remove_step_from_process(instance, list(steps_to_unlink))
@@ -914,10 +936,14 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
             'tech_continuity': e.tech_continuity,
             'max_minutes': e.max_minutes,
             'pre_approved': e.pre_approved,
+            'condition_measurement': e.condition_measurement_id,
+            'condition_operator': e.condition_operator,
+            'condition_value': e.condition_value,
         }
 
-    instance.step_edges.all().delete()
-    _build_edges(instance, edges_data, temp_id_map, preserved=preserved)
+    if edges_given:
+        instance.step_edges.all().delete()
+        _build_edges(instance, edges_data, temp_id_map, preserved=preserved)
     return instance
 
 

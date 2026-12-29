@@ -80,6 +80,12 @@ def resolve_step_ref(value, what: str = 'step'):
             name__iexact=process_name)
         if not processes.exists():
             raise serializers.ValidationError({what: f"No process is called '{process_name}'."})
+        # A change request's draft is current beside the version in force, under the same
+        # name: the name means the version in force (its steps, not the draft's copies),
+        # and a draft alone only when it's all there is.
+        in_force = processes.exclude(status='DRAFT')
+        if in_force.exists():
+            processes = in_force
         in_process = steps.filter(
             id__in=ProcessStep.objects.filter(process__in=processes).values('step_id'),  # tenant-safe: scoped by the processes above
             name__iexact=step_name)

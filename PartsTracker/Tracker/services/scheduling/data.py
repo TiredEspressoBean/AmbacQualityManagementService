@@ -794,7 +794,7 @@ def get_machine_type_pools(tenant) -> tuple[dict, dict]:
     from Tracker.services.training import get_qualified_users_for_step
 
     typed = set(TrainingRequirement.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, archived=False, equipment_type__isnull=False)
+        TrainingRequirement.in_force(), tenant=tenant, equipment_type__isnull=False)
         .values_list('equipment_type_id', flat=True))
     if not typed:
         return {}, {}

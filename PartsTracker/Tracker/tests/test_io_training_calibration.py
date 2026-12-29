@@ -107,8 +107,9 @@ class TrainingRequirementImportExportTests(ImportExportTestCase):
         cls.steps, cls.processes = {}, {}
         # "Drill" is in both processes: only `Process > Step` says which.
         for pname in ("Pump Build", "Pump Repair"):
-            proc = Processes.objects.create(tenant=cls.tenant, name=pname, part_type=pt,
-                                            status="APPROVED")
+            # Drafts: an approved process's (or step's) requirements are refused by the
+            # import, as in the app (ruling 12/28).
+            proc = Processes.objects.create(tenant=cls.tenant, name=pname, part_type=pt)
             cls.processes[pname] = proc
             for i, sname in enumerate(("Drill", "Tap"), start=1):
                 st = Steps.objects.create(tenant=cls.tenant, part_type=pt, name=sname)

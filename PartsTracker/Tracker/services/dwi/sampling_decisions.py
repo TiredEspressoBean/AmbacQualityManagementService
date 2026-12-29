@@ -118,58 +118,12 @@ def _evaluate_rule(rule: "SamplingRule", part: "Parts") -> tuple[str, int]:
     rule_type = rule.rule_type
     value = rule.value
 
-    if rule_type == SamplingRuleType.EVERY_NTH_PART and value:
-        pos = _cohort_position(part)
-        return (
-            SamplingOutcome.SELECTED.value if pos % value == 0
-            else SamplingOutcome.DESELECTED.value,
-            ruleset_version,
-        )
-
-    if rule_type == SamplingRuleType.FIRST_N_PARTS and value:
-        pos = _cohort_position(part)
-        return (
-            SamplingOutcome.SELECTED.value if pos <= value
-            else SamplingOutcome.DESELECTED.value,
-            ruleset_version,
-        )
-
-    if rule_type == SamplingRuleType.LAST_N_PARTS and value:
-        # Use WO.quantity (planned cohort size, set at WO creation) +
-        # cohort_position to decide eagerly. This avoids the "can't know
-        # until cohort closes" problem by trusting the planned quantity
-        # — splits/scrap shrink the actual cohort but don't shift which
-        # parts were planned to be last.
-        quantity = _planned_cohort_size(part)
-        if quantity <= 0:
+    if rule_type in COUNT_RULES and value:
+        selects = count_rule_selects(rule_type, value, part)
+        if selects is None:
             return (SamplingOutcome.PENDING.value, ruleset_version)
-        pos = _cohort_position(part)
         return (
-            SamplingOutcome.SELECTED.value if pos > quantity - value
-            else SamplingOutcome.DESELECTED.value,
-            ruleset_version,
-        )
-
-    if rule_type == SamplingRuleType.EXACT_COUNT and value:
-        # Evenly-spaced deterministic selection of N parts from the
-        # planned cohort. Uses the fence-post trick: a part is selected
-        # when its position crosses an N-way partition boundary in the
-        # 1..Q sequence. Audit-defensible (reproducible from
-        # cohort_position alone, no per-part hashing needed), unbiased
-        # across the run, and resolves at part entry so PENDING never
-        # gets written.
-        quantity = _planned_cohort_size(part)
-        if quantity <= 0:
-            return (SamplingOutcome.PENDING.value, ruleset_version)
-        if value >= quantity:
-            # Asking for >= cohort size — sample everyone.
-            return (SamplingOutcome.SELECTED.value, ruleset_version)
-        pos = _cohort_position(part)
-        # Fence-post: select if this position crosses a partition boundary.
-        crossed = (pos * value) // quantity != ((pos - 1) * value) // quantity
-        return (
-            SamplingOutcome.SELECTED.value if crossed
-            else SamplingOutcome.DESELECTED.value,
+            SamplingOutcome.SELECTED.value if selects else SamplingOutcome.DESELECTED.value,
             ruleset_version,
         )
 
@@ -196,6 +150,38 @@ def _evaluate_rule(rule: "SamplingRule", part: "Parts") -> tuple[str, int]:
         rule_type, value, part.id,
     )
     return (SamplingOutcome.SELECTED.value, ruleset_version)
+
+
+COUNT_RULES = ("EVERY_NTH_PART", "FIRST_N_PARTS", "LAST_N_PARTS", "EXACT_COUNT")
+
+
+def count_rule_selects(rule_type: str, value: int, part: "Parts") -> bool | None:
+    """Whether a counting rule (COUNT_RULES) selects `part`, by its position in its
+    work order (_cohort_position) — the one rule both sampling engines use: the
+    substep decisions and step-arrival sampling (sampling_applier). Counting the parts
+    AT THE STEP NOW was wrong on one-piece flow, where one part is usually there:
+    "every 5th" never selected and "first N" selected every unit. None when it can't be
+    decided yet (no planned quantity for LAST_N / EXACT_COUNT)."""
+    if rule_type == "EVERY_NTH_PART":
+        return _cohort_position(part) % value == 0
+    if rule_type == "FIRST_N_PARTS":
+        return _cohort_position(part) <= value
+    # LAST_N / EXACT_COUNT use the work order's planned quantity (fixed at creation),
+    # so they decide at part entry: splits and scrap shrink the cohort but don't shift
+    # which positions were planned to be last or sampled.
+    quantity = _planned_cohort_size(part)
+    if quantity <= 0:
+        return None
+    pos = _cohort_position(part)
+    if rule_type == "LAST_N_PARTS":
+        return pos > quantity - value
+    if rule_type == "EXACT_COUNT":
+        # Evenly spaced: selected when the position crosses an N-way partition
+        # boundary of 1..Q (reproducible from the position alone, unbiased).
+        if value >= quantity:
+            return True
+        return (pos * value) // quantity != ((pos - 1) * value) // quantity
+    return None
 
 
 def _planned_cohort_size(part: "Parts") -> int:

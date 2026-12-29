@@ -179,30 +179,18 @@ class SamplingFallbackApplier:
         }
 
     def _should_sample(self, rule):
-        from Tracker.models import Parts
-
         if not rule.value:
             return False
 
-        qs = Parts.objects.live().filter(
-            work_order=self.work_order,
-            part_type=self.part_type,
-            step=self.step
-        ).order_by('created_at', 'id')
-        # The part being judged is often not at the step in the database yet: an
-        # advance evaluates sampling before it saves the move. Without it in the list
-        # EVERY_NTH could never pick it (index() failed -> False) and the counting
-        # rules miscounted. Same order as the query: created_at, then id.
-        parts = list(qs)
-        if self.part not in parts:
-            parts.append(self.part)
-            parts.sort(key=lambda p: (p.created_at, str(p.id)))
-        index = parts.index(self.part)
+        # The counting rules judge the part by its position in its WORK ORDER — the
+        # one rule the substep engine uses too (count_rule_selects). Undecidable (no
+        # planned quantity for last-N / exact-count): inspect it.
+        from Tracker.services.dwi.sampling_decisions import COUNT_RULES, count_rule_selects
+        if rule.rule_type in COUNT_RULES:
+            selects = count_rule_selects(rule.rule_type, rule.value, self.part)
+            return True if selects is None else selects
 
-        if rule.rule_type == "EVERY_NTH_PART":
-            return (index + 1) % rule.value == 0
-
-        elif rule.rule_type == "PERCENTAGE":
+        if rule.rule_type == "PERCENTAGE":
             # The same per-part hash the substep engine uses, so a part's answer
             # doesn't depend on how many parts are at the step (B8, 2026-10-28).
             from Tracker.services.dwi.sampling_decisions import percentage_selects
@@ -224,28 +212,7 @@ class SamplingFallbackApplier:
             # `value` is a percentage, 1-100, as it is on the other path.
             return random.random() * 100 < rule.value
 
-        elif rule.rule_type == "FIRST_N_PARTS":
-            return index < rule.value
-
-        elif rule.rule_type == "LAST_N_PARTS":
-            return index >= len(parts) - rule.value
-
-        elif rule.rule_type == "EXACT_COUNT":
-            return self._evaluate_exact_count_rule(rule, parts)
-
         return False
-
-    def _evaluate_exact_count_rule(self, rule, parts):
-        """Select exactly N parts based on created_at timestamp (deterministic)"""
-        if rule.value <= 0:
-            return False
-
-        all_parts = list(parts)
-        if rule.value >= len(all_parts):
-            return True
-
-        selected_parts = all_parts[:rule.value]
-        return self.part in selected_parts
 
     def _log_sampling_decision(self, rule, decision, ruleset_type, ruleset):
         from Tracker.models import SamplingAuditLog
@@ -269,7 +236,6 @@ class SamplingFallbackApplier:
         remaining_parts = Parts.objects.live().filter(
             work_order=self.work_order,
             step=self.step,
-            part_type=self.part_type,
             part_status__in=status_meaning.AT_STEP_NOT_DONE,
             id__gt=self.part.id
         )

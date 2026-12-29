@@ -40,6 +40,21 @@ def _require_process_routing_editable(process):
 from .mixins import CSVImportMixin, DataExportMixin, VersionHistoryMixin
 
 
+def _require_requirement_editable(instance=None, values=None):
+    """The one lock check for writing a training requirement (API create/update/delete
+    and the spreadsheet import): the step or process it names now, and the one it will
+    name, must be editable — a step's own requirements are step content, a process's
+    are its routing's (an approved version changes only through a new one). A PATCH
+    moving a requirement ONTO an approved step was let through (only the old step was
+    checked), and the import checked nothing."""
+    values = values or {}
+    if instance is not None:
+        _require_step_content_editable(instance.step)
+        _require_process_routing_editable(instance.process)
+    _require_step_content_editable(values.get('step'))
+    _require_process_routing_editable(values.get('process'))
+
+
 # ===== TRAINING TYPE VIEWSET =====
 
 @extend_schema_view(
@@ -92,6 +107,11 @@ class TrainingTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMi
             qs = qs.filter(is_current_version=True)
         return qs
 
+    def perform_destroy(self, instance):
+        # Its requirements go with it (services.training.archive_training_type).
+        from Tracker.services.training import archive_training_type
+        archive_training_type(instance)
+
 
 # ===== TRAINING RECORD VIEWSET =====
 
@@ -134,22 +154,11 @@ def _not_superseded(qs):
 
     The same training means the same type LINEAGE: a renewal recorded against a newer
     version of the type replaces one against the old version (hunt #16 — matching the
-    exact version left the old record expiring beside its renewal)."""
-    from Tracker.models import TrainingRecord
-    from Tracker.services.training import training_type_lineage
-    rows = list(TrainingRecord.unscoped.filter(  # tenant-safe: the users of the scoped qs
-        user_id__in=qs.values('user_id'), archived=False)
-        .values_list('id', 'user_id', 'training_type_id', 'completed_date', 'tenant_id'))
-    lineages = {t: training_type_lineage(t) for t in {r[4] for r in rows}}
-    latest = {}
-    for _id, user_id, tt_id, done, tenant_id in rows:
-        key = (user_id, lineages[tenant_id].get(tt_id, tt_id))
-        if done is not None and (latest.get(key) is None or done > latest[key]):
-            latest[key] = done
-    superseded = [
-        _id for _id, user_id, tt_id, done, tenant_id in rows
-        if done is not None and done < latest[(user_id, lineages[tenant_id].get(tt_id, tt_id))]]
-    return qs.exclude(id__in=superseded)
+    exact version left the old record expiring beside its renewal). Only a renewal at the
+    same or higher level counts (services.training.renewed_record_ids — the one rule the
+    reminders and the printed record read; ruling 12/28)."""
+    from Tracker.services.training import renewed_record_ids
+    return qs.exclude(id__in=renewed_record_ids(list(qs)))
 
 @extend_schema_view(
     list=extend_schema(
@@ -334,6 +343,9 @@ class _TrainingRequirementImportBase(BaseCSVImportSerializer):
 
     def create_instance(self, data):
         from Tracker.services.training import create_training_requirement
+        # An approved process's or step's requirements are refused, as in the app
+        # (ruling 12/28: edit it through a new version or change request).
+        _require_requirement_editable(values=data)
         # Same stamping as BaseCSVImportSerializer.create_instance.
         if self.tenant:
             data['tenant'] = self.tenant
@@ -343,6 +355,7 @@ class _TrainingRequirementImportBase(BaseCSVImportSerializer):
 
     def _save_in_place(self, instance, changes):
         from Tracker.services.training import update_training_requirement
+        _require_requirement_editable(instance, changes)
         if self.user and hasattr(instance, 'modified_by'):
             instance.modified_by = self.user
         return update_training_requirement(instance, **changes)
@@ -407,19 +420,15 @@ class TrainingRequirementViewSet(TenantScopedMixin, ListMetadataMixin, CSVImport
     # A process's whole-routing requirements are the routing's: only a draft's change
     # (ruling 2026-12-04); the rest change through a new version.
     def perform_create(self, serializer):
-        _require_step_content_editable(serializer.validated_data.get('step'))
-        _require_process_routing_editable(serializer.validated_data.get('process'))
+        _require_requirement_editable(values=serializer.validated_data)
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
-        _require_step_content_editable(serializer.instance.step)
-        _require_process_routing_editable(serializer.instance.process)
-        _require_process_routing_editable(serializer.validated_data.get('process'))
+        _require_requirement_editable(serializer.instance, serializer.validated_data)
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
-        _require_step_content_editable(instance.step)
-        _require_process_routing_editable(instance.process)
+        _require_requirement_editable(instance)
         super().perform_destroy(instance)
 
     @extend_schema(

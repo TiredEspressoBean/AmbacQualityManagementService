@@ -29,7 +29,17 @@ Usage:
 from dataclasses import dataclass, field
 from django.db import models, transaction
 from django.utils import timezone
+from Tracker.models import TrainingRequirement
 from Tracker.services.core.clock import tenant_today
+from Tracker.services.core.tenant_membership import active_member_q
+
+
+def _working_day(user):
+    """Today on the clock of the organisation being worked in (the tenant context),
+    the person's home one only when there is none — a member homed elsewhere was judged
+    on their home plant's day."""
+    from Tracker.utils.tenant_context import get_current_tenant_id
+    return tenant_today(get_current_tenant_id() or user.tenant_id)
 
 
 # ---- Versioning ------------------------------------------------------------
@@ -110,6 +120,17 @@ def save_training_requirement(requirement):
     return requirement
 
 
+@transaction.atomic
+def archive_training_type(training_type) -> None:
+    """Delete (archive) a training type and the requirements that name it: a deleted
+    type kept gating Start Work and the scheduler through its requirements, while the
+    Due view and pickers had dropped it. Records stay — they're history."""
+    for requirement in TrainingRequirement.objects.filter(  # tenant-safe: .objects auto-scopes
+            training_type=training_type, archived=False):
+        requirement.delete()
+    training_type.delete()
+
+
 def create_training_requirement(**fields):
     """Create a validated TrainingRequirement."""
     from Tracker.models import TrainingRequirement
@@ -155,11 +176,11 @@ def default_training_expiry(training_type, completed_date):
 
 
 def apply_training_record_defaults(record) -> None:
-    """Fill `expires_date` from the training type when it is not set."""
+    """Fill `expires_date` from the training type when it is not set, and remember it
+    was calculated (`expiry_derived`) so a later correction recalculates it."""
     if not record.expires_date:
-        expiry = default_training_expiry(record.training_type, record.completed_date)
-        if expiry is not None:
-            record.expires_date = expiry
+        record.expires_date = default_training_expiry(record.training_type, record.completed_date)
+        record.expiry_derived = record.expires_date is not None
 
 
 # Everything on a record says what the certification is — who, what training, when, who
@@ -188,7 +209,13 @@ def save_training_record(record, certified_by=None, *, certifying=True):
 def create_training_record(certified_by=None, **fields):
     """Create a TrainingRecord, its expiry defaulted from the training type."""
     from Tracker.models import TrainingRecord
-    return save_training_record(TrainingRecord(**fields), certified_by=certified_by)
+    record = TrainingRecord(**fields)
+    # An expiry sent equal to the calculated one (the form pre-fills it) is the
+    # calculated one — the same reading the migration gave existing records.
+    if record.expires_date and record.expires_date == default_training_expiry(
+            record.training_type, record.completed_date):
+        record.expiry_derived = True
+    return save_training_record(record, certified_by=certified_by)
 
 
 def update_training_record(record, certified_by=None, **changes):
@@ -196,6 +223,17 @@ def update_training_record(record, certified_by=None, **changes):
     certification is — anything but a note — by the trainee marks it self-certified."""
     certifying = any(name not in NON_CERTIFYING_FIELDS and getattr(record, name) != value
                      for name, value in changes.items())
+    # The expiry (ruling 12/28): one typed in stays as typed; a calculated one is
+    # recalculated when the completion date or training type is corrected; clearing the
+    # field recalculates it. The form sends the record back whole, so an expiry equal to
+    # the stored one isn't a typed-in change.
+    if 'expires_date' in changes and changes['expires_date'] != record.expires_date:
+        if changes['expires_date']:
+            record.expiry_derived = False
+    elif record.expiry_derived and any(
+            name in changes and getattr(record, attr) != changes[name]
+            for name, attr in (('completed_date', 'completed_date'), ('training_type', 'training_type'))):
+        changes = {**changes, 'expires_date': None}
     for name, value in changes.items():
         setattr(record, name, value)
     return save_training_record(record, certified_by=certified_by, certifying=certifying)
@@ -308,11 +346,11 @@ def get_required_training(step, process=None, equipment_type=None):
     # A deleted requirement is archived (soft delete), and a related manager doesn't
     # leave those out: Start Work and the scheduler's qualified list kept enforcing
     # requirements the editor showed as removed (hunt 2026-11-05).
-    _absorb(step.training_requirements.filter(archived=False).select_related('training_type'))
+    _absorb(step.training_requirements.filter(TrainingRequirement.in_force()).select_related('training_type'))
     if process:
-        _absorb(process.training_requirements.filter(archived=False).select_related('training_type'))
+        _absorb(process.training_requirements.filter(TrainingRequirement.in_force()).select_related('training_type'))
     if equipment_type:
-        _absorb(equipment_type.training_requirements.filter(archived=False).select_related('training_type'))
+        _absorb(equipment_type.training_requirements.filter(TrainingRequirement.in_force()).select_related('training_type'))
 
     return required
 
@@ -336,7 +374,7 @@ def get_user_current_levels(user, lineage=None):
     """
     from Tracker.models import TrainingRecord
 
-    today = tenant_today(user.tenant_id)
+    today = _working_day(user)
 
     # tenant-safe: scoped to a specific user; users belong to one tenant
     current_records = TrainingRecord.objects.filter(archived=False,
@@ -405,7 +443,7 @@ def check_training_authorization(
             expired_record = TrainingRecord.objects.filter(archived=False,
                 user=user,
                 training_type_id__in=_lineage_ids(lineage, training_type.id),  # tenant-safe: ids from the tenant-filtered lineage
-                expires_date__lt=tenant_today(user.tenant_id)
+                expires_date__lt=_working_day(user)
             ).order_by('-expires_date').first()
 
             if expired_record:
@@ -460,7 +498,7 @@ def get_qualified_users_for_step(step, process=None, equipment_type=None, tenant
         # No requirements = all users qualified
         qs = User.objects.all()
         if tenant:
-            qs = qs.filter(tenant=tenant)
+            qs = qs.filter(active_member_q(tenant))  # its members, wherever homed
         return qs
 
     today = tenant_today(tenant or next(iter(required)).tenant_id)
@@ -487,7 +525,7 @@ def get_qualified_users_for_step(step, process=None, equipment_type=None, tenant
 
     qs = User.objects.filter(id__in=(qualified_user_ids or set()))
     if tenant:
-        qs = qs.filter(tenant=tenant)
+        qs = qs.filter(active_member_q(tenant))  # its members, wherever homed, not suspended
 
     return qs
 
@@ -507,7 +545,7 @@ def get_role_requirements(job_role):
     if job_role is None:
         return {}
     required: dict = {}
-    for req in job_role.training_requirements.filter(archived=False).select_related('training_type'):
+    for req in job_role.training_requirements.filter(TrainingRequirement.in_force()).select_related('training_type'):
         tt = req.training_type
         if required_level(req) > required.get(tt, 0):
             required[tt] = required_level(req)
@@ -568,8 +606,7 @@ def build_training_matrix(tenant=None):
                     .filter(Q(user_roles__group__preset_key__in=('operator', 'shift_lead', 'qa_inspector'),
                               user_roles__group__tenant=tenant)
                             | Q(training_records__archived=False, training_records__tenant=tenant)
-                            | Q(job_role__training_requirements__isnull=False,
-                                job_role__training_requirements__archived=False))
+                            | Q(TrainingRequirement.in_force("job_role__training_requirements__")))
                     .distinct())
     else:
         users_qs = User.objects.none()  # no tenant context → don't leak cross-tenant users
@@ -706,7 +743,8 @@ def _person_requirements(tenant, column) -> tuple[dict, dict, dict]:
     staff_reqs: dict = {}
     since: dict = {}
     qs = (TrainingRequirement.objects  # tenant-safe: explicit tenant filter below
-          .filter(tenant=tenant, archived=False)
+          .filter(tenant=tenant)
+          .filter(TrainingRequirement.in_force())
           .filter(models.Q(job_role__isnull=False) | models.Q(all_staff=True))
           .select_related('training_type'))
     for req in qs:
@@ -870,26 +908,48 @@ _EXPIRY_REMINDER_DAYS = (30, 60)   # reminder marks (days out), tightest first
 _EXPIRED_LOOKBACK_DAYS = 7          # emit `training.expired` once for freshly-lapsed certs
 
 
-def _training_superseded(record) -> bool:
-    """True if another record supersedes this one for the same (user, training_type)
-    — a renewal with a later (or never) expiry. Prevents nagging about a cert that
-    has already been renewed; the superseding record is evaluated on its own."""
+def renewed_record_ids(records) -> set:
+    """The ids of `records` (with an expiry) a renewal has superseded: another live record
+    of the same person and training (the type's lineage — any version) at the SAME OR
+    HIGHER level, expiring later or never. A lower-level renewal neither satisfies nor
+    hides it (ruling 12/28, as training_due reads it). The one rule the reminders, the
+    Expiring list and the printed training record read."""
+    from collections import defaultdict
     from Tracker.models import TrainingRecord
-    lineage = training_type_lineage(record.tenant_id)
-    return TrainingRecord.objects.filter(archived=False,
-        user_id=record.user_id,
-        training_type_id__in=_lineage_ids(lineage, record.training_type_id),  # tenant-safe: ids from the tenant-filtered lineage
-    ).exclude(pk=record.pk).filter(
-        models.Q(expires_date__isnull=True) | models.Q(expires_date__gt=record.expires_date)
-    ).exists()
+    records = [r for r in records if r.expires_date is not None]
+    if not records:
+        return set()
+    lineages = {str(t): training_type_lineage(t) for t in {r.tenant_id for r in records}}
+
+    def root(tenant_id, tt_id):
+        return lineages[str(tenant_id)].get(tt_id, tt_id)
+
+    held = defaultdict(list)   # (user, lineage root) -> [(id, level, expires)]
+    for rid, user_id, tt_id, level, expires, tenant_id in (
+            TrainingRecord.unscoped.filter(  # tenant-safe: records of these records' people
+                archived=False, user_id__in={r.user_id for r in records},
+                tenant_id__in=set(lineages))
+            .values_list('id', 'user_id', 'training_type_id', 'level', 'expires_date', 'tenant_id')):
+        held[(user_id, root(tenant_id, tt_id))].append((rid, level, expires))
+    out = set()
+    for r in records:
+        for rid, level, expires in held[(r.user_id, root(r.tenant_id, r.training_type_id))]:
+            if rid != r.pk and (level or 0) >= (r.level or 0) and (expires is None or expires > r.expires_date):
+                out.add(r.pk)
+                break
+    return out
+
+
+def _training_superseded(record) -> bool:
+    """`record` has been renewed (renewed_record_ids)."""
+    return record.pk in renewed_record_ids([record])
 
 
 def training_renewed(record) -> bool:
-    """A record with an expiry that a renewal has superseded (_training_superseded) —
-    whatever its own status: expired, expiring soon, or renewed early. The one rule the
-    reminders and the printed training record read (reports hunt round 4, 7): neither
-    nags about it nor counts it as a qualification of its own."""
-    return record.expires_date is not None and _training_superseded(record)
+    """A record with an expiry that a renewal has superseded (renewed_record_ids) —
+    whatever its own status: expired, expiring soon, or renewed early. Neither nags about
+    it nor counts it as a qualification of its own."""
+    return _training_superseded(record)
 
 
 def notify_expiring_training(record) -> bool:
@@ -897,7 +957,9 @@ def notify_expiring_training(record) -> bool:
     (freshly lapsed) for a TrainingRecord. Idempotent per (record, window) so daily
     runs don't spam; skips records already superseded by a renewal. Returns True if
     an event was emitted."""
-    if record.expires_date is None:
+    # A deleted record reminds nobody (the notification audience then leaves out a
+    # suspended person).
+    if record.expires_date is None or record.archived:
         return False
     if training_renewed(record):
         return False

@@ -41,5 +41,6 @@ def active_fallback_state(step, work_order):
     if step is None or work_order is None:
         return None
     return (SamplingTriggerState.objects  # tenant-safe: .objects auto-scopes; keyed by step + WO
-            .filter(archived=False, step=step, work_order=work_order, active=True)
+            # Not a trigger whose fallback rules were replaced (archived) since.
+            .filter(archived=False, step=step, work_order=work_order, active=True, ruleset__archived=False)
             .order_by('-triggered_at', '-pk').first())
