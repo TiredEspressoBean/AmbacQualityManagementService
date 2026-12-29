@@ -222,8 +222,9 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
         if not fields.get("unit_of_measure"):
             fields = {**fields, "unit_of_measure":
                       getattr(fields.get("material"), "unit_of_measure", "") or "EA"}
-        if location is not None and not location.is_active:
-            raise ValueError(f"{location.name} is no longer in use")
+        from Tracker.services.mes.locations import location_refusal
+        if refusal := location_refusal(location):
+            raise ValueError(refusal.rstrip("."))
         try:
             with transaction.atomic():
                 if needs_inspection:
@@ -298,8 +299,10 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
         return IN_USE
     if "expiration_date" in changes or "manufacture_date" in changes:
         raise ValueError("Its shelf life is already running; change the dates on the lot's page")
-    if "location" in changes and location is not None and not location.is_active:
-        raise ValueError(f"{location.name} is no longer in use — a lot can't move into it")
+    from Tracker.services.mes.locations import location_refusal, record_move
+    if "location" in changes and (refusal := location_refusal(location)):
+        raise ValueError(f"{refusal} A lot can't move into it.")
+    old_loc = existing.location
     for k, v in changes.items():
         setattr(existing, k, v)
     if "quantity" in changes:
@@ -307,6 +310,11 @@ def _apply(tenant, fields: dict, user=None, *, signature: str = "") -> str:
     try:
         with transaction.atomic():
             existing.save()
+            # A sheet moving an untouched lot is a move like any other: recorded by the
+            # locations' ids, so the location's history (and its delete rule) sees it.
+            if "location" in changes:
+                record_move(existing, old_loc=old_loc, new_loc=existing.location, user=user,
+                            reason="Stock sheet re-upload")
     except IntegrityError:
         raise ValueError(f"Lot {existing.lot_number} couldn't take this row's values "
                          "(it conflicts with another record); edit it on its page")

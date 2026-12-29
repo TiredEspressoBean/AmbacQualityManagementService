@@ -1144,14 +1144,19 @@ def rollback_part_step(
                 'previous_step': previous_step,
             }
 
-    # Perform the rollback
-    current_execution.status = 'ROLLED_BACK'
-    current_execution.exited_at = timezone.now()
-    current_execution.save(update_fields=['status', 'exited_at'])
+    # Perform the rollback: the open visit ends the one way visits end (close_open_visits
+    # — audited, and its pending overrides expire with it).
+    close_open_visits(part, 'ROLLED_BACK', step=part.step)
+    current_execution.refresh_from_db(fields=['status', 'exited_at'])
+    if current_execution.exited_at is None:
+        # An open visit in a status close_open_visits doesn't end (none expected): ended
+        # here all the same, as the rollback always has.
+        current_execution.status, current_execution.exited_at = 'ROLLED_BACK', timezone.now()
+        current_execution.save(update_fields=['status', 'exited_at', 'updated_at'])
     # The finished visit it undoes: still worked, no longer a step done — out of every
     # count of completions (StepExecutionQuerySet.completed); saved, so the part's
     # history shows it undone and by whom.
-    previous_execution.undone_at = current_execution.exited_at
+    previous_execution.undone_at = current_execution.exited_at or timezone.now()
     previous_execution.undone_by = operator if getattr(operator, 'pk', None) else None
     previous_execution.save(update_fields=['undone_at', 'undone_by', 'updated_at'])
 

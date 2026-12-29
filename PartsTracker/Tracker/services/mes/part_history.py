@@ -23,6 +23,11 @@ from Tracker.services.core.audit_display import actor_name, display_changes, res
 # Rows hanging off a part's step executions (one hop further than "points at the part").
 _VIA_STEP_EXECUTION = True
 
+# Foreign keys that point at a unit from another record's history: a work order closed
+# by the unit whose ending finished it is the work order's history, not the serial's
+# (its whole audit log landed in one unit's history).
+_ANOTHER_RECORDS_HISTORY = {('WorkOrder', 'auto_closed_by')}
+
 
 @dataclass(frozen=True)
 class HistoryChange:
@@ -81,6 +86,8 @@ def _related_objects(part) -> list[tuple[type, list[str]]]:
                         and (getattr(f, 'many_to_one', False) or getattr(f, 'one_to_one', False))):
                     continue
                 if model is target and f.name in ('previous_version',) + tuple(skip):
+                    continue
+                if (model.__name__, f.name) in _ANOTHER_RECORDS_HISTORY:
                     continue
                 pks = rows(model, f.name, ids)
                 if pks:

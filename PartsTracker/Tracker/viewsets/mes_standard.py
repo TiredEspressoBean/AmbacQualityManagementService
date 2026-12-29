@@ -588,10 +588,9 @@ class _StorageLocationImport(BaseCSVImportSerializer):
         self._refuse_clash(data.get('name'), data.get('code'))
         return super().create_instance(data)
 
-    def _save_in_place(self, instance, changes):
-        self._refuse_clash(changes.get('name', instance.name), changes.get('code', instance.code),
-                           exclude_pk=instance.pk)
-        return super()._save_in_place(instance, changes)
+    # An update is checked by the API serializer's own rule (_check_against_api): a clash
+    # only when the row sets or changes a name or code, so a pair that clashed before the
+    # rule can still be edited or made inactive by a sheet.
 
 
 class StorageLocationViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExportMixin,

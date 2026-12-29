@@ -567,16 +567,26 @@ class MaterialLotSerializer(SecureModelMixin):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        # A location edited here is a move like any other: held to the location's
-        # controls, and recorded (old → new, who) in update() — services/mes/locations.py.
+        # A location edited here is a move like any other: the one move rule (a lot that
+        # isn't on the shelf can't move; the location live, active and taking it), and
+        # recorded (old → new, who) in update() — services/mes/locations.py. A new lot
+        # (POST, the paste-grid's bulk create) is held to the location rule too: nothing
+        # goes to a deleted or inactive location, or unheld stock into a held-only cage.
         new_loc = attrs.get('location')
+        from Tracker.services.mes.locations import check_accepts, location_refusal, move_refusal
         if self.instance is not None and new_loc is not None and new_loc.pk != self.instance.location_id:
-            from Tracker.services.mes.locations import check_accepts, location_refusal
+            refusal = move_refusal(new_loc, lot=self.instance)
+            if refusal:
+                raise serializers.ValidationError({'location': refusal})
+        elif self.instance is None and new_loc is not None:
+            from Tracker.models import MaterialLot
+            arriving = MaterialLot(status=attrs.get('status') or 'RECEIVED', lot_number=attrs.get('lot_number') or '',
+                                   hold_reason=attrs.get('hold_reason') or '', hold_reasons=attrs.get('hold_reasons') or [])
             try:
                 refusal = location_refusal(new_loc)
                 if refusal:
                     raise ValueError(refusal)
-                check_accepts(new_loc, lot=self.instance)
+                check_accepts(new_loc, lot=arriving)
             except ValueError as e:
                 raise serializers.ValidationError({'location': str(e)})
         # Counted in the buying unit ("3 boxes"): the stock quantity is derived from it,
