@@ -66,7 +66,13 @@ def calculate_next_send(task: NotificationTask):
         # reminded 34 days out next heard nothing until 6 days out — no weekly reminder.
         tier = task._find_matching_tier()
         if tier is not None and task.deadline is not None:
-            boundary = task.deadline - timedelta(days=tier[0])
+            # The boundary in plant days (as the tiers read them), at that day's plant
+            # midnight: 24-hour steps on the UTC deadline landed at 23:00 the evening
+            # before across a spring-forward, still in the old tier, and the last 28
+            # days of a CAPA due four weeks after the change sent nothing.
+            from Tracker.services.core.clock import plant_date, plant_midnight
+            boundary = plant_midnight(
+                plant_date(task.deadline, task.tenant_id) - timedelta(days=tier[0]), task.tenant_id)
             if base_time < boundary < nxt:
                 nxt = boundary
         return nxt

@@ -39,9 +39,14 @@ def step_refs(step_ids: Iterable) -> Dict:
             .order_by('-process__is_current_version', 'process__name')
             .values_list('step_id', 'process__name', 'process__status'))
     for step_id, process_name, status in rows:
-        chosen.setdefault(step_id, process_name)
+        # Named by a process in force when it has one: a current draft's name resolves
+        # to the draft's copy of the step (resolve_step_ref reads the in-force version).
         if status != 'DRAFT':
+            if step_id not in in_force:
+                chosen[step_id] = process_name
             in_force.add(step_id)
+        else:
+            chosen.setdefault(step_id, process_name)
     # A step only a draft has (a change request's copy, or one new to the draft) is
     # written by its ID: "Process > Step" means the version in force, so the name would
     # import back as the in-force step (ruling 12/29).
@@ -92,6 +97,11 @@ def resolve_step_ref(value, what: str = 'step'):
         # name: the name means the version in force (its steps, not the draft's copies),
         # and a draft alone only when it's all there is.
         in_force = processes.exclude(status='DRAFT')
+        if not in_force.exists():
+            # A superseding revision draft is the only CURRENT row; the version still in
+            # force is its approved predecessor.
+            in_force = Processes.objects.filter(  # tenant-safe: .objects auto-scopes
+                pk__in=processes.values('previous_version_id'), status='APPROVED', archived=False)
         if in_force.exists():
             processes = in_force
         in_process = steps.filter(

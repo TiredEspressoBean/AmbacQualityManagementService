@@ -870,13 +870,19 @@ class SamplingRuleSetViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadat
     # the fallback and its triggers, and re-judge the parts at the step.
     def perform_update(self, serializer):
         _require_ruleset_editable(serializer.instance)
-        going_live = serializer.validated_data.get('active') is True and not serializer.instance.active
-        if going_live:
+        # Moving it onto another step is checked against that step too.
+        _require_ruleset_editable(step=serializer.validated_data.get('step'))
+        active = serializer.validated_data.get('active')
+        going_live = active is True and not serializer.instance.active
+        going_off = active is False and serializer.instance.active
+        if going_live or going_off:
             serializer.validated_data.pop('active')
         super().perform_update(serializer)
+        from Tracker.services.mes import sampling_ruleset as svc
         if going_live:
-            from Tracker.services.mes.sampling_ruleset import activate_sampling_ruleset
-            activate_sampling_ruleset(serializer.instance, user=self.request.user)
+            svc.activate_sampling_ruleset(serializer.instance, user=self.request.user)
+        elif going_off:
+            svc.deactivate_sampling_ruleset(serializer.instance, user=self.request.user)
 
     def perform_destroy(self, instance):
         _require_ruleset_editable(instance)

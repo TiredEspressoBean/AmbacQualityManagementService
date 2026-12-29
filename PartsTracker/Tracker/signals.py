@@ -409,9 +409,11 @@ def check_capa_ready_for_verification(sender, instance, **kwargs):
             'capa.ready_for_verification', tenant=t, payload=p,
             # Per round: a CAPA whose verification failed is worked and ready again,
             # and keyed by the CAPA alone that second round never notified (sibling
-            # sweep 12/15, 11). The verifications so far count the rounds.
+            # sweep 12/15, 11). A round is a DECIDED verification: counting every
+            # verification row counted a plan made early (same key for round 2, or a
+            # round 1 re-sent when a later plan was added).
             idempotency_key=(f"capa.ready_for_verification:capa:{capa.id}:"
-                             f"{capa.verifications.count()}"),
+                             f"{capa.verifications.filter(effectiveness_decided_at__isnull=False).count()}"),
         )
     )
 

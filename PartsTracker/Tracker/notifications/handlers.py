@@ -193,9 +193,11 @@ def validate_capa_send(task) -> bool:
     status = getattr(capa, 'status', None) or getattr(capa, 'current_state', None)
     # Closed, cancelled or deleted — or reassigned: the reminder is its assignee's, and
     # the new assignee gets their own (check_capa_reminders).
-    reassigned = (task.notification_type == 'CAPA_REMINDER'
-                  and getattr(capa, 'assigned_to_id', None) != task.recipient_id)
-    if status in ('CLOSED', 'CANCELLED') or getattr(capa, 'archived', False) or reassigned:
+    reminder = task.notification_type == 'CAPA_REMINDER'
+    reassigned = reminder and getattr(capa, 'assigned_to_id', None) != task.recipient_id
+    # No due date, no reminder: a cleared due date kept the old deadline's "overdue".
+    undated = reminder and getattr(capa, 'due_date', None) is None
+    if status in ('CLOSED', 'CANCELLED') or getattr(capa, 'archived', False) or reassigned or undated:
         task.status = 'CANCELLED'
         task.save()
         return False

@@ -750,7 +750,8 @@ def get_calibration_lapses(tenant, horizon: HorizonData) -> dict[UUID, datetime]
 
 
 def get_step_labor_models(tenant) -> dict[UUID, str]:
-    """Effective labor model per current step: the step's own `labor_model`, else the
+    """Effective labor model per live step (older versions too: a route pinned to one
+    read None, as if crew-gated): the step's own `labor_model`, else the
     tenant's `OptimizationConfig.default_labor_model` ('pool' when unconfigured). One of
     'off' | 'pool' | 'named' — how the solver constrains that step's operators."""
     from Tracker.models import OptimizationConfig, Steps
@@ -759,18 +760,22 @@ def get_step_labor_models(tenant) -> dict[UUID, str]:
     default = cfg.default_labor_model if cfg else 'pool'
     return {
         s.id: (s.labor_model or default)
-        for s in Steps.objects.filter(tenant=tenant, is_current_version=True)
+        for s in Steps.objects.filter(tenant=tenant, archived=False)  # tenant-safe: explicit tenant filter
     }
 
 
 def processes_by_step(tenant) -> dict:
-    """`step_id -> [process]`: the current, non-draft processes using each step — whose
-    process-level training the solver's crew pools judge the step with."""
+    """`step_id -> [process]`: the processes in force using each step — current and not a
+    draft, or an approved temporary change (not current, but work orders migrated onto
+    it run it) — whose process-level training the solver's crew pools judge the step
+    with."""
     from collections import defaultdict
+    from django.db.models import Q
     from Tracker.models import ProcessStep
     out: dict = defaultdict(list)
     for ps in (ProcessStep.objects.filter(  # tenant-safe: explicit tenant filter
-            process__tenant=tenant, process__is_current_version=True, process__archived=False)
+            Q(process__is_current_version=True) | Q(process__is_temporary=True, process__status='APPROVED'),
+            process__tenant=tenant, process__archived=False)
             .exclude(process__status='DRAFT').select_related('process')):
         out[ps.step_id].append(ps.process)
     return out

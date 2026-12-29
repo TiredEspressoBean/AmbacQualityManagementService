@@ -124,11 +124,18 @@ def save_training_requirement(requirement):
 def archive_training_type(training_type) -> None:
     """Delete (archive) a training type and the requirements that name it: a deleted
     type kept gating Start Work and the scheduler through its requirements, while the
-    Due view and pickers had dropped it. Records stay — they're history."""
+    Due view and pickers had dropped it. Records stay — they're history. Every version
+    of the type goes (its lineage): records stay on the version they were earned
+    against, so archiving only the current one left older versions' records reminding."""
+    from Tracker.models import TrainingType
+    lineage = training_type_lineage(training_type.tenant_id)
+    root = lineage.get(training_type.id, training_type.id)
+    versions = [tid for tid, r in lineage.items() if r == root] or [training_type.id]
     for requirement in TrainingRequirement.objects.filter(  # tenant-safe: .objects auto-scopes
-            training_type=training_type, archived=False):
+            training_type_id__in=versions, archived=False):
         requirement.delete()
-    training_type.delete()
+    for version in TrainingType.objects.filter(pk__in=versions, archived=False):  # tenant-safe: .objects auto-scopes
+        version.delete()
 
 
 def create_training_requirement(**fields):

@@ -200,7 +200,7 @@ def _planned_cohort_size(part: "Parts") -> int:
     from Tracker.models import WorkOrder
     split = getattr(wo, 'parent_workorder_id', None) or (
         getattr(wo, 'pk', None) and WorkOrder.unscoped.filter(  # tenant-safe: children of one in-tenant order
-            parent_workorder_id=wo.pk).exists())
+            parent_workorder_id=wo.pk, archived=False).exists())
     if split:
         from django.db.models import Sum
         return int(WorkOrder.unscoped.filter(  # tenant-safe: one in-tenant split family
@@ -251,7 +251,7 @@ def _planned_order_ids(part) -> set:
     ids, frontier = {root.pk}, [root.pk]
     while frontier:
         frontier = [pk for pk in WorkOrder.unscoped.filter(  # tenant-safe: children of one in-tenant order
-            parent_workorder_id__in=frontier, tenant_id=part.tenant_id).values_list('pk', flat=True)
+            parent_workorder_id__in=frontier, tenant_id=part.tenant_id, archived=False).values_list('pk', flat=True)
             if pk not in ids]
         ids.update(frontier)
     return ids

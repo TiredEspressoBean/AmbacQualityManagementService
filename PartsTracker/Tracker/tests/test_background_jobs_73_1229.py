@@ -55,8 +55,11 @@ class SweepSendTests(SimpleTestCase):
     @override_settings(EMAIL_ENABLED=True)
     def test_a_failed_send_is_logged_and_the_sweep_goes_on(self):
         from Tracker.tasks import _sweep_send
-        with mock.patch("django.core.mail.send_mail", side_effect=OSError("smtp down")):
-            self.assertFalse(_sweep_send("s", "m", "x@y.test"))
+        user = SimpleNamespace(email="x@y.test")
+        with mock.patch("django.core.mail.send_mail", side_effect=OSError("smtp down")), \
+                mock.patch("Tracker.services.core.notifications.audience.working_members",
+                           return_value=[user]):
+            self.assertFalse(_sweep_send("s", "m", user, None))
 
     def test_a_bad_row_is_skipped(self):
         from Tracker.tasks import _row_safe

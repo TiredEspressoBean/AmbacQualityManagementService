@@ -158,8 +158,10 @@ export default function EditTrainingRecordFormPage() {
             : false));
 
     function onSubmit(values: FormValues) {
-        if (completionOnly) values = { ...values, level: 3 as FormValues["level"] };
-        if (values.level == null) {
+        // A completion-only training has no level to choose: none is sent (the record
+        // keeps what it has, a new one the default) — forcing 3 made editing an older
+        // record "change" its level and demand an edit reason.
+        if (!completionOnly && values.level == null) {
             form.setError("level", { message: "Choose the competency level." });
             return;
         }
@@ -167,7 +169,7 @@ export default function EditTrainingRecordFormPage() {
             user: values.user,
             training_type: values.training_type,
             completed_date: values.completed_date,
-            level: values.level,
+            ...(completionOnly ? {} : { level: values.level }),
             // On edit a cleared field is sent as cleared (null / ""), not left out: left
             // out, a PATCH kept the old value — clearing the expiry never reached the
             // server, so it couldn't recalculate.

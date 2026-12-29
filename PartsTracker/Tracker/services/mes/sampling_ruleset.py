@@ -126,23 +126,37 @@ def supersede_sampling_ruleset(
     return successor
 
 
+def end_sampling_plan(rulesets) -> None:
+    """The one rule for sampling plans that stop being in force — replaced by an
+    activation, switched off, deleted, or replaced by a save: each is deactivated with
+    its fallback, and the tightened (fallback) state they had on work orders ends. A
+    plan taken out of force left its fallback tightening work orders (ruling 12/29)."""
+    from Tracker.models import SamplingTriggerState
+    ended = []
+    for rs in rulesets:
+        ended.append(rs)
+        if rs.fallback_ruleset_id:
+            ended.append(rs.fallback_ruleset)
+    SamplingTriggerState.objects.filter(  # tenant-safe: .objects auto-scopes; triggers of these plans
+        ruleset__in=ended, active=True).update(active=False)
+    SamplingRuleSet.objects.filter(pk__in=[rs.pk for rs in ended], active=True).update(active=False)  # tenant-safe: these plans
+
+
 @transaction.atomic
 def activate_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
-    """Deactivate peer rulesets for the same step, activate *ruleset*, then re-evaluate
-    sampling for all in-flight parts at that step. Rulesets are keyed by step alone: a
-    part-type filter left a duplicated process's units (another part type) out of the
-    re-judging and kept a second ruleset live.
+    """Put *ruleset* in force on its step for its supplier: the plan it replaces there
+    ends (end_sampling_plan), then the parts at the step are re-judged. Keyed by step
+    (not part type: a duplicated process's units were left out) and by supplier —
+    activating one supplier's plan took every other supplier's, and the all-suppliers
+    plan, out of force.
 
-    Wrapped in a transaction so the three-step sequence (peer-deactivate,
-    activate, re-evaluate parts) commits atomically — partial application
-    would leave the step with no active ruleset or leave parts evaluated
-    against the wrong ruleset.
-    """
-    SamplingRuleSet.objects.filter(
+    Atomic so the sequence (end the peers, activate, re-judge) lands as one."""
+    end_sampling_plan(list(SamplingRuleSet.objects.filter(
         step=ruleset.step,
+        supplier=ruleset.supplier,
         active=True,
         is_fallback=ruleset.is_fallback,
-    ).exclude(pk=ruleset.pk).update(active=False)
+    ).exclude(pk=ruleset.pk)))
 
     ruleset.active = True
     ruleset.modified_by = user
@@ -152,18 +166,22 @@ def activate_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
 
 
 @transaction.atomic
+def deactivate_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
+    """Take *ruleset* out of force (end_sampling_plan) and re-judge the parts at its
+    step against what remains."""
+    end_sampling_plan([ruleset])
+    ruleset.refresh_from_db()
+    _reevaluate_active_parts_for_ruleset(ruleset, user)
+
+
+@transaction.atomic
 def archive_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
-    """Delete (archive) a ruleset and what depends on it: its fallback ruleset, and the
-    fallback triggers in force on work orders for either — a deleted primary left its
-    fallback and the fallback's live triggers sampling. The parts at its step are
-    re-judged against what remains in force."""
-    from Tracker.models import SamplingTriggerState
-    rulesets = [ruleset] + ([ruleset.fallback_ruleset] if ruleset.fallback_ruleset_id else [])
-    SamplingTriggerState.objects.filter(  # tenant-safe: .objects auto-scopes; triggers of these rulesets
-        ruleset__in=rulesets, active=True).update(active=False)
-    for rs in rulesets:
-        rs.active = False
-        rs.save(update_fields=['active', 'updated_at'])
+    """Delete (archive) a ruleset and its fallback, out of force first
+    (end_sampling_plan): a deleted primary left its fallback and the fallback's live
+    triggers sampling. The parts at its step are re-judged against what remains."""
+    end_sampling_plan([ruleset])
+    for rs in [ruleset] + ([ruleset.fallback_ruleset] if ruleset.fallback_ruleset_id else []):
+        rs.refresh_from_db()
         rs.delete()
     _reevaluate_active_parts_for_ruleset(ruleset, user)
 

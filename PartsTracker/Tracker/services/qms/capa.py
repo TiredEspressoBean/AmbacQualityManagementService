@@ -446,17 +446,22 @@ def capa_severity_set(capa: CAPA, previous_severity=None, *, created: bool) -> A
     if created and (capa.approval_required or capa.approval_status not in ('', None, 'NOT_REQUIRED')):
         # A new CAPA starts with no approval, whatever was sent (an import, a direct
         # create): approval moves only through the approval service.
-        type(capa).objects.filter(pk=capa.pk).update(approval_required=False, approval_status='NOT_REQUIRED')
+        type(capa).unscoped.filter(pk=capa.pk).update(  # tenant-safe: this CAPA's own row (a create may run with no context)
+            approval_required=False, approval_status='NOT_REQUIRED')
         capa.approval_required, capa.approval_status = False, 'NOT_REQUIRED'
     if capa.severity not in PLAN_APPROVAL_SEVERITIES:
         return None
     if not created and previous_severity in PLAN_APPROVAL_SEVERITIES:
         return None   # already at a level that needed approval: not a raise into it
-    # On create, whatever approval state came in is ignored: approval moves only through
-    # the approval service, and a CAPA created "APPROVED" skipped its plan approval.
-    if not created and (capa.approval_required
-                        or capa.approval_status not in ('', None, 'NOT_REQUIRED')):
-        return None   # requested already (pending, approved or rejected)
+    # Only an open CAPA asks: a closed or cancelled one has no plan left to approve
+    # (ruling 12/29).
+    if not created and not capa.is_open:
+        return None
+    # Requested already = an approval PENDING, APPROVED or REJECTED. A withdrawn request
+    # (approval_required left True, status back to NOT_REQUIRED) is not one: a later raise
+    # asks again (ruling 12/29). On create, any incoming state was reset above.
+    if not created and capa.approval_status in ('PENDING', 'APPROVED', 'REJECTED'):
+        return None
     return auto_request_capa_approval(capa)
 
 

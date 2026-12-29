@@ -9,7 +9,6 @@ from Tracker.services.core.task_progress import report_progress
 from Tracker.utils.tenant_context import (
     tenant_context,
     get_tenant_for_object,
-    with_tenant_from_model,
 )
 
 logger = logging.getLogger(__name__)
@@ -458,6 +457,15 @@ def send_notification_task(self, notification_id: int):
     from Tracker.notifications import get_notification_handler
     from Tracker.notifications.handlers import SKIPPED
 
+    # Initial lookup runs without tenant context (Celery worker). Use
+    # all_tenants to bypass SecureManager auto-scoping; tenant_context is
+    # entered below for the actual send.
+    try:
+        task = NotificationTaskModel.all_tenants.get(id=notification_id)
+    except NotificationTaskModel.DoesNotExist:
+        logger.error(f"NotificationTask {notification_id} not found")
+        return {'status': 'error', 'message': 'NotificationTask not found'}
+
     # Claim the row before sending: the dispatcher queues every ready row every five
     # minutes, so under a backlog the same row could be queued twice and sent twice. One
     # atomic update moves it out of the ready window; a second copy finds nothing to
@@ -469,16 +477,12 @@ def send_notification_task(self, notification_id: int):
             id=notification_id, status='PENDING', next_send_at__lte=now,
         ).update(next_send_at=now + timedelta(minutes=30))
         if not claimed:
-            return {'status': 'skipped', 'reason': 'not ready or claimed by another send'}
-
-    # Initial lookup runs without tenant context (Celery worker). Use
-    # all_tenants to bypass SecureManager auto-scoping; tenant_context is
-    # entered below for the actual send.
-    try:
-        task = NotificationTaskModel.all_tenants.get(id=notification_id)
-    except NotificationTaskModel.DoesNotExist:
-        logger.error(f"NotificationTask {notification_id} not found")
-        return {'status': 'error', 'message': 'NotificationTask not found'}
+            return {'status': 'skipped', 'reason': f'status={task.status}, not ready or claimed by another send'}
+    # A retry redelivered after its send went through finds the row rescheduled past the
+    # claim (or no longer PENDING): it was sent — don't send it again.
+    if self.request.retries and (task.status != 'PENDING'
+                                 or task.next_send_at > timezone.now() + timedelta(minutes=31)):
+        return {'status': 'skipped', 'reason': 'already sent'}
     # The claim (ours, or held by this retry) moved it on; this send is the due one.
     task.next_send_at = timezone.now()
 
@@ -500,6 +504,14 @@ def send_notification_task(self, notification_id: int):
             task.status = 'CANCELLED'
             task.save(update_fields=['status'])
             return {'status': 'cancelled', 'message': str(e)}
+
+        # Only a working member of the organisation is sent anything (the notification
+        # audience's one rule): a removed assignee or approver kept getting reminders.
+        from Tracker.services.core.notifications.audience import working_members
+        if task.recipient_id and not working_members([task.recipient], task.tenant_id):
+            task.status = 'CANCELLED'
+            task.save(update_fields=['status'])
+            return {'status': 'cancelled', 'reason': 'recipient no longer a member'}
 
         # Additional validation (e.g., CAPA is not closed)
         if not handler.should_send(task):
@@ -923,99 +935,6 @@ def check_capa_reminders():
     }
 
 
-
-@shared_task(bind=True, base=RetryableEmailTask)
-def send_approval_request_notification(self, approval_request_id):
-    """Send email notifications to all pending approvers.
-    Uses RetryableEmailTask for automatic retry with exponential backoff."""
-    from .models import ApprovalRequest
-    from django.core.mail import send_mail
-    from django.conf import settings
-
-    # Initial lookup to get tenant context
-    try:
-        approval = ApprovalRequest.unscoped.get(id=approval_request_id)  # tenant-safe: learns the tenant (a worker has none)
-    except ApprovalRequest.DoesNotExist:
-        logger.error(f"ApprovalRequest {approval_request_id} not found")
-        return {'status': 'error', 'message': 'Approval request not found'}
-
-    # Run with tenant context for RLS enforcement
-    tenant_id = get_tenant_for_object(approval)
-    with tenant_context(tenant_id):
-        pending_approvers = approval.get_pending_approvers()
-
-        for approver in pending_approvers:
-            if approver.email:
-                subject = f"Approval Request: {approval.approval_number}"
-                message = f"""
-You have been assigned to approve: {approval.get_approval_type_display()}
-
-Approval Number: {approval.approval_number}
-Requested By: {approval.requested_by.get_full_name() if approval.requested_by else 'System'}
-Due Date: {plant_datetime(approval.due_date, approval.tenant_id).strftime('%Y-%m-%d %H:%M') if approval.due_date else 'Not set'}
-
-Reason: {approval.reason or 'No reason provided'}
-
-Please log in to the system to review and respond to this approval request.
-                """
-
-                send_mail(
-                    subject,
-                    message,
-                    settings.DEFAULT_FROM_EMAIL,
-                    [approver.email],
-                    fail_silently=False,
-                )
-
-        return {'status': 'success', 'sent_to': len(pending_approvers)}
-
-
-@shared_task(bind=True, base=RetryableEmailTask)
-def send_approval_decision_notification(self, approval_request_id):
-    """Send notification to requester when approval is decided.
-    Uses RetryableEmailTask for automatic retry with exponential backoff."""
-    from .models import ApprovalRequest
-    from django.core.mail import send_mail
-    from django.conf import settings
-
-    # Initial lookup to get tenant context
-    try:
-        approval = ApprovalRequest.unscoped.get(id=approval_request_id)  # tenant-safe: learns the tenant (a worker has none)
-    except ApprovalRequest.DoesNotExist:
-        logger.error(f"ApprovalRequest {approval_request_id} not found")
-        return {'status': 'error', 'message': 'Approval request not found'}
-
-    # Run with tenant context for RLS enforcement
-    tenant_id = get_tenant_for_object(approval)
-    with tenant_context(tenant_id):
-        if approval.requested_by and approval.requested_by.email:
-            subject = f"Approval Decision: {approval.approval_number}"
-            decision = approval.get_status_display()
-
-            message = f"""
-Your approval request has been {decision.lower()}.
-
-Approval Number: {approval.approval_number}
-Type: {approval.get_approval_type_display()}
-Decision: {decision}
-Completed At: {plant_datetime(approval.completed_at, approval.tenant_id).strftime('%Y-%m-%d %H:%M') if approval.completed_at else 'N/A'}
-
-You can view the details in the system.
-            """
-
-            send_mail(
-                subject,
-                message,
-                settings.DEFAULT_FROM_EMAIL,
-                [approval.requested_by.email],
-                fail_silently=False,
-            )
-
-            return {'status': 'success'}
-
-        return {'status': 'skipped', 'message': 'No email address for requester'}
-
-
 def _row_safe(sweep: str, row_id, fn) -> bool:
     """Run one row of a beat sweep; True if it went through. A row that raises is logged
     and skipped, so one bad row can't abort the sweep on every tick (the rest of the
@@ -1027,14 +946,20 @@ def _row_safe(sweep: str, row_id, fn) -> bool:
         return False
 
 
-def _sweep_send(subject, message, to_email) -> bool:
-    """One email of a cross-tenant sweep; True if it went. A failed send is logged and
-    the sweep carries on: retrying the whole sweep re-sent everyone already mailed and
-    mailed nobody after the failure. Email off on this deployment: nothing is sent."""
+def _sweep_send(subject, message, user, tenant) -> bool:
+    """One email of a cross-tenant sweep to `user`; True if it went. Only a working member
+    of `tenant` is mailed (the notification audience's one rule — a removed assignee or
+    approver kept getting them). A failed send is logged and the sweep carries on:
+    retrying the whole sweep re-sent everyone already mailed and mailed nobody after the
+    failure. Email off on this deployment: nothing is sent."""
     from django.conf import settings
     from django.core.mail import send_mail
-    if not getattr(settings, 'EMAIL_ENABLED', False):
+    from Tracker.services.core.notifications.audience import working_members
+    if not getattr(settings, 'EMAIL_ENABLED', False) or not user or not user.email:
         return False
+    if not working_members([user], tenant):
+        return False
+    to_email = user.email
     try:
         send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [to_email], fail_silently=False)
         return True
@@ -1090,7 +1015,7 @@ Days Overdue: {days_overdue}
 Please respond as soon as possible.
                         """
 
-                        if _sweep_send(subject, message, approver.email):
+                        if _sweep_send(subject, message, approver, tenant):
                             total_reminder_count += 1
 
     return {
@@ -1278,13 +1203,13 @@ def send_capa_verification_complete_notification(self, capa_id):
             verifier = verification.verified_by if verification else None
             subject = f"CAPA Verification Complete: {capa.capa_number}"
             message = f"""
-CAPA {capa.capa_number} has been verified as effective and is now {"closed" if capa.status == "CLOSED" else "ready to close"}.
+CAPA {capa.capa_number} has been verified as effective and is now {"ready to close" if capa.is_open else "closed"}.
 
 CAPA Number: {capa.capa_number}
 Verified By: {(verifier.get_full_name() or verifier.username) if verifier else 'Unknown'}
 Result: {verification.get_effectiveness_result_display() if verification else 'N/A'}
 
-{"No further action is needed." if capa.status == "CLOSED" else "You can now close this CAPA."}
+{"You can now close this CAPA." if capa.is_open else "No further action is needed."}
             """
 
             send_mail(
@@ -1344,7 +1269,7 @@ Days Overdue: {days_overdue}
 Please complete this CAPA as soon as possible.
                     """
 
-                    if _sweep_send(subject, message, capa.assigned_to.email):
+                    if _sweep_send(subject, message, capa.assigned_to, tenant):
                         total_capa_reminders += 1
 
             # Check overdue tasks
@@ -1375,7 +1300,7 @@ Days Overdue: {days_overdue}
 Please complete this task as soon as possible.
                     """
 
-                    if _sweep_send(subject, message, task.assigned_to.email):
+                    if _sweep_send(subject, message, task.assigned_to, tenant):
                         total_task_reminders += 1
 
     return {

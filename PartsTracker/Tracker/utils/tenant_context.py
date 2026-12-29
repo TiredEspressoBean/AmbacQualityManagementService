@@ -14,14 +14,7 @@ Usage in Celery tasks:
             doc = Documents.objects.get(id=document_id)
             # ... RLS is enforced
 
-    # Option 2: Decorator (auto-extracts tenant from first model)
-    @shared_task
-    @with_tenant_from_model(Documents)
-    def embed_document(document_id):
-        doc = Documents.objects.get(id=document_id)
-        # ... RLS is enforced
-
-    # Option 3: Task base class
+    # Option 2: Task base class
     class TenantAwareTask(Task):
         def __call__(self, tenant_id, *args, **kwargs):
             with tenant_context(tenant_id):
@@ -199,61 +192,6 @@ def get_tenant_from_model_instance(instance) -> Union[UUID, None]:
         return instance.tenant.id
 
     return None
-
-
-def with_tenant_from_model(model_class, id_param='pk'):
-    """
-    Decorator that sets tenant context based on a model lookup.
-
-    Useful when you need to query a model to get the tenant, then
-    use that tenant for subsequent queries.
-
-    Args:
-        model_class: The Django model class to look up
-        id_param: Name of the task parameter containing the model ID
-
-    Usage:
-        @shared_task
-        @with_tenant_from_model(Documents, id_param='document_id')
-        def embed_document(document_id):
-            # Tenant context is already set from the document's tenant
-            doc = Documents.objects.get(id=document_id)
-            ...
-
-    Note:
-        The initial lookup to get the tenant bypasses RLS (uses
-        all_objects if available, or standard objects). This is
-        necessary to bootstrap the tenant context.
-    """
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            # Get the ID from args or kwargs
-            model_id = kwargs.get(id_param)
-            if model_id is None and args:
-                # First positional arg after self (if bound task)
-                model_id = args[0] if not hasattr(args[0], 'request') else args[1] if len(args) > 1 else None
-
-            if model_id is None:
-                logger.warning(f"with_tenant_from_model: Could not find {id_param} in task args")
-                return func(*args, **kwargs)
-
-            # Look up the model to get tenant (bypass RLS for this lookup)
-            try:
-                # Use all_objects to bypass soft delete filter if available
-                manager = getattr(model_class, 'all_objects', model_class.objects)
-                instance = manager.get(id=model_id)
-                tenant_id = get_tenant_from_model_instance(instance)
-            except model_class.DoesNotExist:
-                logger.error(f"with_tenant_from_model: {model_class.__name__} {model_id} not found")
-                tenant_id = None
-
-            # Execute with tenant context
-            with tenant_context(tenant_id):
-                return func(*args, **kwargs)
-
-        return wrapper
-    return decorator
 
 
 class TenantAwareTask:

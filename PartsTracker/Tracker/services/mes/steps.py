@@ -419,14 +419,13 @@ def apply_step_sampling_rules_update(
         # Receiving Inspection Plan doesn't archive other suppliers' plans on the same
         # step. Flow-editor steps only have null-supplier rulesets, so supplier=None
         # (the default) matches exactly the previous behavior for them.
-        replaced = list(step.sampling_ruleset.filter(active=True, supplier=supplier).values_list('pk', flat=True))
-        step.sampling_ruleset.filter(pk__in=replaced).update(active=False, archived=True)
-        # The fallbacks they had in force on work orders end with them (archiving a
-        # record handles what points at it): a trigger left live kept the replaced
-        # fallback's rules sampling.
-        from Tracker.models import SamplingTriggerState
-        SamplingTriggerState.objects.filter(  # tenant-safe: .objects auto-scopes; triggers of this step's rulesets
-            ruleset_id__in=replaced, active=True).update(active=False)
+        # The plans it replaces end — they and their fallbacks out of force, the
+        # tightened state they had on work orders closed (end_sampling_plan, the one
+        # rule) — and are archived.
+        from Tracker.services.mes.sampling_ruleset import end_sampling_plan
+        replaced = list(step.sampling_ruleset.filter(active=True, supplier=supplier))
+        end_sampling_plan(replaced)
+        step.sampling_ruleset.filter(pk__in=[rs.pk for rs in replaced]).update(active=False, archived=True)
 
         fallback_ruleset = None
         if fallback_rules_data:
