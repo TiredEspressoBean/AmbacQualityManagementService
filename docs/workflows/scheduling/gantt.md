@@ -173,7 +173,8 @@ Eligibility](setup.md#machine-eligibility).
     plan; it's already staffed.
 
 The same check surfaces earlier, before you ever solve: an order routed through
-an unstaffable step shows as **blocked** in [Pull in work](releasing.md).
+an unstaffable step shows as **blocked** in [Pull in work](releasing.md) — judged on that order's own route and its own process's required
+training, in both release modes.
 
 ## Dispatch
 

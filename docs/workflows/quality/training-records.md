@@ -62,7 +62,10 @@ training is the highest level among their in-date records for it.
   **expiring** within a window you choose, by person and training. Someone with an
   in-date record at a lower level than the work needs reads *Below required
   level (L1 of L3)*, not missing. An expiring record is only treated as renewed
-  by a newer record at the same or a higher level, here and in reminders. Missing means no in-date record at all. Filter by status. People who record
+  by a newer record at the same or a higher level, here and in reminders; for a
+  completion-only training, any newer completion renews it (a Level column is
+  ignored on import for those). Records of a deleted training type stay in the
+  person's history but leave the Expiring/Expired lists and send no reminders. Missing means no in-date record at all. Filter by status. People who record
   training (`change_trainingrecord`: QA Manager, Production Manager, Shift
   Lead, Document Controller, Engineering, Tenant Admin) see everyone. Anyone
   else sees **Your Training Due**: only their own. Suspended people aren't

@@ -477,7 +477,9 @@ cause of a rejected row.
 A bare step name works only when exactly one step in the tenant has it. "Assembly"
 exists in most processes, so qualify it.
 
-Both forms read the **current** version of the process and its steps. A step's
+Both forms read the **current** version of the process and its steps. A step
+that exists only in a draft (a change request's copy, or a step new to the draft)
+is written by its id in exports, so it imports back to the same step. A step's
 id, as an export writes it, stays exact, since a process may use an older
 version of a step on purpose.
 

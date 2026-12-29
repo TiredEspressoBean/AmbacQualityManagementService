@@ -235,6 +235,9 @@ work order *is* the trial; plan for that rather than expecting a sandbox.
 
 An approved process is locked; it is revised through a process change request.
 
+The *Edit process* page edits a draft's steps and details; connections between
+steps are edited in **Process Flow**.
+
 !!! note "The process's edit page on an approved process"
     On any process that isn't a draft, the *Edit process* page
     (`/editor/processes/<id>/edit`) says it *"can't be edited here"* and shows

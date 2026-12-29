@@ -270,22 +270,15 @@ Rule Set: Production Inspection
 
 ### Rule Set Evaluation
 
-Rules are evaluated in **order**, and the first rule to decide ends the
-evaluation:
+A step's rules **add up**: a unit is sampled if any rule in the set picks it,
+and the order of the rules doesn't matter. In the example above, the first three
+units are sampled, then every 10th. *First 3 + 10%* means the first three plus
+about a tenth of the rest. Every decision, sampled or not, is written to the
+sampling audit log.
 
-1. If a rule matches, the part is sampled and no later rule runs
-2. If a **First N Parts** or **Last N Parts** rule does *not* match, the part is
-   **not sampled** and no later rule runs
-3. Any other rule that does not match simply falls through to the next one
-4. Every decision, sampled or not, is written to the sampling audit log
-
-!!! warning "A First-N or Last-N rule is a gate, not an alternative"
-    Those two rule types short-circuit the whole set. In the example above, part
-    7 is **not** sampled: the First-3 rule does not match it, so evaluation stops
-    there and the Every-10th rule never runs. Put a First-N or Last-N rule in a
-    set only when you mean "sample inside this window and nowhere else" — to
-    combine a setup check with ongoing monitoring, order the ongoing rule
-    first, or use separate rule sets.
+Counting rules (every Nth, first N, last N, exact count) count each unit by its
+position in the work order it was planned on, through any split: a split doesn't
+change which units are sampled.
 
 See [Sampling Rules Configuration](../../admin/setup/sampling-rules.md) for setup.
 
