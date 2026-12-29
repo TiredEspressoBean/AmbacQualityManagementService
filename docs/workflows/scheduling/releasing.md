@@ -80,7 +80,8 @@ Alongside the queue, the system recommends **which orders to release now**.
 
 It walks the pool in priority order. For each order it looks for the first
 gating resource that order would push past its norm — if there is one, that
-order is held and the resource is named.
+order is held and the resource is named. Orders on hold, or without a process,
+can't be released at all: they're listed as not releasable and never recommended.
 
 !!! important "The walk does not stop at the first order it holds"
     It carries on down the pool, so a smaller order further down can still fit
@@ -96,6 +97,9 @@ order is held and the resource is named.
     as *"Workload control (balance every resource) @ 100%"*, and lists the four most-loaded resources —
     not as a per-row explanation. The blockers and warnings on a row are a
     separate readiness check, not the workload verdict.
+
+**Load if released** starts from work already released; the orders you tick are
+added on top, so ticking the recommendation shows the load it would really make.
 
 **Recommend** pre-selects the recommended rows; nothing is released until you
 confirm. **Select all ready** is there because overriding the norms is a

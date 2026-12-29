@@ -64,7 +64,10 @@ A work order loads only the work it still has to do. Each unit loads its
 **current step onward**, so a unit near the end of its route adds only its last
 steps, and shipped, completed or scrapped units add nothing. Units the work order
 hasn't created yet (its quantity beyond the parts on it) load the **whole route**,
-so a job planned but not started still shows its full weight.
+so a job planned but not started still shows its full weight. A work order **on
+hold** is paused, not cancelled: its hours and material stay in the load, and in
+capacity-to-promise. The material outlook marks held demand separately, with the
+hold's reason.
 
 A customer order that hasn't been turned into a work order yet still asks for the
 crew and machines, so it counts:
@@ -256,6 +259,13 @@ reads *340 of the 500 were already forecast (150 in 2027-03, 190 in 2027-02);
 
     It is also **cumulative**, so a later date can fit what an earlier one
     cannot.
+
+!!! info "It checks lead time too"
+    A promise also has to clear the routing's lead time: the work itself at that
+    quantity, trips to vendors, and the measured queue and move time between
+    steps. A date earlier than that is refused, with the earliest date the route
+    allows, even when the hours would fit. Purchased material's lead time isn't
+    part of the check; see the material outlook for that.
 
 !!! warning "No approved routing, no answer"
     It answers only for a part type with an **approved** routing. A refusal that

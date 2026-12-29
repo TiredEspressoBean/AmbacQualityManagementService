@@ -330,7 +330,10 @@ step. Click a bar on the live board and the task panel shows them beside the pla
 
 **Plan vs actual**, at the end of Machines / People / Work orders, shows the last 7
 days against the plan, opening on the hour scale at now. **By machine** or **By
-person** chooses the rows. It shows the live plan only, not a draft.
+person** chooses the rows. It shows the live plan only, not a draft. Each plan is
+judged only from when it went live until the next one did, so a committed what-if
+isn't blamed for the days before you committed it. A planned repeat visit to a
+step (after rework) that never starts shows as missed like any other.
 
 | On the board | Means |
 |--------------|-------|
@@ -507,6 +510,7 @@ applies):
 | **No timings authored** | Steps exist with no cycle time — nothing to place |
 | **No qualified operator rostered** | No one qualified could run a training-gated step; planned up to the step before (see [When nobody can run a step](#when-nobody-can-run-a-step)) |
 | **No machine available** | Every machine eligible for a step has downtime for the whole window; planned up to the step before |
+| **Past its life limit** | A unit has reached its life limit, so the scheduler leaves it out |
 | **No tooling available** | A tool or fixture the step needs has none available (every tracked item out of service or at its life limit); planned up to the step before |
 | **Past the deviation's end** | The order's temporary change has ended, or would end before the work could start |
 | **Starts past the horizon** | It releases beyond the planning window |
@@ -515,6 +519,9 @@ applies):
 | **Added since the last solve** | The schedule predates the order's current state — re-solve |
 | **Doesn't fit in the horizon** | The shop is full: the work ahead of it fills the planning window |
 | **Not placed by the last solve** | Nothing above explains it; the solve most likely ran out of time. Re-solve with a longer time limit |
+
+The diagnosis uses your planning horizon and counts only units still to work, so a
+unit scrapped or finished since the solve doesn't hide one that isn't on the board.
 
 **Re-check** re-runs the diagnosis. If the board is stale the dialog says so,
 because several of these resolve themselves on the next solve.
