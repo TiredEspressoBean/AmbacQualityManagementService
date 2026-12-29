@@ -798,7 +798,7 @@ through receiving, and where it is stuck.
 | **Lots received** | Deliveries in the window |
 | **Waiting for a decision** | With *Oldest waiting N days* — amber past **5 days**, and it links straight to Incoming Inspection |
 | **Median days to a decision** | Receipt to accepted or rejected |
-| **Rejected** | Pieces, lots, and **PPM** |
+| **Rejected** | Pieces, lots, and **PPM** — confirmed rejects of supply only (not an unconfirmed whole-lot request, and not accepted stock damaged in house). A delivery split into pieces counts once, here and in *waiting* |
 
 Below them: **Lots received per day** (one bar per day, empty days included),
 **Held now, by reason**, and **Holds released** in the window, by what they were.

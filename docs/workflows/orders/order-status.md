@@ -52,7 +52,11 @@ Click an order to open it. The page carries:
 - **Shipping** — shipped against ordered per line (**Not shipped**, **Part
   shipped** or **Shipped**), and the shipments themselves, each marked on time or
   late. They include the customer's own units being repaired on their teardown
-  work order; a unit returned and shipped again isn't a second delivery
+  work order; a unit returned and shipped again isn't a second delivery. Past its
+  due date with anything still owed and undelivered, an order (and each of its
+  work orders) reads Late; extra units built to cover scrap, installed units and
+  a met exchange don't count as owed. *Ready to ship* leaves out units on hold,
+  quarantined or in rework
 - **Details**
 - **Documents** attached to the order
 - **People** — the order's customer, then everyone else who can see it, each

@@ -42,7 +42,9 @@ to the attention list.
   dealt with; *All Clear — No urgent issues* when there are none
 - **Top Defects** — the five most frequent error types, with **Full Analysis**
   linking to Defect Analysis
-- **Downtime** — hours lost over the period, **By cause** and **By machine**
+- **Downtime** — hours lost over the period, **By cause** and **By machine**. A
+  stop logged twice, even under two causes, counts once, under the first cause
+  reported, so the cause bars add up to the total
 - **Explore** links to **NCR Analysis**, **Defect Patterns**, **CAPA
   Management** and **All Reports**
 

@@ -47,7 +47,9 @@ exact name: *Leak* doesn't also pick up *Seal leak*.
 
 Every figure counts only results that stand: a voided-and-recaptured or deleted
 inspection drops off. *N total defects* is every defect in the window, not only
-the bars shown. Each "last N days" figure covers the plant's last N calendar
+the bars shown, and an entry recorded as *× 5* counts five. Defect types are
+grouped by name, and retired types still count. The trend compares two equal
+halves of whole days, leaving today out. Each "last N days" figure covers the plant's last N calendar
 days, today included.
 
 A failure recorded on a customer return is a field failure: it's left out of

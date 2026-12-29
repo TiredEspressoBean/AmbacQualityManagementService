@@ -130,7 +130,8 @@ that much off and the rest stays"* — so a partial return works.
 
 ## Seeing whether you are on time
 
-- **Shipping** shows **on-time %** over the last 90 days
+- **Shipping** shows **on-time %** over the plant's last 90 days. A customer's
+  repaired unit counts against its order line, or the order's due date
 - An order's **Shipping card** shows shipped against ordered per line, the
   shipments themselves, and flags lines that are late
 
