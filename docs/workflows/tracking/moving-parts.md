@@ -185,6 +185,11 @@ arriving there. Whoever works it presses **Start Work**, and the usual start
 checks apply to them: the step's repeat-visit rule, training and holds. A
 rollback is a correction, so those checks never refuse the rollback itself.
 
+Rolling a step back marks the finished step as **undone**. It stays in the part's
+history as worked, with who rolled it back and when, but it no longer counts as
+done: it isn't in *completed today*, and it's no longer the last finished step.
+The time spent on it still counts as worked time.
+
 The step the part is at now sets **how long** after the part arrived a rollback
 can be done directly (15 minutes by default), and whether every rollback needs
 approval — which is on by default:
