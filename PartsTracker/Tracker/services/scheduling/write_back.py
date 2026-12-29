@@ -167,10 +167,29 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
         is_active=False,
         is_draft=draft,
     )
-    if not draft and not failed:
-        from Tracker.services.scheduling.scenario import go_live
-        go_live(tenant, result)
+    # The plan's rows are written, then it goes live, in one transaction: going live
+    # first left the board empty while the rows were written, and an exception between
+    # the two left it blank.
+    from django.db import transaction
+    with transaction.atomic():
+        _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
+                     start_of, end_of, machine_of)
+        if not draft and not failed:
+            from Tracker.services.scheduling.scenario import go_live
+            go_live(tenant, result, fresh=True)
+    if tasks and placed:
+        # Attribute a binding-constraint reason to any late task (heuristic, E7).
+        from Tracker.services.scheduling.late_cause import attribute_late_causes
+        attribute_late_causes(result)
 
+    return result
+
+
+def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
+                 start_of, end_of, machine_of) -> None:
+    """The plan's rows: one ScheduledTask per part per operation."""
+    from Tracker.models.scheduling import ScheduledTask
+    tenant = result.tenant
     if tasks and placed:
         # Write back per PART (and per core) so tracking, pins, and pegging stay
         # part-grained: every part in a lot gets its own ScheduledTask sharing the
@@ -215,13 +234,4 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
                 rows.append(ScheduledTask(part_id=part_id, **common))
         # tenant-safe: every row is constructed with tenant=tenant via `common` above.
         ScheduledTask.objects.bulk_create(rows)
-        # A running op keeps its real start and the plan it started on across the
-        # re-solve, so plan-vs-actual still sees it (and judges it fairly).
-        if not draft:
-            from Tracker.services.scheduling.actuals import carry_running_actuals
-            carry_running_actuals(result)
-        # Attribute a binding-constraint reason to any late task (heuristic, E7).
-        from Tracker.services.scheduling.late_cause import attribute_late_causes
-        attribute_late_causes(result)
-
-    return result
+        # Running ops' actuals are carried as the plan goes live (scenario.go_live).

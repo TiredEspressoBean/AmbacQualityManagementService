@@ -67263,7 +67263,10 @@ export interface operations {
     };
     api_Schedules_undo_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The schedule being viewed (a draft); default the one in force. */
+                schedule?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -67316,7 +67319,10 @@ export interface operations {
     };
     api_Schedules_violations_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The schedule being viewed (a draft); default the one in force. */
+                schedule?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

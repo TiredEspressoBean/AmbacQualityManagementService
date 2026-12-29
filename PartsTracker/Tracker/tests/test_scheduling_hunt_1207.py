@@ -544,7 +544,10 @@ class UndoRecordsEveryEditTests(_BoardFixture, TestCase):
     def test_undo_reverses_the_reassignment_not_the_move_before_it(self):
         from Tracker.services.scheduling.edits import record_edit, undo_last
         from Tracker.services.scheduling.manual_move import reassign_machine
+        from Tracker.models import StepEquipmentAffinity
         other = Equipments.objects.create(tenant=self.tenant, name="CNC-2", is_schedulable=True)
+        # One of the step's machines: a reassignment outside its list is refused.
+        StepEquipmentAffinity.objects.create(tenant=self.tenant, step=self.step1, equipment=other)
         sched = self._schedule()
         _wo, parts = self._wo("WO-U", 1)
         t = self._task(sched, parts[0], self.step1, 0, 1)

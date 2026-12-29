@@ -22,6 +22,33 @@ class NothingToUndo(Exception):
     """No un-undone edit on this schedule."""
 
 
+def edit_refusal(schedule) -> str | None:
+    """Why a board edit on `schedule` can't be made now, or None. The one check every
+    edit path reads (move, batch move, pin, regroup, reassign, undo), so no edit can
+    silently vanish:
+
+    - a solve or draft solve is running for the tenant: its go-live replaces the task
+      rows, and the edit was lost with them;
+    - the schedule is no longer in force (and isn't the draft being edited) — another
+      plan went live since it was loaded.
+    """
+    from Tracker.models import OptimizationConfig, ScheduleResult
+    from Tracker.services.scheduling.run_status import current_run
+    cfg = OptimizationConfig.objects.filter(tenant=schedule.tenant).first()  # tenant-safe: explicit tenant filter
+    if cfg is not None and cfg.active_run_task_id and cfg.active_run_kind in ('solve', 'draft'):
+        # Still in flight — not merely marked: a finished run's marker stays until someone
+        # polls, and a dead one's past its limits (current_run clears or flags both).
+        run = current_run(cfg)
+        if run.get('running') and not run.get('stale'):
+            return "A solve is running; edit when it lands."
+    if schedule.is_draft and not schedule.archived:
+        return None
+    current = ScheduleResult.objects.in_force().filter(tenant=schedule.tenant).first()  # tenant-safe: explicit tenant filter
+    if current is None or current.pk != schedule.pk:
+        return "This plan is no longer the one in force — reload the board."
+    return None
+
+
 def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
     """Snapshot `tasks` as they are ON DISK, before the caller's writes land.
 
@@ -37,7 +64,7 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
     # tenant-safe: explicit tenant filter
     prior = (ScheduledTask.objects.filter(tenant=schedule.tenant, id__in=ids)
              .values('id', 'start_time', 'end_time', 'is_pinned', 'machine_id',
-                     'assigned_operator_id'))
+                     'assigned_operator_id', 'operator_pinned'))
     # Machine and operator too: every board edit is recorded (moves, batches, pins,
     # reassignments, regroups), so Undo reverses the last one — it used to see only
     # single moves and, after a reassignment, undid an older move instead.
@@ -48,6 +75,7 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
         'is_pinned': r['is_pinned'],
         'machine': str(r['machine_id']) if r['machine_id'] else None,
         'operator': r['assigned_operator_id'],
+        'operator_pinned': r['operator_pinned'],
     } for r in prior]
     if not payload:
         return
@@ -97,6 +125,9 @@ def undo_last(schedule, *, user=None) -> dict:
                 task.machine_id = row['machine']
                 task.assigned_operator_id = row['operator']
                 fields += ['machine', 'assigned_operator']
+            if 'operator_pinned' in row:
+                task.operator_pinned = row['operator_pinned']
+                fields.append('operator_pinned')
             task.save(update_fields=fields)
             restored += 1
 

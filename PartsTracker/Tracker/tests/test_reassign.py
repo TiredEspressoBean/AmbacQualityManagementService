@@ -76,12 +76,15 @@ class ReassignTests(TenantContextMixin, TestCase):
         self.assertTrue(self._stale())
         self.assertIsNone(res["warning"])
 
-    def test_reassign_machine_ineligible_warns_but_applies(self):
-        res = reassign_machine(self.task, self.other)  # not in the step's affinities
+    def test_reassign_machine_outside_the_steps_list_is_refused(self):
+        """The choice is free within the step's machine list (ruling 11/16 c): one outside
+        it is refused — accepted, the next solve freed it and Start Work refused it."""
+        from Tracker.services.scheduling.manual_move import MoveRejected
+        before = self.task.machine_id
+        with self.assertRaises(MoveRejected):
+            reassign_machine(self.task, self.other)  # not in the step's affinities
         self.task.refresh_from_db()
-        self.assertEqual(self.task.machine_id, self.other.id)
-        self.assertTrue(self.task.is_pinned)
-        self.assertIsNotNone(res["warning"])
+        self.assertEqual(self.task.machine_id, before)
 
     def test_reassign_operator_assigns_and_marks_stale(self):
         # no training requirement on the step → the operator is qualified
@@ -120,15 +123,14 @@ class ReassignTests(TenantContextMixin, TestCase):
             self.assertTrue(t.is_pinned)
         self.assertTrue(self._stale())
 
-    def test_bulk_reassign_machine_ineligible_warns_once_but_applies(self):
+    def test_bulk_reassign_machine_outside_the_steps_list_is_refused_whole(self):
+        from Tracker.services.scheduling.manual_move import MoveRejected
         t2 = self._second_task()
-        res = bulk_reassign_machine([self.task, t2], self.other)  # both same step
-        self.assertEqual(res["changed"], 2)
-        # one warning for the shared step, not one per task
-        self.assertEqual(len(res["warnings"]), 1)
+        with self.assertRaises(MoveRejected):
+            bulk_reassign_machine([self.task, t2], self.other)  # both same step
         for t in (self.task, t2):
             t.refresh_from_db()
-            self.assertEqual(t.machine_id, self.other.id)
+            self.assertNotEqual(t.machine_id, self.other.id)
 
     def test_bulk_reassign_operator_covers_all(self):
         t2 = self._second_task()

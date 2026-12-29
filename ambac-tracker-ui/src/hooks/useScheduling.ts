@@ -218,7 +218,13 @@ export function useDiscardDraft() {
   });
 }
 
-export type DispatchResult = { attended: number; covered: number; uncovered: number };
+export type DispatchResult = {
+  attended: number; covered: number; uncovered: number;
+  /** Operators kept (running, frozen, pinned, chosen by hand) and filled this run. */
+  kept?: number; filled?: number;
+  /** "ok", or why nothing was written (no assignment found — the board is unchanged). */
+  status?: string;
+};
 
 /** Assign operators to the active schedule (Layer 2) in the background. `onDone` gets the coverage summary, so the
  *  board can keep it on screen — a toast alone is gone before a planner has read it. */
@@ -228,10 +234,12 @@ export function useDispatchSchedule(onDone?: (r: DispatchResult | null) => void)
     {
       verb: "dispatch",
       done: (r) =>
-        r?.covered != null
-          ? `Assigned ${r.covered} of ${r.attended} operations`
-            + (r.uncovered ? ` · ${r.uncovered} have no qualified operator free` : "")
-          : "Dispatch complete",
+        r?.status && r.status !== "ok"
+          ? "Dispatch found no assignment — operators left as they were"
+          : r?.covered != null
+            ? `Filled ${r.filled ?? r.covered}, kept ${r.kept ?? 0} of ${r.attended} operations`
+              + (r.uncovered ? ` · ${r.uncovered} have no qualified operator free` : "")
+            : "Dispatch complete",
     },
     (r) => onDone?.(r?.covered != null ? r as DispatchResult : null),
   );
@@ -1467,10 +1475,12 @@ export function usePinTask() {
  *
  *  A drag now ripples: one move can shift a dozen downstream operations, and nobody
  *  restores twelve bar positions by hand. Undo is what makes a cascade safe to try. */
-export function useUndoScheduleEdit() {
+/** `scheduleId`: the schedule being viewed (a draft); omitted, the one in force. */
+export function useUndoScheduleEdit(scheduleId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.api_Schedules_undo_create(undefined as never) as Promise<{
+    mutationFn: () => api.api_Schedules_undo_create(undefined as never,
+      scheduleId ? { queries: { schedule: scheduleId } } : undefined) as Promise<{
       kind: string; task_count: number;
     }>,
     onSuccess: (r) => {
@@ -1497,10 +1507,11 @@ export type ScheduleOverlap = {
  *  A ripple follows the ROUTE and leaves resource contention to CP-SAT, which is the
  *  right division but means a manual move can silently double-book a machine. This is
  *  how that becomes visible before the next solve quietly undoes a decision. */
-export function useScheduleViolations() {
+export function useScheduleViolations(scheduleId?: string) {
   return useQuery({
-    queryKey: ["planning", "schedule-violations"] as const,
-    queryFn: () => api.api_Schedules_violations_retrieve() as Promise<{
+    queryKey: ["planning", "schedule-violations", scheduleId ?? "live"] as const,
+    queryFn: () => api.api_Schedules_violations_retrieve(
+      scheduleId ? { queries: { schedule: scheduleId } } : undefined) as Promise<{
       overlaps: ScheduleOverlap[]; task_ids: string[];
     }>,
   });

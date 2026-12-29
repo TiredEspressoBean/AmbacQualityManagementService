@@ -371,6 +371,12 @@ class OptimizationConfig(SecureModel):
                   "past the cap plus a grace period with no result means the worker "
                   "died, and the board must stop claiming a solve is running.",
     )
+    plan_changed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When something last changed that makes a plan out of date (set where "
+                  "the live plan is marked stale). A plan going live — committed or "
+                  "restored — solved before this is stale.",
+    )
 
     staging_buffer_minutes = models.PositiveIntegerField(
         default=0,
@@ -713,6 +719,11 @@ class ScheduledTask(SecureModel):
         related_name='dispatched_tasks',
         help_text="Layer-2 operator assignment; null on an attended task means "
                   "the dispatcher could not cover it (no qualified operator free).",
+    )
+    operator_pinned = models.BooleanField(
+        default=False,
+        help_text="The operator was chosen by hand (reassign): Dispatch keeps it, as it "
+                  "keeps a pinned or frozen op's operator.",
     )
     material_shortage = models.BooleanField(
         default=False,

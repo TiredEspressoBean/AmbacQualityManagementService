@@ -367,12 +367,12 @@ export function SchedulingGanttPage() {
   const dispatch = useDispatchSchedule(setDispatchResult);
   const pin = usePinTask();
   const move = useMoveTask();
-  const undoEdit = useUndoScheduleEdit();
+  const undoEdit = useUndoScheduleEdit(viewingDraft ? draft?.id : undefined);
   // Overlaps a manual move created. Rippling follows the ROUTE and leaves machine
   // contention to CP-SAT, so the board has to show what that left behind — otherwise a
   // planner double-books a machine invisibly and the next solve silently undoes a
   // decision they thought they'd made.
-  const violations = useScheduleViolations();
+  const violations = useScheduleViolations(viewingDraft ? draft?.id : undefined);
   const overlappingIds = useMemo(
     () => new Set(violations.data?.task_ids ?? []),
     [violations.data],
@@ -389,6 +389,9 @@ export function SchedulingGanttPage() {
   //   canPlanWo — create/edit work orders from the board
   const { has } = usePermissionSet();
   const canTouch = has("change_scheduledtask");
+  // No dragging while a solve runs: its go-live replaces the board's rows, and the edit
+  // would vanish (the server refuses it too).
+  const canDrag = canTouch && !solve.isRunning && !solveDraft.isRunning;
   const canSolve = has("add_scheduleresult");
   const canConfig = has("change_optimizationconfig");
   const canPlanWo = has("add_workorder");
@@ -637,7 +640,7 @@ export function SchedulingGanttPage() {
   // without onMove the bar renders statically, so viewers can't "move" a bar that
   // would never persist.
   const barProps = (f: { id: string; is_late: boolean }) => ({
-    onMove: canTouch ? onMoveTask : undefined,
+    onMove: canDrag ? onMoveTask : undefined,
     onSelect: handleSelect,
     cardClassName: selectedIds.has(f.id)
       ? "ring-2 ring-inset ring-info ring-offset-1"
@@ -654,7 +657,7 @@ export function SchedulingGanttPage() {
   // parts); a single-task bar drags per-task.
   const laneBarProps = (f: { id: string; is_late: boolean }) => ({
     ...barProps(f),
-    onMove: canTouch ? (isBatchId(f.id) ? onMoveBatch : onMoveTask) : undefined,
+    onMove: canDrag ? (isBatchId(f.id) ? onMoveBatch : onMoveTask) : undefined,
   });
 
   // Working windows → Date pairs; the Gantt shades the non-working complement.

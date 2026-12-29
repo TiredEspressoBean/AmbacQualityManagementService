@@ -53,7 +53,8 @@ class _RippleFixture(TenantContextMixin):
             tenant=self.tenant, ERP_id="WO-RP-P0", part_type=self.pt,
             work_order=self.wo, step=self.wash)
 
-        self.t0 = timezone.now().replace(minute=0, second=0, microsecond=0)
+        # A day ahead: a move can't start in the past, and these tests are about the route.
+        self.t0 = (timezone.now() + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
         self.schedule = ScheduleResult.objects.create(
             tenant=self.tenant, horizon_start=self.t0 - timedelta(days=1),
             horizon_end=self.t0 + timedelta(days=30), is_active=True)

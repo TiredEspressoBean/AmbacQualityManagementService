@@ -30,9 +30,14 @@ def _lock(tenant) -> None:
     Tenant.objects.select_for_update().filter(pk=tenant.pk).first()
 
 
-def go_live(tenant, schedule, *, superseded=None):
+def go_live(tenant, schedule, *, superseded=None, fresh: bool = False, restamp: bool = True):
     """Make `schedule` the tenant's live one: retire whatever is live, then activate it
     and stamp when it went live (`activated_at`, which plan-vs-actual judges by).
+
+    It carries its staleness (staleness.out_of_date): a draft solved before something
+    changed, or a plan edited after solving, goes live stale — `fresh=True` for a solve
+    that just finished. `restamp=False` keeps `activated_at` (a restored plan: when it
+    first governed is history plan-vs-actual reads).
 
     Serialised on the tenant's row, so two solves (or a solve and a commit) finishing
     together can't both go live — each retired the other's predecessor and both stayed
@@ -40,6 +45,7 @@ def go_live(tenant, schedule, *, superseded=None):
     the plan this one replaced (a commit, so it can be taken back)."""
     from django.utils import timezone
     from Tracker.models.scheduling import ScheduleResult
+    from Tracker.services.scheduling.staleness import out_of_date
 
     with transaction.atomic():
         _lock(tenant)
@@ -47,13 +53,19 @@ def go_live(tenant, schedule, *, superseded=None):
             pk=schedule.pk).update(is_active=False, is_stale=True)
         schedule.is_active = True
         schedule.is_draft = False
-        schedule.is_stale = False
-        schedule.activated_at = timezone.now()
+        schedule.is_stale = False if fresh else out_of_date(schedule)
+        if restamp or schedule.activated_at is None:
+            schedule.activated_at = timezone.now()
         fields = ['is_active', 'is_draft', 'is_stale', 'activated_at']
         if superseded is not None:
             schedule.superseded = superseded
             fields.append('superseded')
         schedule.save(update_fields=fields)
+        # A running op keeps its real start and the plan it started on, whichever way
+        # the plan went live (a solve, a commit, a restore), so plan-vs-actual still sees
+        # it and judges it fairly.
+        from Tracker.services.scheduling.actuals import carry_running_actuals
+        carry_running_actuals(schedule)
     return schedule
 
 
@@ -65,14 +77,16 @@ def commit_draft(tenant):
     board, which a failed live solve is never allowed to do (write_back)."""
     from Tracker.models.scheduling import ScheduleResult
 
-    draft = _latest_draft(tenant)
-    if draft is None:
-        return None
-    if not draft.tasks.exists():
-        raise ValueError("This what-if found no plan, so there is nothing to commit. "
-                         "Discard it, or solve again.")
     with transaction.atomic():
+        # The draft is read under the tenant's lock: two commits read it outside, and
+        # the second committed a draft the first had already promoted.
         _lock(tenant)
+        draft = _latest_draft(tenant)
+        if draft is None:
+            return None
+        if not draft.tasks.exists():
+            raise ValueError("This what-if found no plan, so there is nothing to commit. "
+                             "Discard it, or solve again.")
         live = _active(tenant)
         # Any stray older drafts are dropped on commit (scratch, cascade-deletes tasks).
         ScheduleResult.objects.filter(tenant=tenant, is_draft=True).exclude(pk=draft.pk).delete()
@@ -112,7 +126,8 @@ def restore_previous(tenant, user, reason: str):
         live.is_draft = True
         live.superseded = None  # one step back: the restored plan isn't undone again
         live.save(update_fields=['is_active', 'is_draft', 'superseded'])
-        go_live(tenant, previous)   # live again from now
+        # Live again; when it first governed stays as it was (plan-vs-actual history).
+        go_live(tenant, previous, restamp=False)
         # One step back: restoring again would reach further into the past.
         previous.superseded = None
         previous.save(update_fields=['superseded'])

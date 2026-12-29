@@ -109,8 +109,9 @@ def add_numbers(x, y):
 # How long a run takes is the planner's choice (Scheduling settings → Solve time
 # limit; user decision 2026-10-27), so Celery's own limits are set per call from it
 # (`queue_solve`) — a fixed ten-minute cap on the task killed any longer run, an
-# overnight one included. The margin covers loading the shop and writing back.
-_TASK_MARGIN_SECONDS = 600
+# overnight one included. The margin covers loading the shop and writing back — one
+# value with the run-status "died" judgement (run_status.TASK_MARGIN_SECONDS).
+from Tracker.services.scheduling.run_status import TASK_MARGIN_SECONDS as _TASK_MARGIN_SECONDS  # noqa: E402
 
 
 def _planner_time_limit(tenant_id) -> int:
@@ -182,7 +183,10 @@ def run_dispatch_task(self, tenant_id: str, time_limit_seconds: int = 180):
     if summary is None:
         return {'detail': 'No active schedule to dispatch.'}
     return {'schedule': str(summary.schedule_id), 'attended': summary.attended,
-            'covered': summary.covered, 'uncovered': summary.uncovered}
+            'covered': summary.covered, 'uncovered': summary.uncovered,
+            # Kept (running, frozen, pinned, chosen by hand) and filled this run, apart;
+            # and 'ok' or why nothing was written (no assignment found).
+            'kept': summary.kept, 'filled': summary.filled, 'status': summary.status}
 
 
 @shared_task(bind=True, base=RetryableEmbeddingTask)

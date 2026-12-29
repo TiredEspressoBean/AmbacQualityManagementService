@@ -164,9 +164,12 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
     duration = task.end_time - task.start_time
     new_end = new_start + duration
 
-    # 1) Horizon bounds.
-    if new_start < schedule.horizon_start:
-        raise MoveRejected("That start is before the schedule horizon.")
+    # 1) Not in the past, and inside the horizon. The horizon's start is when the plan
+    #    was solved, not a bound: the past is (nothing can be planned to have started
+    #    already); the planner reads it on the plant's clock, an instant is the same.
+    from django.utils import timezone
+    if new_start < timezone.now():
+        raise MoveRejected("That start is in the past.")
     if new_end > schedule.horizon_end:
         raise MoveRejected("That would push the task past the schedule horizon.")
 
@@ -249,21 +252,31 @@ def move_batch(tasks, new_start: datetime, user=None):
     schedule = tasks[0].schedule
     delta = new_start - min(t.start_time for t in tasks)
 
-    # Validate every part at its shifted time before touching anything.
+    # Validate every part at its shifted time before touching anything. Successors are
+    # rippled, as move_task ripples them (one path): validating them refused every
+    # forward move of a batch with downstream work scheduled.
     planned = []
     for task in tasks:
         ns = task.start_time + delta
-        ne = _validate_move(task, ns, schedule)
+        ne = _validate_move(task, ns, schedule, check_successors=False)
         planned.append((task, ns, ne))
+    for task, ns, ne in planned:
+        task.start_time, task.end_time = ns, ne
+    batch_ids = {t.id for t in tasks}
+    rippled: dict = {}
+    for task in tasks:
+        for nb in ripple_forward(task, schedule):
+            if nb.id not in batch_ids:
+                rippled[nb.id] = nb
 
     from .edits import record_edit
     with transaction.atomic():
-        record_edit(schedule, tasks, user=user, kind='batch move')
-        for task, ns, ne in planned:
-            task.start_time = ns
-            task.end_time = ne
+        record_edit(schedule, [*tasks, *rippled.values()], user=user, kind='batch move')
+        for task in tasks:
             task.is_pinned = True
             task.save(update_fields=['start_time', 'end_time', 'is_pinned'])
+        for nb in rippled.values():
+            nb.save(update_fields=['start_time', 'end_time'])
         schedule.is_stale = True
         schedule.save(update_fields=['is_stale'])
     return len(planned)
@@ -289,14 +302,17 @@ def pin_batch(tasks, is_pinned: bool, user=None):
 
 def reassign_machine(task, machine, user=None) -> dict:
     """Direct-manipulation machine reassignment: put `task` on `machine` and pin it so
-    the solver keeps it there (machine-pin) on re-solve. Applies immediately; warns —
-    but does NOT block — if `machine` isn't an authored-eligible machine for the step
-    (planner override). Marks the schedule stale. Returns {'warning': str | None}."""
+    the solver keeps it there (machine-pin) on re-solve. Applies immediately. The choice
+    is free within the step's machine list (ruling 11/16 c): one outside it is refused —
+    accepted with a warning, the next solve freed it and Start Work refused it there.
+    Marks the schedule stale. Returns {'warning': None}. Raises `MoveRejected`."""
     from Tracker.models import StepEquipmentAffinity
 
     from .edits import record_edit
-    eligible = StepEquipmentAffinity.objects.filter(archived=False,
+    eligible = StepEquipmentAffinity.objects.filter(archived=False,  # tenant-safe: keyed to an in-tenant step
         step_id=task.step_id, equipment=machine).exists()
+    if not eligible:
+        raise MoveRejected(f"{machine.name} isn't one of the machines for '{task.step.name}'.")
     schedule = task.schedule
     with transaction.atomic():
         record_edit(schedule, [task], user=user, kind='machine change')
@@ -305,11 +321,7 @@ def reassign_machine(task, machine, user=None) -> dict:
         task.save(update_fields=['machine', 'is_pinned'])
         schedule.is_stale = True
         schedule.save(update_fields=['is_stale'])
-    warning = None if eligible else (
-        f"{machine.name} isn't an authored machine for '{task.step.name}' — it'll run "
-        f"there while pinned, but isn't in the step's eligible list."
-    )
-    return {'warning': warning}
+    return {'warning': None}
 
 
 def reassign_operator(task, operator, user=None) -> dict:
@@ -336,7 +348,10 @@ def reassign_operator(task, operator, user=None) -> dict:
     with transaction.atomic():
         record_edit(schedule, [task], user=user, kind='operator change')
         task.assigned_operator = operator
-        task.save(update_fields=['assigned_operator'])
+        # A hand choice is a pin for the operator: Dispatch keeps it. Clearing it hands
+        # the op back to Dispatch.
+        task.operator_pinned = operator is not None
+        task.save(update_fields=['assigned_operator', 'operator_pinned'])
         schedule.is_stale = True
         schedule.save(update_fields=['is_stale'])
     return {'warning': warning}
@@ -405,9 +420,10 @@ def _record_by_schedule(tasks, user, kind) -> None:
 
 def bulk_reassign_machine(tasks, machine, user=None) -> dict:
     """Reassign several tasks onto `machine` at once (planner override) + pin them, like
-    `reassign_machine` applied across a multi-selection. Applies immediately; collects one
-    warning per distinct step the machine isn't authored for (never blocks). Marks the
-    affected schedule(s) stale. Returns {'changed': int, 'warnings': [str]}."""
+    `reassign_machine` applied across a multi-selection: refused, whole, if the machine
+    isn't in any selected step's machine list (reassign_machine's rule). Marks the
+    affected schedule(s) stale. Returns {'changed': int, 'warnings': []}. Raises
+    `MoveRejected`."""
     from Tracker.models import StepEquipmentAffinity
 
     tasks = _lock_order(tasks)
@@ -415,11 +431,14 @@ def bulk_reassign_machine(tasks, machine, user=None) -> dict:
         return {'changed': 0, 'warnings': []}
     step_ids = {t.step_id for t in tasks}
     eligible_steps = set(
-        StepEquipmentAffinity.objects
+        StepEquipmentAffinity.objects  # tenant-safe: keyed to in-tenant steps
         .filter(archived=False, equipment=machine, step_id__in=step_ids)
         .values_list('step_id', flat=True)
     )
-    schedules, warned, warnings = {}, set(), []
+    outside = sorted({t.step.name for t in tasks if t.step_id not in eligible_steps})
+    if outside:
+        raise MoveRejected(f"{machine.name} isn't one of the machines for: {', '.join(outside)}.")
+    schedules = {}
     with transaction.atomic():
         _record_by_schedule(tasks, user, 'machine change')
         for t in tasks:
@@ -427,16 +446,10 @@ def bulk_reassign_machine(tasks, machine, user=None) -> dict:
             t.is_pinned = True
             t.save(update_fields=['machine', 'is_pinned'])
             schedules[t.schedule_id] = t.schedule
-            if t.step_id not in eligible_steps and t.step_id not in warned:
-                warned.add(t.step_id)
-                warnings.append(
-                    f"{machine.name} isn't an authored machine for '{t.step.name}' — "
-                    f"pinned there anyway."
-                )
         for sched in schedules.values():
             sched.is_stale = True
             sched.save(update_fields=['is_stale'])
-    return {'changed': len(tasks), 'warnings': warnings}
+    return {'changed': len(tasks), 'warnings': []}
 
 
 def bulk_reassign_operator(tasks, operator, user=None) -> dict:
@@ -478,7 +491,8 @@ def bulk_reassign_operator(tasks, operator, user=None) -> dict:
         _record_by_schedule(tasks, user, 'operator change')
         for t in tasks:
             t.assigned_operator = operator
-            t.save(update_fields=['assigned_operator'])
+            t.operator_pinned = operator is not None   # a hand choice: Dispatch keeps it
+            t.save(update_fields=['assigned_operator', 'operator_pinned'])
             schedules[t.schedule_id] = t.schedule
         for sched in schedules.values():
             sched.is_stale = True

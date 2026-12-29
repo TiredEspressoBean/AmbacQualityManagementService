@@ -57844,6 +57844,13 @@ and nobody restores twelve positions by hand. So the cascade and its undo ship
 together. The schedule stays stale afterwards: reversing a manual edit does not
 re-derive the plan any more than making one did.`,
     requestFormat: "json",
+    parameters: [
+      {
+        name: "schedule",
+        type: "Query",
+        schema: z.string().optional(),
+      },
+    ],
     response: z.object({}).partial().passthrough(),
     errors: [
       {
@@ -57883,6 +57890,13 @@ a job right and silently double-booked a machine has made a mess they cannot
 otherwise see until the next solve quietly undoes something they thought they had
 decided.`,
     requestFormat: "json",
+    parameters: [
+      {
+        name: "schedule",
+        type: "Query",
+        schema: z.string().optional(),
+      },
+    ],
     response: z.object({}).partial().passthrough(),
   },
   {

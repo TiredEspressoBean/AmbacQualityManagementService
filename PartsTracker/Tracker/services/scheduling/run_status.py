@@ -20,9 +20,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-# Queue wait, worker startup, and the solve overrunning its own cap slightly (a 120s
-# limit measured 122.3s in practice — CP-SAT checks the clock between search nodes).
-_GRACE_SECONDS = 120
+# The time a run may take beyond the solve's own cap: loading the shop, writing back,
+# CP-SAT overrunning slightly (a 120s limit measured 122.3s — it checks the clock between
+# search nodes). The one margin: Celery's limits (tasks.solve_task_options) and the
+# "this run died" judgement read it — a shorter grace here read a live run as dead, and
+# auto-resolve queued a second one.
+TASK_MARGIN_SECONDS = 600
+# Celery's hard limit is the soft one plus 60s; past that the run is gone.
+_GRACE_SECONDS = TASK_MARGIN_SECONDS + 60
 
 
 def _limit_seconds(config) -> int:
@@ -48,8 +53,18 @@ def mark_started(config, task_id: str, kind: str) -> None:
                                'active_run_started_at'])
 
 
-def mark_finished(config) -> None:
-    """Clear the in-flight marker. Safe to call when nothing is recorded."""
+def mark_finished(config, *, task_id: str | None = None) -> None:
+    """Clear the in-flight marker. Safe to call when nothing is recorded.
+
+    `task_id`: clear it only if it is still that run's — in the database, not the
+    in-memory row: a poll read the row, a new run was marked, and the poll then cleared
+    the new run's marker."""
+    if task_id is not None:
+        from Tracker.models.scheduling import OptimizationConfig
+        OptimizationConfig.all_tenants.filter(  # tenant-safe: the caller's own config row
+            pk=config.pk, active_run_task_id=task_id,
+        ).update(active_run_task_id='', active_run_kind='', active_run_started_at=None)
+        return
     if not config.active_run_task_id and config.active_run_started_at is None:
         return
     config.active_run_task_id = ''

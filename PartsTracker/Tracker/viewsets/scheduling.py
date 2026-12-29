@@ -99,6 +99,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         # Undo writes task positions, so it is the same authority as making the edit
         # it reverses. `violations` is a read and needs no action gate.
         'undo': ['change_scheduledtask'],
+        # Machine and operator names: staff who read schedules, not portal customers.
+        'violations': ['view_scheduleresult'],
         # Every report is behind export_data (decision 10/27).
         'work_order_hours_export': ['export_data'],
         'material_outlook_export': ['export_data'],
@@ -134,7 +136,15 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             ser = OptimizationConfigSerializer(config, data=request.data, partial=True)
             ser.is_valid(raise_exception=True)
             ser.save()
+            # The fence, horizon, release mode… shape the plan: the live one is out of
+            # date until the next solve.
+            from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+            mark_active_schedule_stale(self.tenant.id)
             return Response(ser.data)
+        # Staff who read schedules, not a portal customer.
+        if not request.user.has_tenant_perm('view_optimizationconfig'):
+            return Response({"detail": "You don't have permission to view the scheduling settings."},
+                            status=403)
         return Response(OptimizationConfigSerializer(config).data)
 
     @extend_schema(
@@ -328,7 +338,18 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         mark_started(self._get_config(), task.id, 'draft')
         return Response({'task_id': task.id}, status=status.HTTP_202_ACCEPTED)
 
+    def _viewed_schedule(self, request):
+        """The schedule the planner is looking at: `schedule` (a draft, in draft view),
+        else the one in force. What the planner does in draft view acts on the draft —
+        undo and violations read the active plan and missed every draft edit."""
+        sid = request.query_params.get('schedule') or (request.data or {}).get('schedule')
+        if sid:
+            return self.get_queryset().filter(pk=sid).first()
+        return self.get_queryset().filter(is_active=True).order_by('-created_at').first()
+
     @extend_schema(
+        parameters=[OpenApiParameter('schedule', str, required=False,
+                                     description="The schedule being viewed (a draft); default the one in force.")],
         responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT},
     )
     @action(detail=False, methods=['post'])
@@ -343,17 +364,22 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         """
         from Tracker.services.scheduling.edits import NothingToUndo, undo_last
 
-        sched = self.get_queryset().filter(is_active=True).order_by('-created_at').first()
+        from Tracker.services.scheduling.edits import edit_refusal
+        sched = self._viewed_schedule(request)
         if sched is None:
             return Response({'detail': 'No active schedule.'},
                             status=status.HTTP_404_NOT_FOUND)
+        if (reason := edit_refusal(sched)):
+            return Response({'detail': reason, 'code': 'edit_refused'}, status=status.HTTP_409_CONFLICT)
         try:
             result = undo_last(sched, user=request.user)
         except NothingToUndo as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_404_NOT_FOUND)
         return Response(result)
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(parameters=[OpenApiParameter('schedule', str, required=False,
+                                               description="The schedule being viewed (a draft); default the one in force.")],
+                   responses={200: OpenApiTypes.OBJECT})
     @action(detail=False, methods=['get'])
     def violations(self, request):
         """Machine double-bookings in the active schedule.
@@ -367,7 +393,7 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
         """
         from Tracker.services.scheduling.violations import find_machine_overlaps
 
-        sched = self.get_queryset().filter(is_active=True).order_by('-created_at').first()
+        sched = self._viewed_schedule(request)
         if sched is None:
             return Response({'overlaps': [], 'task_ids': []})
         overlaps = find_machine_overlaps(sched)
@@ -424,8 +450,8 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             data['detail'] = str(res.result)[:500]
         # Whoever notices it finished clears the tenant marker, so a client that stopped
         # polling (tab closed mid-solve) can't leave the board claiming it's still going.
-        if res.ready() and config.active_run_task_id == task_id:
-            mark_finished(config)
+        if res.ready():
+            mark_finished(config, task_id=task_id)   # only if still this run's (in the DB)
         return Response(data)
 
     @extend_schema(request=None, responses={202: OpenApiTypes.OBJECT})
@@ -1157,6 +1183,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         'reassign_operator': ['change_scheduledtask'],
         'bulk_reassign_machine': ['change_scheduledtask'],
         'bulk_reassign_operator': ['change_scheduledtask'],
+        # Machine and operator names: staff who read schedules, not portal customers.
+        'reassign_options': ['view_scheduleresult'],
     }
     crud_exempt_actions = {
         'pin', 'move', 'move_batch', 'pin_batch', 'batch_membership',
@@ -1172,10 +1200,23 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         task = self.get_object()
         body = PinRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        task.is_pinned = body.validated_data['is_pinned']
-        task.save(update_fields=['is_pinned'])
-        ScheduleResult.objects.filter(pk=task.schedule_id).update(is_stale=True)  # tenant-safe: .objects auto-scopes; task came from the tenant-scoped queryset
+        if (refused := self._edit_refusal([task])) is not None:
+            return refused
+        # One path with pin_batch: recorded for Undo, schedule marked stale.
+        pin_batch([task], body.validated_data['is_pinned'], user=request.user)
+        task.refresh_from_db()
         return Response(ScheduledTaskSerializer(task).data)
+
+    @staticmethod
+    def _edit_refusal(tasks):
+        """A 409 when an edit on these tasks can't be made now (edits.edit_refusal), or
+        None."""
+        from Tracker.services.scheduling.edits import edit_refusal
+        for schedule in {t.schedule for t in tasks}:
+            reason = edit_refusal(schedule)
+            if reason:
+                return Response({'detail': reason, 'code': 'edit_refused'}, status=status.HTTP_409_CONFLICT)
+        return None
 
     @extend_schema(
         request=MoveRequestSerializer,
@@ -1208,6 +1249,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         task = self.get_object()
         body = MoveRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
+        if (refused := self._edit_refusal([task])) is not None:
+            return refused
         try:
             task, rippled = move_task(
                 task, body.validated_data['start_time'], user=request.user)
@@ -1235,6 +1278,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         tasks = list(self.get_queryset().filter(pk__in=body.validated_data['task_ids']))
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
+        if (refused := self._edit_refusal(tasks)) is not None:
+            return refused
         try:
             moved = move_batch(tasks, body.validated_data['start_time'], user=request.user)
         except MoveRejected as exc:
@@ -1250,7 +1295,9 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         tasks = list(self.get_queryset().filter(pk__in=body.validated_data['task_ids']))
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
-        pinned = pin_batch(tasks, body.validated_data['is_pinned'], user=request.user)
+        if (refused := self._edit_refusal(tasks)) is not None:
+            return refused
+        pinned = pin_batch(tasks, body.validated_data["is_pinned"], user=request.user)
         return Response({'pinned': pinned})
 
     @extend_schema(request=BatchMembershipRequestSerializer, responses={200: OpenApiTypes.OBJECT})
@@ -1272,7 +1319,9 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 {'detail': 'No matching part tasks (cores have no lot).'},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        changed = regroup_batch(tasks, merge=body.validated_data['merge'], user=request.user)
+        if (refused := self._edit_refusal(tasks)) is not None:
+            return refused
+        changed = regroup_batch(tasks, merge=body.validated_data["merge"], user=request.user)
         return Response({'changed': changed, 'merged': body.validated_data['merge']})
 
     # OpenApiTypes.OBJECT generates a bare {} -- enough to pass --fail-on-warn,
@@ -1339,7 +1388,12 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
         machine = Equipments.objects.filter(pk=body.validated_data['machine_id']).first()
         if machine is None:
             return Response({'detail': 'Unknown machine.'}, status=status.HTTP_400_BAD_REQUEST)
-        result = svc(task, machine, user=request.user)
+        if (refused := self._edit_refusal([task])) is not None:
+            return refused
+        try:
+            result = svc(task, machine, user=request.user)
+        except MoveRejected as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response({**result, **ScheduledTaskSerializer(task).data})
 
     @extend_schema(request=ReassignOperatorRequestSerializer, responses={200: OpenApiTypes.OBJECT})
@@ -1362,6 +1416,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             why = _not_on_crew(operator, self.tenant)
             if why:
                 return Response({'detail': why}, status=status.HTTP_400_BAD_REQUEST)
+        if (refused := self._edit_refusal([task])) is not None:
+            return refused
         result = svc(task, operator, user=request.user)
         return Response({**result, **ScheduledTaskSerializer(task).data})
 
@@ -1383,7 +1439,12 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             pk__in=body.validated_data['task_ids']).select_related('step', 'schedule'))
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
-        return Response(svc(tasks, machine, user=request.user))
+        if (refused := self._edit_refusal(tasks)) is not None:
+            return refused
+        try:
+            return Response(svc(tasks, machine, user=request.user))
+        except MoveRejected as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
 
     @extend_schema(request=BulkReassignOperatorRequestSerializer, responses={200: OpenApiTypes.OBJECT})
     @action(detail=False, methods=['post'], url_path='bulk-reassign-operator')
@@ -1409,6 +1470,8 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             pk__in=body.validated_data['task_ids']).select_related('step', 'schedule'))
         if not tasks:
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
+        if (refused := self._edit_refusal(tasks)) is not None:
+            return refused
         return Response(svc(tasks, operator, user=request.user))
 
 

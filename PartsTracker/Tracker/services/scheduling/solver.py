@@ -113,7 +113,18 @@ def _lots(wo, prev_map) -> list[dict]:
     lot — that's how a manual "break apart" (pin the parts to separate slots) holds, and
     how a manual "merge" (pin them onto one slot) locks a batch. Quality stragglers
     (`split_from_lot`) keep their own lot as before. Unpinned → the cohort lot the
-    solver places freely and batches."""
+    solver places freely and batches.
+
+    A pin at ANY step still ahead counts, not only the current one: one part pinned or
+    moved at a later step makes its own lot (with any parts pinned to the same slots).
+    Keyed by the current step's pin alone, the carried lot was held at that step at the
+    earliest of its parts' starts and the whole lot pinned — the planner's move of one
+    part undone."""
+    pins_by_part: dict = defaultdict(list)
+    for (pid, sid), pt in prev_map.items():
+        if pt.is_pinned:
+            pins_by_part[pid].append((str(sid), pt.start_time, pt.machine_id))
+
     def _group_key(p):
         if p.individual:
             # A core under rebuild: its scope is its own, so it never moves in
@@ -121,9 +132,9 @@ def _lots(wo, prev_map) -> list[dict]:
             return ('u', p.part_id)
         if p.split_from_lot:
             return ('q',)  # quality carve-out → its own lot
-        prev = prev_map.get((p.part_id, p.current_step_id))
-        if prev is not None and prev.is_pinned:
-            return ('p', prev.start_time, prev.machine_id)  # planner-fixed slot
+        pins = pins_by_part.get(p.part_id)
+        if pins:
+            return ('p', tuple(sorted(pins, key=lambda x: (x[0], x[1]))))  # planner-fixed slots
         return ('c',)  # unpinned cohort → one solver-batched lot
 
     pdata = {p.part_id: p for p in wo.parts}
@@ -154,9 +165,10 @@ class _Phase:
     steps to the cheap cumulative (the fast MACHINE phase); 'named' forces exact
     per-operator assignment (the OPERATOR phase).
 
-    NB: scheduled breaks/lunch are NOT enforced here. In the lights-out model a
-    machine keeps running through a break; operator presence for the attended
-    portions is a Layer-2 concern, and dispatch already honors break TimeEntries."""
+    Scheduled breaks (`Shift.break_windows`) come off the operators' windows
+    (calendars.get_operator_shift_windows), so attended work and named assignment stay
+    out of them; machines keep running through them (the lights-out model). Actual
+    clock-out breaks (TimeEntry) are Dispatch's."""
 
     def __init__(self, shop: Shop, labor_override=None):
         from ortools.sat.python import cp_model

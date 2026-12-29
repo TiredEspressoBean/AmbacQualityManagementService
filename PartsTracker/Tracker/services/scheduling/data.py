@@ -1316,9 +1316,13 @@ def get_dispatchable_operators(tenant) -> list[OperatorData]:
     from Tracker.services.core.tenant_membership import active_member_q
 
     # Active members wherever homed (the one membership rule) — a guest operator too.
+    # Rostered to a shift that still runs: through the link, the shift's own archived and
+    # active flags (the archived-link rule) — a deleted or switched-off shift's crew had
+    # no windows, but still counted as dispatchable operators.
     users = list(
         User.objects.filter(active_member_q(tenant), is_active=True, user_type='INTERNAL',
-                            default_shift__isnull=False).distinct()
+                            default_shift__isnull=False, default_shift__archived=False,
+                            default_shift__is_active=True).distinct()
     )
     active_ids = {u.id for u in users}
     shop_ids = _shop_floor_user_ids(tenant)

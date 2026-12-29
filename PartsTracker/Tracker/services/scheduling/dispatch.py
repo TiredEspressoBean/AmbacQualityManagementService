@@ -67,12 +67,31 @@ def _off_shift_gaps(windows, H0, H) -> list[tuple]:
     return gaps
 
 
+def _merge(intervals) -> list[tuple]:
+    """Minute intervals merged where they overlap or touch: an operator's breaks and
+    off-shift gaps are blocked time, and two overlapping blockers in one no-overlap
+    constraint made the whole model INFEASIBLE (a break crossing the shift's end, a
+    lunch during a calendar block)."""
+    out: list[tuple] = []
+    for s, e in sorted(i for i in intervals if i[0] < i[1]):
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
+
+
 @dataclass(frozen=True)
 class DispatchSummary:
     schedule_id: object
     attended: int      # lot-operations needing an operator
-    covered: int       # of those, assigned one
+    covered: int       # of those, assigned one (kept + filled)
     uncovered: int     # attended but nobody qualified was free
+    kept: int = 0      # operators kept: running, frozen, pinned or chosen by hand
+    filled: int = 0    # operators Dispatch assigned this run
+    # 'ok', or why nothing was written: the solver found no assignment ('infeasible',
+    # 'no_solution') — the board is left as it was rather than cleared.
+    status: str = 'ok'
 
 
 # Continuity reward tiers for the operator-sequence polish (dispatch).
@@ -230,9 +249,37 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         bonus_terms = []                             # assign lits that hit primary WC
         lot_meta = []                                # dict per lot (see below)
 
+        # Who is running each running op: the operator on its open visit. A running op
+        # keeps that person, and occupies them — dispatch assigned someone else and
+        # treated the real operator as free.
+        from Tracker.models import StepExecution
+        running_parts = {t.part_id for t in tasks if t.in_progress and t.part_id}
+        running_by = {(r['part_id'], r['step_id']): r['assigned_to_id']
+                      for r in StepExecution.objects.open().filter(  # tenant-safe: keyed to in-tenant parts
+                          part_id__in=running_parts).values('part_id', 'step_id', 'assigned_to_id')}
+
         for key, rows in lot_map.items():
             rep = rows[0]
             count = len(rows)
+            start_min = max(0, min(H, int((rep.start_time - H0).total_seconds() // 60)))
+            end_min = min(H, max(start_min, int((rep.end_time - H0).total_seconds() // 60)))
+            # Kept, not dispatched: a running op keeps whoever runs it;
+            # a frozen-zone op (the fence), a planner-pinned op and an operator chosen by
+            # hand keep theirs. A kept operator still occupies their time, so nobody is
+            # double-booked against them.
+            running = any(t.in_progress for t in rows)
+            # Kept means an operator to keep: a frozen or pinned op nobody holds yet is
+            # still Dispatch's to fill (it never changes one that is held).
+            held = rep.fence_zone == 'frozen' or rep.is_pinned or rep.operator_pinned
+            if running or (held and rep.assigned_operator_id is not None):
+                op = (running_by.get((rep.part_id, rep.step_id), rep.assigned_operator_id) if running
+                      else rep.assigned_operator_id)
+                if op is not None and op in op_ids and end_min > start_min:
+                    per_op_intervals[op].append(model.NewFixedSizeIntervalVar(
+                        start_min, end_min - start_min, f"kept_{rep.id}"))
+                lot_meta.append({'rows': rows, 'lits': {}, 'kept': op,
+                                 'requires_op': rep.requires_operator if running else True})
+                continue
             timing = timings.get(rep.step_id)
             attention = timing.attention_type if timing else 'full'
             dur_total = max(1, int((rep.end_time - rep.start_time).total_seconds() // 60))
@@ -253,7 +300,6 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 lot_meta.append({'rows': rows, 'lits': {}, 'requires_op': False})
                 continue
 
-            start_min = max(0, min(H, int((rep.start_time - H0).total_seconds() // 60)))
             end_min = min(H, start_min + attended)
             wo = rep.part.work_order if rep.part_id else None
             process = wo.process if wo else None
@@ -294,16 +340,14 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         # Operator capacity: no two assigned lots overlap, and none overlap a break
         # or fall outside the operator's rostered shift.
         for op_id, intervals in per_op_intervals.items():
-            blocked = []
+            spans = []
             for bs, be in unavail.get(op_id, []):
-                s = max(0, int((bs - H0).total_seconds() // 60))
-                e = min(H, int((be - H0).total_seconds() // 60))
-                if s < e:
-                    blocked.append(model.NewFixedSizeIntervalVar(
-                        s, e - s, f"br_{op_id}_{s}"))
-            for gs, ge in _off_shift_gaps(op_windows.get(op_id, []), H0, H):
-                blocked.append(model.NewFixedSizeIntervalVar(
-                    gs, ge - gs, f"off_{op_id}_{gs}"))
+                spans.append((max(0, int((bs - H0).total_seconds() // 60)),
+                              min(H, int((be - H0).total_seconds() // 60))))
+            spans += _off_shift_gaps(op_windows.get(op_id, []), H0, H)
+            # Merged first: overlapping blockers can't share a no-overlap (_merge).
+            blocked = [model.NewFixedSizeIntervalVar(s, e - s, f"blk_{op_id}_{s}")
+                       for s, e in _merge(spans)]
             model.AddNoOverlap(intervals + blocked)
 
         if covered_terms:
@@ -315,13 +359,20 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         solver = cp_model.CpSolver()
         from Tracker.services.scheduling.limits import solver_seconds
         solver.parameters.max_time_in_seconds = solver_seconds(time_limit_seconds)
-        if covered_terms:
-            solver.Solve(model)
+        status = solver.Solve(model) if covered_terms else cp_model.OPTIMAL
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # No assignment found: every Value() would read 0 and the write-back cleared
+            # every operator on the board. Report it; leave the board as it was.
+            attended_n = sum(1 for m in lot_meta if m['requires_op'])
+            return DispatchSummary(
+                schedule_id=schedule.id, attended=attended_n, covered=0, uncovered=attended_n,
+                status='infeasible' if status == cp_model.INFEASIBLE else 'no_solution')
 
-        # Read the assignment, then run the coverage-preserving continuity polish.
+        # Read the assignment, then run the coverage-preserving continuity polish (over
+        # the dispatched lots only — a kept lot isn't Dispatch's to swap).
         covered_map: dict = {}   # lot_index -> operator_id
         for idx, meta in enumerate(lot_meta):
-            if not meta['requires_op']:
+            if not meta['requires_op'] or 'kept' in meta:
                 continue
             for op_id, lit in meta['lits'].items():
                 if solver.Value(lit) == 1:
@@ -329,24 +380,39 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                     break
         covered_map = _improve_continuity(covered_map, lot_meta)
 
-        attended_n = covered_n = 0
-        to_update = []
+        attended_n = kept_n = filled_n = 0
+        changed = []
         for idx, meta in enumerate(lot_meta):
             requires_op = meta['requires_op']
-            chosen = covered_map.get(idx)
+            kept = 'kept' in meta
+            chosen = meta['kept'] if kept else covered_map.get(idx)
             if requires_op:
                 attended_n += 1
                 if chosen is not None:
-                    covered_n += 1
-            # Every part-row of the lot carries the same operator + attention flag.
+                    if kept:
+                        kept_n += 1
+                    else:
+                        filled_n += 1
+            # Every part-row of the lot carries the same operator + attention flag. Only
+            # rows that change are written.
             for t in meta['rows']:
-                t.requires_operator = requires_op
-                t.assigned_operator_id = chosen
-                to_update.append(t)
+                if (t.requires_operator, t.assigned_operator_id) != (requires_op, chosen):
+                    t.requires_operator = requires_op
+                    t.assigned_operator_id = chosen
+                    changed.append(t)
 
-        ScheduledTask.objects.bulk_update(to_update, ['requires_operator', 'assigned_operator'])
+        if changed:
+            # Recorded as an edit: Undo reverses a Dispatch like any board edit, and an
+            # edit made before it can't restore its old operator over a dispatched one
+            # (undo is most recent first).
+            from django.db import transaction
+            from Tracker.services.scheduling.edits import record_edit
+            with transaction.atomic():
+                record_edit(schedule, changed, kind='dispatch')
+                ScheduledTask.objects.bulk_update(changed, ['requires_operator', 'assigned_operator'])
 
         return DispatchSummary(
             schedule_id=schedule.id, attended=attended_n,
-            covered=covered_n, uncovered=attended_n - covered_n,
+            covered=kept_n + filled_n, uncovered=attended_n - kept_n - filled_n,
+            kept=kept_n, filled=filled_n,
         )

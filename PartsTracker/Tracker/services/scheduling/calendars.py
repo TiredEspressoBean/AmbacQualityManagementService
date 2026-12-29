@@ -97,6 +97,42 @@ def _expand_shifts(shifts, start: datetime, end: datetime, tz=None) -> list[tupl
     return _merge_intervals(windows)
 
 
+def _expand_breaks(shift, start: datetime, end: datetime, tz=None) -> list[tuple]:
+    """The shift's scheduled breaks (`Shift.break_windows`, [{"start": "HH:MM", "end":
+    "HH:MM"}]) as [start, end] datetimes on each day it runs over [start, end]. A break
+    timed before the shift's start belongs to an overnight shift's second day. Operators
+    are out of them; machines run through them (a lights-out run doesn't stop for
+    lunch) — so they come off operator windows only."""
+    from datetime import time as dtime
+    tz = tz or timezone.get_current_timezone()
+    rows = []
+    for b in (shift.break_windows or []):
+        try:
+            bs = dtime.fromisoformat(str(b.get('start')))
+            be = dtime.fromisoformat(str(b.get('end')))
+        except (TypeError, ValueError, AttributeError):
+            continue   # a malformed entry is authoring noise, not a reason to fail a solve
+        rows.append((bs, be))
+    if not rows:
+        return []
+    overnight = shift.end_time <= shift.start_time
+    out = []
+    day = timezone.localtime(start, tz).date() - timedelta(days=1)
+    last = timezone.localtime(end, tz).date()
+    active_days = _parse_days(shift.days_of_week)
+    while day <= last:
+        if not active_days or day.weekday() in active_days:
+            for bs, be in rows:
+                b_day = day + timedelta(days=1) if overnight and bs < shift.start_time else day
+                b_start = plant_at(b_day, bs, tz=tz)
+                b_end = plant_at(b_day + timedelta(days=1) if be <= bs else b_day, be, tz=tz)
+                b_start, b_end = max(b_start, start), min(b_end, end)
+                if b_start < b_end:
+                    out.append((b_start, b_end))
+        day += timedelta(days=1)
+    return _merge_intervals(out)
+
+
 # --- Plant closures -------------------------------------------------------------
 
 def _yearly_closure_occurrences(e, horizon, tz=None) -> list[tuple]:
@@ -304,8 +340,12 @@ def get_operator_shift_windows(tenant, horizon) -> dict[int, list[tuple]]:
         roster = {uid: sid for uid, sid in roster.items() if uid in shop_ids}
     shift_ids = set(roster.values())
     closures = get_calendar_closures(tenant, horizon)
+    tz = plant_tz(tenant)
+    # The shift's hours less its scheduled breaks (break_windows, as its help text and
+    # the settings promise): attended work and operator assignment stay out of them.
     by_shift = {
-        s.id: _expand_shifts([s], horizon.start, horizon.end, plant_tz(tenant))
+        s.id: _subtract_intervals(_expand_shifts([s], horizon.start, horizon.end, tz),
+                                  _expand_breaks(s, horizon.start, horizon.end, tz))
         for s in Shift.objects.active_current().filter(tenant=tenant, id__in=shift_ids, is_active=True)
     }
     overtime_by_shift = get_overtime_windows(tenant, horizon)  # {shift_id: [(s,e)]}
