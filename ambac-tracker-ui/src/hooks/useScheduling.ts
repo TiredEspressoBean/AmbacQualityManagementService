@@ -666,6 +666,14 @@ export type CtpQuote = {
   lead_time_days?: number;
   earliest_by_lead_time?: string;
   lead_time_short?: boolean;
+  /** Bought items short by the due month, the date they'd be in, short items with no
+   *  lead time set, the earliest promise (later of route and material), and the reason. */
+  material_short?: boolean;
+  material_ready_date?: string | null;
+  material_short_items?: { name: string; part_number: string; short_by: number; lead_time_days: number }[];
+  material_no_lead_time?: { name: string; part_number: string; short_by: number }[];
+  earliest_promise_date?: string;
+  lead_reason?: string | null;
   quantity?: number;
   /** Of the quantity, how much the unclaimed forecast already expected — it carries
    *  that load, so only `needs_capacity_quantity` had to find free hours. */

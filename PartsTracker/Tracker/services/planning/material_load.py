@@ -29,6 +29,65 @@ from decimal import Decimal
 # On-hand is usable stock; incoming is MaterialLot.objects.incoming(), disjoint from it.
 
 
+class BomExplosion:
+    """A part type's in-force BOM down to what is bought — the one explosion the
+    material lane and capable-to-promise read. Through MAKE lines (no child work order
+    carries those components yet), each made quantity grossed up by its routing's
+    expected scrap, as planning a work order would; an optional line at its usage %.
+    Caches BOM lines and routings for the tenant."""
+
+    def __init__(self, tenant):
+        self.tenant = tenant
+        self._bom_lines: dict = {}
+        self._process: dict = {}
+
+    def lines(self, part_type_id) -> list:
+        from Tracker.models import BOM, BOMLine
+        if part_type_id not in self._bom_lines:
+            # Latest RELEASED, not is_current_version — an open DRAFT revision must not
+            # hide the BOM the floor is actually building to.
+            bom = BOM.objects.in_force().filter(tenant=self.tenant, part_type_id=part_type_id).first()  # tenant-safe: explicit tenant filter
+            # tenant-safe: `bom` is a tenant-scoped row; its lines belong to the same tenant.
+            self._bom_lines[part_type_id] = list(
+                BOMLine.objects.filter(archived=False, bom=bom)
+                .select_related('material', 'component_type')
+                if bom else [])
+        return self._bom_lines[part_type_id]
+
+    def started(self, part_type_id, good: float) -> float:
+        """Grossed up for the routing's expected scrap, as planning a work order is."""
+        from Tracker.services.mes.bom_explosion import _build_process
+        from Tracker.services.mes.yield_planning import start_quantity_for_good
+        if part_type_id not in self._process:
+            self._process[part_type_id] = _build_process(part_type_id)[0]
+        proc = self._process[part_type_id]
+        if proc is None or good <= 0:
+            return good
+        return float(start_quantity_for_good(proc, int(-(-good // 1))))
+
+    def bought(self, part_type_id, good: float):
+        """[(BuyItem, quantity)] to make `good` of `part_type_id` (grossed up first)."""
+        out: list = []
+        self._explode(part_type_id, self.started(part_type_id, good), 0, frozenset(), out)
+        return out
+
+    def _explode(self, part_type_id, qty: float, depth: int, seen: frozenset, out: list):
+        from Tracker.services.mes.bom import buy_line_item, planned_share
+        if depth > 10 or part_type_id in seen:  # a BOM cycle is an authoring error; stop
+            return
+        for line in self.lines(part_type_id):
+            share = planned_share(line)   # an optional line at its usage %, or not at all
+            if share is None:
+                continue
+            line_qty = float(Decimal(str(line.quantity)) * share) * qty
+            buy = buy_line_item(line)
+            if buy is not None:
+                out.append((buy, line_qty))
+            elif line.source == 'MAKE' and line.component_type_id:
+                self._explode(line.component_type_id, self.started(line.component_type_id, line_qty),
+                              depth + 1, seen | {part_type_id}, out)
+
+
 def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None = None,
                     *, today=None) -> list:
     """Per material: demand per bucket, and the stock left after it.
@@ -65,19 +124,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
         for r in Processes.objects.filter(tenant=tenant).values('id', 'part_type_id')
     }
 
-    bom_lines: dict = {}
-
-    def _lines(part_type_id):
-        if part_type_id not in bom_lines:
-            # Latest RELEASED, not is_current_version — an open DRAFT revision must not
-            # hide the BOM the floor is actually building to.
-            bom = BOM.objects.in_force().filter(tenant=tenant, part_type_id=part_type_id).first()
-            # tenant-safe: `bom` is a tenant-scoped row; its lines belong to the same tenant.
-            bom_lines[part_type_id] = list(
-                BOMLine.objects.filter(archived=False, bom=bom)
-                .select_related('material', 'component_type')
-                if bom else [])
-        return bom_lines[part_type_id]
+    explosion = BomExplosion(tenant)
+    _lines = explosion.lines
 
     # demand[(kind, id)][bucket] = quantity. Keyed by kind as well as id because a BUY
     # line can point at a raw Material or a buyable PartType, and both stock as lots.
@@ -151,42 +199,14 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
                                                'hold_reason': held['hold_reason'],
                                                'hold_kind': held['hold_kind']})
 
-    # Demand no work order carries yet: explode through MAKE lines, since no child work
-    # order exists to carry the components.
-    started_qty: dict = {}
-
-    def _started(part_type_id, good: float) -> float:
-        """Grossed up for the routing's expected scrap, as planning a work order is."""
-        from Tracker.services.mes.bom_explosion import _build_process
-        from Tracker.services.mes.yield_planning import start_quantity_for_good
-        if part_type_id not in started_qty:
-            started_qty[part_type_id] = _build_process(part_type_id)[0]
-        proc = started_qty[part_type_id]
-        if proc is None or good <= 0:
-            return good
-        return float(start_quantity_for_good(proc, int(-(-good // 1))))
-
-    def _explode(part_type_id, qty: float, idx: int, band: str, depth: int, seen: frozenset):
-        if depth > 10 or part_type_id in seen:  # a BOM cycle is an authoring error; stop
-            return
-        for line in _lines(part_type_id):
-            share = planned_share(line)   # an optional line at its usage %, or not at all
-            if share is None:
-                continue
-            line_qty = float(Decimal(str(line.quantity)) * share) * qty
-            buy = buy_line_item(line)
-            if buy is not None:
-                _add(buy, line_qty, idx, band)
-            elif line.source == 'MAKE' and line.component_type_id:
-                _explode(line.component_type_id, _started(line.component_type_id, line_qty),
-                         idx, band, depth + 1, seen | {part_type_id})
-
+    # Demand no work order carries yet: exploded through MAKE lines down to what is
+    # bought (BomExplosion), since no child work order exists to carry the components.
     for d in extra_demand:
         idx = d['idx']
         if idx is None or not (0 <= idx < n) or d['quantity'] <= 0:
             continue
-        _explode(d['part_type_id'], _started(d['part_type_id'], d['quantity']), idx,
-                 d.get('band', 'firm'), 0, frozenset())
+        for buy, qty in explosion.bought(d['part_type_id'], d['quantity']):
+            _add(buy, qty, idx, d.get('band', 'firm'))
 
     if not demand:
         return []

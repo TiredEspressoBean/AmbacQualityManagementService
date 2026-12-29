@@ -24037,6 +24037,16 @@ export interface components {
             lead_time_days?: number;
             earliest_by_lead_time?: string;
             lead_time_short?: boolean;
+            material_short?: boolean;
+            material_ready_date?: string | null;
+            material_short_items?: {
+                [key: string]: unknown;
+            }[];
+            material_no_lead_time?: {
+                [key: string]: unknown;
+            }[];
+            earliest_promise_date?: string;
+            lead_reason?: string | null;
             earliest_is_target_bucket?: boolean;
             quantity?: number;
             forecast_absorbed?: number;

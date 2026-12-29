@@ -1735,6 +1735,12 @@ export type CapableToPromise = {
   lead_time_days?: number | undefined;
   earliest_by_lead_time?: string | undefined;
   lead_time_short?: boolean | undefined;
+  material_short?: boolean | undefined;
+  material_ready_date?: (string | null) | undefined;
+  material_short_items?: Array<{}> | undefined;
+  material_no_lead_time?: Array<{}> | undefined;
+  earliest_promise_date?: string | undefined;
+  lead_reason?: (string | null) | undefined;
   earliest_is_target_bucket?: boolean | undefined;
   quantity?: number | undefined;
   forecast_absorbed?: number | undefined;
@@ -27077,6 +27083,16 @@ const CapableToPromise = z.object({
   lead_time_days: z.number().optional(),
   earliest_by_lead_time: z.string().optional(),
   lead_time_short: z.boolean().optional(),
+  material_short: z.boolean().optional(),
+  material_ready_date: z.string().nullish(),
+  material_short_items: z
+    .array(z.object({}).partial().passthrough())
+    .optional(),
+  material_no_lead_time: z
+    .array(z.object({}).partial().passthrough())
+    .optional(),
+  earliest_promise_date: z.string().optional(),
+  lead_reason: z.string().nullish(),
   earliest_is_target_bucket: z.boolean().optional(),
   quantity: z.number().int().optional(),
   forecast_absorbed: z.number().int().optional(),

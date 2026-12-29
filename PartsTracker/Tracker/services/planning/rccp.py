@@ -1063,14 +1063,20 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         _add_spread_load(labor_h, wc_h, lo, hi, n, band_wc[band], band_labor[band],
                          pool_h, band_pool[band])
 
+    wo_starts: dict = {}        # for the material check: when committed work draws stock
+    committed_material: list = []   # firm order lines not yet on a work order
     for wo in sched_data.get_active_workorders(tenant, within_horizon=False, include_held=True):
         counts = _route_counts(wo)
         labor_h, pool_h, wc_h = _route_hours(ref, counts)
         lo, hi, _ = _load_span(buckets, wo, ref, labor_h, wc_h, start, counts)
         _commit(labor_h, wc_h, pool_h, lo, hi, 'work_orders')
+        wo_starts[wo.wo_id] = lo
     forecast_placed = _forecast_demand(tenant, ref, buckets, start)['placed']
     for p in _order_line_demand(tenant, ref, buckets, start)['placed'] + forecast_placed:
         _commit(p['labor'], p['wc'], p['pool'], p['lo'], p['hi'], p['band'])
+        if p['band'] == 'firm' and not p.get('reman'):
+            committed_material.append({'part_type_id': p['part_type_id'], 'quantity': p['quantity'],
+                                       'idx': p['lo'], 'band': 'firm'})
 
     # The candidate consumes forecast before it needs capacity: an order the forecast
     # already expected isn't extra load — its hours are in the forecast band above.
@@ -1241,9 +1247,37 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     import math
     tz = buckets[0].start.tzinfo
     lead_days = _lead_days(buckets[tgt], ref, full_labor, full_wc, {s: quantity for s in cand_steps})
-    earliest_by_lead = start.astimezone(tz).date() + timedelta(days=math.ceil(lead_days))
+    plant_today = start.astimezone(tz).date()
+    earliest_by_lead = plant_today + timedelta(days=math.ceil(lead_days))
     lead_short = target_date < earliest_by_lead
-    lead_idx = _bucket_index(buckets, earliest_by_lead)
+
+    # Material lead (user ruling 12/29, the job-shop level): the order's bought items
+    # (BomExplosion, through the material outlook) netted as the outlook nets them — our
+    # usable stock plus incoming lots with a promised date (undated counts as nothing),
+    # less the firm demand already committed. An item is SHORT if what's left by the due
+    # month doesn't cover the order. The material-ready date is today plus the longest
+    # purchase lead time among the short items; a short item with no lead time set is
+    # named and doesn't block, as the outlook treats it.
+    from Tracker.services.planning.material_load import material_series
+    rows = material_series(tenant, buckets, wo_starts, committed_material + [
+        {'part_type_id': part_type_id, 'quantity': quantity, 'idx': tgt, 'band': 'candidate'}],
+        today=plant_today)
+    short_items, no_lead = [], []
+    for r in rows:
+        if not any(b['demand_by_band'].get('candidate') for b in r['series'][:tgt + 1]):
+            continue   # not one of this order's items
+        left = r['series'][tgt]['remaining_cover']
+        if left >= 0:
+            continue
+        item = {'name': r['name'], 'part_number': r['part_number'],
+                'short_by': round(-left, 2), 'lead_time_days': r['lead_time_days']}
+        (short_items if r['lead_time_days'] else no_lead).append(item)
+    short_items.sort(key=lambda i: -i['lead_time_days'])
+    material_ready = (plant_today + timedelta(days=short_items[0]['lead_time_days'])
+                      if short_items else None)
+    material_short = material_ready is not None and target_date < material_ready
+    earliest_promise = max(earliest_by_lead, material_ready or earliest_by_lead)
+    lead_idx = _bucket_index(buckets, earliest_promise)
 
     # The promise is measured to the END of the due date, not to month-end.
     target_end = plant_midnight(target_date + timedelta(days=1), tz=tz)
@@ -1254,18 +1288,37 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     # a whole final month is the right span, while the near end still starts at now.
     # Never before the lead time allows.
     first = tgt if lead_idx is None else max(tgt, lead_idx)
+    early = lead_short or material_short
     earliest = (next((buckets[i].label for i in range(first, n)
                       if _fits(i, buckets[i].end)[0]), None)
-                if lead_idx is not None or not lead_short else None)
+                if lead_idx is not None or not early else None)
+    reason = None
+    if material_short and (material_ready >= earliest_by_lead):
+        top = short_items[0]
+        reason = (f"Earliest {material_ready:%d %b}: {top['name']} short, "
+                  f"{top['lead_time_days']}-day purchase lead time.")
+    elif lead_short:
+        reason = f"Earliest {earliest_by_lead:%d %b}: the route needs about {math.ceil(lead_days)} days."
 
     return {
-        'feasible': fits and not lead_short,
+        'feasible': fits and not early,
         # The elapsed time the route needs, and the earliest date it allows. When the
         # due date is earlier, the promise fails on lead time — named, as a capacity
         # shortfall names its resource.
         'lead_time_days': round(lead_days, 1),
         'earliest_by_lead_time': earliest_by_lead.isoformat(),
         'lead_time_short': lead_short,
+        # Material: the bought items short by the due month (with their purchase lead
+        # times), the date they'd be in, and those short with no lead time set (named,
+        # not blocking). The earliest promise is the later of route and material.
+        'material_short': material_short,
+        'material_ready_date': material_ready.isoformat() if material_ready else None,
+        'material_short_items': short_items,
+        'material_no_lead_time': no_lead,
+        'earliest_promise_date': earliest_promise.isoformat(),
+        # The binding reason when the due date is too soon: the longest-lead short item,
+        # or the route.
+        'lead_reason': reason,
         'target_bucket': buckets[tgt].label,
         # The refusal is measured to the DUE DATE; the earliest-fit scan starts at
         # the same bucket but measures to its END. Reporting only the bucket label

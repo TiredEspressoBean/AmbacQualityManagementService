@@ -56693,6 +56693,26 @@ components:
           type: string
         lead_time_short:
           type: boolean
+        material_short:
+          type: boolean
+        material_ready_date:
+          type: string
+          nullable: true
+        material_short_items:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        material_no_lead_time:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        earliest_promise_date:
+          type: string
+        lead_reason:
+          type: string
+          nullable: true
         earliest_is_target_bucket:
           type: boolean
         quantity:

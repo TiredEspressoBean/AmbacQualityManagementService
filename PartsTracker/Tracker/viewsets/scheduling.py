@@ -1102,6 +1102,16 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
             'lead_time_days': serializers.FloatField(required=False),
             'earliest_by_lead_time': serializers.CharField(required=False),
             'lead_time_short': serializers.BooleanField(required=False),
+            # Material: bought items short by the due month and their purchase lead
+            # times; when they'd be in; short items with no lead time set (named, not
+            # blocking); the earliest promise (later of route and material); and the
+            # binding reason when the due date is sooner.
+            'material_short': serializers.BooleanField(required=False),
+            'material_ready_date': serializers.CharField(required=False, allow_null=True),
+            'material_short_items': serializers.ListField(child=serializers.DictField(), required=False),
+            'material_no_lead_time': serializers.ListField(child=serializers.DictField(), required=False),
+            'earliest_promise_date': serializers.CharField(required=False),
+            'lead_reason': serializers.CharField(required=False, allow_null=True),
             # True when the earliest fit is the due date's own month — it fits by
             # month end but not by the date asked for, so the caller should say
             # "end of <bucket>" rather than a bare label that reads as the refusal.

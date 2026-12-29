@@ -931,11 +931,17 @@ export function CapacityPlanningPage() {
 
               {/* Hours that fit aren't enough if the route can't get through by then:
                   vendor trips, queue and move time, and the work itself. */}
-              {quote.data.lead_time_short && (
+              {(quote.data.lead_time_short || quote.data.material_short) && (
                 <p className="text-sm">
-                  <strong>Lead time:</strong> the route needs about {quote.data.lead_time_days} days, so the
-                  earliest it can be done is <strong>{quote.data.earliest_by_lead_time
-                    ? formatDate(quote.data.earliest_by_lead_time, quote.data.earliest_by_lead_time) : "—"}</strong>.
+                  <strong>Lead time:</strong> {quote.data.lead_reason
+                    ?? `the route needs about ${quote.data.lead_time_days} days.`}
+                </p>
+              )}
+              {/* A short item with no purchase lead time set can't be dated: named, not blocking. */}
+              {!!quote.data.material_no_lead_time?.length && (
+                <p className="text-xs text-muted-foreground">
+                  Short, no lead time set: {quote.data.material_no_lead_time
+                    .map((i) => i.name).join(", ")}.
                 </p>
               )}
 
