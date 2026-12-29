@@ -56,7 +56,7 @@ The actual tracking data for a specific part:
 | **Accumulated** | Current value (cycles, hours, etc.) |
 | **Reference Date** | For calendar-based: start date |
 | **Source** | Where the data came from |
-| **Status** | OK, WARNING, or EXPIRED |
+| **Status** | OK, WARNING, or EXPIRED — refreshed within the hour after the plant's midnight |
 
 ## Status Levels
 

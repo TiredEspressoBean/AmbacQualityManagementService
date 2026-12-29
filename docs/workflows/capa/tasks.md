@@ -134,7 +134,9 @@ aren't seeded: if you need them, write the rule.
 
 A task past its due date shows a red **Overdue** badge on the CAPA's **Tasks**
 tab, with its date in red. There is no earlier warning colour and no automatic
-escalation; an overdue task notifies nobody unless you write a rule for it.
+escalation. Where email is switched on, a daily email goes to the assignee of an
+open overdue task on an open CAPA (not deleted tasks, nor tasks of a cancelled
+CAPA); in-app, an overdue task notifies nobody unless you write a rule for it.
 
 !!! important "Open tasks block closure"
     A CAPA closes when its effectiveness is confirmed, and that is refused while

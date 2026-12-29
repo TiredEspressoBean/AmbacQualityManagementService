@@ -251,7 +251,7 @@ Error details show:
 For files with 100+ rows:
 - Import runs in the background
 - You'll receive a task ID
-- Check progress via the status indicator
+- Check progress via the status indicator, which counts rows as the import runs
 - You can close the dialog and continue working
 
 ## Templates

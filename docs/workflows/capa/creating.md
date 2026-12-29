@@ -194,7 +194,10 @@ ready to commit to it, do not create it yet; there is nowhere to park a
 half-finished one.
 
 A **Critical** or **Major** CAPA additionally raises an approval request on
-creation (its severity's template, else CAPA_APPROVAL). Until it is approved
+creation (its severity's template, else CAPA_APPROVAL), and so does raising an
+existing CAPA to Major or Critical. A plan already approved stays approved when
+Major is raised to Critical; lowering the severity leaves a pending request in
+place. Until it is approved
 only containment can be worked; corrective and preventive tasks and the
 root-cause analysis wait. The CAPA stays **Open** while the approval is pending or
 rejected, and moving it to In Progress is refused: *"This Major CAPA needs QA
@@ -214,6 +217,11 @@ Nothing else for a Minor CAPA. Beyond that approval request, no new-CAPA alert
 goes to the QA Manager at creation; the QA Manager's CAPA rule is `capa.ready_for_verification`, which
 fires later, when the tasks and RCA are complete. Your administrator can add
 further rules.
+
+Where email is switched on, the assignee also gets a reminder email that follows
+the due date: every 4 weeks while it's more than 4 weeks away, then weekly, every
+3 days within 2 weeks, and daily once overdue. A reassigned CAPA reminds the new
+assignee; a closed, cancelled or deleted one stops.
 
 ## Permissions
 

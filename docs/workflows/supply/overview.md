@@ -921,7 +921,9 @@ certificate.
 
 Supplier qualifications, with expiry. The Home page surfaces qualifications that
 are expiring or expired, since an expired qualification affects what you're
-allowed to receive.
+allowed to receive. Expiry is applied within the hour after the plant's midnight.
+A deleted qualification, or the qualification of a deleted supplier, no longer
+expires or sends reminders.
 
 A qualification works exactly like a [part approval](part-approvals.md): it
 saves as **Pending**, which qualifies nothing, and only **Grant…** — held by

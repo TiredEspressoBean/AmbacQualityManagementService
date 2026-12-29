@@ -80,7 +80,9 @@ token** — see [Inviting Users](#inviting-users) below.
 !!! danger "Hand the link over: don't wait for an email"
     UQMES sends no email unless whoever runs it has switched email on for this
     deployment, and most don't. With it off, nothing is sent and the invitation
-    says so: *"Invitation created — give them the link."*
+    says so: *"Invitation created — give them the link."* Where email is on, the
+    invitation arrives as *Invitation to &lt;your organisation&gt;*, named from your
+    branding's company name or else the organisation's name.
 
     **The link does not depend on email.** Copy it from the dialog and send it
     however you normally reach the person, or give it to them in person. That path
