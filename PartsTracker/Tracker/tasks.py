@@ -5,6 +5,7 @@ import logging
 from typing import List, Dict, Any
 
 from Tracker.services.core.clock import plant_datetime, plant_midnight, plant_tz, tenant_today
+from Tracker.services.core.task_progress import report_progress
 from Tracker.utils.tenant_context import (
     tenant_context,
     get_tenant_for_object,
@@ -452,6 +453,19 @@ def send_notification_task(self, notification_id: int):
     from Tracker.notifications import get_notification_handler
     from Tracker.notifications.handlers import SKIPPED
 
+    # Claim the row before sending: the dispatcher queues every ready row every five
+    # minutes, so under a backlog the same row could be queued twice and sent twice. One
+    # atomic update moves it out of the ready window; a second copy finds nothing to
+    # claim. (A retry of this same task already holds the claim.)
+    from datetime import timedelta
+    if not self.request.retries:
+        now = timezone.now()
+        claimed = NotificationTaskModel.all_tenants.filter(  # tenant-safe: one row by id
+            id=notification_id, status='PENDING', next_send_at__lte=now,
+        ).update(next_send_at=now + timedelta(minutes=30))
+        if not claimed:
+            return {'status': 'skipped', 'reason': 'not ready or claimed by another send'}
+
     # Initial lookup runs without tenant context (Celery worker). Use
     # all_tenants to bypass SecureManager auto-scoping; tenant_context is
     # entered below for the actual send.
@@ -460,6 +474,8 @@ def send_notification_task(self, notification_id: int):
     except NotificationTaskModel.DoesNotExist:
         logger.error(f"NotificationTask {notification_id} not found")
         return {'status': 'error', 'message': 'NotificationTask not found'}
+    if not self.request.retries:
+        task.next_send_at = now   # the claim moved it on; this send is the due one
 
     # Run with tenant context for RLS enforcement
     tenant_id = get_tenant_for_object(task)
@@ -539,17 +555,27 @@ def send_invitation_email_task(self, invitation_id: int):
     frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
     signup_url = f"{frontend_url}/signup?token={invitation.token}"
 
+    # The organisation inviting them — the person's home one, whose invitation it is —
+    # by its notification branding's company name where set (ruling 12/29: never a
+    # hard-coded customer name).
+    from Tracker.models import TenantNotificationBranding
+    tenant = invitation.user.tenant
+    branding = (TenantNotificationBranding.objects.filter(tenant_id=tenant.pk).first()  # tenant-safe: explicit tenant filter
+                if tenant is not None else None)
+    company_name = ((branding.company_name if branding else '') or (tenant.name if tenant else '')
+                    or 'your organisation')
+
     # Prepare email context
     context = {
         'user': invitation.user,
         'invited_by': invitation.invited_by,
         'signup_url': signup_url,
         'expires_at': invitation.expires_at,
-        'company_name': 'AMBAC',
+        'company_name': company_name,
     }
 
     # Render email templates
-    subject = "You've been invited to join AMBAC Tracker"
+    subject = f"You've been invited to join {company_name}"
 
     try:
         html_content = render_to_string('emails/user_invitation.html', context)
@@ -778,6 +804,18 @@ def dispatch_pending_notifications():
 # legacy subscriptions were migrated in 0046_migrate_weekly_reports.
 
 
+# A CAPA reminder's cadence by days to due — [more than N days out, every M days], read
+# first match (NotificationTask._find_matching_tier): more than 28 days out every 28, more
+# than 14 every 7, up to due every 3, overdue daily.
+CAPA_REMINDER_TIERS = [[28, 28], [14, 7], [0, 3], [-9999, 1]]
+
+
+def capa_reminder_interval(days_until_due: int) -> int:
+    """The reminder interval for a CAPA due in `days_until_due` days (CAPA_REMINDER_TIERS,
+    read as the task reads them)."""
+    return next(every for after, every in CAPA_REMINDER_TIERS if days_until_due > after)
+
+
 @shared_task
 def check_capa_reminders():
     """
@@ -802,15 +840,6 @@ def check_capa_reminders():
     created_count = 0
     skipped_count = 0
 
-    # Escalation tiers: [threshold_days, interval_days]
-    # threshold_days: if days_until_due <= threshold, use this interval
-    ESCALATION_TIERS = [
-        (28, 28),   # 28+ days out: every 28 days
-        (14, 7),    # 14-28 days out: every 7 days
-        (0, 3),     # 0-14 days out: every 3 days
-        (-9999, 1), # Overdue: daily
-    ]
-
     capa_ct = ContentType.objects.get_for_model(CAPA)
 
     # Process each active tenant
@@ -830,40 +859,23 @@ def check_capa_reminders():
                     continue
 
                 days_until_due = (capa.due_date - today).days
-
-                # Determine interval based on escalation tiers
-                interval_days = None
-                for threshold, interval in ESCALATION_TIERS:
-                    if days_until_due <= threshold:
-                        interval_days = interval
-                    else:
-                        break
-
-                if interval_days is None:
-                    interval_days = ESCALATION_TIERS[0][1]  # Default to longest interval
-
-                # Check if we recently sent a reminder for this CAPA
-                recent_notification = NotificationTaskModel.objects.filter(
+                interval_days = capa_reminder_interval(days_until_due)
+                # One reminder per (CAPA, assignee): a reassigned CAPA reminds its new
+                # assignee (the old one's is cancelled when it next comes due —
+                # validate_capa_send). The reminder reschedules itself by its tiers.
+                mine = NotificationTaskModel.objects.filter(
                     notification_type='CAPA_REMINDER',
                     related_content_type=capa_ct,
                     related_object_id=str(capa.id),
-                    status='SENT',
-                    last_sent_at__gte=timezone.now() - timezone.timedelta(days=interval_days)
-                ).exists()
-
-                if recent_notification:
+                    recipient=capa.assigned_to,
+                )
+                if mine.filter(status='PENDING').exists():
                     skipped_count += 1
                     continue
-
-                # Check for pending notification already queued
-                pending_exists = NotificationTaskModel.objects.filter(
-                    notification_type='CAPA_REMINDER',
-                    related_content_type=capa_ct,
-                    related_object_id=str(capa.id),
-                    status='PENDING'
-                ).exists()
-
-                if pending_exists:
+                # Sent, or skipped because email is off, within the current interval:
+                # nothing new yet — with email off a new row was made every day.
+                if mine.filter(status__in=('SENT', 'SKIPPED'),
+                               updated_at__gte=timezone.now() - timezone.timedelta(days=interval_days)).exists():
                     skipped_count += 1
                     continue
 
@@ -876,6 +888,9 @@ def check_capa_reminders():
                     # The due date's start on the plant's clock: in the server zone it
                     # was 19:00 the evening before in New York.
                     deadline=plant_midnight(capa.due_date, tenant) if capa.due_date else None,
+                    # Its own tiers, so each send schedules the next by days to due
+                    # (with none it fell back to daily, forever).
+                    escalation_tiers=CAPA_REMINDER_TIERS,
                     status='PENDING',
                     next_send_at=timezone.now(),
                     related_content_type=capa_ct,
@@ -986,7 +1001,34 @@ You can view the details in the system.
         return {'status': 'skipped', 'message': 'No email address for requester'}
 
 
-@shared_task(bind=True, base=RetryableEmailTask)
+def _row_safe(sweep: str, row_id, fn) -> bool:
+    """Run one row of a beat sweep; True if it went through. A row that raises is logged
+    and skipped, so one bad row can't abort the sweep on every tick (the rest of the
+    tenants' rows never processed)."""
+    try:
+        return bool(fn())
+    except Exception:  # noqa: BLE001 - one row's failure mustn't stop the sweep
+        logger.exception("%s: row %s failed; skipped", sweep, row_id)
+        return False
+
+
+def _sweep_send(subject, message, to_email) -> bool:
+    """One email of a cross-tenant sweep; True if it went. A failed send is logged and
+    the sweep carries on: retrying the whole sweep re-sent everyone already mailed and
+    mailed nobody after the failure. Email off on this deployment: nothing is sent."""
+    from django.conf import settings
+    from django.core.mail import send_mail
+    if not getattr(settings, 'EMAIL_ENABLED', False):
+        return False
+    try:
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [to_email], fail_silently=False)
+        return True
+    except Exception:  # noqa: BLE001 - one recipient's failure mustn't stop the rest
+        logger.exception("sweep email to %s failed: %s", to_email, subject)
+        return False
+
+
+@shared_task(bind=True)
 def check_overdue_approvals(self):
     """Daily task to check for overdue approvals and send reminders.
     Uses RetryableEmailTask for automatic retry with exponential backoff.
@@ -1033,14 +1075,8 @@ Days Overdue: {days_overdue}
 Please respond as soon as possible.
                         """
 
-                        send_mail(
-                            subject,
-                            message,
-                            settings.DEFAULT_FROM_EMAIL,
-                            [approver.email],
-                            fail_silently=False,
-                        )
-                        total_reminder_count += 1
+                        if _sweep_send(subject, message, approver.email):
+                            total_reminder_count += 1
 
     return {
         'status': 'success',
@@ -1227,13 +1263,13 @@ def send_capa_verification_complete_notification(self, capa_id):
             verifier = verification.verified_by if verification else None
             subject = f"CAPA Verification Complete: {capa.capa_number}"
             message = f"""
-CAPA {capa.capa_number} has been verified as effective and is ready to close.
+CAPA {capa.capa_number} has been verified as effective and is now {"closed" if capa.status == "CLOSED" else "ready to close"}.
 
 CAPA Number: {capa.capa_number}
 Verified By: {(verifier.get_full_name() or verifier.username) if verifier else 'Unknown'}
 Result: {verification.get_effectiveness_result_display() if verification else 'N/A'}
 
-You can now close this CAPA.
+{"No further action is needed." if capa.status == "CLOSED" else "You can now close this CAPA."}
             """
 
             send_mail(
@@ -1249,7 +1285,7 @@ You can now close this CAPA.
         return {'status': 'skipped', 'message': 'No recipients'}
 
 
-@shared_task(bind=True, base=RetryableEmailTask)
+@shared_task(bind=True)
 def check_overdue_capas(self):
     """Daily task to check for overdue CAPAs and tasks.
     Uses RetryableEmailTask for automatic retry with exponential backoff.
@@ -1293,21 +1329,19 @@ Days Overdue: {days_overdue}
 Please complete this CAPA as soon as possible.
                     """
 
-                    send_mail(
-                        subject,
-                        message,
-                        settings.DEFAULT_FROM_EMAIL,
-                        [capa.assigned_to.email],
-                        fail_silently=False,
-                    )
-                    total_capa_reminders += 1
+                    if _sweep_send(subject, message, capa.assigned_to.email):
+                        total_capa_reminders += 1
 
             # Check overdue tasks
+            # Open tasks of open CAPAs only — the CAPA's own rules (CAPA.objects.open,
+            # CAPA.DONE_TASK_STATUSES): a deleted task, or a task of a cancelled or
+            # deleted CAPA, nagged daily.
             overdue_tasks = CapaTasks.objects.filter(
-                status__in=['NOT_STARTED', 'IN_PROGRESS'],
+                archived=False,
+                capa__in=CAPA.objects.open(),
                 due_date__lt=today,
-                capa__tenant=tenant
-            )
+                capa__tenant=tenant,
+            ).exclude(status__in=CAPA.DONE_TASK_STATUSES)
             total_overdue_tasks += overdue_tasks.count()
 
             for task in overdue_tasks:
@@ -1326,14 +1360,8 @@ Days Overdue: {days_overdue}
 Please complete this task as soon as possible.
                     """
 
-                    send_mail(
-                        subject,
-                        message,
-                        settings.DEFAULT_FROM_EMAIL,
-                        [task.assigned_to.email],
-                        fail_silently=False,
-                    )
-                    total_task_reminders += 1
+                    if _sweep_send(subject, message, task.assigned_to.email):
+                        total_task_reminders += 1
 
     return {
         'status': 'success',
@@ -1482,18 +1510,16 @@ def process_import_task(self, rows: List[Dict[str, Any]], model_name: str, mode:
                     error_detail = e.detail if hasattr(e, 'detail') else str(e)
                     results.append({'row': i, 'status': 'error', 'errors': error_detail})
 
-                # Update task state for progress tracking
+                # Progress, written outside the import's transaction (task_progress) so
+                # the status endpoint shows it while the import runs.
                 if i % progress_interval == 0 or i == len(rows):
-                    self.update_state(
-                        state='PROGRESS',
-                        meta={
-                            'current': i,
-                            'total': len(rows),
-                            'created': created,
-                            'updated': updated,
-                            'errors': errors,
-                        }
-                    )
+                    report_progress(self, {
+                        'current': i,
+                        'total': len(rows),
+                        'created': created,
+                        'updated': updated,
+                        'errors': errors,
+                    })
 
         logger.info(f"Import complete: {created} created, {updated} updated, {errors} errors")
 
@@ -1532,7 +1558,7 @@ def run_master_workbook_task(self, rows_by_sheet: Dict[str, List[Dict[str, Any]]
                               data={}, META={}, FILES={})
 
     def on_sheet(i, n, title):
-        self.update_state(state='PROGRESS', meta={'current': i, 'total': n, 'sheet': title})
+        report_progress(self, {'current': i, 'total': n, 'sheet': title})
 
     with tenant_context(tenant_id):
         result = run_workbook(rows_by_sheet, request, dry_run=dry_run, on_sheet=on_sheet)
@@ -1623,10 +1649,7 @@ def bulk_reconcile_users_task(self, rows: List[Dict[str, Any]], tenant_id: str, 
             res["row"] = i
             results.append(res)
             if i % 10 == 0:
-                self.update_state(
-                    state="PROGRESS",
-                    meta={"current": i, "total": len(rows), "percent": int(i / len(rows) * 100)},
-                )
+                report_progress(self, {"current": i, "total": len(rows), "percent": int(i / len(rows) * 100)})
 
     summary = {
         "total": len(results),
@@ -1760,10 +1783,14 @@ def recompute_life_status():
         .iterator()
     )
     for lt in stale:
-        live = lt.status
-        if lt.cached_status != live:
+        def _refresh(lt=lt):
+            live = lt.status
+            if lt.cached_status == live:
+                return False
             with tenant_context(str(lt.tenant_id)):
                 LifeTracking.objects.filter(pk=lt.pk).update(cached_status=live)
+            return True
+        if _row_safe("recompute_life_status", lt.pk, _refresh):
             updated += 1
 
     logger.info("recompute_life_status: updated=%d", updated)
@@ -1785,15 +1812,18 @@ def expire_supplier_qualifications():
     expired = 0
     due = (
         SupplierQualification.all_tenants
-        .filter(status__in=SupplierQualification.ACTIVE_STATUSES,
+        .filter(SupplierQualification.LIVE,
                 expiry_date__isnull=False, expiry_date__lt=latest_day)
         .iterator()
     )
     for qual in due:
         if not qual.expiry_date < today_for(qual.tenant_id):
             continue
-        with tenant_context(str(qual.tenant_id)):
-            svc.expire(qual)
+        def _expire(q=qual):
+            with tenant_context(str(q.tenant_id)):
+                svc.expire(q)
+            return True
+        if _row_safe("expire_supplier_qualifications", qual.pk, _expire):
             expired += 1
 
     logger.info("expire_supplier_qualifications: expired=%d", expired)
@@ -1816,7 +1846,7 @@ def notify_expiring_qualifications():
     notified = 0
     due = (
         SupplierQualification.all_tenants
-        .filter(status__in=SupplierQualification.ACTIVE_STATUSES,
+        .filter(SupplierQualification.LIVE,
                 expiry_date__isnull=False,
                 expiry_date__gte=earliest_day, expiry_date__lte=latest_day + window)
         .iterator()
@@ -1825,9 +1855,11 @@ def notify_expiring_qualifications():
         today = today_for(qual.tenant_id)
         if not today <= qual.expiry_date <= today + window:
             continue
-        with tenant_context(str(qual.tenant_id)):
-            if svc.notify_expiring_soon(qual):
-                notified += 1
+        def _notify(q=qual):
+            with tenant_context(str(q.tenant_id)):
+                return svc.notify_expiring_soon(q)
+        if _row_safe("notify_expiring_qualifications", qual.pk, _notify):
+            notified += 1
 
     logger.info("notify_expiring_qualifications: notified=%d", notified)
     return {'status': 'success', 'notified': notified}
@@ -1861,9 +1893,11 @@ def notify_expiring_training():
         today = today_for(rec.tenant_id)
         if not today - behind <= rec.expires_date <= today + ahead:
             continue
-        with tenant_context(str(rec.tenant_id)):
-            if svc.notify_expiring_training(rec):
-                notified += 1
+        def _notify(r=rec):
+            with tenant_context(str(r.tenant_id)):
+                return svc.notify_expiring_training(r)
+        if _row_safe("notify_expiring_training", rec.pk, _notify):
+            notified += 1
 
     logger.info("notify_expiring_training: notified=%d", notified)
     return {'status': 'success', 'notified': notified}
@@ -1913,15 +1947,18 @@ def expire_part_approvals():
     expired = 0
     due = (
         PartApproval.all_tenants
-        .filter(status__in=PartApproval.ACTIVE_STATUSES,
+        .filter(PartApproval.LIVE,
                 expiry_date__isnull=False, expiry_date__lt=latest_day)
         .iterator()
     )
     for approval in due:
         if not approval.expiry_date < today_for(approval.tenant_id):
             continue
-        with tenant_context(str(approval.tenant_id)):
-            svc.expire(approval)
+        def _expire(a=approval):
+            with tenant_context(str(a.tenant_id)):
+                svc.expire(a)
+            return True
+        if _row_safe("expire_part_approvals", approval.pk, _expire):
             expired += 1
 
     logger.info("expire_part_approvals: expired=%d", expired)

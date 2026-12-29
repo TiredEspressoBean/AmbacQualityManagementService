@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Invitation to {{ company_name }} Tracker</title>
+    <title>Invitation to {{ company_name }}</title>
     <style>
         body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
         .container { max-width: 600px; margin: 0 auto; padding: 20px; }
@@ -22,12 +22,12 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>{{ company_name }} Tracker Invitation</h1>
+            <h1>Invitation to {{ company_name }}</h1>
         </div>
         <div class="content">
             <p>Hello {{ user.first_name|default:user.username }},</p>
 
-            <p>You have been invited to join {{ company_name }} Tracker by {{ invited_by.first_name|default:invited_by.username }}.</p>
+            <p>You have been invited to join {{ company_name }} by {{ invited_by.first_name|default:invited_by.username }}.</p>
 
             <p>To get started, please click the button below and create your account:</p>
 
@@ -39,7 +39,7 @@
 
         </div>
         <div class="footer">
-            <p>© {{ company_name }} | {{ company_name }} Tracker</p>
+            <p>© {{ company_name }}</p>
         </div>
     </div>
 </body>

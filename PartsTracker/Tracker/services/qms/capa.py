@@ -433,6 +433,25 @@ def capa_approval_template(capa: CAPA) -> ApprovalTemplate | None:
     return None
 
 
+PLAN_APPROVAL_SEVERITIES = ('CRITICAL', 'MAJOR')
+
+
+def capa_severity_set(capa: CAPA, previous_severity=None, *, created: bool) -> ApprovalRequest | None:
+    """The one rule for a CAPA's severity being set (created, or changed by any path):
+    a CAPA created at, or RAISED into, Major / Critical needs its plan approved — the
+    approval is requested (auto_request_capa_approval) unless one was already requested.
+    Ruled edge cases (12/29): already APPROVED and raised Major -> Critical keeps its
+    approval; lowered while PENDING leaves the request (a QA Manager may withdraw it).
+    Raising an existing CAPA requested nothing before."""
+    if capa.severity not in PLAN_APPROVAL_SEVERITIES:
+        return None
+    if not created and previous_severity in PLAN_APPROVAL_SEVERITIES:
+        return None   # already at a level that needed approval: not a raise into it
+    if capa.approval_required or capa.approval_status not in ('', None, 'NOT_REQUIRED'):
+        return None   # requested already (pending, approved or rejected)
+    return auto_request_capa_approval(capa)
+
+
 def auto_request_capa_approval(capa: CAPA) -> ApprovalRequest | None:
     """Create an approval request for a Critical/Major CAPA at creation time.
 

@@ -1560,6 +1560,10 @@ class SupplierQualification(SecureModel):
         ('DISQUALIFIED', 'Disqualified'),
     ]
     ACTIVE_STATUSES = ('APPROVED', 'CONDITIONAL')
+    # In force as a record: an active status, not deleted, and its supplier not deleted.
+    # The expiry sweeps and reminders read it: a deleted record expired again (and
+    # re-held released lots); a deleted supplier's kept being reminded about.
+    LIVE = models.Q(archived=False, supplier__archived=False, status__in=ACTIVE_STATUSES)
 
     BASIS_CHOICES = [
         ('AUDIT', 'Audit'),
@@ -1693,6 +1697,10 @@ class PartApproval(SecureModel):
         ('DISQUALIFIED', 'Disqualified'),
     ]
     ACTIVE_STATUSES = ('APPROVED', 'CONDITIONAL')
+    # In force as a record: an active status, not deleted, and its supplier not deleted.
+    # The expiry sweeps and reminders read it: a deleted record expired again (and
+    # re-held released lots); a deleted supplier's kept being reminded about.
+    LIVE = models.Q(archived=False, supplier__archived=False, status__in=ACTIVE_STATUSES)
 
     approval_number = models.CharField(max_length=20, editable=False)
     part_type = models.ForeignKey(
@@ -2010,10 +2018,13 @@ class CAPA(SecureModel):
         reach verification (hunt 2026-11-10, N1)."""
         return self.tasks.filter(archived=False)
 
+    # A task in one of these is done with; every other is still to do.
+    DONE_TASK_STATUSES = ('COMPLETED', 'CANCELLED')
+
     def _open_tasks(self):
         """Tasks still to do. A cancelled task is done with — it stays on record as
         cancelled, and it blocked closing the CAPA forever (round-3 #2)."""
-        return self._live_tasks().exclude(status__in=['COMPLETED', 'CANCELLED'])
+        return self._live_tasks().exclude(status__in=self.DONE_TASK_STATUSES)
 
     # The readers below walk `.all()` rather than `.filter()`, so CAPAViewSet's prefetch
     # of tasks and verifications serves a whole list page; a `.filter()` is a fresh
@@ -2023,7 +2034,7 @@ class CAPA(SecureModel):
 
     def _open_task_list(self):
         return [t for t in self._live_task_list()
-                if t.status not in (CapaTaskStatus.COMPLETED, CapaTaskStatus.CANCELLED)]
+                if t.status not in self.DONE_TASK_STATUSES]
 
     def all_tasks_completed(self):
         """Check if all tasks are completed"""

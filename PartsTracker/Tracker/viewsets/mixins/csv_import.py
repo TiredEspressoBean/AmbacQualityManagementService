@@ -681,14 +681,17 @@ class CSVImportMixin:
             return Response({"detail": "Import not found."}, status=status.HTTP_404_NOT_FOUND)
 
         result = AsyncResult(task_id)
+        # Progress is read where the import writes it outside its transaction.
+        from Tracker.services.core.task_progress import job_status
+        job_state, progress = job_status(task_id, result)
         response = {
             'task_id': task_id,
-            'status': result.status,
+            'status': job_state,
         }
 
-        if result.status == 'PROGRESS':
+        if job_state == 'PROGRESS':
             # Task is running, include progress info
-            response['progress'] = result.info or {}
+            response['progress'] = progress or {}
         elif result.status == 'SUCCESS':
             # Task completed
             response['progress'] = {

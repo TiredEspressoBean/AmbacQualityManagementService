@@ -44,8 +44,7 @@ def _active_qs(part_type, supplier):
     today = tenant_today(supplier.tenant_id)
     return (
         PartApproval.objects
-        .filter(archived=False, part_type=part_type, supplier=supplier,
-                status__in=PartApproval.ACTIVE_STATUSES)
+        .filter(PartApproval.LIVE, part_type=part_type, supplier=supplier)
         .filter(Q(effective_date__isnull=True) | Q(effective_date__lte=today))
         .filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
         .order_by('-effective_date', '-created_at')

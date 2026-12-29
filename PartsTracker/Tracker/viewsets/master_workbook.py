@@ -122,10 +122,12 @@ class MasterWorkbookViewSet(viewsets.ViewSet):
         if not is_task_owner(task_id, tenant=request.tenant, user=request.user):
             return Response({'detail': 'Run not found.'}, status=status.HTTP_404_NOT_FOUND)
         res = AsyncResult(task_id)
-        body = {'task_id': task_id, 'status': res.status, 'progress': None, 'result': None,
+        from Tracker.services.core.task_progress import job_status
+        job_state, progress = job_status(task_id, res)
+        body = {'task_id': task_id, 'status': job_state, 'progress': None, 'result': None,
                 'error': ''}
-        if res.status == 'PROGRESS':
-            body['progress'] = res.info or None
+        if job_state == 'PROGRESS':
+            body['progress'] = progress or None
         elif res.status == 'SUCCESS':
             body['result'] = res.result
         elif res.status == 'FAILURE':

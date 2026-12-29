@@ -1051,9 +1051,11 @@ class UserViewSet(SuspendOnDestroyMixin, TenantScopedMixin, ListMetadataMixin, D
             return Response({"detail": "Job not found."}, status=status.HTTP_404_NOT_FOUND)
 
         result = AsyncResult(task_id)
-        payload: Dict[str, Any] = {"task_id": task_id, "status": result.status}
-        if result.status == "PROGRESS":
-            payload["progress"] = result.info or {}
+        from Tracker.services.core.task_progress import job_status
+        job_state, progress = job_status(task_id, result)
+        payload: Dict[str, Any] = {"task_id": task_id, "status": job_state}
+        if job_state == "PROGRESS":
+            payload["progress"] = progress or {}
         elif result.status == "SUCCESS":
             payload["result"] = result.result
         elif result.status == "FAILURE":

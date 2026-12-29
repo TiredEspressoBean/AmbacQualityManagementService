@@ -164,6 +164,22 @@ def queue_3d_model_processing(sender, instance, created, **kwargs):
         logger.warning(f"Unsupported 3D model format {file_ext} for {instance.id}")
 
 
+@receiver(pre_save, sender=Documents)
+def note_embed_inputs_changed(sender, instance, **kwargs):
+    """Whether this save changes what the embedding reads — the file, or ai_readable
+    turning on — so auto_embed_document re-embeds only then. Every save used to queue an
+    embed, and the embed's own save queued the next: the same document was re-embedded
+    forever, starving the worker."""
+    if instance._state.adding or not instance.pk:
+        instance._embed_inputs_changed = True
+        return
+    old = (Documents.unscoped.filter(pk=instance.pk)  # tenant-safe: this document's own row
+           .values('file', 'ai_readable').first())
+    instance._embed_inputs_changed = old is None or (
+        str(old['file'] or '') != str(instance.file or '')
+        or (not old['ai_readable'] and instance.ai_readable))
+
+
 @receiver(post_save, sender=Documents)
 def auto_embed_document(sender, instance, created, **kwargs):
     """
@@ -182,6 +198,9 @@ def auto_embed_document(sender, instance, created, **kwargs):
 
     # Only embed if document is marked as ai_readable and not archived
     if not instance.ai_readable or instance.archived:
+        return
+    # ... and only when what it reads changed (note_embed_inputs_changed).
+    if not getattr(instance, '_embed_inputs_changed', True):
         return
 
     # Trigger async embedding — wrap in on_commit so the dispatch doesn't
@@ -309,18 +328,24 @@ def notify_assignment(sender, instance, created, **kwargs):
     )
 
 
+@receiver(pre_save, sender=CAPA)
+def remember_capa_severity(sender, instance, **kwargs):
+    """The severity as stored before this save, for the post_save below (a raise is
+    told by comparing, as the task assignee is)."""
+    instance._old_severity = (
+        sender._base_manager.filter(pk=instance.pk).values_list('severity', flat=True).first()
+        if instance.pk and not instance._state.adding else None)
+
+
 @receiver(post_save, sender=CAPA)
 def trigger_approval_for_critical_capa(sender, instance, created, **kwargs):
-    """Auto-create approval request for Critical/Major CAPAs on creation."""
-    if not created:
+    """Hand a set severity to the one rule (services.qms.capa.capa_severity_set): a CAPA
+    created at, or raised into, Major / Critical has its plan approval requested.
+    Every write path — API, import, services — saves the CAPA, so all reach it."""
+    if not created and getattr(instance, '_old_severity', None) == instance.severity:
         return
-
-    from .models import CapaSeverity
-    if instance.severity not in [CapaSeverity.CRITICAL, CapaSeverity.MAJOR]:
-        return
-
-    from Tracker.services.qms.capa import auto_request_capa_approval
-    auto_request_capa_approval(instance)
+    from Tracker.services.qms.capa import capa_severity_set
+    capa_severity_set(instance, getattr(instance, '_old_severity', None), created=created)
 
 
 @receiver(pre_save, sender=CapaTasks)
@@ -395,7 +420,7 @@ def check_capa_ready_for_verification(sender, instance, **kwargs):
 def handle_verification_outcome(sender, instance, **kwargs):
     """Handle actions based on verification result"""
     if instance.effectiveness_result == 'CONFIRMED':
-        # Notify that CAPA is ready to close
+        # Tell them it is verified (verify_effectiveness closes it)
         from .tasks import send_capa_verification_complete_notification
         capa_id = instance.capa.id
         transaction.on_commit(lambda: send_capa_verification_complete_notification.delay(capa_id))

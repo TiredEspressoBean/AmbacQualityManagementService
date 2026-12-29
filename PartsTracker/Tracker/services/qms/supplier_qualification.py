@@ -40,7 +40,7 @@ def _active_qs(supplier):
     today = tenant_today(supplier.tenant_id)
     return (
         SupplierQualification.objects
-        .filter(archived=False, supplier=supplier, status__in=SupplierQualification.ACTIVE_STATUSES)
+        .filter(SupplierQualification.LIVE, supplier=supplier)
         .filter(Q(effective_date__isnull=True) | Q(effective_date__lte=today))
         .filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
         .order_by('-effective_date', '-created_at')

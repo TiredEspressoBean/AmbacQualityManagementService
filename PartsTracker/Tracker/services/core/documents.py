@@ -553,8 +553,9 @@ def embed_document_inline(document) -> bool:
     with transaction.atomic():
         DocChunk.objects.filter(doc=document).delete()
         DocChunk.objects.bulk_create(rows, batch_size=50)
+        # A plain update, not a save: the save's signal queued the next embed, forever.
         document.ai_readable = True
-        document.save(update_fields=["ai_readable"])
+        type(document).unscoped.filter(pk=document.pk).update(ai_readable=True)  # tenant-safe: this document's own row
 
     return True
 

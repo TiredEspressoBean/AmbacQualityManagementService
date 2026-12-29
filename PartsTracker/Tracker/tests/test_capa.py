@@ -410,7 +410,13 @@ class CAPASeverityTemplateTests(TenantTestCase):
         capa = self._capa('MINOR')  # no automatic request for a Minor CAPA
         capa.severity = 'MAJOR'
         capa.save(update_fields=['severity'])
-        self.assertEqual(capa.request_approval(self.user).approval_type, 'CAPA_MAJOR')
+        # Raising it into Major requests the plan approval itself (ruling 12/29), by the
+        # severity's template.
+        from Tracker.models import ApprovalRequest
+        from django.contrib.contenttypes.models import ContentType
+        req = ApprovalRequest.objects.get(content_type=ContentType.objects.get_for_model(type(capa)),
+                                          object_id=str(capa.pk))
+        self.assertEqual(req.approval_type, 'CAPA_MAJOR')
 
     def test_no_template_at_all_proceeds_unapproved_and_logs_it(self):
         with self.assertLogs('Tracker.services.qms.capa', level='WARNING') as logs:

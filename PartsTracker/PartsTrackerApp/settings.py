@@ -983,11 +983,13 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(hour=8, minute=0),
         "options": {"expires": 3600},
     },
-    # Daily expiry sweep for supplier qualifications (ASL) past expiry_date
+    # Expiry sweep for supplier qualifications (ASL) past expiry_date. Hourly: each row
+    # is judged on its own plant's day, so a plant in another zone expires at its own
+    # midnight, not 07:00 New York (idempotent: only active records are expired).
     "expire-supplier-qualifications": {
         "task": "Tracker.tasks.expire_supplier_qualifications",
-        "schedule": crontab(hour=7, minute=0),
-        "options": {"expires": 3600},
+        "schedule": crontab(minute=0),
+        "options": {"expires": 1800},
     },
     # Daily proactive re-qualification reminders (emits supplier.qualification_expiring_soon
     # at the 60/30-day marks for ASL records approaching expiry)
@@ -1011,18 +1013,20 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(hour=7, minute=30),
         "options": {"expires": 3600},
     },
-    # Daily expiry sweep for part approvals (PPAP/FAI) past expiry_date
+    # Expiry sweep for part approvals (PPAP/FAI) past expiry_date — hourly, as above.
     "expire-part-approvals": {
         "task": "Tracker.tasks.expire_part_approvals",
-        "schedule": crontab(hour=7, minute=0),
-        "options": {"expires": 3600},
+        "schedule": crontab(minute=10),
+        "options": {"expires": 1800},
     },
-    # Daily refresh of calendar-based (shelf-life) LifeTracking cached_status,
-    # which is wall-clock-derived and otherwise only recomputed on save().
+    # Refresh of calendar-based (shelf-life) LifeTracking cached_status, which is
+    # wall-clock-derived and otherwise only recomputed on save(). Hourly: each row is
+    # judged on its own plant's day, and daily at 00:30 New York a plant west of it
+    # lagged most of a day.
     "recompute-life-status": {
         "task": "Tracker.tasks.recompute_life_status",
-        "schedule": crontab(hour=0, minute=30),
-        "options": {"expires": 3600},
+        "schedule": crontab(minute=30),
+        "options": {"expires": 1800},
     },
     # Stock whose shelf life ran out goes on the SHELF_LIFE_EXPIRED hold, shown as held
     # with its reason until QA extends or disposes it. Hourly: each plant's midnight is
