@@ -53,25 +53,35 @@ def find_unstaffable_steps(tenant) -> list[dict]:
         step = steps.get(sid)
         if step is None:
             continue
-        if labor_models.get(sid) == 'off':
-            continue  # OFF steps aren't crew-constrained — never a staffing blocker
-        proc = procs.get(pid)
-        required = get_required_training(step, process=proc)
-        if not required:
-            continue  # any operator can run it — not a *trained*-human gap
-        qualified = {u.id for u in get_qualified_users_for_step(step, process=proc, tenant=tenant)}
-        if not (qualified & op_ids):
-            gaps.append({
-                'step_id': str(sid),
-                'step_name': step.name,
-                'process': proc.name if proc else None,
-                'process_id': pid,
-                'required_training': sorted(tt.name for tt in required),
-                'parts_affected': n,
-                'holders': _holder_notes(tenant, required, op_ids),
-            })
+        gap = staffing_gap(step, procs.get(pid), tenant, op_ids=op_ids, labor_models=labor_models)
+        if gap:
+            gaps.append({**gap, 'parts_affected': n})
     gaps.sort(key=lambda g: -g['parts_affected'])
     return gaps
+
+
+def staffing_gap(step, process, tenant, *, op_ids, labor_models) -> dict | None:
+    """Why no dispatchable operator can run `step` on `process`, or None: the one rule
+    the solve's preflight and release readiness read. The step's training is judged
+    with its process's (process-level requirements included) — a step shared by two
+    processes is a different question on each."""
+    from Tracker.services.training import get_qualified_users_for_step, get_required_training
+    if labor_models.get(step.id) == 'off':
+        return None  # OFF steps aren't crew-constrained — never a staffing blocker
+    required = get_required_training(step, process=process)
+    if not required:
+        return None  # any operator can run it — not a *trained*-human gap
+    qualified = {u.id for u in get_qualified_users_for_step(step, process=process, tenant=tenant)}
+    if qualified & op_ids:
+        return None
+    return {
+        'step_id': str(step.id),
+        'step_name': step.name,
+        'process': process.name if process else None,
+        'process_id': process.pk if process else None,
+        'required_training': sorted(tt.name for tt in required),
+        'holders': _holder_notes(tenant, required, op_ids),
+    }
 
 
 def _holder_notes(tenant, required: dict, op_ids: set) -> list[str]:

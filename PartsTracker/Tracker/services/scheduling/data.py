@@ -763,6 +763,30 @@ def get_step_labor_models(tenant) -> dict[UUID, str]:
     }
 
 
+def processes_by_step(tenant) -> dict:
+    """`step_id -> [process]`: the current, non-draft processes using each step — whose
+    process-level training the solver's crew pools judge the step with."""
+    from collections import defaultdict
+    from Tracker.models import ProcessStep
+    out: dict = defaultdict(list)
+    for ps in (ProcessStep.objects.filter(  # tenant-safe: explicit tenant filter
+            process__tenant=tenant, process__is_current_version=True, process__archived=False)
+            .exclude(process__status='DRAFT').select_related('process')):
+        out[ps.step_id].append(ps.process)
+    return out
+
+
+def required_across(step, processes) -> dict:
+    """The training `step` requires under ANY of `processes` (strictest level per type);
+    the step's own when it is in none."""
+    from Tracker.services.training import get_required_training
+    required: dict = {}
+    for p in (processes or [None]):
+        for tt, level in get_required_training(step, process=p).items():
+            required[tt] = max(level, required.get(tt, 0))
+    return required
+
+
 def get_step_operator_pools(tenant) -> dict[UUID, frozenset]:
     """For each TRAINING-GATED step, the dispatchable operators qualified to run it:
     `step_id -> frozenset(user_id)`. Ungated steps are omitted — any operator can run
@@ -775,12 +799,21 @@ def get_step_operator_pools(tenant) -> dict[UUID, frozenset]:
     )
 
     op_ids = {o.user_id for o in get_dispatchable_operators(tenant)}
+    # A step is judged with the training of the processes that use it (process-level
+    # requirements included, as dispatch and preflight judge it). The pools are keyed by
+    # step, so a step several current processes share takes everyone's: whoever is
+    # qualified under each — never someone a process's units would refuse.
+    processes_of = processes_by_step(tenant)
     pools: dict[UUID, frozenset] = {}
     for step in Steps.objects.filter(tenant=tenant, is_current_version=True):
-        if not get_required_training(step):
+        procs = processes_of.get(step.id) or [None]
+        gated = [p for p in procs if get_required_training(step, process=p)]
+        if not gated:
             continue
-        qualified = {u.id for u in get_qualified_users_for_step(step, tenant=tenant)}
-        pools[step.id] = frozenset(qualified & op_ids)
+        qualified = set(op_ids)
+        for p in gated:
+            qualified &= {u.id for u in get_qualified_users_for_step(step, process=p, tenant=tenant)}
+        pools[step.id] = frozenset(qualified)
     return pools
 
 
@@ -946,6 +979,7 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
     pools = get_step_operator_pools(tenant)
     if not pools:
         return {}
+    processes_of = processes_by_step(tenant)
     today = tenant_today(tenant)
     tz = plant_tz(tenant)   # lapsed from the plant's next midnight
     lineage = training_type_lineage(tenant.id)
@@ -954,7 +988,7 @@ def get_operator_qualification_lapses(tenant, horizon: HorizonData) -> dict:
         members = pools[step.id]
         if not members:
             continue
-        for tt, min_level in get_required_training(step).items():
+        for tt, min_level in required_across(step, processes_of.get(step.id)).items():
             # Each member's longest-lasting in-date record at the level; None = no expiry.
             best: dict = {}
             for r in (TrainingRecord.objects.filter(  # tenant-safe: ids from the tenant-filtered lineage

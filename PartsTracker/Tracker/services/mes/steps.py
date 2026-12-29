@@ -15,6 +15,7 @@ from Tracker.models.mes_lite import (
     ProcessStep,
     Processes,
     ProcessStatus,
+    StepEdge,
     StepExecution,
     Steps,
     StepMeasurementRequirement,
@@ -100,6 +101,11 @@ def remove_step_from_process(process: Processes, step_ids: list) -> None:
             f"Cannot remove steps with execution history: {', '.join(names)}."
         )
     ProcessStep.objects.filter(process=process, step_id__in=step_ids).delete()
+    # Its connections in this process go with it: a save that sent nodes but no edges
+    # left edges in and out of a removed step, and the flow checks miscounted.
+    from django.db.models import Q
+    StepEdge.objects.filter(Q(from_step_id__in=step_ids) | Q(to_step_id__in=step_ids),  # tenant-safe: one in-tenant process's edges
+                            process=process).delete()
 
 
 def create_new_step_version(

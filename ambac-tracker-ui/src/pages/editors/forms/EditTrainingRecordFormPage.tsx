@@ -168,9 +168,12 @@ export default function EditTrainingRecordFormPage() {
             training_type: values.training_type,
             completed_date: values.completed_date,
             level: values.level,
-            expires_date: values.expires_date || undefined,
-            trainer: values.trainer || undefined,
-            notes: values.notes || undefined,
+            // On edit a cleared field is sent as cleared (null / ""), not left out: left
+            // out, a PATCH kept the old value — clearing the expiry never reached the
+            // server, so it couldn't recalculate.
+            expires_date: values.expires_date || (mode === "edit" ? null : undefined),
+            trainer: values.trainer || (mode === "edit" ? null : undefined),
+            notes: values.notes || (mode === "edit" ? "" : undefined),
             ...(mode === "edit" && editReason.trim() ? { edit_reason: editReason.trim() } : {}),
         };
 

@@ -7,7 +7,8 @@ fixture's steps) writes them qualified by a process that contains them:
     Pump Build > Assembly
 
 An import accepts that form, a step's ID, or a bare name when exactly one step has it.
-An export always writes the qualified form, so what it writes imports back.
+An export writes the qualified form, so what it writes imports back — and a step only a
+draft has by its ID, since the qualified form means the version in force.
 """
 from __future__ import annotations
 
@@ -33,12 +34,19 @@ def step_refs(step_ids: Iterable) -> Dict:
         return {}
     names = dict(Steps.objects.filter(id__in=ids).values_list('id', 'name'))  # tenant-safe: .objects auto-scopes
     chosen: Dict = {}
+    in_force: set = set()
     rows = (ProcessStep.objects.filter(step_id__in=ids)  # tenant-safe: narrowed to steps read through the scoped manager above
             .order_by('-process__is_current_version', 'process__name')
-            .values_list('step_id', 'process__name'))
-    for step_id, process_name in rows:
+            .values_list('step_id', 'process__name', 'process__status'))
+    for step_id, process_name, status in rows:
         chosen.setdefault(step_id, process_name)
-    return {i: (f"{chosen[i]}{SEPARATOR}{names[i]}" if i in chosen else names[i])
+        if status != 'DRAFT':
+            in_force.add(step_id)
+    # A step only a draft has (a change request's copy, or one new to the draft) is
+    # written by its ID: "Process > Step" means the version in force, so the name would
+    # import back as the in-force step (ruling 12/29).
+    return {i: (str(i) if i in chosen and i not in in_force
+                else f"{chosen[i]}{SEPARATOR}{names[i]}" if i in chosen else names[i])
             for i in ids if i in names}
 
 

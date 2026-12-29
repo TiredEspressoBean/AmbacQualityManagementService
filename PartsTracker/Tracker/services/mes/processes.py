@@ -7,6 +7,7 @@ live in one place.
 """
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
@@ -593,6 +594,11 @@ def duplicate_process(
             condition_value=edge.condition_value,
         )
 
+    # The copy's steps moved to their current versions, so a measurement decision decides
+    # on that version's definition, as a fork's edges do.
+    from Tracker.services.mes.steps import repoint_edge_measurements
+    repoint_edge_measurements(new_process)
+
     # Its process-level training, as a new version gets (ruling 12/28): the copy is the
     # same routing until the engineer removes what doesn't apply.
     copy_process_training(process, new_process)
@@ -779,7 +785,7 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
         # Must NOT reach Steps.objects.create; kept to map edges to the new Step.
         temp_id = node.pop("_temp_id", None)
         order = node.pop("order", None)
-        is_entry_point = node.pop("is_entry_point", False)
+        is_entry_point = node.pop("is_entry_point", _UNSET)  # absent: unchanged, as the flags below
         # Junction flags. `_UNSET` rather than a default, because these are absent from
         # the editor payload today and defaulting would reset a deliberately-set exit
         # point or a disabled auto-advance on every unrelated save.
@@ -803,7 +809,9 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
         if node_id:
             try:
                 existing_step = qs.get(id=node_id)
-            except (Steps.DoesNotExist, ValueError, TypeError):
+            except (Steps.DoesNotExist, ValueError, TypeError, DjangoValidationError):
+                # Not a step id (the form numbers new steps -1, -2, …; a UUID field
+                # refuses those with a ValidationError): a new step.
                 existing_step = None
 
         if existing_step is not None:
@@ -862,7 +870,8 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
                 # versioned).
                 ps = ProcessStep.objects.get(process=instance, step=step)
                 ps.order = order or ps.order
-                ps.is_entry_point = is_entry_point
+                if is_entry_point is not _UNSET:
+                    ps.is_entry_point = is_entry_point
                 if is_exit_point is not _UNSET:
                     ps.is_exit_point = is_exit_point
                 if auto_advance is not _UNSET:
@@ -879,7 +888,7 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
                     process=instance,
                     step=step,
                     order=order or 1,
-                    is_entry_point=is_entry_point,
+                    is_entry_point=(False if is_entry_point is _UNSET else is_entry_point),
                     is_exit_point=(False if is_exit_point is _UNSET else is_exit_point),
                     auto_advance=(True if auto_advance is _UNSET else auto_advance),
                 )
@@ -903,7 +912,7 @@ def update_process_with_steps(instance: Processes, data: dict, user=None) -> Pro
             step = add_step_to_process(
                 instance,
                 order=order or 1,
-                is_entry_point=is_entry_point,
+                is_entry_point=(False if is_entry_point is _UNSET else is_entry_point),
                 **node,
             )
             incoming_step_ids.add(str(step.id))

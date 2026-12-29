@@ -133,11 +133,13 @@ class _TrainingRecordImport(BaseCSVImportSerializer):
         from Tracker.services.training import create_training_record
         if self.tenant:
             data['tenant'] = self.tenant
+        _ignore_level_of_completion_only(data)
         # Who loads the sheet certifies the rows: their own record is self-certified, as
         # on the form.
         return create_training_record(certified_by=self.user, **data)
 
     def update_instance(self, instance, data):
+        _ignore_level_of_completion_only(data)
         if any(getattr(instance, f, None) != v for f, v in data.items()):
             raise serializers.ValidationError(
                 "Training records are evidence; an import adds them, it doesn't change "
@@ -145,6 +147,15 @@ class _TrainingRecordImport(BaseCSVImportSerializer):
         self.unchanged = True  # matched, and as the row says
         return instance
 
+
+
+def _ignore_level_of_completion_only(data):
+    """A completion-only training is done or not done (required_level): a Level the
+    sheet carries for one is ignored rather than written (ruling 12/29) — the record
+    keeps the default — so stray levels stop accumulating; the row isn't refused for it."""
+    training_type = data.get('training_type')
+    if training_type is not None and getattr(training_type, 'completion_only', False):
+        data.pop('level', None)
 
 
 def _not_superseded(qs):
@@ -156,9 +167,11 @@ def _not_superseded(qs):
     version of the type replaces one against the old version (hunt #16 — matching the
     exact version left the old record expiring beside its renewal). Only a renewal at the
     same or higher level counts (services.training.renewed_record_ids — the one rule the
-    reminders and the printed record read; ruling 12/28)."""
-    from Tracker.services.training import renewed_record_ids
-    return qs.exclude(id__in=renewed_record_ids(list(qs)))
+    reminders and the printed record read; ruling 12/28). A deleted training type's
+    records are history, not reminders (LIVE_TYPE; ruling 12/29)."""
+    from Tracker.services.training import LIVE_TYPE, renewed_record_ids
+    qs = qs.filter(LIVE_TYPE)
+    return qs.exclude(id__in=renewed_record_ids(list(qs.select_related("training_type"))))
 
 @extend_schema_view(
     list=extend_schema(

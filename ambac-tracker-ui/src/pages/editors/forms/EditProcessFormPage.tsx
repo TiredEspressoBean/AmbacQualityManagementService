@@ -222,13 +222,17 @@ export default function ProcessFormPage() {
             edge_type: 'DEFAULT',
         }));
 
+        // A new process starts as a simple chain. An existing one keeps its routing: the
+        // flow editor owns connections (alternate, decision and escalation paths), and
+        // re-sending a chain here flattened them — so edit sends no edges, and the server
+        // leaves the routing (and entry points) as they are.
         const processed = {
             name: values.name,
             is_remanufactured: values.is_remanufactured,
             part_type: values.part_type,
             num_steps: values.num_steps,
             nodes,
-            edges,
+            ...(mode === "edit" ? {} : { edges }),
         };
 
         if (mode === "edit" && processId) {

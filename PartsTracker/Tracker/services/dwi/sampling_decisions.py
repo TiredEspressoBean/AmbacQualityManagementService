@@ -194,6 +194,17 @@ def _planned_cohort_size(part: "Parts") -> int:
     wo = getattr(part, 'work_order', None)
     if wo is None:
         return 0
+    # As planned, before any split: a split moves quantity from the parent to the child,
+    # so the planned size is the whole split family's — "exact count 2" stays 2 across
+    # parent and children.
+    from Tracker.models import WorkOrder
+    split = getattr(wo, 'parent_workorder_id', None) or (
+        getattr(wo, 'pk', None) and WorkOrder.unscoped.filter(  # tenant-safe: children of one in-tenant order
+            parent_workorder_id=wo.pk).exists())
+    if split:
+        from django.db.models import Sum
+        return int(WorkOrder.unscoped.filter(  # tenant-safe: one in-tenant split family
+            pk__in=_planned_order_ids(part)).aggregate(total=Sum('quantity'))['total'] or 0)
     qty = getattr(wo, 'quantity', None)
     try:
         return int(qty) if qty is not None else 0
@@ -214,11 +225,36 @@ def _cohort_position(part: "Parts") -> int:
     # regardless of whether the current request's tenant context is set;
     # the explicit tenant_id filter below preserves multi-tenant safety.
     earlier = Parts.unscoped.live().filter(  # tenant-safe: explicit tenant_id kwarg
-        work_order_id=part.work_order_id,
+        work_order_id__in=_planned_order_ids(part),
         id__lte=part.id,
         tenant_id=part.tenant_id,
     ).count()
     return max(1, earlier)
+
+
+def _planned_root(work_order):
+    """The work order a unit was planned on: up through the orders it was split from
+    (ruling 12/29: sampling positions stay as planned through a split)."""
+    seen = set()
+    while work_order is not None and work_order.parent_workorder_id and work_order.pk not in seen:
+        seen.add(work_order.pk)
+        work_order = work_order.parent_workorder
+    return work_order
+
+
+def _planned_order_ids(part) -> set:
+    """The planned order (_planned_root) and every order split from it, at any depth —
+    the cohort a unit's position is counted in, so units 5 and 10 stay 5 and 10 wherever
+    a split takes them."""
+    from Tracker.models import WorkOrder
+    root = _planned_root(part.work_order)
+    ids, frontier = {root.pk}, [root.pk]
+    while frontier:
+        frontier = [pk for pk in WorkOrder.unscoped.filter(  # tenant-safe: children of one in-tenant order
+            parent_workorder_id__in=frontier, tenant_id=part.tenant_id).values_list('pk', flat=True)
+            if pk not in ids]
+        ids.update(frontier)
+    return ids
 
 
 def reconcile_pending_decisions(work_order, step=None) -> dict:

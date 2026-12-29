@@ -295,10 +295,12 @@ def _load_reference(tenant) -> _RefData:
     step_pools = sched_data.get_step_operator_pools(tenant)
     step_training: dict = {}
     if step_pools:
-        from Tracker.services.training import get_required_training
+        # A pool's label: the step's training under its processes, as the pool was
+        # built (data.required_across).
+        processes_of = sched_data.processes_by_step(tenant)
         for step in Steps.objects.filter(tenant=tenant, is_current_version=True,
                                          id__in=list(step_pools)):
-            req = get_required_training(step) or {}
+            req = sched_data.required_across(step, processes_of.get(step.id)) or {}
             names = tuple(sorted(getattr(t, 'name', str(t)) for t in req))
             step_training[step.id] = names
 

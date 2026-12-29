@@ -170,14 +170,16 @@ class SamplingSystemTestCase(TenantTestCase):
 
     def test_an_exclusion_is_credited_to_the_excluding_rule(self):
         from Tracker.models import SamplingAuditLog
-        first_2 = SamplingRule.objects.create(
+        SamplingRule.objects.create(
             ruleset=self.ruleset, rule_type='FIRST_N_PARTS', value=2, order=1)
         parts = self.create_test_parts(3)
         SamplingAuditLog.objects.filter(part__in=parts).delete()
         self.evaluate_parts_sampling(parts)
+        # The rules add up (ruling 12/29): no rule selected the third, so no single rule
+        # is credited with skipping it.
         excluded = SamplingAuditLog.objects.get(archived=False, part=parts[2])
         self.assertFalse(excluded.sampling_decision)
-        self.assertEqual(excluded.rule, first_2)
+        self.assertIsNone(excluded.rule)
 
     def test_percentage_sampling(self):
         """A per-part hash (shared with the substep engine), so about 20% — exactly the
@@ -291,9 +293,9 @@ class SamplingSystemTestCase(TenantTestCase):
         parts = self.create_test_parts(100)
         selected = self.evaluate_parts_sampling(parts)
 
-        expected = [f"TEST-WO-001-TW{i:04d}" for i in range(1, 6)]
-        self.assertEqual(len(selected), 5)
-        self.assertEqual([s['erp_id'] for s in selected], expected)
+        # The rules add up (ruling 12/29): the first 5 AND every 10th.
+        expected = sorted(f"TEST-WO-001-TW{i:04d}" for i in [*range(1, 6), *range(10, 101, 10)])
+        self.assertEqual(sorted(s['erp_id'] for s in selected), expected)
 
     def test_no_sampling_rule(self):
         SamplingRule.objects.filter(ruleset=self.ruleset).delete()

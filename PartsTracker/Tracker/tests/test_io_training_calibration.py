@@ -172,8 +172,13 @@ class TrainingRequirementImportExportTests(ImportExportTestCase):
         self.assert_row_errors(body, mentions="Underwater Welding")
 
     def test_the_export_writes_steps_with_their_process(self):
-        csv_text = self.export("csv").decode("utf-8-sig")
-        self.assertIn("Pump Build > Drill", csv_text)
+        """A step of a version in force is written "Process > Step"; one only a draft has
+        by its ID (ruling 12/29) — the fixtures are drafts, so approve one first."""
+        from Tracker.models import Processes
+        drill = self.steps[("Pump Build", "Drill")]
+        self.assertIn(str(drill.id), self.export("csv").decode("utf-8-sig"))
+        Processes.objects.filter(pk=self.processes["Pump Build"].pk).update(status="APPROVED")
+        self.assertIn("Pump Build > Drill", self.export("csv").decode("utf-8-sig"))
 
     def test_an_export_imports_back_unchanged(self):
         from Tracker.models import TrainingRequirement

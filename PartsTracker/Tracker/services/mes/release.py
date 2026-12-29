@@ -64,7 +64,9 @@ class _Context:
     handful of queries each, so evaluating 40 work orders one at a time would issue
     them 40 times over; `build_release_context` builds them once."""
     timings: dict
-    unstaffable: dict          # str(step_id) -> gap dict
+    op_ids: set                # the dispatchable operators' user ids
+    labor_models: dict         # step_id -> effective labor model
+    gaps: dict                 # (step_id, process_id) -> staffing gap or None, filled as read
     short_by_wo: dict          # wo_id -> [human shortage lines]
     gated_by_wo: dict          # wo_id -> [human gate lines]
     graphs: dict               # process_id -> (steps, edges)
@@ -74,7 +76,6 @@ def build_release_context(tenant, horizon_days: int = 30) -> _Context:
     """Tenant-wide readiness inputs, built once and reused across work orders."""
     from collections import defaultdict
     from Tracker.services.scheduling import data
-    from Tracker.services.scheduling.preflight import find_unstaffable_steps
 
     horizon = data.get_schedule_horizon(tenant, horizon_days)
     release_keys, short_keys, detail = data.get_material_gates(tenant, horizon)
@@ -90,7 +91,9 @@ def build_release_context(tenant, horizon_days: int = 30) -> _Context:
 
     return _Context(
         timings=data.get_step_timings(tenant),
-        unstaffable={g['step_id']: g for g in find_unstaffable_steps(tenant)},
+        op_ids={o.user_id for o in data.get_dispatchable_operators(tenant)},
+        labor_models=data.get_step_labor_models(tenant),
+        gaps={},
         short_by_wo=dict(short_by_wo),
         gated_by_wo=dict(gated_by_wo),
         graphs={},
@@ -158,8 +161,18 @@ def evaluate_release(work_order: WorkOrder, ctx: _Context | None = None) -> Rele
             _blk('no_timings',
                  f"None of the {len(route_ids)} remaining step(s) have a cycle time, "
                  f"setup or expected duration.")
+        # This order's own route, judged with its own process's training (staffing_gap)
+        # — not the tenant's active work, which under manual release holds only orders
+        # already released and judged a shared step with another process's training.
+        from Tracker.models import Steps
+        from Tracker.services.scheduling.preflight import staffing_gap
+        route_steps = {s.id: s for s in Steps.objects.filter(id__in=route_ids)}  # tenant-safe: .objects auto-scopes
         for sid in route_ids:
-            g = ctx.unstaffable.get(str(sid))
+            key = (sid, work_order.process_id)
+            if key not in ctx.gaps and sid in route_steps:
+                ctx.gaps[key] = staffing_gap(route_steps[sid], work_order.process, work_order.tenant,
+                                             op_ids=ctx.op_ids, labor_models=ctx.labor_models)
+            g = ctx.gaps.get(key)
             if g:
                 _blk('unstaffable',
                      f"“{g['step_name']}” needs {'/'.join(g['required_training'])} and "

@@ -908,11 +908,19 @@ _EXPIRY_REMINDER_DAYS = (30, 60)   # reminder marks (days out), tightest first
 _EXPIRED_LOOKBACK_DAYS = 7          # emit `training.expired` once for freshly-lapsed certs
 
 
+# Records of a training type still in use. A deleted type's records stay as history but
+# remind nobody and leave the Expiring / Expired lists (ruling 12/29) — the same notion
+# of a live type as TrainingRequirement.in_force.
+LIVE_TYPE = models.Q(training_type__archived=False)
+
+
 def renewed_record_ids(records) -> set:
     """The ids of `records` (with an expiry) a renewal has superseded: another live record
     of the same person and training (the type's lineage — any version) at the SAME OR
     HIGHER level, expiring later or never. A lower-level renewal neither satisfies nor
-    hides it (ruling 12/28, as training_due reads it). The one rule the reminders, the
+    hides it (ruling 12/28, as training_due reads it) — except for a completion-only
+    training, which is done or not done: any newer completion renews it, whatever level
+    is stored (ruling 12/29, as required_level reads it). The one rule the reminders, the
     Expiring list and the printed training record read."""
     from collections import defaultdict
     from Tracker.models import TrainingRecord
@@ -933,8 +941,9 @@ def renewed_record_ids(records) -> set:
         held[(user_id, root(tenant_id, tt_id))].append((rid, level, expires))
     out = set()
     for r in records:
+        needed = 0 if r.training_type.completion_only else (r.level or 0)
         for rid, level, expires in held[(r.user_id, root(r.tenant_id, r.training_type_id))]:
-            if rid != r.pk and (level or 0) >= (r.level or 0) and (expires is None or expires > r.expires_date):
+            if rid != r.pk and (level or 0) >= needed and (expires is None or expires > r.expires_date):
                 out.add(r.pk)
                 break
     return out
@@ -959,7 +968,7 @@ def notify_expiring_training(record) -> bool:
     an event was emitted."""
     # A deleted record reminds nobody (the notification audience then leaves out a
     # suspended person).
-    if record.expires_date is None or record.archived:
+    if record.expires_date is None or record.archived or record.training_type.archived:
         return False
     if training_renewed(record):
         return False

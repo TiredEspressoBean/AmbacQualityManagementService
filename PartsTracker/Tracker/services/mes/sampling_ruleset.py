@@ -151,6 +151,23 @@ def activate_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
     _reevaluate_active_parts_for_ruleset(ruleset, user)
 
 
+@transaction.atomic
+def archive_sampling_ruleset(ruleset: SamplingRuleSet, user=None) -> None:
+    """Delete (archive) a ruleset and what depends on it: its fallback ruleset, and the
+    fallback triggers in force on work orders for either — a deleted primary left its
+    fallback and the fallback's live triggers sampling. The parts at its step are
+    re-judged against what remains in force."""
+    from Tracker.models import SamplingTriggerState
+    rulesets = [ruleset] + ([ruleset.fallback_ruleset] if ruleset.fallback_ruleset_id else [])
+    SamplingTriggerState.objects.filter(  # tenant-safe: .objects auto-scopes; triggers of these rulesets
+        ruleset__in=rulesets, active=True).update(active=False)
+    for rs in rulesets:
+        rs.active = False
+        rs.save(update_fields=['active', 'updated_at'])
+        rs.delete()
+    _reevaluate_active_parts_for_ruleset(ruleset, user)
+
+
 def create_sampling_fallback_trigger(
     ruleset: SamplingRuleSet, triggering_part, quality_report
 ):

@@ -780,7 +780,18 @@ class StepSamplingRulesUpdateSerializer(serializers.Serializer):
             fallback_duration=vd.get('fallback_duration'),
             tighten_after=vd.get('tighten_after'),
             gate=gate, acceptance=acceptance, user=user,
-            supplier=str(vd['supplier']) if vd.get('supplier') else None)
+            supplier=self._supplier(vd.get('supplier')))
+
+    @staticmethod
+    def _supplier(supplier_id):
+        """The supplier company the id names (this tenant's), or None. Passed as text, the
+        new ruleset's foreign key refused it (ValueError) on a per-supplier save."""
+        if not supplier_id:
+            return None
+        supplier = Companies.objects.filter(pk=supplier_id).first()  # tenant-safe: .objects auto-scopes
+        if supplier is None:
+            raise serializers.ValidationError({'supplier': "No such supplier."})
+        return supplier
 
 
 class StepSamplingRulesWriteSerializer(serializers.Serializer):

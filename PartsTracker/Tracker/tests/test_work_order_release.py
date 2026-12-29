@@ -122,6 +122,23 @@ class WorkOrderReleaseTests(TenantContextMixin, TestCase):
         r = evaluate_release(self._wo(erp="WO-UNSTAFFED"))
         self.assertIn('unstaffable', [b['code'] for b in r.blockers])
 
+    def test_an_unreleased_order_under_manual_release_is_checked_on_its_own_route(self):
+        """Under MANUAL the active work holds only released orders; the order being
+        released is judged on its own route, with its own process's training."""
+        self._manual()
+        tt = TrainingType.objects.create(tenant=self.tenant, name="Torque M")
+        TrainingRequirement.objects.create(tenant=self.tenant, training_type=tt, step=self.step)
+        r = evaluate_release(self._wo(erp="WO-MANUAL"))
+        self.assertIn('unstaffable', [b['code'] for b in r.blockers])
+
+    def test_another_processs_training_doesnt_block_this_one(self):
+        other = Processes.objects.create(tenant=self.tenant, name="Other", part_type=self.pt)
+        ProcessStep.objects.create(process=other, step=self.step, order=1)
+        tt = TrainingType.objects.create(tenant=self.tenant, name="Other only")
+        TrainingRequirement.objects.create(tenant=self.tenant, training_type=tt, process=other)
+        r = evaluate_release(self._wo(erp="WO-OWN"))
+        self.assertNotIn('unstaffable', [b['code'] for b in r.blockers])
+
     def test_held_work_order_blocks(self):
         wo = self._wo(erp="WO-HELD")
         WorkOrder.objects.filter(pk=wo.pk).update(workorder_status=WorkOrderStatus.ON_HOLD)

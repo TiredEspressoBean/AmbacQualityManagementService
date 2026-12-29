@@ -1851,7 +1851,7 @@ def notify_expiring_training():
     notified = 0
     due = (
         TrainingRecord.all_tenants
-        .filter(archived=False, expires_date__isnull=False,
+        .filter(svc.LIVE_TYPE, archived=False, expires_date__isnull=False,
                 expires_date__gte=earliest_day - behind,
                 expires_date__lte=latest_day + ahead)
         .select_related('user', 'training_type')

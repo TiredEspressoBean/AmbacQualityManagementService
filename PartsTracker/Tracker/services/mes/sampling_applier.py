@@ -147,6 +147,9 @@ class SamplingFallbackApplier:
 
         applicable_rules = ruleset.rules.filter(archived=False).order_by("order")
 
+        # The rules ADD UP (ruling 12/29): a part is sampled when any rule selects it —
+        # "first 3 + 10%" is the first three plus about a tenth of the rest, whatever the
+        # order. A first/last-N that didn't select used to stop the later rules.
         for rule in applicable_rules:
             if self._should_sample(rule):
                 self._log_sampling_decision(rule, True, ruleset_type, ruleset)
@@ -155,15 +158,6 @@ class SamplingFallbackApplier:
                     "rule": rule,
                     "ruleset": ruleset,
                     "context": {"reason": f"{context_info} - matched {rule.rule_type}"}
-                }
-
-            if rule.rule_type in ["FIRST_N_PARTS", "LAST_N_PARTS"]:
-                self._log_sampling_decision(rule, False, ruleset_type, ruleset)
-                return {
-                    "requires_sampling": False,
-                    "rule": None,
-                    "ruleset": ruleset,
-                    "context": {"reason": f"{context_info} - excluded by {rule.rule_type}"}
                 }
 
         # Every rule was evaluated and none selected the part. No single rule decided
