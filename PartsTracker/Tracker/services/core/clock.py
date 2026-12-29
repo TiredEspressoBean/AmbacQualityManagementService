@@ -21,7 +21,7 @@ person means is resolved on the plant's clock.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.utils import timezone
 
@@ -90,6 +90,17 @@ def plant_midnight(day, tenant=None, tz=None) -> datetime:
     if isinstance(day, datetime):
         day = day.astimezone(zone).date() if day.tzinfo else day.date()
     return plant_at(day, time.min, tz=zone)
+
+
+def last_plant_days(days: int, tenant=None, tz=None):
+    """The last `days` plant days, today included: (first day, today, the first day's
+    midnight, tomorrow's midnight). The one window every "last N days" figure reads —
+    `now - N days` covered part of an extra day and `today - N` a whole one, so two
+    panels labelled "N days" gave two totals."""
+    zone = tz or plant_tz(tenant)
+    today = timezone.now().astimezone(zone).date()
+    first = today - timedelta(days=max(days, 1) - 1)
+    return first, today, plant_midnight(first, tz=zone), plant_midnight(today + timedelta(days=1), tz=zone)
 
 
 def _resolve(tenant):

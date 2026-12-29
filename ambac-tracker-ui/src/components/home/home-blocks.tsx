@@ -637,7 +637,7 @@ function QualityKpisBlock() {
             <StatTile label="Overdue CAPAs" value={overdue} icon={AlertTriangle} link="/quality/capas" variant={overdue > 0 ? "danger" : "default"} />
             {/* Planned repairs (a "Needs repair" result at a rebuild check) are scoped
                 work, not first-pass failures: out of FPY, and shown as their own rate. */}
-            <StatTile label="First pass yield" value={`${data?.current_fpy ?? 0}%`} icon={Gauge} link="/analysis"
+            <StatTile label="First pass yield" value={data?.current_fpy == null ? "—" : `${data.current_fpy}%`} icon={Gauge} link="/analysis"
                 hint="Last 7 days. Pending results and planned repairs excluded." />
             {data?.needed_repair_rate != null && (
                 <StatTile label="Needed repair" value={`${data.needed_repair_rate}%`} icon={Wrench} link="/analysis" />

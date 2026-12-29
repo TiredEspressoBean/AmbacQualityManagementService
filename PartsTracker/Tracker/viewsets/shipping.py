@@ -115,5 +115,8 @@ class CustomerShipmentViewSet(TenantScopedMixin, DataExportMixin, mixins.ListMod
             days = max(1, min(int(request.query_params.get('days', 90)), 730))
         except ValueError:
             days = 90
+        # Over the units the viewer may see, as every other figure beside scoped rows.
+        from Tracker.models import Parts
         return Response(DeliveryPerformanceSerializer(
-            shipping.delivery_performance(request.tenant, days)).data)
+            shipping.delivery_performance(request.tenant, days,
+                                          units=Parts.objects.for_user(request.user))).data)

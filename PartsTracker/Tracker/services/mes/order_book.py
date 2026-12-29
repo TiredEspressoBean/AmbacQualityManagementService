@@ -252,18 +252,20 @@ def _wo_due(wo) -> date | None:
     return (wo.order_line.due_date if wo.order_line_id and wo.order_line else None) or wo.expected_completion
 
 
-def _projection(due, projected_dt, open_count, covered_count, unplanned, tenant) -> Projection:
+def _projection(due, projected_dt, open_count, covered_count, unplanned, tenant,
+                unshipped: int = 0) -> Projection:
     """Projected finish against `due`, on the plant's calendar. Work not on the schedule
     (unplanned quantity, or open units with no task) is "not scheduled" — never "on
-    track"."""
+    track". `unshipped`: units built but still here — the due date is a delivery date,
+    so built and not shipped past it is late."""
     from Tracker.services.core.clock import plant_tz, tenant_today
     projected = projected_dt.astimezone(plant_tz(tenant)).date() if projected_dt else None
     if unplanned > 0 or (open_count and covered_count < open_count):
         slip = (projected - due).days if (projected and due and projected > due) else None
         return Projection(due, projected, slip, "not_scheduled")
     if projected is None:
-        # Nothing open to schedule: on track if it's not past due.
-        late = bool(due and open_count and tenant_today(tenant) > due)
+        # Nothing open to schedule: on track unless past due with anything undelivered.
+        late = bool(due and (open_count or unshipped) and tenant_today(tenant) > due)
         return Projection(due, None, None, "late" if late else "on_track")
     if due and projected > due:
         return Projection(due, projected, (projected - due).days, "late")
@@ -316,6 +318,29 @@ def _progress(ordered, planned, parts) -> Progress:
         shipped=sum(1 for p in parts if p.part_status == 'SHIPPED'))
 
 
+def _deal_linked(lines, wos, linked) -> dict:
+    """The order's linked units (received for it, worked on another order's WO), dealt out
+    ONCE across its live lines of their part type, in line order, each line taking what
+    its own work orders leave uncovered — OrderLine.planned_quantity's deal, so a line's
+    progress and its planned figure agree. Counted against every line of the type, a
+    mixed order showed each unit on two lines. {line_id: [Parts]}."""
+    from Tracker.models import part_status_meaning
+    pools: dict = {}
+    for p in sorted(linked, key=lambda p: p.ERP_id or ''):
+        if p.part_status not in part_status_meaning.DISCARDED:
+            pools.setdefault(p.part_type_id, []).append(p)
+    out: dict = {}
+    for ln in sorted(lines, key=lambda ln: ln.line_number):
+        pool = pools.get(ln.part_type_id)
+        if not pool or ln.status == 'CANCELLED':
+            continue
+        pegged = sum(max(0, (w.target_good_quantity or w.quantity or 0) - (w.short_close_returned_quantity or 0))
+                     for w in wos if w.order_line_id == ln.id)
+        take = min(len(pool), max(0, ln.quantity - pegged))
+        out[ln.id], pools[ln.part_type_id] = pool[:take], pool[take:]
+    return out
+
+
 def _row(order, f: _Facts) -> OrderBookRow:
     lines = [ln for ln in order.lines.all() if ln.status == 'OPEN' and not ln.archived]
     wos = [w for w in f.wos_by_order.get(order.id, []) if w.workorder_status != 'CANCELLED']
@@ -345,7 +370,8 @@ def _row(order, f: _Facts) -> OrderBookRow:
     covered += sum(1 for p in op if p.id in f.finish_by_part)
     finishes += [f.finish_by_part[p.id] for p in linked if p.id in f.finish_by_part]
     projection = _projection(due, max(finishes) if finishes else None, open_count, covered,
-                             unplanned + missing, order.tenant)
+                             unplanned + missing, order.tenant,
+                             unshipped=sum(1 for p in parts if p.part_status in DONE_STATUSES))
 
     blockers = _order_core_blockers(order, lines, f)
     blockers += [Blocker('quarantined', f"{p.ERP_id} quarantined", f"/workorder/{p.work_order_id}/control")
@@ -361,9 +387,12 @@ def _row(order, f: _Facts) -> OrderBookRow:
         progress=_progress(ordered, planned, parts))
 
 
-def _on_time(tenant) -> OnTimeDelivery:
+def _on_time(tenant, user) -> OnTimeDelivery:
+    """On-time delivery over the units `user` may see — every figure on the book is
+    scoped; a customer reading their orders saw the whole shop's OTD."""
+    from Tracker.models import Parts
     from Tracker.services.mes.shipping import delivery_performance
-    d = delivery_performance(tenant, days=90)
+    d = delivery_performance(tenant, days=90, units=Parts.objects.for_user(user))  # scoped
     return OnTimeDelivery(days=d['days'], deliveries=d['deliveries'], on_time=d['on_time'],
                           on_time_pct=d['on_time_pct'], unmeasured=d['unmeasured'])
 
@@ -380,7 +409,7 @@ def order_book(user, tenant) -> OrderBook:
     rows = [_row(o, f) for o in orders]
     far = date.max
     rows.sort(key=lambda r: (not r.at_risk, r.earliest_due or far, r.order_number))
-    return OrderBook(rows=tuple(rows), on_time=_on_time(tenant))
+    return OrderBook(rows=tuple(rows), on_time=_on_time(tenant, user))
 
 
 def order_detail(order, user) -> OrderDetail:
@@ -389,10 +418,13 @@ def order_detail(order, user) -> OrderDetail:
     row = _row(order, f)
     wos = [w for w in f.wos_by_order.get(order.id, []) if w.workorder_status != 'CANCELLED']
 
+    linked = f.linked_parts_by_order.get(order.id, [])
+    order_lines = list(order.lines.filter(archived=False).select_related('part_type'))
+    linked_by_line = _deal_linked(order_lines, wos, linked)
     lines = []
-    for ln in order.lines.filter(archived=False).select_related('part_type'):
+    for ln in order_lines:
         parts = [p for w in wos if w.order_line_id == ln.id for p in f.parts_by_wo.get(w.id, [])]
-        parts += [p for p in f.linked_parts_by_order.get(order.id, []) if p.part_type_id == ln.part_type_id]
+        parts += linked_by_line.get(ln.id, [])
         lines.append(LineView(
             line_id=str(ln.id), line_number=ln.line_number, part_type_id=str(ln.part_type_id),
             part_type_name=ln.part_type.name, quantity=ln.quantity, remaining=ln.remaining_quantity,
@@ -425,29 +457,44 @@ def order_detail(order, user) -> OrderDetail:
                                    sum(1 for p in op if p.id in f.finish_by_part), 0, order.tenant),
             blockers=(), units=tuple(p.ERP_id for p in ps)))
 
-    # One row per shipment per line, judged as delivery_performance judges it.
+    # One row per shipment per line, judged as delivery_performance judges it — over the
+    # same units the row's progress counts: the order's work orders' and its linked
+    # units (a repair core rebuilt on its teardown WO shipped missing from this list).
+    # A returned unit shipped again isn't a delivery against demand (ruling 2026-11-30).
+    from django.db.models import Q
+    from Tracker.services.core.clock import plant_tz
+    lines_by_id = {ln.id: ln for ln in order_lines}
+    line_of_linked = {p.id: lines_by_id[ln_id] for ln_id, ps in linked_by_line.items() for p in ps}
     shipped = (Parts.objects.for_user(user)  # scoped
-               .filter(archived=False, work_order__related_order=order, part_status='SHIPPED',
+               .filter(Q(work_order__related_order=order) | Q(id__in=[p.id for p in linked]),
+                       archived=False, part_status='SHIPPED', returned_from__isnull=True,
                        customer_shipment__isnull=False, customer_shipment__is_voided=False)
-               .values_list('customer_shipment_id', 'customer_shipment__shipment_number',
-                            'customer_shipment__shipped_at', 'work_order__order_line__line_number',
+               .values_list('id', 'customer_shipment_id', 'customer_shipment__shipment_number',
+                            'customer_shipment__shipped_at', 'work_order__related_order_id',
+                            'work_order__order_line__line_number',
                             'work_order__order_line__due_date', 'work_order__expected_completion'))
     groups: dict = {}
-    for sid, number, at, line_no, line_due, wo_due in shipped:
+    for pid, sid, number, at, wo_order, line_no, line_due, wo_due in shipped:
+        if wo_order != order.id:
+            # A linked unit: judged against the line it was dealt to, else the order.
+            ln = line_of_linked.get(pid)
+            line_no, line_due, wo_due = (ln.line_number if ln else None,
+                                         ln.due_date if ln else None, row.projection.due)
         key = (sid, line_no)
         g = groups.setdefault(key, {'number': number, 'at': at, 'line': line_no,
                                     'due': line_due or wo_due, 'qty': 0})
         g['qty'] += 1
     shipments = []
+    tz = plant_tz(order.tenant)
     for (sid, _), g in sorted(groups.items(), key=lambda kv: (kv[1]['at'] or timezone.now())):
-        # The same day rule as delivery_performance, so a row's mark and the OTD agree.
-        shipped_on = timezone.localdate(g['at']) if g['at'] else None
+        # The plant's day, as delivery_performance reads it, so a row's mark and the OTD agree.
+        shipped_on = g['at'].astimezone(tz).date() if g['at'] else None
         shipments.append(ShipmentView(
             shipment_id=str(sid), shipment_number=g['number'] or "", shipped_at=shipped_on,
             line_number=g['line'], quantity=g['qty'],
             on_time=(shipped_on <= g['due']) if (shipped_on and g['due']) else None))
 
-    ready = sum(1 for w in wos for p in f.parts_by_wo.get(w.id, [])
+    ready = sum(1 for p in [p for w in wos for p in f.parts_by_wo.get(w.id, [])] + linked
                 # Not one that has left: an INSTALLED unit isn't ready to ship either.
                 if p.step_id and p.step.is_terminal and p.part_status not in status_meaning.LEFT_THE_WORK)
     return OrderDetail(row=row, original_completion=order.original_completion_date,

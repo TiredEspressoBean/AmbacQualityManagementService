@@ -49,13 +49,13 @@ const fpyChartConfig = {
 function determineOverallStatus(
     attentionCount: number,
     overdueCapas: number,
-    fpy: number,
+    fpy: number | null,
     fypTarget: number
 ): { status: OverallStatus; message: string } {
     if (overdueCapas > 3 || attentionCount > 5) {
         return { status: "critical", message: "Immediate attention required" };
     }
-    if (overdueCapas > 0 || attentionCount > 2 || fpy < fypTarget - 5) {
+    if (overdueCapas > 0 || attentionCount > 2 || (fpy != null && fpy < fypTarget - 5)) {
         return { status: "warning", message: "Some issues need attention" };
     }
     return { status: "good", message: "Quality on track" };
@@ -256,10 +256,11 @@ export default function AnalysisPage() {
     }, [fpyTrendData]);
 
     // Calculate metrics
-    const currentFpy = kpisData?.current_fpy ?? 0;
+    // Null: no decided inspection in the window — no yield to judge, not 0%.
+    const currentFpy = kpisData?.current_fpy ?? null;
     const fpyTarget = 95;
     const fpyTrend = useMemo(() => calculateTrend(fpyData), [fpyData]);
-    const avgFpy = fpyTrendData?.average ?? 0;
+    const avgFpy = fpyTrendData?.average ?? null;
     const totalInspections = fpyTrendData?.total_inspections ?? 0;
 
     // Quality rates
@@ -283,7 +284,8 @@ export default function AnalysisPage() {
     );
 
     // Determine metric statuses
-    const fpyStatus = currentFpy >= fpyTarget ? "good" : currentFpy >= fpyTarget - 5 ? "warning" : "critical";
+    const fpyStatus = currentFpy == null ? "neutral"
+        : currentFpy >= fpyTarget ? "good" : currentFpy >= fpyTarget - 5 ? "warning" : "critical";
     const issuesStatus = openIssues === 0 ? "good" : openIssues < 50 ? "neutral" : openIssues < 100 ? "warning" : "critical";
     const overdueStatus = overdueCapas === 0 ? "good" : overdueCapas < 3 ? "warning" : "critical";
     const scrapStatus = scrapRate <= 2 ? "good" : scrapRate <= 5 ? "warning" : "critical";
@@ -310,7 +312,7 @@ export default function AnalysisPage() {
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                 <MetricCard
                     label="First Pass Yield"
-                    value={`${currentFpy}%`}
+                    value={currentFpy == null ? "—" : `${currentFpy}%`}
                     subtext={`Target: ${fpyTarget}% · planned repairs excluded${
                         kpisData?.needed_repair_rate != null ? ` (${kpisData.needed_repair_rate}% needed repair)` : ""}`}
                     trend={{ ...fpyTrend, goodDirection: "up" }}
@@ -363,7 +365,7 @@ export default function AnalysisPage() {
                             <div>
                                 <CardTitle className="text-base">FPY Trend</CardTitle>
                                 <p className="text-xs text-muted-foreground">
-                                    Avg: {avgFpy.toFixed(1)}% • {totalInspections.toLocaleString()} inspections
+                                    Avg: {avgFpy == null ? "—" : `${avgFpy.toFixed(1)}%`} • {totalInspections.toLocaleString()} inspections
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -420,13 +422,15 @@ export default function AnalysisPage() {
                                         strokeDasharray="5 5"
                                         label={{ value: "Target", position: "right", fontSize: 10, fill: "var(--chart-4)" }}
                                     />
-                                    {/* Average line */}
-                                    <ReferenceLine
-                                        y={avgFpy}
-                                        stroke="var(--chart-3)"
-                                        strokeDasharray="3 3"
-                                        strokeOpacity={0.7}
-                                    />
+                                    {/* Average line — none when no day had an inspection. */}
+                                    {avgFpy != null && (
+                                        <ReferenceLine
+                                            y={avgFpy}
+                                            stroke="var(--chart-3)"
+                                            strokeDasharray="3 3"
+                                            strokeOpacity={0.7}
+                                        />
+                                    )}
                                     {/* Straight segments between real days, a dot on each, and a
                                         gap where a day had no inspections: a smoothed curve drew
                                         values between sparse points that never happened. */}

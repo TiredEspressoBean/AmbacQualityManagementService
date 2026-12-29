@@ -1558,12 +1558,10 @@ class CapaTasksViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vi
         # Filter for overdue tasks if requested
         overdue = self.request.query_params.get('overdue', '').lower() == 'true'
         if overdue:
-            # This called task.is_overdue(), which does not exist on CapaTasks
-            # -- the model has check_overdue(), returning (bool, days). So
-            # ?overdue=true raised AttributeError and returned a 500 for every
-            # caller. Expressed in SQL here, matching check_overdue's rule: not
-            # COMPLETED, has a due date, and that date has passed.
-            queryset = queryset.exclude(status=CapaTaskStatus.COMPLETED).filter(
+            # Still to do (open_capa_tasks: not completed or cancelled, on an open CAPA),
+            # with a due date that has passed.
+            from Tracker.services.qms.capa import open_capa_tasks
+            queryset = open_capa_tasks(queryset).filter(
                 due_date__isnull=False,
                 due_date__lt=tenant_today(self.tenant),
             )
@@ -1636,7 +1634,8 @@ class CapaTasksViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, vi
     def my_tasks(self, request):
         """Get all tasks assigned to current user"""
         user = request.user
-        my_tasks = self.qs_for_user(CapaTasks).filter(assigned_to=user).exclude(status='COMPLETED')
+        from Tracker.services.qms.capa import open_capa_tasks
+        my_tasks = open_capa_tasks(self.qs_for_user(CapaTasks)).filter(assigned_to=user)
 
         page = self.paginate_queryset(my_tasks)
         if page is not None:

@@ -78,26 +78,37 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # Every hold counts: a lot held for its CoC and its heat number is in both bars.
     from collections import Counter
     from Tracker.services.qms.lot_holds import holds
+    # Per delivery: a piece following its held parent is the parent's hold, not another
+    # (MaterialLotQuerySet.deliveries) — Needs you counted 1 where this counted 3.
     held_counts = Counter(code for lot in lots.filter(status="QUARANTINE").exclude(hold_reason="")
+                          .deliveries()
                           for code in holds(lot))
-    # old_value="" is a hold being placed, not released (supply round 1, S13).
+    # The plant's days, as instants (`__date` reads UTC outside a request).
+    since, until = plant_midnight(start, tenant), plant_midnight(today + timedelta(days=1), tenant)
+    # old_value="" is a hold being placed, not released (supply round 1, S13). A release
+    # writes one row per hold code, so releasing a lot's second hold counts too.
     released = (RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, content_type=lot_ct, field_name="hold_reason",
-        edited_at__date__gte=start, edited_at__date__lte=today)
+        edited_at__gte=since, edited_at__lt=until)
         .exclude(old_value="")
         .values("old_value").annotate(n=Count("id")).order_by("-n"))
 
-    # Rejected in the window. A declined whole-lot request was never a reject.
+    # Rejected in the window: live dispositions (a deleted one was no reject). A declined
+    # whole-lot request was never a reject.
     from Tracker.services.qms.lot_reject import DECLINED_NOTE
     rejected = (QuarantineDisposition.objects.filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, material_lot__isnull=False,
-        created_at__date__gte=start, created_at__date__lte=today)
+        created_at__gte=since, created_at__lt=until)
+        .live()
         .exclude(resolution_notes__contains=DECLINED_NOTE))
     # PPM counts pieces: lots kept in each (EA) only — 40 kg of bar stock is no number of
     # pieces — and our own stock only, as received is (customer property isn't ours to
     # count either side). Summing every unit and every owner on top, mixed kilograms
     # into pieces and divided customer rejects by a total that excluded them.
-    rejects = rejected.aggregate(n=Count("id"))
+    # Lots rejected counts deliveries: a partial reject decided in two dispositions (or
+    # on a piece split off) is one lot rejected, not two.
+    rejects = rejected.aggregate(n=Count(Coalesce("material_lot__parent_lot_id", "material_lot_id"),
+                                         distinct=True))
     # Rejects reach the lot through a link, so they name its owner; the deliveries are
     # lots, read through MaterialLot.our_stock.
     pieces = (rejected.filter(material_lot__unit_of_measure__iexact="EA",

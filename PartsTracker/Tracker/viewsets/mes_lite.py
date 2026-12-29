@@ -2491,10 +2491,10 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         # Get quality reports aggregated by step
         # Live reports: a voided capture's (superseded) or an archived one isn't a result
         # any more (reports hunt 2a, O1 sibling).
-        qr_stats = QualityReports.objects.live().filter(
+        # A customer return's receipt FAIL is a field failure, not the step's (of_process).
+        qr_stats = QualityReports.objects.live().of_process().filter(
             part__work_order=work_order,
             step_id__in=step_ids,
-            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
         ).values('step_id').annotate(
             total=Count('id'),
             passed=Count('id', filter=Q(status='PASS')),
@@ -2514,7 +2514,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         measurement_map = {m['report__step_id']: m['count'] for m in measurement_counts}
 
         # Get defect counts (from quality reports with FAIL status)
-        defect_counts = QualityReports.objects.live().filter(
+        defect_counts = QualityReports.objects.live().of_process().filter(
             part__work_order=work_order,
             step_id__in=step_ids,
             status='FAIL',
@@ -4597,7 +4597,7 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
         import math
         from datetime import timedelta
         from django.utils import timezone
-        from django.db.models import Count, Q
+        from django.db.models import Count, F, Q
         from django.db.models.functions import TruncDate
         from Tracker.models import (
             QualityReports, QualityErrorsList, Parts, QuarantineDisposition, CAPA,
@@ -4606,16 +4606,14 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
 
         part_type = self.get_object()
 
-        all_reports = self.qs_for_user(QualityReports).live().filter(
-            part__part_type=part_type,
-            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
-        )
+        # The shop's own steps (of_process: not a customer return's receipt FAIL).
+        all_reports = self.qs_for_user(QualityReports).live().of_process().filter(part__part_type=part_type)
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: out of FPY
         # on both sides, and reported as its own "needed repair" rate.
-        # A PENDING report has no result yet: counted on its own, never as a not-pass.
+        # A PENDING report has no result yet (decided): counted on its own, never as a not-pass.
         repair = all_reports.filter(status='REPAIR').count()
         pending = all_reports.filter(status='PENDING').count()
-        reports = all_reports.exclude(status__in=('REPAIR', 'PENDING'))
+        reports = all_reports.decided().exclude(status='REPAIR')
         total = reports.count()
         passed = reports.filter(status='PASS').count()
         failed = reports.filter(status='FAIL').count()
@@ -4631,13 +4629,12 @@ class PartTypeViewSet(VersionHistoryMixin, TenantScopedMixin, ListMetadataMixin,
         open_capas = self.qs_for_user(CAPA).open().filter(part__part_type=part_type).count()
 
         # Defect Pareto (top 8) — error types on FAIL reports for this part type.
-        defect_counts = self.qs_for_user(QualityErrorsList).filter(
-            report_instances__report__part__part_type=part_type,
-            report_instances__report__status='FAIL',
-            report_instances__is_correction=False,   # corrections aren't findings (F3)
-        ).values('error_name').annotate(
-            count=Count('report_instances'),
-        ).order_by('-count')[:8]
+        # Counted as the dashboard Pareto counts them: findings on the failed reports that
+        # stand (QualityReportDefectQuerySet.counted_on).
+        from Tracker.models import QualityReportDefect
+        defect_counts = (QualityReportDefect.objects.counted_on(reports.filter(status='FAIL'))
+                         .values(error_name=F('error_type__error_name'))
+                         .annotate(count=Count('id')).order_by('-count')[:8])
         defect_pareto = [
             {'error_type': d['error_name'], 'count': d['count']} for d in defect_counts
         ]

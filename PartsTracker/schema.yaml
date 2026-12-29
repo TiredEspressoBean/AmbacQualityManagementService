@@ -62542,6 +62542,8 @@ components:
         average:
           type: number
           format: double
+          nullable: true
+          description: Null when the window has no decided inspection.
         total_inspections:
           type: integer
         total_passed:

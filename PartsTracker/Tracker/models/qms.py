@@ -86,6 +86,13 @@ class QualityReportDefectQuerySet(models.QuerySet):
         """Defects a rework CORRECTED: recorded as work done, never a finding."""
         return self.filter(is_correction=True)
 
+    def counted_on(self, reports):
+        """The findings a defect Pareto counts, on `reports` (a QualityReports queryset,
+        already scoped and filtered): findings, on reports that stand
+        (QualityReportsQuerySet.live). Counting through QualityErrorsList skipped live(),
+        so a voided-and-recaptured FAIL kept its bar while its drill-down didn't."""
+        return self.findings().filter(report__in=reports.live())
+
 
 class QualityReportDefect(models.Model):
     """
@@ -336,6 +343,19 @@ class QualityReportsQuerySet(SecureQuerySet):
         Dashboards counted both, so a corrected FAIL stayed on the scrap Pareto and the
         FPY (sibling sweep 12/15, 2)."""
         return self.filter(archived=False, superseded_at__isnull=True)
+
+    def decided(self):
+        """Reports with a result. A PENDING report has none yet: it is out of first-pass
+        yield and of every rate over inspections, on both sides (user rulings 12/03,
+        12/29) — not a not-pass."""
+        return self.exclude(status='PENDING')
+
+    def of_process(self):
+        """Reports that judge the shop's own steps: not a customer return's receipt
+        inspection — its FAIL is a field failure, not the step's (user rulings 11/30,
+        12/29). Every process/step view reads this; the defect records list keeps them,
+        labelled "Customer return"."""
+        return self.filter(customer_return_receipt__isnull=True)
 
 
 def _report_queryset(qs):
@@ -2398,7 +2418,7 @@ class CapaTasks(SecureModel):
         """
         from django.utils import timezone
 
-        if self.status == CapaTaskStatus.COMPLETED or self.due_date is None:
+        if self.status in CAPA.DONE_TASK_STATUSES or self.due_date is None:   # a cancelled task is done with
             return (False, 0)
 
         from Tracker.services.core.clock import tenant_today

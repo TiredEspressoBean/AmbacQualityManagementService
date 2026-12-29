@@ -508,7 +508,7 @@ def order_shipping(order) -> dict:
     return {"order_id": str(order.id), "lines": out}
 
 
-def delivery_performance(tenant, days: int = 90) -> dict:
+def delivery_performance(tenant, days: int = 90, *, units=None) -> dict:
     """On-time delivery to customers: of the shipments made in the window against a
     due date, how many went on or before it.
 
@@ -521,6 +521,9 @@ def delivery_performance(tenant, days: int = 90) -> dict:
     untrustworthy: it reported a confident percentage of a subset while the rest of
     the shipping went unmentioned. A number that says "100% of 2, with 4 I could not
     measure" is honest; one that just says 100% is not.
+
+    `units`: the Parts queryset to measure (a viewer's `for_user`, so a figure beside
+    scoped rows is scoped too); every unit in the tenant when None.
     """
     from Tracker.models import Parts
     from Tracker.services.core.clock import plant_tz
@@ -528,7 +531,7 @@ def delivery_performance(tenant, days: int = 90) -> dict:
     since = timezone.now() - timedelta(days=days)
     # A returned unit shipped again isn't a delivery against demand: the original
     # shipment already counted (customer returns, user ruling 2026-11-30).
-    rows = (Parts.objects.filter(  # tenant-safe: explicit tenant filter
+    rows = ((Parts.objects if units is None else units).filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, part_status="SHIPPED", customer_shipment__isnull=False,
         customer_shipment__is_voided=False, customer_shipment__shipped_at__gte=since,
         returned_from__isnull=True)

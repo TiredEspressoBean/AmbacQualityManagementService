@@ -29,7 +29,6 @@ def awaiting_inspection(qs):
     its own copy (the inbox lost the core-lot exclusion). A third copy is the
     MaterialLot list's `inspection_pending` lens (MaterialLotViewSet.get_queryset),
     which calls this too."""
-    from django.db.models import F
     from Tracker.models.mes_standard import MaterialLotQuerySet
     return (qs.filter(archived=False)  # .objects doesn't exclude soft-deleted; the per-model queue does
             # At the dock (MaterialLotQuerySet.AT_DOCK): held STOCK is a hold to clear on
@@ -40,8 +39,9 @@ def awaiting_inspection(qs):
             # not sampled as supplier stock.
             .filter(holds_cores=False)
             # A piece split off a lot still awaiting its decision takes that decision
-            # (services/mes/inventory.FOLLOW_FROM): it isn't a second lot to inspect.
-            .exclude(parent_lot__isnull=False, parent_lot__status=F("status")))
+            # (MaterialLotQuerySet.FOLLOWING): it isn't a second lot to inspect. A piece
+            # held on its own is, whatever its parent's status.
+            .exclude(MaterialLotQuerySet.FOLLOWING))
 
 
 def _lot_rows(user=None):

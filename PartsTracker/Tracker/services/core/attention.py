@@ -65,8 +65,10 @@ def _held_lots(tenant, user) -> Iterable[AttentionItem]:
     lots = (MaterialLot.objects  # tenant-safe: explicit tenant filter
             .filter(tenant=tenant, archived=False, status='QUARANTINE')
             .exclude(hold_reason='')
-            # A piece split off a held lot follows it (inventory.FOLLOW_FROM): one hold.
-            .exclude(parent_lot__isnull=False, parent_lot__status=F('status'))
+            # A piece split off before the decision follows its delivery: one hold
+            # (MaterialLotQuerySet.deliveries). A piece held on its own is its own hold,
+            # whatever its parent's status.
+            .deliveries()
             .select_related('material', 'material_type', 'supplier')
             # Oldest first, those from before held_at was recorded first of all: the cap
             # mustn't cut the longest-waiting.
@@ -145,10 +147,13 @@ def _training_due_me(tenant, user) -> Iterable[AttentionItem]:
 
 
 def _capa_tasks(tenant, user) -> Iterable[AttentionItem]:
-    """CAPA tasks assigned to the user, not completed — what the Inbox listed."""
+    """CAPA tasks assigned to the user still to do, on open CAPAs — the overdue sweep's
+    rule (open_capa_tasks): a cancelled task, or a task of a cancelled CAPA, isn't
+    waiting on anyone."""
     from Tracker.models import CapaTasks
-    tasks = (CapaTasks.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
-             .filter(assigned_to=user).exclude(status='COMPLETED')
+    from Tracker.services.qms.capa import open_capa_tasks
+    tasks = (open_capa_tasks(CapaTasks.objects.for_user(user).filter(tenant=tenant))  # tenant-safe: explicit tenant filter
+             .filter(assigned_to=user)
              .select_related('capa').order_by('due_date')[:SOURCE_CAP])
     for t in tasks:
         yield AttentionItem(
@@ -178,11 +183,18 @@ def _approvals(tenant, user) -> Iterable[AttentionItem]:
             link="/inbox", assignee_id=user.pk, record=a)
 
 
-def _disposition_rows(tenant, user, *, assigned_to):
+def _disposition_rows(tenant, user, *, assigned_to, whole_lot_requests=True):
     from Tracker.models import QuarantineDisposition
+    from Tracker.services.qms.lot_reject import HOLD_WHOLE_LOT_REJECT_REQUESTED
     qs = (QuarantineDisposition.objects.for_user(user).filter(tenant=tenant)  # tenant-safe: explicit tenant filter
           .open().select_related('ncr'))
     qs = qs.filter(assigned_to__isnull=True) if assigned_to is None else qs.filter(assigned_to=assigned_to)
+    if not whole_lot_requests:
+        # lot_reject._open_request's rule: the lot still held on the request, its
+        # decision not confirmed.
+        qs = qs.exclude(material_lot__status='QUARANTINE',
+                        material_lot__hold_reasons__contains=[HOLD_WHOLE_LOT_REJECT_REQUESTED],
+                        decision_authorized_by__isnull=True)
     for d in qs.order_by('due_date')[:SOURCE_CAP]:
         yield AttentionItem(
             kind='disposition', object_id=str(d.id),
@@ -199,8 +211,12 @@ def _dispositions(tenant, user) -> Iterable[AttentionItem]:
 
 def _unassigned_dispositions(tenant, user) -> Iterable[AttentionItem]:
     """Open dispositions nobody has taken — for QA and leads (change_ncr, the "NCRs to
-    take" line; ruling 2026-12-01). Gone from everyone's list once someone takes one."""
-    return _disposition_rows(tenant, user, assigned_to=None)
+    take" line; ruling 2026-12-01). Gone from everyone's list once someone takes one.
+    An open whole-lot reject request is offered only to whoever may confirm it
+    (reject_whole_lot) — "Decide" it, and the confirm refused everyone else."""
+    from Tracker.services.qms.lot_reject import can_reject_whole_lot
+    return _disposition_rows(tenant, user, assigned_to=None,
+                             whole_lot_requests=can_reject_whole_lot(user, tenant))
 
 
 SOURCES: tuple[Source, ...] = (

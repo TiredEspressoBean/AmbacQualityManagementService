@@ -26813,8 +26813,11 @@ export interface components {
             data: {
                 [key: string]: unknown;
             }[];
-            /** Format: double */
-            average: number;
+            /**
+             * Format: double
+             * @description Null when the window has no decided inspection.
+             */
+            average: number | null;
             total_inspections: number;
             total_passed: number;
         };

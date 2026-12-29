@@ -100,7 +100,7 @@ class DefectAnalyticsCrossFacetTests(TenantTestCase):
         If it did, clicking a bar would leave that one bar at 100% and no way
         to choose another.
         """
-        both = self._pareto(days=30, defect_type="Flow rate")
+        both = self._pareto(days=30, defect_type="Flow rate out of spec")
         self.assertEqual(both.get("Flow rate out of spec"), 4)
 
     def test_part_type_filter_excludes_other_part_types(self):
@@ -115,7 +115,7 @@ class DefectAnalyticsCrossFacetTests(TenantTestCase):
         construction. defect_type applies to the failure count only.
         """
         res = self.client.get('/api/dashboard/quality-rates/', {
-            'days': 30, 'defect_type': "Flow rate",
+            'days': 30, 'defect_type': "Flow rate out of spec",   # the name the page sends (exact match)
         })
         self.assertEqual(res.status_code, 200, getattr(res, 'data', res))
         self.assertEqual(res.data['total_inspected'], 4)
@@ -140,7 +140,7 @@ class DefectAnalyticsCrossFacetTests(TenantTestCase):
     def test_defects_by_process_counts_reports_not_defect_rows(self):
         """Filtering on `errors__` joins the defect rows; counts must stay per-report."""
         res = self.client.get('/api/dashboard/defects-by-process/', {
-            'days': 30, 'defect_type': "Flow rate",
+            'days': 30, 'defect_type': "Flow rate out of spec",   # the name the page sends (exact match)
         })
         counts = {d['process_name']: d['count'] for d in res.data['data']}
         self.assertEqual(counts.get("Flow Testing"), 3)

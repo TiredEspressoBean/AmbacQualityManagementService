@@ -31,10 +31,11 @@ from Tracker.models import (
     MaterialLot,
     Parts,
     QualityErrorsList,
+    QualityReportDefect,
     Steps,
     PartTypes,
 )
-from Tracker.services.core.clock import plant_midnight, plant_tz, tenant_today
+from Tracker.services.core.clock import last_plant_days, plant_midnight, plant_tz, tenant_today
 from .base import TenantAwareMixin, query_int
 
 
@@ -49,6 +50,29 @@ def _short(text, n=50):
 # 7:30 pm in a UTC-5 plant is "tomorrow" in UTC and fell outside a range that ends
 # today on the plant's clock.
 
+
+
+def _failed_reports(reports, since, until):
+    """The failed inspections that stand (live) in [since, until) — what every defect
+    panel counts from."""
+    return reports.live().filter(status='FAIL', created_at__gte=since, created_at__lt=until)
+
+
+def _narrow(reports, *, defect_type=None, process=None, part_type=None):
+    """The defect drill-down filters, matched exactly: the page sends the name of the bar
+    or option clicked, and a contains match took "Seal leak" with "Leak" and "Final
+    Inspection" with "Inspection". A step filter is a process view, so a customer
+    return's receipt FAIL is left out of it (QualityReportsQuerySet.of_process)."""
+    if defect_type:
+        # One filter(): the finding (not a rework's correction — F3) of that type on the
+        # same defect row.
+        reports = reports.filter(defects__error_type__error_name__iexact=defect_type,
+                                 defects__is_correction=False)
+    if process:
+        reports = reports.of_process().filter(step__name__iexact=process)
+    if part_type:
+        reports = reports.filter(part__part_type__name__iexact=part_type)
+    return reports
 
 
 def _quarantined_parts(parts):
@@ -100,9 +124,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             "current_fpy": 93.5
         }
         """
-        tz = plant_tz(self.tenant)
         today = tenant_today(self.tenant)
-        seven_days_ago = today - timedelta(days=7)
+        _first, _today, since, until = last_plant_days(7, self.tenant)   # "Last 7 days": today and six before
 
         # Active CAPAs: open — neither closed nor cancelled (CapaQuerySet.open)
         active_capas = self.qs_for_user(CAPA).open().filter(archived=False).count()
@@ -122,17 +145,14 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         # Current FPY (7-day average)
         # A planned repair (REPAIR) is scoped work, not a first-pass failure: it is left
         # out of FPY on both sides and reported as its own rate.
-        inspected = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=plant_midnight(seven_days_ago, tz=tz),
-            archived=False,
-            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
-        )
+        inspected = self.qs_for_user(QualityReports).live().of_process().decided().filter(
+            created_at__gte=since, created_at__lt=until)
         repairs_recent = inspected.filter(status='REPAIR').count()
-        # PENDING has no result yet: out of FPY, not a not-pass.
-        recent_reports = inspected.exclude(status__in=('REPAIR', 'PENDING'))
+        recent_reports = inspected.exclude(status='REPAIR')
         total_recent = recent_reports.count()
         passed_recent = recent_reports.filter(status='PASS').count()
-        current_fpy = round((passed_recent / total_recent * 100), 1) if total_recent > 0 else 0
+        # No decided inspection: no yield (null — "no data"), not 0%.
+        current_fpy = round((passed_recent / total_recent * 100), 1) if total_recent > 0 else None
         all_recent = total_recent + repairs_recent
         needed_repair_rate = round(repairs_recent / all_recent * 100, 1) if repairs_recent else None
 
@@ -153,7 +173,8 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             name='FPYTrendResponse',
             fields={
                 'data': serializers.ListField(child=serializers.DictField()),
-                'average': serializers.FloatField(),
+                'average': serializers.FloatField(
+                    allow_null=True, help_text="Null when the window has no decided inspection."),
                 'total_inspections': serializers.IntegerField(),
                 'total_passed': serializers.IntegerField(),
             }
@@ -178,17 +199,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         days = query_int(request, 'days', 30)
         tz = plant_tz(self.tenant)
-        end_date = tenant_today(self.tenant)
-        start_date = end_date - timedelta(days=days - 1)
+        start_date, end_date, since, until = last_plant_days(days, tz=tz)
 
-        # Get daily counts
-        daily_stats = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=plant_midnight(start_date, tz=tz),
-            created_at__lt=plant_midnight(end_date + timedelta(days=1), tz=tz),
-            archived=False,
-            customer_return_receipt__isnull=True,  # a customer return's receipt FAIL is a field failure, not the step's (2026-11-30)
-        # Planned repairs aren't first-pass failures, and PENDING has no result yet.
-        ).exclude(status__in=('REPAIR', 'PENDING')).annotate(
+        # Get daily counts. Planned repairs aren't first-pass failures.
+        daily_stats = self.qs_for_user(QualityReports).live().of_process().decided().filter(
+            created_at__gte=since, created_at__lt=until,
+        ).exclude(status='REPAIR').annotate(
             date=TruncDate('created_at', tzinfo=tz)
         ).values('date').annotate(
             total=Count('id'),
@@ -225,7 +241,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             })
             current_date += timedelta(days=1)
 
-        average_fpy = round((total_passed / total_inspections * 100), 1) if total_inspections > 0 else 0
+        average_fpy = round((total_passed / total_inspections * 100), 1) if total_inspections > 0 else None
 
         return Response({
             'data': data,
@@ -277,38 +293,20 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         limit = query_int(request, 'limit', 10)
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Get counts by error type through QualityReportDefect -> QualityReports
-        # Path: QualityErrorsList -> report_instances (QualityReportDefect) -> report (QualityReports)
-        # Every condition on `report_instances` goes in ONE filter() call. Chained
-        # filter() calls across a multi-valued relation each add their own JOIN,
-        # so Count('report_instances') would count the cross-product: filtering
-        # to one process tripled the counts, reporting more defects for a single
-        # station than the whole shop had.
-        error_filters = {
-            'report_instances__report__created_at__gte': start_date,
-            'report_instances__report__status': 'FAIL',
-            # A rework's corrections aren't counted again (user ruling 2026-12-09, F3).
-            'report_instances__is_correction': False,
-            'archived': False,
-        }
-        # Same matching as defect-records / defect-trend, reached through the
-        # report the error instance hangs off.
-        if process:
-            error_filters['report_instances__report__step__name__icontains'] = process
-        if part_type:
-            error_filters['report_instances__report__part__part_type__name__icontains'] = part_type
+        # The findings on the same failed reports defect-records lists (live, the same
+        # exact filters), counted per error type — QualityReportDefectQuerySet.counted_on.
+        reports = _narrow(_failed_reports(self.qs_for_user(QualityReports), since, until),
+                          process=process, part_type=part_type)
+        error_counts = list(QualityReportDefect.objects.counted_on(reports)
+                            .filter(error_type__archived=False)
+                            .values(error_name=F('error_type__error_name'))
+                            .annotate(count=Count('id')).order_by('-count'))
 
-        error_counts = self.qs_for_user(QualityErrorsList).filter(**error_filters).values(
-            'error_name'
-        ).annotate(
-            count=Count('report_instances')
-        ).order_by('-count')[:limit]
-
-        # Calculate cumulative percentages
-        data = list(error_counts)
-        total = sum(d['count'] for d in data)
+        # The total is every defect in the window, not only the bars shown.
+        total = sum(d['count'] for d in error_counts)
+        data = error_counts[:limit]
 
         cumulative = 0
         for d in data:
@@ -469,13 +467,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         limit = query_int(request, 'limit', 10)
         days = query_int(request, 'days', 14)
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        reports = self.qs_for_user(QualityReports).live().filter(
-            status='FAIL',
-            created_at__gte=start_date,
-            archived=False,
-        ).select_related(
+        # Failed steps: a customer return's receipt FAIL isn't one (of_process).
+        reports = _failed_reports(self.qs_for_user(QualityReports), since, until).of_process().select_related(
             'part',
             'step',
             'detected_by',
@@ -615,66 +610,33 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         defect_type = request.query_params.get('defect_type')
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        def _scope(qs):
-            """Apply the scoping filters -- which inspections are in view.
+        # The inspections in view: decided ones (a PENDING report has no result — out of
+        # every rate, ruling 12/29) of the shop's own steps (not a customer return's
+        # receipt — rulings 11/30, 12/29), scoped by step and part type. Deliberately not
+        # by defect_type: see the note on the decorator — an inspection isn't tagged with
+        # one, so narrowing the denominator by it would make every rate 100%.
+        inspected = _narrow(self.qs_for_user(QualityReports).live().of_process().decided().filter(
+            created_at__gte=since, created_at__lt=until), process=process, part_type=part_type)
+        total_inspected = inspected.count()
 
-            Deliberately excludes defect_type: see the note on the decorator.
-            An inspection is not tagged with a defect type, so narrowing the
-            denominator by one would leave only inspections that already had
-            that defect and every rate would come out at 100%.
-            """
-            if process:
-                qs = qs.filter(step__name__icontains=process)
-            if part_type:
-                qs = qs.filter(part__part_type__name__icontains=part_type)
-            return qs
+        failed_qs = _narrow(inspected.filter(status='FAIL'), defect_type=defect_type)
+        # distinct(): joining defects multiplies a report by its matching rows.
+        total_failed = failed_qs.distinct().count()
 
-        # Total inspections in period
-        total_inspected = _scope(self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            archived=False,
-            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
-        )).count()
-
-        # Failed inspections that led to dispositions
-        failed_qs = _scope(self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            status='FAIL',
-            archived=False,
-            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
-        ))
-        if defect_type:
-            # distinct(): joining errors multiplies a report by its matching rows.
-            failed_qs = failed_qs.filter(defects__error_type__error_name__icontains=defect_type,
-                                         defects__is_correction=False).distinct()   # findings (F3)
-        total_failed = failed_qs.count()
-
-        # Disposition counts by type. Scoped through the related part/step on
-        # the disposition's own quality reports so the rates match the counts
-        # above rather than staying shop-wide.
-        disposition_qs = self.qs_for_user(QuarantineDisposition).filter(
-            created_at__gte=start_date,
-            archived=False,
-        ).exclude(
-            # A customer return's decision is on its receipt FAIL — out of the inspected
-            # count above, so out of the rates on it too (2026-11-30).
-            quality_reports__customer_return_receipt__isnull=False,
-        )
-        if process:
-            disposition_qs = disposition_qs.filter(
-                quality_reports__step__name__icontains=process
-            )
-        if part_type:
-            disposition_qs = disposition_qs.filter(
-                part__part_type__name__icontains=part_type
-            )
+        # Disposition counts by type, through the dispositions' own reports — the same
+        # inspections as above, so the rates aren't shop-wide or over returns.
+        # Decided ones only: an unconfirmed whole-lot reject request carries the outcome
+        # asked for, not one made (QuarantineDispositionQuerySet.decided).
+        disposition_qs = self.qs_for_user(QuarantineDisposition).live().decided().filter(
+            created_at__gte=since, created_at__lt=until,
+        ).exclude(quality_reports__customer_return_receipt__isnull=False)
         if process or part_type:
-            disposition_qs = disposition_qs.distinct()
+            disposition_qs = disposition_qs.filter(quality_reports__in=inspected).distinct()
 
         disposition_counts = disposition_qs.values('disposition_type').annotate(
-            count=Count('id')
+            count=Count('id', distinct=True)
         )
 
         disp_by_type = {d['disposition_type']: d['count'] for d in disposition_counts}
@@ -731,10 +693,7 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         """
         days = query_int(request, 'days', 30)
         tz = plant_tz(self.tenant)
-        end_date = tenant_today(self.tenant)
-        start_date = end_date - timedelta(days=days - 1)
-        range_start = plant_midnight(start_date, tz=tz)
-        range_end = plant_midnight(end_date + timedelta(days=1), tz=tz)
+        start_date, end_date, range_start, range_end = last_plant_days(days, tz=tz)
 
         # NCRs opened per day
         created_by_day = self.qs_for_user(NCR).filter(
@@ -822,15 +781,20 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         }
         """
         days = query_int(request, 'days', 30)
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Count by disposition type
-        type_counts = self.qs_for_user(QuarantineDisposition).filter(
-            created_at__gte=start_date,
-            archived=False,
-        ).values('disposition_type').annotate(
+        # Decided ones by type; the rest still open are "Pending" — an unconfirmed
+        # whole-lot reject request among them, not under the type it asks for. One closed
+        # without a decision isn't pending anything and isn't counted.
+        in_window = self.qs_for_user(QuarantineDisposition).live().filter(
+            created_at__gte=since, created_at__lt=until)
+        decided = in_window.decided()
+        type_counts = list(decided.values('disposition_type').annotate(
             count=Count('id')
-        ).order_by('-count')
+        ).order_by('-count'))
+        pending = in_window.open().exclude(pk__in=decided.values('pk')).count()
+        if pending:
+            type_counts.append({'disposition_type': None, 'count': pending})
 
         # The types are stored uppercase; these keys were lowercase, so every slice
         # showed its raw code ("USE_AS_IS").
@@ -1139,23 +1103,13 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         limit = query_int(request, 'limit', 10)
         defect_type = request.query_params.get('defect_type')
         part_type = request.query_params.get('part_type')
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Count failed reports by step
-        step_qs = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            status='FAIL',
-            archived=False,
-            step__isnull=False,
-            customer_return_receipt__isnull=True,  # a return's receipt FAIL isn't this step's (2026-11-30)
-        )
-        if defect_type:
-            # A finding of that type — not a rework's correction of it (F3); one filter()
-            # so both conditions are on the same defect row.
-            step_qs = step_qs.filter(defects__error_type__error_name__icontains=defect_type,
-                                     defects__is_correction=False)
-        if part_type:
-            step_qs = step_qs.filter(part__part_type__name__icontains=part_type)
+        # Count failed reports by step — the shop's own steps (of_process).
+        step_qs = _narrow(
+            _failed_reports(self.qs_for_user(QualityReports), since, until).of_process()
+            .filter(step__isnull=False),
+            defect_type=defect_type, part_type=part_type)
 
         step_counts = step_qs.values(
             'step__name'
@@ -1163,16 +1117,13 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             # distinct=True because filtering on `defects__` joins the defect rows:
             # a report with three matching defects would otherwise count as three.
             count=Count('id', distinct=True)
-        ).order_by('-count')[:limit]
+        ).order_by('-count')
 
-        data = []
-        total = 0
-        for sc in step_counts:
-            data.append({
-                'process_name': sc['step__name'] or 'Unknown',
-                'count': sc['count'],
-            })
-            total += sc['count']
+        data = [{'process_name': sc['step__name'] or 'Unknown', 'count': sc['count']}
+                for sc in step_counts]
+        # The total is every failed step report in the window, not only the bars shown.
+        total = sum(d['count'] for d in data)
+        data = data[:limit]
 
         return Response({
             'data': data,
@@ -1230,35 +1181,24 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         days = query_int(request, 'days', 30)
         min_occurrences = query_int(request, 'min_occurrences', 3)
         limit = query_int(request, 'limit', 10)
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Get error types with counts >= min_occurrences
-        # Path: QualityErrorsList -> report_instances (QualityReportDefect) -> report (QualityReports)
-        repeat_errors = self.qs_for_user(QualityErrorsList).filter(
-            report_instances__report__created_at__gte=start_date,
-            report_instances__report__status='FAIL',
-            # Live reports only (QualityReportsQuerySet.live), through the link.
-            report_instances__report__archived=False,
-            report_instances__report__superseded_at__isnull=True,
-            report_instances__is_correction=False,   # corrections aren't findings (F3)
-            archived=False,
-        ).annotate(
-            count=Count('report_instances')
-        ).filter(
-            count__gte=min_occurrences
-        ).order_by('-count')[:limit]
+        # Error types found at least min_occurrences times — counted as the Pareto counts
+        # them (QualityReportDefectQuerySet.counted_on).
+        failed = _failed_reports(self.qs_for_user(QualityReports), since, until)
+        repeat_errors = list(QualityReportDefect.objects.counted_on(failed)
+                             .filter(error_type__archived=False)
+                             .values('error_type_id', error_name=F('error_type__error_name'))
+                             .annotate(count=Count('id')).filter(count__gte=min_occurrences)
+                             .order_by('-count')[:limit])
 
         data = []
         total_repeat = 0
 
         for error in repeat_errors:
-            # Get related part types and processes
-            # Path: QualityReports -> defects (QualityReportDefect) -> error_type (QualityErrorsList)
-            related_reports = self.qs_for_user(QualityReports).live().filter(
-                defects__error_type=error,
-                defects__is_correction=False,
-                created_at__gte=start_date,
-                status='FAIL',
+            # The part types and steps it was found on.
+            related_reports = failed.filter(
+                defects__error_type_id=error['error_type_id'], defects__is_correction=False,
             ).select_related('part__part_type', 'step')
 
             part_types = set()
@@ -1270,12 +1210,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                     processes.add(r.step.name)
 
             data.append({
-                'error_type': error.error_name or 'Unknown',
-                'count': error.count,
+                'error_type': error['error_name'] or 'Unknown',
+                'count': error['count'],
                 'part_types_affected': list(part_types)[:5],
                 'processes_affected': list(processes)[:5],
             })
-            total_repeat += error.count
+            total_repeat += error['count']
 
         return Response({
             'data': data,
@@ -1354,13 +1294,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
 
-        queryset = self._defect_records_queryset(request)
-
-        # Get total before pagination
+        # distinct() before the count: a report matching two defect rows is one record
+        # ("Showing N of M", the export and the CAPA text all read this total).
+        queryset = self._defect_records_queryset(request).distinct()
         total = queryset.count()
-
-        # Apply pagination
-        queryset = queryset.distinct()[offset:offset + limit]
+        queryset = queryset[offset:offset + limit]
 
         tz = plant_tz()
         data = [self._defect_record_row(report, tz) for report in queryset]
@@ -1385,14 +1323,11 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
 
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
 
-        # Base query: failed quality reports
-        queryset = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            status='FAIL',
-            archived=False,
-        ).select_related(
+        # Failed quality reports — a customer return's receipt FAIL included, labelled
+        # (it is left out only once a step is chosen: _narrow).
+        queryset = _failed_reports(self.qs_for_user(QualityReports), since, until).select_related(
             'part',
             'part__part_type',
             'part__order',
@@ -1400,25 +1335,14 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             'step',
             'detected_by',
             'ncr',
+            'customer_return_receipt',
         ).prefetch_related(
             'errors',
             'personnel_links__user',
             'dispositions',
         ).order_by('-created_at')
 
-        # Apply filters
-        if defect_type:
-            # A finding of that type, not a rework's correction of it (F3).
-            queryset = queryset.filter(defects__error_type__error_name__icontains=defect_type,
-                                       defects__is_correction=False)
-
-        if process:
-            queryset = queryset.filter(step__name__icontains=process)
-
-        if part_type:
-            queryset = queryset.filter(part__part_type__name__icontains=part_type)
-
-        return queryset
+        return _narrow(queryset, defect_type=defect_type, process=process, part_type=part_type)
 
     @staticmethod
     def _defect_record_row(report, tz=None) -> dict:
@@ -1428,6 +1352,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         error_types = [err.error_name for err in report.errors.all() if err.error_name]
         # The inspector is who detected it, not the first operator (who ran the job).
         inspector = report.primary_detector
+
+        from django.core.exceptions import ObjectDoesNotExist
+        try:   # the reverse one-to-one from CustomerReturn.receipt_report
+            is_return = report.customer_return_receipt is not None
+        except ObjectDoesNotExist:
+            is_return = False
 
         # Get disposition info if exists
         disposition = report.dispositions.first()
@@ -1440,8 +1370,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'part_id': report.part.id if report.part else None,
                 'part_type': report.part.part_type.name if report.part and report.part.part_type else 'N/A',
                 'part_type_id': report.part.part_type.id if report.part and report.part.part_type else None,
-                'step': report.step.name if report.step else 'N/A',
-                'step_id': report.step.id if report.step else None,
+                # A customer return's receipt FAIL is a field failure, not a step's: kept
+                # in the list, labelled as such (ruling 12/29).
+                'step': ('Customer return' if is_return
+                         else report.step.name if report.step else 'N/A'),
+                'step_id': report.step.id if report.step and not is_return else None,
+                'customer_return': is_return,
                 'error_types': error_types,
                 'inspector': inspector.get_full_name() if inspector else 'N/A',
                 'date': at.date().isoformat(),
@@ -1553,38 +1487,23 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         }
         """
         days = query_int(request, 'days', 30)
-        start_date = timezone.now() - timedelta(days=days)
+        _first, _today, since, until = last_plant_days(days, self.tenant)
+        failed = _failed_reports(self.qs_for_user(QualityReports), since, until)
 
-        # Base filter for failed reports in period
-        # Path: QualityErrorsList -> report_instances (QualityReportDefect) -> report (QualityReports)
-        base_filter = Q(
-            report_instances__report__created_at__gte=start_date,
-            report_instances__report__status='FAIL',
-            report_instances__report__archived=False,
-            report_instances__report__superseded_at__isnull=True,   # live reports only
-            report_instances__is_correction=False,   # corrections aren't findings (F3)
-        )
-
-        # Defect types with counts
-        defect_types = self.qs_for_user(QualityErrorsList).filter(
-            base_filter,
-            archived=False,
-        ).values('error_name').annotate(
-            count=Count('report_instances')
-        ).order_by('-count')
+        # Defect types, counted as the Pareto counts them.
+        defect_types = (QualityReportDefect.objects.counted_on(failed)
+                        .filter(error_type__archived=False)
+                        .values(error_name=F('error_type__error_name'))
+                        .annotate(count=Count('id')).order_by('-count'))
 
         defect_type_options = [
             {'value': d['error_name'], 'label': d['error_name'] or 'Unknown', 'count': d['count']}
             for d in defect_types if d['error_name']
         ]
 
-        # Processes (steps) with defect counts
-        process_counts = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            status='FAIL',
-            archived=False,
-            step__isnull=False,
-        ).values('step__name', 'step__id').annotate(
+        # Steps, grouped by name as the filter matches them — the shop's own steps, not a
+        # customer return's receipt (of_process).
+        process_counts = failed.of_process().filter(step__isnull=False).values('step__name').annotate(
             count=Count('id')
         ).order_by('-count')
 
@@ -1593,13 +1512,9 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
             for p in process_counts if p['step__name']
         ]
 
-        # Part types with defect counts
-        part_type_counts = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=start_date,
-            status='FAIL',
-            archived=False,
-            part__part_type__isnull=False,
-        ).values('part__part_type__name', 'part__part_type__id').annotate(
+        # Part types with defect counts, grouped by name as the filter matches them.
+        part_type_counts = failed.filter(part__part_type__isnull=False).values(
+            'part__part_type__name').annotate(
             count=Count('id')
         ).order_by('-count')
 
@@ -1661,26 +1576,12 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
         process = request.query_params.get('process')
         part_type = request.query_params.get('part_type')
         tz = plant_tz(self.tenant)
-        end_date = tenant_today(self.tenant)
-        start_date = end_date - timedelta(days=days - 1)
+        start_date, end_date, since, until = last_plant_days(days, tz=tz)
 
-        # Get daily defect counts
-        trend_qs = self.qs_for_user(QualityReports).live().filter(
-            created_at__gte=plant_midnight(start_date, tz=tz),
-            created_at__lt=plant_midnight(end_date + timedelta(days=1), tz=tz),
-            status='FAIL',
-            archived=False,
-        )
-
-        # Identical matching to defect-records, so the chart and the table
-        # below it never disagree about what is being counted.
-        if defect_type:
-            trend_qs = trend_qs.filter(defects__error_type__error_name__icontains=defect_type,
-                                       defects__is_correction=False)   # findings (F3)
-        if process:
-            trend_qs = trend_qs.filter(step__name__icontains=process)
-        if part_type:
-            trend_qs = trend_qs.filter(part__part_type__name__icontains=part_type)
+        # The defect-records window and matching, of the shop's own steps (a customer
+        # return's receipt FAIL is a field failure — ruling 12/29).
+        trend_qs = _narrow(_failed_reports(self.qs_for_user(QualityReports), since, until).of_process(),
+                           defect_type=defect_type, process=process, part_type=part_type)
 
         # distinct() matters once errors (m2m) is joined: a report with two
         # matching error rows would otherwise be counted twice for that day.

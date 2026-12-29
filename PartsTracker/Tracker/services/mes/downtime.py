@@ -43,6 +43,21 @@ class DowntimeSummary:
     by_equipment: tuple[DowntimeBucket, ...]   # largest first
 
 
+def _merged_hours(spans) -> float:
+    """Hours covered by `spans` ((start, end) pairs), overlaps counted once."""
+    total, cur_lo, cur_hi = 0.0, None, None
+    for lo, hi in sorted(spans):
+        if cur_hi is None or lo > cur_hi:
+            if cur_hi is not None:
+                total += (cur_hi - cur_lo).total_seconds()
+            cur_lo, cur_hi = lo, hi
+        else:
+            cur_hi = max(cur_hi, hi)
+    if cur_hi is not None:
+        total += (cur_hi - cur_lo).total_seconds()
+    return total / 3600
+
+
 def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
     """Downtime between `start` and `end`, by category and by machine, largest first.
 
@@ -61,17 +76,18 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
               .filter(Q(end_time__isnull=True) | Q(end_time__gt=start))
               .select_related('equipment', 'work_center'))
 
-    cat_hours, cat_count = defaultdict(float), defaultdict(int)
-    eq_hours, eq_count, eq_label = defaultdict(float), defaultdict(int), {}
-    total, n, open_n = 0.0, 0, 0
-    for e in events:
+    cat_count = defaultdict(int)
+    eq_count, eq_label = defaultdict(int), {}
+    # Spans per machine (and per machine and category): two people logging the same
+    # outage on one machine is one outage, so overlapping spans are merged before they
+    # are summed. Events with no machine aren't known to be the same stop; each stands.
+    eq_spans, cat_spans = defaultdict(list), defaultdict(list)
+    n, open_n = 0, 0
+    for i, e in enumerate(events):
         lo = max(e.start_time, start)
         hi = min(e.end_time or end, end)
-        hours = max((hi - lo).total_seconds(), 0) / 3600
-        total += hours
         n += 1
         open_n += e.end_time is None
-        cat_hours[e.category] += hours
         cat_count[e.category] += 1
         if e.equipment_id:
             key = str(e.equipment_id)
@@ -82,8 +98,22 @@ def downtime_summary(*, start: datetime, end: datetime) -> DowntimeSummary:
         else:
             key = ''
             eq_label[key] = 'No machine'
-        eq_hours[key] += hours
         eq_count[key] += 1
+        span_key = key or f"none:{i}"
+        if hi > lo:
+            eq_spans[(key, span_key)].append((lo, hi))
+            cat_spans[(e.category, span_key)].append((lo, hi))
+
+    eq_hours, cat_hours = defaultdict(float), defaultdict(float)
+    for (key, _), spans in eq_spans.items():
+        eq_hours[key] += _merged_hours(spans)
+    for (category, _), spans in cat_spans.items():
+        cat_hours[category] += _merged_hours(spans)
+    for category in cat_count:
+        cat_hours.setdefault(category, 0.0)
+    for key in eq_count:
+        eq_hours.setdefault(key, 0.0)
+    total = sum(eq_hours.values())
 
     def buckets(hours, counts, label):
         return tuple(sorted(

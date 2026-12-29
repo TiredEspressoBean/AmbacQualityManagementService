@@ -302,7 +302,10 @@ def work_order_hours(tenant, start, end) -> list[dict]:
     from Tracker.models import WorkOrder
 
     alloc = allocate(tenant, start, end)
-    uids = _shop_filter(tenant, alloc)
+    # Everyone who worked a work order, as its own labor panel (work_order_labor) counts
+    # them: the floor-staff filter is for utilisation, and here it dropped a lead's hours
+    # from the costing while the work order's page showed them.
+    uids = list(alloc)
     names = _names(uids)
     wo_ids = {wo for uid in uids for wo in alloc[uid]['by_wo'] if wo}
     wos = {w['id']: w['ERP_id'] for w in

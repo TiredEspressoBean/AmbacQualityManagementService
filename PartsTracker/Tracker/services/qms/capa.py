@@ -166,6 +166,15 @@ def self_verification_switch_refusal(user, capa, new_value) -> str | None:
     return "Only QA (who can verify CAPAs) can change whether this CAPA allows self-verification."
 
 
+def open_capa_tasks(tasks):
+    """The tasks in `tasks` (a CapaTasks queryset, already scoped) still to do: live, not
+    completed or cancelled (CAPA.DONE_TASK_STATUSES), on a CAPA still open
+    (CapaQuerySet.open). The one rule Needs you, My tasks, ?overdue and the overdue
+    sweep read — a cancelled task, or one of a cancelled CAPA, stayed on lists forever."""
+    return (tasks.filter(archived=False, capa__in=CAPA.unscoped.open())  # tenant-safe: narrows `tasks`, already scoped
+            .exclude(status__in=CAPA.DONE_TASK_STATUSES))
+
+
 def task_work_refusal(task) -> str | None:
     """`capa_plan_refusal` for working a task: containment is always workable."""
     if task.task_type == CapaTaskType.CONTAINMENT:

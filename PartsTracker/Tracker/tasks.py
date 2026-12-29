@@ -1276,12 +1276,11 @@ Please complete this CAPA as soon as possible.
             # Open tasks of open CAPAs only — the CAPA's own rules (CAPA.objects.open,
             # CAPA.DONE_TASK_STATUSES): a deleted task, or a task of a cancelled or
             # deleted CAPA, nagged daily.
-            overdue_tasks = CapaTasks.objects.filter(
-                archived=False,
-                capa__in=CAPA.objects.open(),
+            from Tracker.services.qms.capa import open_capa_tasks
+            overdue_tasks = open_capa_tasks(CapaTasks.objects.filter(
                 due_date__lt=today,
                 capa__tenant=tenant,
-            ).exclude(status__in=CAPA.DONE_TASK_STATUSES)
+            ))
             total_overdue_tasks += overdue_tasks.count()
 
             for task in overdue_tasks:

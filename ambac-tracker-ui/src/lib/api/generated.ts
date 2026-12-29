@@ -30589,7 +30589,7 @@ const FilterOptionsResponse = z.object({
 });
 const FPYTrendResponse = z.object({
   data: z.array(z.object({}).partial().passthrough()),
-  average: z.number(),
+  average: z.number().nullable(),
   total_inspections: z.number().int(),
   total_passed: z.number().int(),
 });

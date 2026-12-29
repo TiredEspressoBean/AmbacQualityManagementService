@@ -6,8 +6,9 @@ export type DashboardKpis = {
     open_ncrs: number;
     overdue_capas: number;
     parts_in_quarantine: number;
-    /** First-pass yield with planned repairs (REPAIR results) left out of both sides. */
-    current_fpy: number;
+    /** First-pass yield with planned repairs (REPAIR results) left out of both sides; null
+     *  when the window has no decided inspection (no data, not 0%). */
+    current_fpy: number | null;
     /** Share of inspections that found planned repair work; null when there were none. */
     needed_repair_rate: number | null;
 };
