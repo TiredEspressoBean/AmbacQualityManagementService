@@ -264,8 +264,17 @@ reads *340 of the 500 were already forecast (150 in 2027-03, 190 in 2027-02);
     A promise also has to clear the routing's lead time: the work itself at that
     quantity, trips to vendors, and the measured queue and move time between
     steps. A date earlier than that is refused, with the earliest date the route
-    allows, even when the hours would fit. Purchased material's lead time isn't
-    part of the check; see the material outlook for that.
+    allows, even when the hours would fit.
+
+!!! info "And material"
+    For each bought item the order needs, it compares your stock plus deliveries
+    with a promised date (orders with no promised date don't count), less what's
+    already committed, against the order. If an item would be short by the due
+    date, the earliest promise is today plus that item's purchase lead time, and
+    the answer names it — *Earliest 19 Jan: Nozzle kit short, 21-day purchase lead
+    time*. Items with no purchase lead time set are listed but don't hold the
+    date. The earliest promise is the later of this and the route's own lead
+    time; items that aren't short add nothing.
 
 !!! warning "No approved routing, no answer"
     It answers only for a part type with an **approved** routing. A refusal that
