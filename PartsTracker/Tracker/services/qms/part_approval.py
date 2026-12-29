@@ -149,7 +149,10 @@ def disqualify(approval, *, user=None, reason=''):
     return approval
 
 
+@transaction.atomic
 def expire(approval):
+    """Expire it and hold its lots at the dock as one unit: a failing hold left it
+    EXPIRED (no longer swept) with the lots never held."""
     approval.status = 'EXPIRED'
     approval.save(update_fields=['status', 'updated_at'])
     _hold_lots_at_dock(approval)

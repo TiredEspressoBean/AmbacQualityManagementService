@@ -61,7 +61,15 @@ def calculate_next_send(task: NotificationTask):
 
     if task.interval_type == 'DEADLINE_BASED':
         interval_days = task._get_current_interval()
-        return base_time + timedelta(days=interval_days)
+        nxt = base_time + timedelta(days=interval_days)
+        # Not past the day the next tier starts, so every tier is heard: a CAPA first
+        # reminded 34 days out next heard nothing until 6 days out — no weekly reminder.
+        tier = task._find_matching_tier()
+        if tier is not None and task.deadline is not None:
+            boundary = task.deadline - timedelta(days=tier[0])
+            if base_time < boundary < nxt:
+                nxt = boundary
+        return nxt
 
     raise ValueError(f"Unknown interval_type: {task.interval_type}")
 

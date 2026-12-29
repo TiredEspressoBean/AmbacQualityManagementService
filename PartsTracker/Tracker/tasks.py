@@ -211,6 +211,11 @@ def embed_document_async(self, document_id):
     with tenant_context(tenant_id):
         try:
             embedded = embed_document_inline(doc)
+        except RetryableEmbeddingTask.autoretry_for:
+            # Transient (the embedder unreachable, a timeout): raised so the task's
+            # autoretry runs — a document re-embeds only when its file changes, so a
+            # failure swallowed here was never retried.
+            raise
         except Exception as e:  # noqa: BLE001 — surface in task result
             logger.exception(f"Failed to embed document {document_id}")
             return {'status': 'error', 'message': str(e)}
@@ -474,8 +479,8 @@ def send_notification_task(self, notification_id: int):
     except NotificationTaskModel.DoesNotExist:
         logger.error(f"NotificationTask {notification_id} not found")
         return {'status': 'error', 'message': 'NotificationTask not found'}
-    if not self.request.retries:
-        task.next_send_at = now   # the claim moved it on; this send is the due one
+    # The claim (ours, or held by this retry) moved it on; this send is the due one.
+    task.next_send_at = timezone.now()
 
     # Run with tenant context for RLS enforcement
     tenant_id = get_tenant_for_object(task)
@@ -560,7 +565,7 @@ def send_invitation_email_task(self, invitation_id: int):
     # hard-coded customer name).
     from Tracker.models import TenantNotificationBranding
     tenant = invitation.user.tenant
-    branding = (TenantNotificationBranding.objects.filter(tenant_id=tenant.pk).first()  # tenant-safe: explicit tenant filter
+    branding = (TenantNotificationBranding.unscoped.filter(tenant_id=tenant.pk).first()  # tenant-safe: explicit tenant filter (a worker has no tenant context)
                 if tenant is not None else None)
     company_name = ((branding.company_name if branding else '') or (tenant.name if tenant else '')
                     or 'your organisation')
@@ -869,7 +874,17 @@ def check_capa_reminders():
                     related_object_id=str(capa.id),
                     recipient=capa.assigned_to,
                 )
-                if mine.filter(status='PENDING').exists():
+                pending = mine.filter(status='PENDING').first()
+                if pending is not None:
+                    # Its cadence follows the live due date: a moved due date kept the old
+                    # one (daily "overdue" for an extended CAPA, weeks of silence for one
+                    # pulled in).
+                    deadline = plant_midnight(capa.due_date, tenant)
+                    if pending.deadline != deadline:
+                        pending.deadline = deadline
+                        if pending.last_sent_at:   # a first send is due already
+                            pending.next_send_at = pending.calculate_next_send() or pending.next_send_at
+                        pending.save(update_fields=['deadline', 'next_send_at', 'updated_at'])
                     skipped_count += 1
                     continue
                 # Sent, or skipped because email is off, within the current interval:
@@ -919,7 +934,7 @@ def send_approval_request_notification(self, approval_request_id):
 
     # Initial lookup to get tenant context
     try:
-        approval = ApprovalRequest.objects.get(id=approval_request_id)
+        approval = ApprovalRequest.unscoped.get(id=approval_request_id)  # tenant-safe: learns the tenant (a worker has none)
     except ApprovalRequest.DoesNotExist:
         logger.error(f"ApprovalRequest {approval_request_id} not found")
         return {'status': 'error', 'message': 'Approval request not found'}
@@ -965,7 +980,7 @@ def send_approval_decision_notification(self, approval_request_id):
 
     # Initial lookup to get tenant context
     try:
-        approval = ApprovalRequest.objects.get(id=approval_request_id)
+        approval = ApprovalRequest.unscoped.get(id=approval_request_id)  # tenant-safe: learns the tenant (a worker has none)
     except ApprovalRequest.DoesNotExist:
         logger.error(f"ApprovalRequest {approval_request_id} not found")
         return {'status': 'error', 'message': 'Approval request not found'}

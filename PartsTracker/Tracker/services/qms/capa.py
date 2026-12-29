@@ -443,11 +443,19 @@ def capa_severity_set(capa: CAPA, previous_severity=None, *, created: bool) -> A
     Ruled edge cases (12/29): already APPROVED and raised Major -> Critical keeps its
     approval; lowered while PENDING leaves the request (a QA Manager may withdraw it).
     Raising an existing CAPA requested nothing before."""
+    if created and (capa.approval_required or capa.approval_status not in ('', None, 'NOT_REQUIRED')):
+        # A new CAPA starts with no approval, whatever was sent (an import, a direct
+        # create): approval moves only through the approval service.
+        type(capa).objects.filter(pk=capa.pk).update(approval_required=False, approval_status='NOT_REQUIRED')
+        capa.approval_required, capa.approval_status = False, 'NOT_REQUIRED'
     if capa.severity not in PLAN_APPROVAL_SEVERITIES:
         return None
     if not created and previous_severity in PLAN_APPROVAL_SEVERITIES:
         return None   # already at a level that needed approval: not a raise into it
-    if capa.approval_required or capa.approval_status not in ('', None, 'NOT_REQUIRED'):
+    # On create, whatever approval state came in is ignored: approval moves only through
+    # the approval service, and a CAPA created "APPROVED" skipped its plan approval.
+    if not created and (capa.approval_required
+                        or capa.approval_status not in ('', None, 'NOT_REQUIRED')):
         return None   # requested already (pending, approved or rejected)
     return auto_request_capa_approval(capa)
 

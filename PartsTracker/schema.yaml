@@ -55694,6 +55694,7 @@ components:
         approval_status:
           allOf:
           - $ref: '#/components/schemas/ApprovalStatusEnum'
+          readOnly: true
           description: |-
             Approval workflow status
 
@@ -55824,6 +55825,7 @@ components:
       required:
       - affected_part_ids
       - approval_required
+      - approval_status
       - approval_status_display
       - approved_at
       - approved_by
@@ -55887,16 +55889,6 @@ components:
         verified_by:
           type: integer
           nullable: true
-        approval_status:
-          allOf:
-          - $ref: '#/components/schemas/ApprovalStatusEnum'
-          description: |-
-            Approval workflow status
-
-            * `NOT_REQUIRED` - Not Required
-            * `PENDING` - Pending
-            * `APPROVED` - Approved
-            * `REJECTED` - Rejected
         allow_self_verification:
           type: boolean
           description: Allow initiator/assignee to verify their own CAPA (requires
@@ -74396,16 +74388,6 @@ components:
         verified_by:
           type: integer
           nullable: true
-        approval_status:
-          allOf:
-          - $ref: '#/components/schemas/ApprovalStatusEnum'
-          description: |-
-            Approval workflow status
-
-            * `NOT_REQUIRED` - Not Required
-            * `PENDING` - Pending
-            * `APPROVED` - Approved
-            * `REJECTED` - Rejected
         allow_self_verification:
           type: boolean
           description: Allow initiator/assignee to verify their own CAPA (requires

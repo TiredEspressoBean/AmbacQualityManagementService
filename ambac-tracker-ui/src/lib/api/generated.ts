@@ -1134,7 +1134,7 @@ export type CAPA = {
    * Whether this CAPA requires management approval (auto-set for Critical/Major)
    */
   approval_required: boolean;
-  approval_status?: /**
+  /**
      * Approval workflow status
     
     * `NOT_REQUIRED` - Not Required
@@ -1142,7 +1142,7 @@ export type CAPA = {
     * `APPROVED` - Approved
     * `REJECTED` - Rejected
      */
-  ApprovalStatusEnum | undefined;
+  approval_status: ApprovalStatusEnum;
   approval_status_display: string;
   approved_by: number | null;
   approved_by_info: {};
@@ -1509,15 +1509,6 @@ export type CAPARequest = {
     (string | null)
     | undefined;
   verified_by?: (number | null) | undefined;
-  approval_status?: /**
-     * Approval workflow status
-    
-    * `NOT_REQUIRED` - Not Required
-    * `PENDING` - Pending
-    * `APPROVED` - Approved
-    * `REJECTED` - Rejected
-     */
-  ApprovalStatusEnum | undefined;
   allow_self_verification?: /**
    * Allow initiator/assignee to verify their own CAPA (requires justification)
    */
@@ -14074,15 +14065,6 @@ export type PatchedCAPARequest = Partial<{
   due_date: string | null;
   verified_by: number | null;
   /**
-     * Approval workflow status
-    
-    * `NOT_REQUIRED` - Not Required
-    * `PENDING` - Pending
-    * `APPROVED` - Approved
-    * `REJECTED` - Rejected
-     */
-  approval_status: ApprovalStatusEnum;
-  /**
    * Allow initiator/assignee to verify their own CAPA (requires justification)
    */
   allow_self_verification: boolean;
@@ -21109,7 +21091,7 @@ const CAPA = z.object({
   verified_by: z.number().int().nullish(),
   verified_by_info: z.object({}).partial().passthrough().nullable(),
   approval_required: z.boolean(),
-  approval_status: ApprovalStatusEnum.optional(),
+  approval_status: ApprovalStatusEnum,
   approval_status_display: z.string(),
   approved_by: z.number().int().nullable(),
   approved_by_info: z.object({}).partial().passthrough().nullable(),
@@ -21153,7 +21135,6 @@ const CAPARequest = z.object({
   assigned_to: z.number().int().nullish(),
   due_date: z.string().nullish(),
   verified_by: z.number().int().nullish(),
-  approval_status: ApprovalStatusEnum.optional(),
   allow_self_verification: z.boolean().optional(),
   part: z.string().uuid().nullish(),
   step: z.string().uuid().nullish(),
@@ -21172,7 +21153,6 @@ const PatchedCAPARequest = z
     assigned_to: z.number().int().nullable(),
     due_date: z.string().nullable(),
     verified_by: z.number().int().nullable(),
-    approval_status: ApprovalStatusEnum,
     allow_self_verification: z.boolean(),
     part: z.string().uuid().nullable(),
     step: z.string().uuid().nullable(),

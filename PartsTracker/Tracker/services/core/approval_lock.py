@@ -168,6 +168,37 @@ def _changed(instance, name, value) -> bool:
     return str(current) != str(value)
 
 
+# Models whose decision may be recorded as the row is created, by design: a disposition
+# decided at creation by someone with decision authority (its serializer checks it); a
+# part approval or supplier qualification granted directly.
+DECIDED_AT_CREATE = {'QuarantineDisposition', 'PartApproval', 'SupplierQualification'}
+
+
+def create_refusal(model, data) -> str | None:
+    """Why a client may not create a ``model`` row from ``data``: a decision field set to
+    anything but its starting value (a CAPA created APPROVED skipped its plan approval; a
+    document or process created APPROVED, an RCA created verified, skipped theirs — the
+    decision is made through its action, on create as on edit). DECIDED_AT_CREATE aside."""
+    if model.__name__ in DECIDED_AT_CREATE:
+        return None
+    decided = DECISION_FIELDS.get(model.__name__)
+    if not decided or not isinstance(data, dict):
+        return None
+    fields, route = decided
+    moved = []
+    for name in sorted(fields & set(data)):
+        field = model._meta.get_field(name)
+        value = data[name]
+        start = field.get_default() if field.has_default() else None
+        if value in (None, '') and start in (None, ''):
+            continue
+        if str(value) != str(start):
+            moved.append(name)
+    if moved:
+        return f"{', '.join(moved)} is decided through {route}, not set when creating."
+    return None
+
+
 def edit_refusal(instance, data) -> str | None:
     """Why a client may not apply ``data`` to ``instance``, or None when it may."""
     reason = _frozen_reason(instance)

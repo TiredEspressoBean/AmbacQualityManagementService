@@ -189,7 +189,10 @@ def _hold_lots_at_dock(qualification) -> None:
         commodity=qualification.scope_label if scope == SupplierQualification.SCOPE_COMMODITY else None)
 
 
+@transaction.atomic
 def expire(qualification):
+    """Expire it and act on that as one unit: the status, the event and any lot hold
+    commit together, so a failing step leaves it in force to be expired again."""
     qualification.status = 'EXPIRED'
     qualification.save(update_fields=['status', 'updated_at'])
     _emit_qualification_expired(qualification)

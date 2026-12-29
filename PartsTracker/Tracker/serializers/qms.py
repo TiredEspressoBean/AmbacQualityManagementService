@@ -2187,7 +2187,7 @@ class CAPASerializer(SecureModelMixin):
         )
         read_only_fields = (
             'capa_number', 'status', 'status_display', 'completed_date',
-            'approval_required', 'approved_by', 'approved_at', 'approval_status_display',
+            'approval_required', 'approval_status', 'approved_by', 'approved_at', 'approval_status_display',
             'completion_percentage', 'is_overdue', 'blocking_items', 'work_order_ids',
             'affected_part_ids', 'ncr_refs',
             'created_at', 'updated_at', 'archived'

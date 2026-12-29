@@ -240,6 +240,13 @@ class TenantScopedMixin(TenantAwareMixin):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         action = getattr(self, 'action', None)
+        if action == 'create':
+            from Tracker.services.core.approval_lock import create_refusal
+            model = getattr(getattr(self.get_serializer_class(), 'Meta', None), 'model', None)
+            reason = create_refusal(model, request.data) if model is not None else None
+            if reason:
+                raise ApprovalLocked(reason)
+            return
         if action not in ('update', 'partial_update', 'destroy') or not self.kwargs:
             return
         from Tracker.services.core.approval_lock import delete_refusal, edit_refusal

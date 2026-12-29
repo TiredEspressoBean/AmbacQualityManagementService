@@ -345,3 +345,47 @@ class SecurityLintTests(SimpleTestCase):
         self.assertFalse(found, (
             "A roster by home tenant — a tenant's people are its members (tenant_user_q / "
             "active_member_q):\n  " + "\n  ".join(found)))
+
+    # (T1) A Celery task runs with no tenant context: `SecureModel.objects` there raises
+    # TenantContextRequired (queued invitation emails all failed this way, behind a
+    # "tenant-safe" comment). Inside a task body, a SecureModel's `.objects` is read only
+    # within `with tenant_context(...)`; outside, use `.unscoped` / `.all_tenants` with an
+    # explicit tenant filter. A comment doesn't excuse it.
+    _TASK_FILES = ('tasks.py', 'services/core/notifications/tasks.py', 'reports/tasks.py',
+                   '../integrations/tasks.py')
+
+    def test_t1_task_bodies_read_secure_models_in_a_tenant_context(self):
+        from django.apps import apps
+        from Tracker.models.core import SecureModel
+        secure = {m.__name__ for m in apps.get_models() if issubclass(m, SecureModel)}
+
+        def is_task(fn):
+            return any('shared_task' in ast.unparse(d) or '.task' in ast.unparse(d)
+                       for d in fn.decorator_list)
+
+        def in_context(node, parents):
+            return any(isinstance(p, ast.With) and any('tenant_context' in ast.unparse(i.context_expr)
+                                                       for i in p.items) for p in parents)
+
+        found = []
+        for sub in self._TASK_FILES:
+            if not os.path.exists(os.path.join(ROOT, sub)):
+                continue
+            for rel, src in _files(sub):
+                tree = ast.parse(src)
+                for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and is_task(n)]:
+                    stack = [(fn, [])]
+                    while stack:
+                        node, parents = stack.pop()
+                        if (isinstance(node, ast.Attribute) and node.attr == 'objects'
+                                and isinstance(node.value, ast.Name) and node.value.id in secure
+                                and not in_context(node, parents)):
+                            found.append(f"{rel}:{node.lineno}: {fn.name}: {node.value.id}.objects")
+                        for child in ast.iter_child_nodes(node):
+                            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                                continue   # a nested helper runs where it's called
+                            stack.append((child, parents + [node]))
+        self.assertFalse(found, (
+            "A SecureModel's .objects in a Celery task outside tenant_context — a worker has "
+            "no tenant; use tenant_context, or .unscoped / .all_tenants with an explicit "
+            "tenant filter:\n  " + "\n  ".join(sorted(found))))

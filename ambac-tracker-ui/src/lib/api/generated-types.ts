@@ -23608,7 +23608,7 @@ export interface components {
              *     * `APPROVED` - Approved
              *     * `REJECTED` - Rejected
              */
-            approval_status?: components["schemas"]["ApprovalStatusEnum"];
+            readonly approval_status: components["schemas"]["ApprovalStatusEnum"];
             readonly approval_status_display: string;
             readonly approved_by: number | null;
             readonly approved_by_info: {
@@ -23669,15 +23669,6 @@ export interface components {
              */
             due_date?: string | null;
             verified_by?: number | null;
-            /**
-             * @description Approval workflow status
-             *
-             *     * `NOT_REQUIRED` - Not Required
-             *     * `PENDING` - Pending
-             *     * `APPROVED` - Approved
-             *     * `REJECTED` - Rejected
-             */
-            approval_status?: components["schemas"]["ApprovalStatusEnum"];
             /** @description Allow initiator/assignee to verify their own CAPA (requires justification) */
             allow_self_verification?: boolean;
             /**
@@ -32713,15 +32704,6 @@ export interface components {
              */
             due_date?: string | null;
             verified_by?: number | null;
-            /**
-             * @description Approval workflow status
-             *
-             *     * `NOT_REQUIRED` - Not Required
-             *     * `PENDING` - Pending
-             *     * `APPROVED` - Approved
-             *     * `REJECTED` - Rejected
-             */
-            approval_status?: components["schemas"]["ApprovalStatusEnum"];
             /** @description Allow initiator/assignee to verify their own CAPA (requires justification) */
             allow_self_verification?: boolean;
             /**

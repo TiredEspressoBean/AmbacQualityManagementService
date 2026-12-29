@@ -2555,8 +2555,13 @@ class NotificationTask(SecureModel):
         if self.interval_type != 'DEADLINE_BASED' or not self.escalation_tiers or not self.deadline:
             return None
 
+        # Whole plant days to the deadline — the reading the sweep uses
+        # (tasks.capa_reminder_interval): a timedelta's days floored a morning send to one
+        # day fewer (15 days out read 14; overdue a day early).
+        from Tracker.services.core.clock import plant_date
         base_time = self.last_sent_at or self.created_at
-        days_until = (self.deadline - base_time).days
+        days_until = (plant_date(self.deadline, self.tenant_id)
+                      - plant_date(base_time, self.tenant_id)).days
 
         # Find first matching tier
         for tier in self.escalation_tiers:
