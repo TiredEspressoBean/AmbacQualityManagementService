@@ -17,6 +17,19 @@ from __future__ import annotations
 from django.db import transaction
 
 
+def delete_refusal(work_center) -> str | None:
+    """Why `work_center` can't be deleted (archived), or None: live routing steps are
+    stationed at it. Deleted, their load had no capacity anywhere — a UUID-named row on
+    the capacity page and in the release dialog. Move the steps first. The one rule the
+    delete and a PATCH of `archived` read."""
+    names = sorted(work_center.steps.filter(archived=False)  # tenant-safe: reverse FK from an in-tenant row
+                   .values_list('name', flat=True).distinct())
+    if not names:
+        return None
+    listed = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    return f"{work_center.name} has steps stationed at it ({listed}); move them to another work centre first."
+
+
 def create_new_work_center_version(work_center, *, user=None, change_description=None,
                                    **field_updates):
     """Create a new version of a WorkCenter and migrate its live references.

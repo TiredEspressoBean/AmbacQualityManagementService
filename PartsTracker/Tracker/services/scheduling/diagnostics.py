@@ -137,6 +137,9 @@ def diagnose_unscheduled(tenant, horizon_days: int | None = None) -> dict:
 
     graph_cache: dict = {}
     life_limited = data._life_limited_part_ids(tenant)
+    from Tracker.models import StepExecution
+    running = set(StepExecution.objects.open().filter(  # tenant-safe: explicit tenant filter
+        tenant=tenant, part__isnull=False, started_at__isnull=False).values_list('part_id', 'step_id'))
     rows = []
     total_open = 0
     open_route: set = set()   # every step some open unit still has to pass
@@ -153,8 +156,11 @@ def diagnose_unscheduled(tenant, horizon_days: int | None = None) -> dict:
         # A unit past its life limit can't start, so the solver doesn't plan it
         # (data._life_limited_part_ids): left out of open, and reported as itself — it
         # fell through to "not placed by the last solve, re-solve longer".
-        limited = [p for p in open_parts if p.id in life_limited]
-        open_parts = [p for p in open_parts if p.id not in life_limited]
+        # The solver's own test (get_active_workorders): ids as str, and a unit already
+        # running is still planned. Compared as UUIDs, nothing ever matched.
+        limited = [p for p in open_parts
+                   if str(p.id) in life_limited and (p.id, p.step_id) not in running]
+        open_parts = [p for p in open_parts if p not in limited]
         open_units = len(open_parts)
         total_open += open_units
 

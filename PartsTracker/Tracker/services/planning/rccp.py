@@ -238,9 +238,12 @@ def _load_reference(tenant) -> _RefData:
 
     step_wc: dict = {}
     osp_steps: set = set()
-    for s in Steps.objects.filter(tenant=tenant, is_current_version=True).values(
-            'id', 'work_center_id', 'work_center__name', 'is_outside_process'):
-        if s['work_center_id']:
+    # Live steps, older versions too (a route pinned to one read no work centre); a
+    # deleted work centre isn't capacity anyone has (the archived-link rule) — its load
+    # showed as a UUID-named row with no capacity.
+    for s in Steps.objects.filter(tenant=tenant, archived=False).values(  # tenant-safe: explicit tenant filter
+            'id', 'work_center_id', 'work_center__name', 'work_center__archived', 'is_outside_process'):
+        if s['work_center_id'] and not s['work_center__archived']:
             step_wc[s['id']] = (s['work_center_id'], s['work_center__name'])
         if s['is_outside_process']:
             osp_steps.add(s['id'])
@@ -1058,10 +1061,19 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     band_wc: dict = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0] * n))
     band_pool: dict = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0] * n))
 
-    def _commit(labor_h, wc_h, pool_h, lo, hi, band):
+    # Of that load, what is already overdue (due before today, parked in the current
+    # month): owed in full before any new due date, never prorated with the month.
+    od_labor = [0.0] * n
+    od_wc: dict = collections.defaultdict(lambda: [0.0] * n)
+    od_pool: dict = collections.defaultdict(lambda: [0.0] * n)
+    plant_today_ctp = _plant_date(buckets, start)
+
+    def _commit(labor_h, wc_h, pool_h, lo, hi, band, due=None):
         _add_spread_load(labor_h, wc_h, lo, hi, n, wc_load, labor_load, pool_h, pool_load)
         _add_spread_load(labor_h, wc_h, lo, hi, n, band_wc[band], band_labor[band],
                          pool_h, band_pool[band])
+        if due is not None and due < plant_today_ctp:
+            _add_spread_load(labor_h, wc_h, lo, hi, n, od_wc, od_labor, pool_h, od_pool)
 
     wo_starts: dict = {}        # for the material check: when committed work draws stock
     committed_material: list = []   # firm order lines not yet on a work order
@@ -1069,11 +1081,11 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         counts = _route_counts(wo)
         labor_h, pool_h, wc_h = _route_hours(ref, counts)
         lo, hi, _ = _load_span(buckets, wo, ref, labor_h, wc_h, start, counts)
-        _commit(labor_h, wc_h, pool_h, lo, hi, 'work_orders')
+        _commit(labor_h, wc_h, pool_h, lo, hi, 'work_orders', due=wo.expected_completion)
         wo_starts[wo.wo_id] = lo
     forecast_placed = _forecast_demand(tenant, ref, buckets, start)['placed']
     for p in _order_line_demand(tenant, ref, buckets, start)['placed'] + forecast_placed:
-        _commit(p['labor'], p['wc'], p['pool'], p['lo'], p['hi'], p['band'])
+        _commit(p['labor'], p['wc'], p['pool'], p['lo'], p['hi'], p['band'], due=p.get('due_date'))
         if p['band'] == 'firm' and not p.get('reman'):
             committed_material.append({'part_type_id': p['part_type_id'], 'quantity': p['quantity'],
                                        'idx': p['lo'], 'band': 'firm'})
@@ -1186,15 +1198,20 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             lo, hi = window(i)
             whole = _hours(lo, buckets[i].end)
             return 1.0 if whole <= 0 else max(0.0, _hours(lo, hi)) / whole
-        def balance(cap, load) -> float:
+        def balance(cap, load, overdue) -> float:
             """Free hours through the window as a running balance, floored only at the
             end: a month's excess load is still owed, and works off in the hours that
             follow (user ruling 2026-12-07). Floored per month, an overloaded month's
-            excess vanished and the next months read free."""
-            return max(0.0, sum(cap(i) - load(i) * share(i) for i in range(upto + 1)))
+            excess vanished and the next months read free. Overdue load counts in full —
+            it is owed before any new due date; only load spread across the month is
+            prorated (a 300 h backlog against 200 h by the 8th read a 100 h quote as
+            feasible)."""
+            return max(0.0, sum(cap(i) - (load(i) - overdue(i)) * share(i) - overdue(i)
+                                for i in range(upto + 1)))
 
         if cand_labor > 0:
-            free = balance(lambda i: _people_hours(ref, *window(i)), lambda i: labor_load[i])
+            free = balance(lambda i: _people_hours(ref, *window(i)), lambda i: labor_load[i],
+                           lambda i: od_labor[i])
             if cand_labor > free:
                 binding.append({'resource': 'Labor', 'need': round(cand_labor, 1),
                                 'free_through_target': round(free, 1),
@@ -1207,7 +1224,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             if need <= 0:
                 continue
             free = balance(lambda i: _people_hours(ref, *window(i), pool),
-                           lambda i: pool_load[pool][i])
+                           lambda i: pool_load[pool][i], lambda i: od_pool[pool][i])
             if need > free:
                 names = sorted({n for sid, p in ref.step_pools.items() if p == pool
                                 for n in ref.step_training.get(sid, ())})
@@ -1223,7 +1240,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
                 continue
             lights_out, attended = ref.wc_machine_hours.get(wc_id, (0, 0))
             free = balance(lambda i: lights_out * usable[i][1] + attended * usable[i][0],
-                           lambda i: wc_load[wc_id][i])
+                           lambda i: wc_load[wc_id][i], lambda i: od_wc[wc_id][i])
             if need > free:
                 binding.append({'resource': ref.wc_names.get(wc_id, str(wc_id)),
                                 'need': round(need, 1), 'free_through_target': round(free, 1),

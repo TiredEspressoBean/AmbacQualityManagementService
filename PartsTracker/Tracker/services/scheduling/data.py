@@ -261,7 +261,9 @@ def get_step_timings(tenant, measured=None) -> dict[UUID, TimingData]:
         measured = measure_step_timings(tenant)
 
     result: dict[UUID, TimingData] = {}
-    for step in Steps.objects.filter(tenant=tenant, is_current_version=True):
+    # Live steps, older versions too (as get_step_labor_models): a route pinned to an
+    # older step version read no timing, and planned it at zero hours.
+    for step in Steps.objects.filter(tenant=tenant, archived=False):  # tenant-safe: explicit tenant filter
         t = timings.get(step.id)
         m = measured.get(step.id)
         if t and t.cycle_time_minutes:
@@ -308,7 +310,7 @@ def get_outside_process_step_days(tenant, config) -> dict:
 
     default_days = int(getattr(config, 'default_outside_process_turnaround_days', 7) or 7)
     step_days: dict = {}
-    for s in (Steps.objects.filter(tenant=tenant, is_current_version=True,
+    for s in (Steps.objects.filter(tenant=tenant, archived=False,   # older live versions too
                                    is_outside_process=True)
               .select_related('outside_supplier')):
         days = s.outside_process_lead_days
@@ -819,7 +821,7 @@ def get_step_operator_pools(tenant) -> dict[UUID, frozenset]:
     # qualified under each — never someone a process's units would refuse.
     processes_of = processes_by_step(tenant)
     pools: dict[UUID, frozenset] = {}
-    for step in Steps.objects.filter(tenant=tenant, is_current_version=True):
+    for step in Steps.objects.filter(tenant=tenant, archived=False):   # older live versions too
         procs = processes_of.get(step.id) or [None]
         gated = [p for p in procs if get_required_training(step, process=p)]
         if not gated:

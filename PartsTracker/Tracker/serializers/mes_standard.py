@@ -66,6 +66,16 @@ class WorkCenterSerializer(SecureModelMixin):
     _NON_VERSIONING_FIELDS = frozenset({'archived', 'equipment', 'is_constraint',
                                         'is_critical'})
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # Archiving by PATCH is a delete: the same refusal (work_centers.delete_refusal).
+        if attrs.get('archived') and self.instance is not None and not self.instance.archived:
+            from Tracker.services.mes.work_centers import delete_refusal
+            refusal = delete_refusal(self.instance)
+            if refusal:
+                raise serializers.ValidationError({'archived': refusal})
+        return attrs
+
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_equipment_names(self, obj):
         # A deleted machine keeps its membership row (archive_equipment) but isn't shown.

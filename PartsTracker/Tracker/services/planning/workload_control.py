@@ -219,9 +219,11 @@ def recommend_release(tenant, horizon_days: int | None = None) -> dict:
 
     # Committed load = work already released and not finished. Under manual release
     # `get_active_workorders` is exactly the released set, so this is the shop's real
-    # current commitment rather than an estimate.
+    # current commitment rather than an estimate. Held orders included: held work is
+    # spoken for (user ruling 12/29) — a hold mustn't free norm room or set off a
+    # starvation release.
     committed: dict = {k: 0.0 for k in capacity}
-    for wo in sched_data.get_active_workorders(tenant):
+    for wo in sched_data.get_active_workorders(tenant, include_held=True):
         labor, _pools, by_wc = _route_hours(ref, _route_counts(wo))
         committed[LABOR] = committed.get(LABOR, 0.0) + labor
         for wc_id, hrs in by_wc.items():

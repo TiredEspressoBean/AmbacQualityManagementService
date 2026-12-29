@@ -63,55 +63,76 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
                 t.actual_start == held.actual_start and (t.actual_end is not None or held.actual_end is None)):
             started[key] = t
 
-    out = []
-    for t in started.values():
-        out.append({
-            'id': str(t.id), 'state': 'done' if t.actual_end else 'running',
-            # False: it started before any schedule had it, so there is no plan to judge
-            # it by — the board shows it uncoloured and leaves it out of adherence.
-            'judged': t.planned_end_at_start is not None,
-            'planned_start': t.planned_start_at_start or t.start_time,
-            'planned_end': t.planned_end_at_start or t.end_time,
-            'actual_start': t.actual_start, 'actual_end': t.actual_end,
-            **_unit(t),
-        })
-
-    # Due and never started: judged by the schedule live when the op fell due — from
-    # when it went live until the next one did (now, for the live one). Went live, not
-    # solved: a committed draft governed nothing before its commit, and a solve that
-    # found no plan never went live, so it ends nobody's window.
+    # Each op is counted ONCE, against the plan in force when it fell due: from when that
+    # plan went live until the next one did (now, for the live one). Went live, not
+    # solved: a committed draft governed nothing before its commit, and a solve that found
+    # no plan never went live, so it ends nobody's window.
     schedules = list(ScheduleResult.objects  # tenant-safe: explicit tenant filter
                      .filter(tenant=tenant, is_draft=False, activated_at__isnull=False,
                              activated_at__lte=now)
-                     .order_by('activated_at').values_list('id', 'activated_at'))
+                     .order_by('activated_at').values_list('id', 'activated_at', 'created_at'))
     # Started, not merely arrived: a part waiting in the queue past its slot is missed.
-    # A visit advanced without ever being started counts as worked. A visit counts for a
-    # schedule only if it was under way in that schedule's window (begun before the
-    # window closed, not finished before it opened) — not "ever": a planned rework
-    # revisit never started hid behind the first visit.
+    # A visit advanced without ever being started counts as worked.
+    # Its start as actuals stamp it (actuals.execution_start): started, else arrival for a
+    # visit finished without being started.
     visits: dict[tuple, list] = {}
-    for part_id, step_id, started_at, exited_at in (
+    for vid, part_id, step_id, started_at, entered_at, exited_at in (
             StepExecution.objects  # tenant-safe: explicit tenant filter
             .filter(Q(started_at__lte=now) | Q(exited_at__lte=now), tenant=tenant, part_id__isnull=False)
-            .values_list('part_id', 'step_id', 'started_at', 'exited_at')):
-        visits.setdefault((part_id, step_id), []).append((started_at or exited_at, exited_at))
+            .values_list('id', 'part_id', 'step_id', 'started_at', 'entered_at', 'exited_at')):
+        visits.setdefault((part_id, step_id), []).append((started_at or entered_at, exited_at, vid))
+    for vs in visits.values():
+        vs.sort(key=lambda v: v[0])
+    # A plan's due task is the op of the first visit still under way when that plan was
+    # SOLVED (not finished before it — work already done when it was planned isn't its).
+    # A visit that ended between the solve and go-live is done, not missed; one started
+    # after the plan retired, re-planned by the next, is LATE against this plan's slot,
+    # not "never started" plus a second row. No such visit: missed — a planned rework
+    # revisit never started included (bounded by the solve, the first visit doesn't hide
+    # it).
+    due_of_visit: dict = {}             # visit id -> the due task it is judged against
     missed: dict[tuple, object] = {}
-    for i, (sid, activated) in enumerate(schedules):
+    for i, (sid, activated, solved) in enumerate(schedules):
         retired = schedules[i + 1][1] if i + 1 < len(schedules) else now
         if retired < since:
             continue
-        # Judged only from the schedule's own going-live until the next one's: a
-        # committed draft's tasks due before its commit governed nothing, and a plan
-        # re-activated later is judged from then.
-        for t in base.filter(schedule_id=sid, actual_start__isnull=True,
-                             end_time__gte=max(since, activated), end_time__lt=min(retired, now)):
+        for t in base.filter(schedule_id=sid, end_time__gte=max(since, activated),
+                             end_time__lt=min(retired, now)):
             key = (t.part_id, t.step_id)
-            # Not "started at all in the window" (`started`): a task's actual start comes
-            # from its visit, and the first visit's started task hid the revisit's miss.
-            if any(began < retired and (ended is None or ended >= activated)
-                   for began, ended in visits.get(key, ())):
+            v = next((v for v in visits.get(key, ()) if v[0] is not None
+                      and (v[1] is None or v[1] >= solved)), None)
+            if v is None:
+                if t.actual_start is None:
+                    missed[key] = t   # a later schedule's miss replaces an earlier one
                 continue
-            missed[key] = t   # a later schedule's miss replaces an earlier one
+            held = due_of_visit.get(v[2])
+            if held is None or t.end_time < held.end_time:
+                due_of_visit[v[2]] = t   # the earliest plan it fell due under
+            missed.pop(key, None)
+
+    # Started in the window, or running: one row per visit. Judged against the slot it
+    # fell due in where it had one (above); else the plan it started on.
+    by_start = {(t.part_id, t.step_id, t.actual_start): t for t in started.values()}
+    out = []
+    for key, vs in visits.items():
+        for began, ended, vid in vs:
+            t = by_start.get((key[0], key[1], began))
+            due = due_of_visit.get(vid)
+            if t is None and due is None:
+                continue
+            if t is None and not (began >= since or ended is None):
+                continue
+            row_task = t or due
+            out.append({
+                'id': str((due or t).id), 'state': 'done' if ended else 'running',
+                # False: it started before any schedule had it, so there is no plan to
+                # judge it by — the board shows it uncoloured, outside adherence.
+                'judged': due is not None or (t is not None and t.planned_end_at_start is not None),
+                'planned_start': due.start_time if due is not None else (t.planned_start_at_start or t.start_time),
+                'planned_end': due.end_time if due is not None else (t.planned_end_at_start or t.end_time),
+                'actual_start': began, 'actual_end': ended,
+                **_unit(row_task),
+            })
     # Why a missed op didn't begin, when a start was tried and refused: the refusal kept
     # on its open visit (services/mes/start_refusals.py; scheduling review item 11).
     from Tracker.services.mes.start_refusals import as_cause

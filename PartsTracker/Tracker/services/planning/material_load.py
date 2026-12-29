@@ -272,7 +272,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
 
     from datetime import date, timedelta
     from Tracker.services.core.clock import tenant_today
-    today = tenant_today(tenant)   # the plant's day: drives `order_by_late`
+    # The plant's day: drives `order_by_late`. The caller's `today` when given (set above).
+    today = today or tenant_today(tenant)
 
     out = []
     for mid in keys:

@@ -39,13 +39,26 @@ def record_execution_actuals(step_execution) -> None:
 
     # all_tenants + explicit tenant_id: fired from a signal, so the tenant
     # ContextVar isn't set. Only the live committed schedule carries actuals —
-    # drafts are what-ifs. A revisit (rework) overwrites with the latest times.
+    # drafts are what-ifs.
+    from django.db.models import Max, Q
+    from Tracker.models import StepExecution
     live = ScheduledTask.all_tenants.filter(
         tenant_id=tenant_id, step_id=step_execution.step_id,
         # The schedule in force (ScheduleResult.in_force), across the FK.
         schedule__in=ScheduleResult.all_tenants.in_force().filter(tenant_id=tenant_id), **unit,
     )
     started = execution_start(step_execution)
+    # A revisit has a plan of its own only in a schedule solved after the visit before it
+    # ended (one that knew the part was coming back); with none it stays unjudged. And a
+    # task already carrying another visit's actuals keeps them: a revisit took over the
+    # first visit's task, its plan and its on-time result.
+    prev_exit = (StepExecution.all_tenants.filter(  # tenant-safe: explicit tenant_id filter
+        tenant_id=tenant_id, part_id=step_execution.part_id, step_id=step_execution.step_id,
+        visit_number__lt=step_execution.visit_number or 1, archived=False)
+        .aggregate(m=Max('exited_at'))['m'])
+    if prev_exit is not None:
+        live = live.filter(schedule__created_at__gt=prev_exit)
+    live = live.filter(Q(actual_start__isnull=True) | Q(actual_start=started))
     live.update(actual_start=started, actual_end=step_execution.exited_at)
     # Freeze the plan as it stood when the op started: the task in the schedule that was
     # live at its start, which a re-solve since may have replaced — a running op is
@@ -53,12 +66,13 @@ def record_execution_actuals(step_execution) -> None:
     if started is not None:
         # The plan LIVE at its start: by when each went live, not when it was solved —
         # a draft committed after the start wasn't the plan it ran under.
-        started_on = (ScheduledTask.all_tenants
-                      .filter(tenant_id=tenant_id, step_id=step_execution.step_id,
-                              schedule__is_draft=False,
-                              schedule__activated_at__lte=started, **unit)
-                      .order_by('-schedule__activated_at')
-                      .values('start_time', 'end_time').first())
+        started_on_qs = (ScheduledTask.all_tenants  # tenant-safe: explicit tenant_id filter
+                         .filter(tenant_id=tenant_id, step_id=step_execution.step_id,
+                                 schedule__is_draft=False,
+                                 schedule__activated_at__lte=started, **unit))
+        if prev_exit is not None:   # a revisit: only a plan made for it
+            started_on_qs = started_on_qs.filter(schedule__created_at__gt=prev_exit)
+        started_on = started_on_qs.order_by('-schedule__activated_at').values('start_time', 'end_time').first()
         # None: it started before any plan had it. There is no honest plan to judge it
         # against — the live task was solved around it — so the plan stays unset and the
         # board shows the op uncoloured, outside the adherence figure.
@@ -80,21 +94,25 @@ def carry_running_actuals(schedule) -> None:
 
     for task in ScheduledTask.all_tenants.filter(  # tenant-safe: one schedule's own rows
             schedule=schedule, in_progress=True, part_id__isnull=False):
+        # The running visit's own start: the prior task is THIS visit's (its actual start
+        # is this start) — not an earlier visit's, whose plan and actuals a revisit
+        # inherited by (part, step).
+        started = (StepExecution.all_tenants.open()  # tenant-safe: explicit tenant_id filter
+                   .filter(tenant_id=task.tenant_id, part_id=task.part_id, step_id=task.step_id,
+                           started_at__isnull=False)
+                   .order_by('-started_at').values_list('started_at', flat=True).first())
+        if started is None:
+            continue
         prior = (ScheduledTask.all_tenants  # tenant-safe: explicit tenant_id filter
                  .filter(tenant_id=task.tenant_id, part_id=task.part_id, step_id=task.step_id,
-                         schedule__is_draft=False, actual_start__isnull=False)
+                         schedule__is_draft=False, actual_start=started)
                  .exclude(schedule=schedule)
                  .order_by('-schedule__created_at')
                  .values('actual_start', 'planned_start_at_start', 'planned_end_at_start')
                  .first())
         if prior is None:
-            started = (StepExecution.all_tenants.open()  # tenant-safe: explicit tenant_id filter
-                       .filter(tenant_id=task.tenant_id, part_id=task.part_id, step_id=task.step_id,
-                               started_at__isnull=False)
-                       .order_by('-started_at').values_list('started_at', flat=True).first())
-            if started is not None:
-                ScheduledTask.all_tenants.filter(pk=task.pk).update(  # tenant-safe: by pk of a scoped row
-                    actual_start=started)
+            ScheduledTask.all_tenants.filter(pk=task.pk).update(  # tenant-safe: by pk of a scoped row
+                actual_start=started)
             continue
         ScheduledTask.all_tenants.filter(pk=task.pk).update(  # tenant-safe: by pk of a scoped row
             actual_start=prior['actual_start'],

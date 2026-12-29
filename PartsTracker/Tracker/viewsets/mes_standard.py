@@ -113,6 +113,15 @@ class WorkCenterViewSet(VersionHistoryMixin, TenantScopedMixin, CSVImportMixin, 
     action_permissions = {'record_pick': ['add_materialstagingline']}
     crud_exempt_actions = {'record_pick'}
 
+    def perform_destroy(self, instance):
+        # Delete archives (SecureModel), so PROTECT never fires: steps stationed here
+        # would keep pointing at it with no capacity anywhere. Refuse, naming them.
+        from Tracker.services.mes.work_centers import delete_refusal
+        refusal = delete_refusal(instance)
+        if refusal:
+            raise serializers.ValidationError(refusal)
+        super().perform_destroy(instance)
+
     def get_queryset(self):
         """Current versions only when listing.
 

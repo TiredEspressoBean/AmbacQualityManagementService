@@ -4,11 +4,10 @@ CP-SAT answers INFEASIBLE with no explanation and no partial plan, and the board
 shows a planner an empty week with no hint of what to do about it. That is the worst
 outcome the scheduler can produce: not a bad plan, but no plan and no reason.
 
-The dominant cause is arithmetic rather than anything subtle. Every lot-op's start and
-end are bounded by the horizon (`NewIntVar(0, H)`), so ALL work admitted to the window
-must finish inside it. Ask for more hours than the window holds and there is no
-assignment at all — the model has no way to say "this much fits and the rest waits".
-Fixing that properly is deferral (optional intervals); until then, at least say so.
+The dominant cause is arithmetic rather than anything subtle. Work may run past the
+horizon, but only so far (up to three horizons out, `Shop.H_ext`): ask for more hours
+than that holds and there is no assignment at all. Say so, in figures a planner can act
+on.
 
 So this module compares the work the solver was actually given against the capacity of
 the window it had to fit into, and names the resources that overflowed. It is a
@@ -32,7 +31,11 @@ def diagnose_infeasible(tenant, horizon) -> dict:
     """
     from Tracker.services.planning.rccp import load_and_capacity, window_bucket
 
-    bucket = window_bucket(tenant, horizon.start, horizon.end, label="horizon")
+    # Against the window the solver can actually fill: work may run past the horizon, up
+    # to three of them out (Shop.H_ext) — measured against the horizon alone, a load the
+    # solver could place was blamed as overload.
+    ext_end = horizon.start + 3 * (horizon.end - horizon.start)
+    bucket = window_bucket(tenant, horizon.start, ext_end, label="horizon")
     figures = load_and_capacity(tenant, bucket)
 
     resources = [figures['labor'], *figures['work_centers']]
@@ -61,13 +64,12 @@ def diagnose_infeasible(tenant, horizon) -> dict:
     return {
         'cause': 'overload',
         'summary': (
-            f"More work than the {window_days}-day window can hold. "
+            f"More work than the solver can place, even running past the {window_days}-day "
+            f"horizon (up to {3 * window_days} days out). "
             f"{worst['name']} needs {worst['required_hours']:g}h but has "
-            f"{worst['available_hours']:g}h available — short "
-            f"{worst['overload_hours']:g}h{others}. Every scheduled operation must "
-            f"finish inside the horizon, so nothing could be placed at all. Widen the "
-            f"horizon, add capacity (overtime or a shift), or push work out by "
-            f"changing due dates or holding orders."
+            f"{worst['available_hours']:g}h available over that time — short "
+            f"{worst['overload_hours']:g}h{others}. Add capacity (overtime or a shift), "
+            f"widen the horizon, or push work out by changing due dates or holding orders."
         ),
         'resources': over,
         'window_days': window_days,
