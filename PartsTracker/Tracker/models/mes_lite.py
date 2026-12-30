@@ -3042,41 +3042,28 @@ class OrderLine(SecureModel):
         every line, a mixed order read as covered twice over (the Ship lane deals the same
         way, so the two agree).
         """
-        from django.db.models import Sum
-        from django.db.models.functions import Coalesce
-
-        # The GOOD units a work order is for: make-up parts raise its quantity to replace
-        # scrap but are no more of the customer's order (target_good_quantity pins what
-        # it's for). Summing quantity read a line covered by its make-up parts (audit D).
-        good = Coalesce('target_good_quantity', 'quantity')
+        from Tracker.services.mes.order_line import wo_covers
 
         def _pegged(line) -> int:
+            # What each of its work orders covers (order_line.wo_covers, the one home).
             # tenant-safe: reverse FK from an in-tenant OrderLine row.
-            # Live work orders only: a deleted one covers nothing, and kept covering the
-            # line, so its demand vanished from planning (the archived-link rule).
-            agg = line.work_orders.filter(archived=False).exclude(
-                workorder_status=WorkOrderStatus.CANCELLED
-            ).aggregate(q=Sum(good), back=Sum('short_close_returned_quantity'))
-            return max(0, (agg['q'] or 0) - (agg['back'] or 0))
+            return sum(wo_covers(wo) for wo in line.work_orders.filter(archived=False))
 
         pegged = _pegged(self)
+        from Tracker.services.mes.order_book import deal_to_lines, linked_units, unit_fulfilment
         # tenant-safe: reverse FK from an in-tenant Orders row.
-        pool = (self.order.parts
-                .filter(archived=False, part_type_id=self.part_type_id,
-                        work_order__isnull=False)
-                .exclude(work_order__related_order_id=self.order_id)
-                .exclude(Parts.wont_ship_back_q()).count())   # the one owed-back rule
+        pool = list(linked_units(self.order.parts.filter(archived=False, part_type_id=self.part_type_id))
+                    .exclude(Parts.wont_ship_back_q())   # the one owed-back rule
+                    .select_related('core_role').order_by('ERP_id'))
         if not pool:
             return pegged
+        # Dealt by the one deal the order page and Shipping card use (deal_to_lines).
         # tenant-safe: reverse FK from an in-tenant Orders row.
-        for line in (self.order.lines.filter(archived=False, part_type_id=self.part_type_id)
-                     .exclude(status=OrderLineStatus.CANCELLED).order_by('line_number')):
-            mine = pegged if line.pk == self.pk else _pegged(line)
-            take = min(pool, max(0, line.quantity - mine))
-            if line.pk == self.pk:
-                return pegged + take
-            pool -= take
-        return pegged
+        lines = list(self.order.lines.filter(archived=False, part_type_id=self.part_type_id)
+                     .exclude(status=OrderLineStatus.CANCELLED))
+        covered = {ln.pk: (pegged if ln.pk == self.pk else _pegged(ln)) for ln in lines}
+        dealt = deal_to_lines(lines, [(p, p.part_type_id, unit_fulfilment(p)) for p in pool], covered)
+        return pegged + len(dealt.get(self.pk, []))
 
     @property
     def is_reman(self) -> bool:
@@ -3368,6 +3355,11 @@ class WorkOrder(SecureModel):
         blank=True,
         related_name='+',
     )
+    split_parent_target = models.IntegerField(
+        null=True, blank=True,
+        help_text="On a split child: its parent's good-unit target just before the split, so "
+                  "undoing it gives back exactly what the split took. Null on older splits.",
+    )
 
     # Assembly-convergence peg (plan #9) — DISTINCT from parent_workorder (split
     # provenance only). Set when this WO makes an in-house component consumed by a
@@ -3437,6 +3429,14 @@ class WorkOrder(SecureModel):
     def is_ended(self) -> bool:
         """COMPLETED or CANCELLED (order_status_meaning.WO_ENDED)."""
         return self.workorder_status in order_status_meaning.WO_ENDED
+
+    @property
+    def good_target(self) -> int:
+        """The good units this work order is for: its target, 0 meaning 0 — a legacy
+        order with none set reads its quantity. The one reading of it
+        (order_line.wo_covers builds on it); `target or quantity` read a target of 0 as
+        the whole quantity."""
+        return self.target_good_quantity if self.target_good_quantity is not None else (self.quantity or 0)
 
     @property
     def is_working(self) -> bool:

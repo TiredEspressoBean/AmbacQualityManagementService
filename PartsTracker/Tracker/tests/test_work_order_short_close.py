@@ -245,8 +245,11 @@ class ShortCloseOrderLineTests(ShortCloseTests):
         self.wo.refresh_from_db()
         self.assertEqual(self.wo.short_close_returned_quantity, 1)
         self.line.refresh_from_db()
-        self.assertEqual(self.line.planned_quantity, 4 + 3 - 1)
-        self.assertEqual(self.line.remaining_quantity, 1)
+        # The 2 built, plus WO-SC-2 raised to 3 with the moved unit — which moved its
+        # coverage with it, so it isn't counted on both (user ruling 12/30). Owed: the line's
+        # unplanned 1 and the scrapped unit given back.
+        self.assertEqual(self.line.planned_quantity, 2 + 3)
+        self.assertEqual(self.line.remaining_quantity, 2)
 
     def test_not_giving_back_leaves_the_line_planned(self):
         self.assertEqual(self._post(self._body(return_shortfall=False)).status_code, 200)

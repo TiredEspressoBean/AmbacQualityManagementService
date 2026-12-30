@@ -24,7 +24,7 @@ def work_order_shortfall(work_order) -> dict:
     are still alive (not scrapped/cancelled). `shortfall` is what make-up would create."""
     from Tracker.models import PartsStatus
 
-    target = work_order.target_good_quantity or work_order.quantity
+    target = work_order.good_target
     parts = work_order.parts  # tenant-safe: reverse FK from the tenant-scoped WO
     alive = parts.exclude(
         part_status__in=status_meaning.DISCARDED).count()

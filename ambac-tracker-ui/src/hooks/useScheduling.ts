@@ -949,6 +949,17 @@ export function useSetWorkOrderQuantity() {
     onSuccess: (r: any) => {
       invalidateSchedule(qc);
       qc.invalidateQueries(underRoot(ROOT.workOrder));
+      // Taken to 0 it was a cancel: units already in work stay on it, named, as the
+      // Cancel action says.
+      const inWork: string[] = r?.units_in_work ?? [];
+      if (r?.quantity === 0) {
+        if (inWork.length) {
+          toast.warning(`Work order cancelled. ${inWork.length} unit${inWork.length === 1 ? " is" : "s are"} in work — move, rework or scrap ${inWork.length === 1 ? "it" : "them"}: ${inWork.slice(0, 5).join(", ")}${inWork.length > 5 ? "…" : ""}`, { duration: 15000 });
+        } else {
+          toast.success("Work order cancelled");
+        }
+        return;
+      }
       const msg = r?.added ? `Added ${r.added} part(s)` : r?.cancelled ? `Cancelled ${r.cancelled} unstarted part(s)` : "Quantity unchanged";
       toast.success(`${msg} — re-solve to apply`);
     },

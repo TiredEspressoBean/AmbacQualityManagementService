@@ -95837,6 +95837,10 @@ components:
           type: integer
         cancelled:
           type: integer
+        units_in_work:
+          type: array
+          items:
+            type: string
       required:
       - added
       - cancelled

@@ -242,8 +242,14 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
             raise ValueError("Some of those parts weren't found.")
         problems = [f"{p.ERP_id}: {why}" for p in locked if (why := shippable(p))]
         if order is not None:
-            problems += [f"{p.ERP_id}: on order {p.order.order_number or p.order.name}"
-                         for p in locked if p.order_id and p.order_id != order.id]
+            for p in locked:
+                # Its order: its own, else its job's — a unit on another order's job is
+                # that order's even before Parts.order is set. Stock is no order's
+                # (a core rebuilt to stock left the order it came in on).
+                its = p.order if p.order_id else (
+                    p.work_order.related_order if p.work_order_id and not ships_as_stock(p) else None)
+                if its is not None and its.id != order.id:
+                    problems.append(f"{p.ERP_id}: on order {its.order_number or its.name}")
             if customer is None:
                 customer = order.company
             elif order.company_id != customer.id:
@@ -340,6 +346,12 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
             lot.save(update_fields=["quantity_remaining", "customer_shipment", "updated_at"])
 
         orders = {o.id: o for p in locked if (o := _order_of(p)) is not None}
+        # A delivery is a change to what each order is still owed: stock shipped against an
+        # order ends no job of it, so nothing else asked the order to complete.
+        from Tracker.services.mes.work_order import recheck_order
+        for o in orders.values():
+            o.refresh_from_db(fields=["order_status"])
+            recheck_order(o)
         transaction.on_commit(lambda: _announce(shipment, list(orders.values())))
     return shipment
 
@@ -396,8 +408,11 @@ def void_shipment(shipment, *, user, reason: str) -> None:
                          f"({came_back.customer_return.return_number}); the shipment it left on stands.")
     from Tracker.services.qms import customer_return as returns
     with transaction.atomic():
+        touched = {}   # the orders this shipment delivered to: each is owed again
         for p in shipment.parts.select_for_update(of=("self",)).select_related(  # tenant-safe: reverse FK from a scoped shipment
                 "step", "work_order__related_order"):
+            if (o := _order_of(p)) is not None:
+                touched[o.id] = o
             # Stock it put on an order (ship's record) is stock again, on no order.
             if RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
                     tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name="order",
@@ -460,6 +475,12 @@ def void_shipment(shipment, *, user, reason: str) -> None:
             lot.save(update_fields=["quantity_remaining", "customer_shipment", "updated_at"])
             _rejoin_split(lot, shipment, user, reason.strip(), lot_ct)
         shipment.void(user, reason.strip())
+        # What it delivered is owed again (ship()'s recheck, reversed): stock shipped
+        # against an order completed it without ending any of its jobs.
+        from Tracker.services.mes.work_order import recheck_order
+        for o in touched.values():
+            o.refresh_from_db(fields=["order_status"])
+            recheck_order(o)
 
 
 def _rejoin_split(lot, shipment, user, reason: str, lot_ct) -> None:
@@ -587,7 +608,12 @@ def delivery_performance(tenant, days: int = 90, *, units=None) -> dict:
     # A unit received for an order and shipped from another order's work order (a repair
     # core rebuilt on its teardown WO) is judged against the order's line it is dealt to,
     # else the order's due date — as the order page judges it; it read unmeasured.
-    linked = {r[0]: r[1] for r in rows if r[1] and r[2] != r[1]}
+    # Linked by the one rule (order_book.linked_units): a unit on a job of its own order
+    # with no line read unmeasured.
+    from Tracker.services.mes.order_book import linked_units
+    linked_ids = set(linked_units(Parts.objects.filter(  # tenant-safe: ids from the rows above
+        id__in=[r[0] for r in rows if r[1]])).values_list("id", flat=True))
+    linked = {r[0]: r[1] for r in rows if r[0] in linked_ids}
     dues = linked_unit_dues(set(linked.values())) if linked else {}
 
     deliveries, unmeasured = {}, set()

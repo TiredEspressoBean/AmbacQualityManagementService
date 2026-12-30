@@ -180,6 +180,16 @@ def submit_substep(
                 f"{who} has finished this step. Only a voided result is captured again on "
                 "it; void the substep first to correct it.")
 
+    # A purchased lot's inspection readings are the inspector's (user ruling 12/30, ISO
+    # 9001 8.6), as the lot's own record actions are; its receipt checks (count, damage,
+    # certificates) — not inspection points — stay open to receiving staff.
+    if step_execution is not None and step_execution.part_id is None and substep.is_inspection_point:
+        from Tracker.models import MaterialLot
+        lot = step_execution.subject_object
+        if isinstance(lot, MaterialLot) and not user.has_tenant_perm('inspect_materiallot', lot.tenant):
+            from django.core.exceptions import PermissionDenied
+            raise PermissionDenied("Recording a lot's inspection results is for inspectors.")
+
     # Server-side sequencing gate. `Steps.sequencing_mode='sequential'` means a
     # substep can't be completed until the earlier *required* substeps are done —
     # previously a UI-only convenience, now enforced here so an API caller can't

@@ -105,9 +105,21 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
   }, [wo]);
 
   const priorityChanged = !!wo && priority.trim() !== "" && Number(priority) !== wo.priority;
+  // An empty box is no answer, not 0: Number("") is 0, and saving it cancelled the job.
+  const quantityBlank = quantity.trim() === "";
 
-  const save = () => {
-    if (!workOrderId || !wo) return;
+  const save = async () => {
+    if (!workOrderId || !wo || quantityBlank) return;
+    const q = Number(quantity);
+    const quantityChanged = Number.isFinite(q) && q >= 0 && q !== wo.quantity;
+    // 0 parts started cancels the work order: asked, never assumed.
+    if (quantityChanged && q === 0 && !(await confirmAction({
+      title: "Cancel this work order?",
+      description: "No parts started means cancelling it: its unstarted parts are cancelled, and any already in work stay on the floor for you to move, rework or scrap.",
+      confirmLabel: "Cancel work order",
+      cancelLabel: "Keep it",
+      destructive: true,
+    }))) return;
     const patch: Record<string, unknown> = {};
     if (priorityChanged) {
       patch.priority = Number(priority);
@@ -119,8 +131,7 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
     // it easy to miss that nothing was saved.
     update.mutate({ id: workOrderId, ...patch }, {
       onSuccess: () => {
-        const q = Number(quantity);
-        if (Number.isFinite(q) && q >= 0 && q !== wo.quantity) {
+        if (quantityChanged) {
           setQty.mutate({ id: workOrderId, quantity: q });
         }
         onOpenChange(false);
@@ -153,7 +164,11 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
             </div>
             <div className="grid gap-1">
               <Label className="text-xs" title="Parts started on this work order">Parts started</Label>
-              <Input type="number" min="0" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              <Input type="number" min="0" value={quantity} onChange={(e) => setQuantity(e.target.value)}
+                aria-invalid={quantityBlank} />
+              {quantityBlank && (
+                <p className="text-xs text-destructive">Enter the parts started — 0 cancels the work order.</p>
+              )}
             </div>
             <div className="grid gap-1">
               <Label className="text-xs" title="The solver won't start this work order before this date">
@@ -317,7 +332,7 @@ export function EditWorkOrderDialog({ workOrderId, onOpenChange }: Props) {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          <Button onClick={save} disabled={isLoading || !wo || update.isPending || setQty.isPending || (priorityChanged && !priorityReason.trim())}>
+          <Button onClick={save} disabled={isLoading || !wo || quantityBlank || update.isPending || setQty.isPending || (priorityChanged && !priorityReason.trim())}>
             {update.isPending || setQty.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

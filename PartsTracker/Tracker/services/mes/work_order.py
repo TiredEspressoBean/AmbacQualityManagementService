@@ -179,6 +179,16 @@ def new_work_refusal(process) -> str | None:
     return None
 
 
+def rfi_refusal(order) -> str | None:
+    """Why no work can be made for `order` yet, or None: an RFI is a deal not yet won.
+    The outlook plans it as tentative demand; committing units, capacity and material
+    waits until the order is firm (2026-11-02)."""
+    if order is not None and order.order_status == OrdersStatus.RFI:
+        return (f"{order.name} is still an RFI — no work can be made for it until the order "
+                f"moves past RFI.")
+    return None
+
+
 def plan_work_order(
     *,
     tenant,
@@ -216,6 +226,9 @@ def plan_work_order(
 
     if quantity <= 0:
         raise ValueError("quantity must be > 0")
+    # Every way work is made for an order passes here: the order panel, the form, import.
+    if (why := rfi_refusal(related_order)):
+        raise ValueError(why)
     # Only build to an approved routing. A DRAFT process is one somebody is still
     # editing — its steps can change under a job that is already running, and releasing
     # production against an uncontrolled process is exactly what AS9100 §8.5.1 forbids.
@@ -478,24 +491,33 @@ def mark_started(work_order: WorkOrder) -> bool:
 
     Returns True when it moved the order. No-op for anything already past PENDING, so a
     held, cancelled or completed order is never resurrected by someone opening a step.
+    Its customer order reads In progress from then on (recheck_order): started work on
+    a Pending order showed Pending on every board.
     """
     if work_order is None or work_order.workorder_status != WorkOrderStatus.PENDING:
         return False
     work_order.workorder_status = WorkOrderStatus.IN_PROGRESS
     work_order.save(update_fields=['workorder_status', 'updated_at'])
+    recheck_order(work_order.related_order)
     return True
 
 
 def delete_refusal(work_order: WorkOrder) -> str | None:
     """Why `work_order` can't be deleted, or None (the archive rule: archiving a record
-    handles what points at it). Delete archives, so its live units — started or not —
-    stayed workable while its line offered them again. Cancel it first."""
-    live = Parts.objects.live().filter(work_order=work_order).exclude(
-        part_status__in=status_meaning.ENDED).count()
+    handles what points at it). Any units at all, finished ones included: live ones stay
+    workable while its line offers them again, and finished ones are its record — what
+    it built, shipped or scrapped (user ruling 12/30). Cancel or close it instead; only
+    a job with no units goes."""
+    units = Parts.objects.live().filter(work_order=work_order)
+    n = units.count()
+    if not n:
+        return None
+    live = units.exclude(part_status__in=status_meaning.ENDED).count()
     if live:
         return (f"{work_order.ERP_id} has {live} live unit{'s' if live != 1 else ''} — "
                 f"cancel it first.")
-    return None
+    return (f"{work_order.ERP_id} has {n} finished unit{'s' if n != 1 else ''} — its record "
+            f"stays; it can't be deleted.")
 
 
 def order_owes(order) -> bool:
@@ -513,75 +535,46 @@ def open_order_status(order) -> str:
     running or ended — has started or completed, else PENDING (nothing started). A
     cancelled one did no work; a reopened order's completed jobs did."""
     started = (order.related_orders.live()
-               .exclude(workorder_status__in=(WorkOrderStatus.PENDING, WorkOrderStatus.CANCELLED)).exists())
+               .exclude(workorder_status__in=order_status_meaning.WO_NO_WORK_DONE).exists())
     return OrdersStatus.IN_PROGRESS if started else OrdersStatus.PENDING
+
+
+def recheck_order(order) -> bool:
+    """Read `order`'s status from its lines and work — the one place it's decided, called
+    from every path that changes its demand or work (user rulings 12/30). Returns whether
+    it changed.
+
+    - COMPLETED when every live job has ended, at least one completed (a cancelled job
+      ends a job, it fulfils nothing), and its open lines owe nothing (order_owes);
+    - otherwise open: IN_PROGRESS once any job started or finished, else PENDING
+      (open_order_status).
+    A status set by hand — CANCELLED or ON_HOLD — is never overwritten, and an RFI stays
+    an RFI until someone firms it."""
+    if order is None or order.order_status in order_status_meaning.ORDER_SET_BY_HAND:
+        return False
+    jobs = order.related_orders.live()
+    done = (not order.related_orders.open().exists()
+            and jobs.filter(workorder_status=WorkOrderStatus.COMPLETED).exists()
+            and not order_owes(order))
+    status = OrdersStatus.COMPLETED if done else open_order_status(order)
+    if status == order.order_status:
+        return False
+    order.order_status = status
+    order.save(update_fields=['order_status'])
+    logger.info("Order %s (%s) now %s", order.name, order.id, status)
+    return True
 
 
 def reopen_order(order) -> bool:
     """A Completed order is open again — new work planned onto it, or a closed job
-    reopened — reading its status from its work (open_order_status). The one place the
-    status goes back. Returns whether it changed."""
-    if order is None or order.order_status != OrdersStatus.COMPLETED:
-        return False
-    order.order_status = open_order_status(order)
-    order.save(update_fields=['order_status'])
-    return True
-
-
-def _keep_open(order) -> None:
-    """An order a job just ended on that still owes (order_owes): open, with started work
-    reading IN_PROGRESS rather than staying PENDING."""
-    if order.order_status in (OrdersStatus.PENDING, OrdersStatus.COMPLETED):
-        status = open_order_status(order)
-        if status != order.order_status:
-            order.order_status = status
-            order.save(update_fields=['order_status'])
+    reopened (recheck_order)."""
+    return recheck_order(order)
 
 
 def cascade_order_status(work_order: WorkOrder) -> None:
-    """Auto-complete the parent Order when all its WorkOrders are terminal.
-
-    Terminal statuses are COMPLETED and CANCELLED. Called after a WorkOrder
-    reaches one of those statuses. No-op when the WO has no parent order,
-    when some WOs are still in progress, or when the order is already
-    COMPLETED.
-
-    **A cancelled work order ends a job; it does not fulfil an order.** Cancelling
-    every WO on an order therefore leaves nothing incomplete, and this used to read
-    that as "all done" and tell the customer their order was COMPLETED when nothing
-    had been built. At least one WO must have actually completed.
-    """
-    order = work_order.related_order
-    if not order:
-        return
-
-    # Its live work orders: a deleted one (an undone split's child, an API delete) held
-    # the order open for good (shop-floor close-out, 2026-12-09).
-    incomplete_wos = order.related_orders.open()
-    if incomplete_wos.exists():
-        return
-
-    if not order.related_orders.live().filter(
-        workorder_status=WorkOrderStatus.COMPLETED
-    ).exists():
-        return  # every job was cancelled — the order was abandoned, not fulfilled
-
-    # And only when its open lines are fulfilled (user ruling 12/30): a short-close that
-    # gave its shortfall back, a cancelled unit or a line never planned still owes the
-    # customer — Completed, the order dropped off the book, ship lane and planning.
-    if order_owes(order):
-        _keep_open(order)
-        return
-
-    if order.order_status != OrdersStatus.COMPLETED:
-        order.order_status = OrdersStatus.COMPLETED
-        order.save(update_fields=['order_status'])
-        logger.info(
-            "Order %s (%s) auto-completed: all %d work orders complete",
-            order.name,
-            order.id,
-            order.related_orders.count(),
-        )
+    """A job on an order ended or changed: its order reads its status again
+    (recheck_order)."""
+    recheck_order(work_order.related_order)
 
 
 def cascade_schedule_slots(work_order: WorkOrder) -> None:
@@ -1102,7 +1095,7 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         # What it still owes is the GOOD units ordered, not the units started: started
         # counts a yield gross-up and make-up units, and gave the order line back units
         # it never asked for (shop-floor hunt 2026-12-08, E).
-        owed = work_order.target_good_quantity or work_order.quantity or 0
+        owed = work_order.good_target
         shortfall = max(0, owed - len(built))
         covered = sum(n for tid, n in moved_into.items()
                       if raise_targets[tid] and work_order.order_line_id
@@ -1118,7 +1111,12 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
             if raise_targets[tid] and moved_into[tid]:
                 old_qty = target.quantity or 0
                 target.quantity = old_qty + moved_into[tid]
-                target.save(update_fields=['quantity', 'updated_at'])
+                # What it covers too (WorkOrder.good_target): the units it now owes are
+                # the ones the closer didn't give back to the line — raised in quantity
+                # only, the line read them unplanned.
+                if target.target_good_quantity is not None:
+                    target.target_good_quantity += moved_into[tid]
+                target.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
                 RecordEdit.objects.create(
                     tenant=target.tenant, content_type=wo_ct, object_id=target.id, field_name='quantity',
                     old_value=str(old_qty), new_value=str(target.quantity),
@@ -1161,6 +1159,12 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         work_order.short_closed_at = timezone.now()
         work_order.short_close_returned_quantity = (
             returnable if (work_order.order_line_id and return_shortfall) else 0)
+        # Units moved onto a job of the same line whose quantity was raised are that job's
+        # to deliver now: their coverage moves with them. Left in this job's target, they
+        # were covered twice — here and on the raised job — and the line read planned
+        # when it wasn't (wo_covers).
+        if covered:
+            work_order.target_good_quantity = max(0, work_order.good_target - covered)
         work_order.true_completion = tenant_today(work_order.tenant)
         # Closed by the short-close, not by a unit's ending: a core scrapped in the loop
         # above let the completion cascade stamp it as the closer, and reopening that core
@@ -1171,7 +1175,7 @@ def short_close_work_order(work_order: WorkOrder, *, reason: str, user,
         end_work_order(work_order, WorkOrderStatus.COMPLETED, user, f"short-closed: {reason}",
                        fields=['short_closed', 'short_close_reason', 'short_closed_by',
                                'short_closed_at', 'short_close_returned_quantity',
-                               'true_completion', 'auto_closed_by'])
+                               'true_completion', 'auto_closed_by', 'target_good_quantity'])
         # The orders units moved onto changed hands too (round 3, 3).
         from Tracker.services.mes.parts import recheck_work_order_completion
         for target in targets.values():
@@ -1459,6 +1463,7 @@ def split_work_order(
             split_reason=reason,
             split_at=now,
             split_by=actor,
+            split_parent_target=parent_wo.target_good_quantity,
         )
 
         from Tracker.models import ProcessStep
@@ -1509,12 +1514,62 @@ def split_work_order(
             parent_wo.target_good_quantity = max(0, parent_wo.target_good_quantity - len(parts))
         parent_wo.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
 
-        # Units changed hands: either order may now hold nothing but ended units.
+        # An assembly's pegged components go with their share of it (proportionally), or
+        # the split is refused naming why: left on the parent, the child's assemblies had
+        # no components gating them and the parent's were fed twice over.
+        if reason != WorkOrderSplitReason.REWORK:
+            _split_pegged_components(parent_wo, child, len(parts), before=child.split_parent_target
+                                     if child.split_parent_target is not None else len(parts) + parent_wo.quantity,
+                                     actor=actor)
+
+        # Units changed hands: either order may now hold nothing but ended units, and
+        # each one's status is read from the units it now has (started or not).
         from Tracker.services.mes.parts import recheck_work_order_completion
         recheck_work_order_completion(parent_wo)
         recheck_work_order_completion(child)
+        status_from_units(parent_wo)
+        status_from_units(child)
+        from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+        mark_active_schedule_stale(parent_wo.tenant_id)
 
     return child
+
+
+def status_from_units(work_order: WorkOrder) -> None:
+    """An open, unheld work order reads In progress while any unit on it has been
+    started, Pending while none has — after units change hands (a split, its undo), the
+    order's status follows what it now holds. Its customer order rechecks."""
+    if work_order.workorder_status not in order_status_meaning.WO_WORKING:
+        return
+    want = WorkOrderStatus.IN_PROGRESS if _work_started(work_order) else WorkOrderStatus.PENDING
+    if want != work_order.workorder_status:
+        work_order.workorder_status = want
+        work_order.save(update_fields=['workorder_status', 'updated_at'])
+    recheck_order(work_order.related_order)
+
+
+def _split_pegged_components(parent_wo, child, moved: int, *, before: int, actor) -> None:
+    """Give `child` its share of the live component work orders pegged to `parent_wo`:
+    each component job is split by quantity in proportion (`moved` of `before` good
+    assemblies) and the split-off part pegged to the child. Refused — the whole split
+    with it — when a component job hasn't that many unstarted units to give."""
+    if before <= 0:
+        return
+    for comp in (WorkOrder.objects.live()  # tenant-safe: .objects auto-scopes
+                 .filter(pegged_to_workorder=parent_wo).exclude(workorder_status__in=order_status_meaning.WO_ENDED)
+                 .order_by('ERP_id')):
+        share = (comp.good_target * moved + before // 2) // before
+        if share <= 0:
+            continue
+        try:
+            part = split_work_order(comp, WorkOrderSplitReason.QUANTITY, actor,
+                                    new_erp_id=f"{comp.ERP_id}-{child.ERP_id}", quantity=share)
+        except ValueError as e:
+            raise ValueError(f"Can't split {parent_wo.ERP_id}: its component order {comp.ERP_id} "
+                             f"can't give {share} unit{'s' if share != 1 else ''} to the split ({e}). "
+                             f"Split or unpeg the component first.") from e
+        part.pegged_to_workorder = child
+        part.save(update_fields=['pegged_to_workorder', 'updated_at'])
 
 
 def move_staged_lots_on(work_order: WorkOrder, actor) -> list:
@@ -1649,16 +1704,25 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
                 place_part_at_step(p, parent_first.step, user=actor,
                                    reason=f"Split onto {child_wo.ERP_id} undone")
 
+        # The component shares the split gave it go back to their component orders
+        # (_split_pegged_components' reverse).
+        for share in WorkOrder.objects.live().filter(  # tenant-safe: .objects auto-scopes
+                pegged_to_workorder=child_wo, parent_workorder__isnull=False):
+            undo_split(share, actor)
+
         child_wo.archived = True
         child_wo.save(update_fields=['archived', 'updated_at'])
         # Its units are the parent's to make again (round 4, 3).
         parent_wo.quantity = (parent_wo.quantity or 0) + (child_wo.quantity or 0)
         if parent_wo.target_good_quantity is not None:   # and its good-unit target (split_work_order)
-            # By what the child owed: its target where it has one, else its quantity.
-            parent_wo.target_good_quantity += (child_wo.target_good_quantity
-                                               if child_wo.target_good_quantity is not None
-                                               else child_wo.quantity or 0)
+            if child_wo.split_parent_target is not None:
+                # Exactly what the split took: no more than the parent's target had then.
+                parent_wo.target_good_quantity += min(child_wo.split_parent_target, child_wo.quantity or 0)
+            else:
+                # An older split: by what the child owed, its target where it has one.
+                parent_wo.target_good_quantity += child_wo.good_target
         parent_wo.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
+        status_from_units(parent_wo)
         from Tracker.services.scheduling.staleness import mark_active_schedule_stale
         mark_active_schedule_stale(parent_wo.tenant_id)   # units moved back: the plan changed
         # The parent's units changed hands (round 3, 3), and a lot staged on the child may

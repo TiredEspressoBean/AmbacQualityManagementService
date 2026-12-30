@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from django.db import transaction
 
-from Tracker.models import OrderLineStatus, OrdersStatus, WorkOrder
+from Tracker.models import OrderLineStatus, WorkOrder
 
 
 class CannotPlan(ValueError):
@@ -72,17 +72,15 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
     and none designated, is a decision for whoever owns the routing — releasing against
     the wrong one produces a correct-looking job that builds the wrong thing.
     """
-    from Tracker.services.mes.bom_explosion import _build_process
+    from Tracker.services.mes.bom_explosion import build_process
     from Tracker.services.mes.work_order import plan_work_order
 
     if line.status == OrderLineStatus.CANCELLED:
         raise CannotPlan("This line is cancelled.")
-    # An RFI is a deal not yet won: the outlook plans for it as tentative demand, but
-    # committing capacity and material to it waits until the order is firm (2026-11-02).
-    if line.order.order_status == OrdersStatus.RFI:
-        raise CannotPlan(
-            f"{line.order.name} is still an RFI — its lines can't be planned into work "
-            f"until the order moves past RFI.")
+    # The one rule plan_work_order applies, asked first so the line says why.
+    from Tracker.services.mes.work_order import rfi_refusal
+    if (why := rfi_refusal(line.order)):
+        raise CannotPlan(why)
 
     remaining = line.remaining_quantity
     if remaining <= 0:
@@ -97,7 +95,9 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
         raise CannotPlan(
             f"Only {remaining} of {line.quantity} are still unplanned; asked for {qty}.")
 
-    process, reason = _build_process(line.part_type)
+    # The routing for the line's purpose: new build, or remanufacture for a repair or
+    # exchange line (bom_explosion.build_process, the one home).
+    process, reason = build_process(line.part_type, reman=line.is_reman)
     if process is None:
         raise CannotPlan(f"Can't plan {line.part_type}: {reason}.")
 
@@ -119,6 +119,37 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
     return wo
 
 
+def line_changed(line) -> None:
+    """A line was added, changed (its quantity lowered to accept a short, say), cancelled
+    or removed: its order reads its status again — reopened by new demand, completed by
+    a short accepted — and the plan is out of date."""
+    from Tracker.models import Orders
+    from Tracker.services.mes.work_order import recheck_order
+    from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+    recheck_order(Orders.objects.filter(pk=line.order_id).first())  # tenant-safe: .objects auto-scopes
+    mark_active_schedule_stale(line.tenant_id)
+
+
+def wo_covers(wo) -> int:
+    """The good units of its order line a work order covers — the one home planned
+    quantity, the order book and short-close read (user ruling 12/30):
+
+    - open: its good target (WorkOrder.good_target, 0 meaning 0);
+    - short-closed: its target less the units its closer gave back to the line;
+    - ended any other way: only the good units it delivered — a job that ended short
+      leaves its shortfall owed, read as remaining until planned or accepted;
+    - cancelled or deleted: nothing."""
+    from Tracker.models import Parts, WorkOrderStatus
+    from Tracker.models.mes_lite import PROGRESS_DONE_STATUSES
+    if wo.archived or wo.workorder_status == WorkOrderStatus.CANCELLED:
+        return 0
+    target = wo.good_target
+    if wo.workorder_status == WorkOrderStatus.COMPLETED and not wo.short_closed:
+        delivered = Parts.objects.live().filter(work_order=wo, part_status__in=PROGRESS_DONE_STATUSES).count()
+        return min(target, delivered)
+    return max(0, target - (wo.short_close_returned_quantity or 0))
+
+
 def short_closed_shortfall(line) -> int:
     """Units on this line's short-closed work orders that were never built and were
     not given back to the line — planned, and not coming. Units given back show in the
@@ -132,17 +163,31 @@ def short_closed_shortfall(line) -> int:
         built = Parts.objects.live().filter(work_order=wo, part_status__in=PROGRESS_DONE_STATUSES).count()
         # Against the GOOD units it owed, not the units it started: a yield gross-up or
         # make-up units aren't the customer's (shop-floor hunt 2026-12-08, E).
-        owed = wo.target_good_quantity or wo.quantity or 0
-        short += max(0, owed - built - wo.short_close_returned_quantity)
+        short += max(0, wo.good_target - built - wo.short_close_returned_quantity)
     return short
 
 
 def fulfilment_warning(line) -> str | None:
-    """Where the customer's cores received for this line's order and part type disagree
-    with the line's fulfilment, say so — or None. A consistency check, not the rule: the
-    line's own setting decides whether it uses up new-build forecast (2026-11-03)."""
+    """Where the customer's cores received for this line's order and part type — or a job
+    planned on the line — disagree with the line's fulfilment, say so, or None. A
+    consistency check, not the rule: the line's own setting decides whether it uses up
+    new-build forecast (2026-11-03), and a new build on a repair line is legitimate (a
+    core beyond repair, replaced) — it's shown, not refused."""
     from django.db.models import Q
-    from Tracker.models import Core
+    from Tracker.models import Core, WorkOrderStatus
+    label = dict(type(line)._meta.get_field('fulfilment').choices)
+    # A job on the line whose routing is the other kind: a new build on a repair or
+    # exchange line, or a remanufacture on a new-build line.
+    # tenant-safe: reverse FK from an in-tenant OrderLine row.
+    other = (line.work_orders.filter(archived=False, process__isnull=False)
+             .exclude(workorder_status=WorkOrderStatus.CANCELLED)
+             .exclude(process__is_remanufactured=line.is_reman)
+             .values_list('ERP_id', flat=True)[:3])
+    if other:
+        kind = "remanufacture" if not line.is_reman else "new build"
+        return (f"{', '.join(other)} on this {label[line.fulfilment].split(' —')[0]} line "
+                f"{'is a' if len(other) == 1 else 'are'} {kind}. If that's intended (a unit "
+                f"replaced rather than repaired, say), leave it; otherwise change the line's fulfilment.")
     # Received for it — still so once rebuilt to stock and off the order (received_for_order).
     modes = set(Core.objects.filter(  # tenant-safe: rows keyed to one in-tenant order
         Q(part__order_id=line.order_id) | Q(received_for_order_id=line.order_id),
@@ -150,7 +195,6 @@ def fulfilment_warning(line) -> str | None:
     modes.discard(None)
     if not modes:
         return None
-    label = dict(type(line)._meta.get_field('fulfilment').choices)
     if line.fulfilment == 'NEW_BUILD':
         return ("Cores for this order have been received ("
                 + ", ".join(sorted(label.get(m, m).split(' —')[0] for m in modes))

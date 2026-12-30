@@ -30372,6 +30372,7 @@ const WorkOrderSetQuantityResponse = z.object({
   quantity: z.number().int(),
   added: z.number().int(),
   cancelled: z.number().int(),
+  units_in_work: z.array(z.string()).optional(),
 });
 const ShortCloseDispositionActionEnum = z.enum(["SCRAP", "MOVE"]);
 const ShortCloseDispositionRequest = z.object({

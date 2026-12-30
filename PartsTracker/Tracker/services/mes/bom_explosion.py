@@ -86,9 +86,19 @@ def _released_bom(part_type):
 
 
 def _build_process(component_type):
-    """The single APPROVED, non-disassembly process that builds `component_type`.
-    Returns (process, None) on a unique match, else (None, reason) — we never guess which
-    routing to use when it's ambiguous.
+    """The new-build routing for `component_type` (build_process): what a component
+    explosion, a new-build order line and a new job for the part type are made on."""
+    return build_process(component_type)
+
+
+def build_process(part_type, *, reman: bool = False):
+    """The single APPROVED, non-disassembly process that makes `part_type` for its
+    purpose — the one home every "which routing" question reads. New build is the base
+    track; remanufacture and rework routes are additions (build-vs-reman split), so a
+    new build chooses among the non-remanufactured routes only and a reman line among
+    the remanufactured ones — an approved rework route made every new-build line of its
+    part type ambiguous. Returns (process, None) on a unique match, else (None, reason)
+    — we never guess which routing to use when it's ambiguous.
 
     Not `is_current_version`: opening a draft revision makes the approved row
     non-current (the draft is now the latest version) while it is still the routing in
@@ -99,15 +109,16 @@ def _build_process(component_type):
     from Tracker.models import Processes
     procs = list(
         Processes.objects.filter(archived=False,   # tenant-safe: .objects auto-scopes to the request tenant
-            part_type=component_type, status='APPROVED', is_disassembly=False,
+            part_type=part_type, status='APPROVED', is_disassembly=False, is_remanufactured=reman,
             # A temporary change's version is approved and in force too, but only for
             # the work orders its change order named — never a second build routing.
             is_temporary=False)[:2]
     )
+    kind = "remanufacture" if reman else "build"
     if not procs:
-        return None, "no approved build process for this component"
+        return None, f"no approved {kind} process for this part type"
     if len(procs) > 1:
-        return None, "several approved build processes — none designated"
+        return None, f"several approved {kind} processes — none designated"
     return procs[0], None
 
 

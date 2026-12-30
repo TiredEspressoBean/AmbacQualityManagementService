@@ -315,7 +315,12 @@ export function ReceivingInspectionPage() {
                         </div>
                     )}
 
-                    {lot.status === "RECEIVED" && (
+                    {/* Inspecting a lot — opening it, its readings, its verdict — is the
+                        inspector's (inspect_materiallot; ruling 2026-12-30). */}
+                    {!canInspect && ["RECEIVED", "AWAITING_INSPECTION"].includes(lot.status ?? "") && !samplePlan?.has_substeps && (
+                        <p className="text-sm text-muted-foreground">An inspector records this lot's inspection.</p>
+                    )}
+                    {canInspect && lot.status === "RECEIVED" && (
                         <Button disabled={noPlan || openMut.isPending}
                             onClick={() => openMut.mutate({ id: lotId }, {
                                 onSuccess: () => { toast.success("Inspection opened"); lotQuery.refetch(); },
@@ -344,7 +349,7 @@ export function ReceivingInspectionPage() {
                         </div>
                     )}
 
-                    {lot.status === "AWAITING_INSPECTION" && !samplePlan?.has_substeps && (
+                    {canInspect && lot.status === "AWAITING_INSPECTION" && !samplePlan?.has_substeps && (
                         <div className="space-y-3">
                             {!isVariables && (
                                 <div className="flex gap-1">

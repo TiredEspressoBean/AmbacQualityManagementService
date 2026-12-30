@@ -43439,6 +43439,7 @@ export interface components {
             quantity: number;
             added: number;
             cancelled: number;
+            units_in_work?: string[];
         };
         WorkOrderSplitInputRequest: {
             reason: string;

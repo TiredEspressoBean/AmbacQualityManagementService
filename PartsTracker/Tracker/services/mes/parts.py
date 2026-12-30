@@ -378,7 +378,7 @@ def restore_order(was: dict, user, reason: str) -> None:
     or changed the work order since. Recorded as an edit of its status."""
     from django.contrib.contenttypes.models import ContentType
     from django.utils.dateparse import parse_date
-    from Tracker.models import Orders, OrdersStatus, RecordEdit, WorkOrder
+    from Tracker.models import Orders, RecordEdit, WorkOrder
     wo = WorkOrder.objects.filter(pk=was['id']).first()  # tenant-safe: .objects auto-scopes
     if wo is None or wo.workorder_status != WorkOrderStatus.IN_PROGRESS:
         return
@@ -393,12 +393,11 @@ def restore_order(was: dict, user, reason: str) -> None:
     wo.short_close_returned_quantity = was.get('short_close_returned_quantity') or 0
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by', 'short_closed',
                            'short_close_returned_quantity'])
-    if was.get('order_id') and was.get('order_status'):
-        order = Orders.objects.filter(pk=was['order_id']).first()  # tenant-safe: .objects auto-scopes
-        if (order is not None and order.order_status == OrdersStatus.IN_PROGRESS
-                and was['order_status'] != OrdersStatus.IN_PROGRESS):
-            order.order_status = was['order_status']
-            order.save(update_fields=['order_status'])
+    if was.get('order_id'):
+        # Read again from its lines and work (recheck_order), not put back from the
+        # snapshot: anything that changed its demand meanwhile counts.
+        from Tracker.services.mes.work_order import recheck_order
+        recheck_order(Orders.objects.filter(pk=was['order_id']).first())  # tenant-safe: .objects auto-scopes
 
 
 def _log_bulk_part_moves(parts, before: dict, actor) -> None:

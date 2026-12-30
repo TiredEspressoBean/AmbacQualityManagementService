@@ -743,6 +743,12 @@ class MaterialLotViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, 
         # Open to inspectors: without accept_incomplete_sample it waits as a request.
         'accept_incomplete': ['inspect_materiallot'],
         'reject': ['inspect_materiallot'],
+        # The readings that decide it are the inspector's too (user ruling 12/30, ISO
+        # 9001 8.6), as on an OSP return; receipt checks (count, damage, certs) aren't.
+        'open_inspection': ['inspect_materiallot'],
+        'record_inspection': ['inspect_materiallot'],
+        'record_units': ['inspect_materiallot'],
+        'record_bulk': ['inspect_materiallot'],
         'extend_shelf_life': ['change_materiallot'],
         # raise_scar creates a real CAPA row (SUPPLIER type) via
         # open_scar_for_lot. Without this it would fall through to the CRUD

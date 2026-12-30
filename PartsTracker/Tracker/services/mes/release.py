@@ -198,6 +198,12 @@ def release_work_order(work_order: WorkOrder, user, override_reason: str = "",
     Re-releasing an already-released order is a no-op on the timestamp (the original
     release is the one that counts) but still refreshes the recorded reason.
     """
+    if work_order.is_ended:
+        # Nothing left to authorize: a completed or cancelled job isn't scheduled again,
+        # and no override reason makes it so.
+        raise ReleaseBlocked([{'code': 'ended', 'detail': (
+            f"{work_order.ERP_id} has ended ({work_order.get_workorder_status_display().lower()}) "
+            f"— there's nothing to release.")}])
     readiness = evaluate_release(work_order, ctx)
     reason = (override_reason or "").strip()
     if not readiness.ok and not reason:

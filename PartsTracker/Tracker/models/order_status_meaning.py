@@ -58,5 +58,13 @@ WO_WORKING = _having(WORK_ORDER_STATUS_PROPERTIES, "working")
 # What the scheduler leaves out: ended, or held (a held job isn't planned).
 WO_NOT_WORKING = frozenset(WORK_ORDER_STATUS_PROPERTIES) - WO_WORKING
 
+# A job that says no work was done on it: not yet started, or cancelled (a cancelled job
+# did none). Its order reads In progress once any of its jobs is outside this
+# (work_order.open_order_status).
+WO_NO_WORK_DONE = frozenset({PENDING, CANCELLED})
+
 ORDER_OPEN = _having(ORDER_STATUS_PROPERTIES, "open")
 ORDER_ENDED = _having(ORDER_STATUS_PROPERTIES, "ended")
+# Statuses a person sets — a hold, a cancel, an RFI not yet firmed — that reading the
+# order's status from its lines and work never overwrites (work_order.recheck_order).
+ORDER_SET_BY_HAND = frozenset({ON_HOLD, CANCELLED, RFI})

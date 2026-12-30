@@ -310,15 +310,13 @@ def _order_core_blockers(order, lines, f: _Facts) -> list[Blocker]:
     with no core received for it isn't a core line, so it gets no chip."""
     cores = f.cores_by_order.get(order.id, [])
     out: list[Blocker] = []
-    # Dealt once across the order's lines of the type — reman lines first, then in line
-    # order — each taking up to its quantity. Counted against every line of the type, a
-    # new-build line beside a repair line read as short of cores it never takes.
-    pool: dict = {}
-    for c in cores:
-        pool[c.core_type_id] = pool.get(c.core_type_id, 0) + 1
-    for ln in sorted(lines, key=lambda ln: (not ln.is_reman, ln.line_number)):
-        n = min(pool.get(ln.part_type_id, 0), ln.quantity)
-        pool[ln.part_type_id] = pool.get(ln.part_type_id, 0) - n
+    # Dealt by the one deal (deal_to_lines) — to the line of the core's fulfilment, else
+    # the lines of its type — each taking up to its quantity, so cores received and cores
+    # shipped follow one rule. Counted against every line of the type, a new-build line
+    # beside a repair line read as short of cores it never takes.
+    dealt = deal_to_lines(lines, [(c, c.core_type_id, c.fulfilment_mode) for c in cores])
+    for ln in sorted(lines, key=lambda ln: ln.line_number):
+        n = len(dealt.get(ln.id, []))
         if 0 < n < ln.quantity:
             out.append(Blocker('cores_missing', f"L{ln.line_number}: cores {n}/{ln.quantity} received",
                                "/reman/cores"))
@@ -357,30 +355,81 @@ def _owed_back(parts) -> int:
 
 
 def _wo_owed(wo) -> int:
-    """The good units a work order is for, less any its closer gave back
-    (OrderLine.planned_quantity's measure)."""
-    return max(0, (wo.target_good_quantity or wo.quantity or 0) - (wo.short_close_returned_quantity or 0))
+    """The good units a work order covers (order_line.wo_covers, OrderLine.planned_quantity's
+    measure)."""
+    from Tracker.services.mes.order_line import wo_covers
+    return wo_covers(wo)
+
+
+def unit_fulfilment(part) -> str | None:
+    """What an order's unit fulfils: a customer's core its mode (repair-and-return, or
+    exchange — exchange stock shipped against an order too), anything else a new build."""
+    from django.core.exceptions import ObjectDoesNotExist
+    try:
+        core = part.core_role
+    except ObjectDoesNotExist:
+        return 'NEW_BUILD'
+    return getattr(core, 'fulfilment_mode', None)
+
+
+def deal_to_lines(lines, items, covered=None, *, overflow: bool = False) -> dict:
+    """Deal `items` — (thing, part type id, fulfilment) — ONCE across an order's live
+    `lines`, each line taking up to its quantity less what `covered` says its own work
+    already covers, in line order. The one deal (the order page and Shipping card,
+    planned quantity, cores received):
+
+    - to the lines whose fulfilment matches first: a customer's core to its reman line,
+      exchange stock to the exchange line, a built unit to new-build lines — dealt by
+      part type alone, a mixed order's repair cores filled its new-build line;
+    - only when the order has no line of that fulfilment for the part type, to its lines
+      of the part type (a shop that never sets fulfilment receives repair cores against
+      its default new-build lines).
+
+    `overflow`: for what has SHIPPED — a unit no line has room for still counts, as
+    over-delivery on the first line it was dealt to, so a shipped unit is never dropped
+    from the card. Planned and owed readings leave it off: over-delivery never makes a
+    line owed or covered beyond its quantity.
+    {line_id: [thing]}."""
+    covered = covered or {}
+    live = sorted((ln for ln in lines if ln.status != 'CANCELLED' and not ln.archived),
+                  key=lambda ln: ln.line_number)
+    room = {ln.id: max(0, ln.quantity - covered.get(ln.id, 0)) for ln in live}
+    groups: dict = {}
+    for thing, pt, kind in items:
+        groups.setdefault((pt, kind), []).append(thing)
+    matched, fallback = [], []
+    for (pt, kind), group in groups.items():
+        targets = [ln for ln in live if ln.part_type_id == pt and ln.fulfilment == kind]
+        if targets:
+            matched.append((group, targets))
+        else:
+            fallback.append((group, [ln for ln in live if ln.part_type_id == pt]))
+    out: dict = {}
+    # Matching lines take theirs before a fallback deal can use up their room.
+    for group, targets in matched + fallback:
+        for ln in targets:
+            take = min(len(group), room[ln.id])
+            if take:
+                out.setdefault(ln.id, []).extend(group[:take])
+                room[ln.id] -= take
+                group = group[take:]
+        if overflow and group and targets:
+            out.setdefault(targets[0].id, []).extend(group)
+    return out
 
 
 def _deal_linked(lines, wos, linked) -> dict:
-    """The order's linked units (received for it, worked on another order's WO), dealt out
-    ONCE across its live lines of their part type, in line order, each line taking what
-    its own work orders leave uncovered — OrderLine.planned_quantity's deal, so a line's
-    progress and its planned figure agree. Counted against every line of the type, a
-    mixed order showed each unit on two lines. {line_id: [Parts]}."""
-    pools: dict = {}
-    for p in sorted(linked, key=lambda p: p.ERP_id or ''):
-        if p.ships_back:   # the one owed-back rule (Parts.wont_ship_back_q)
-            pools.setdefault(p.part_type_id, []).append(p)
-    out: dict = {}
-    for ln in sorted(lines, key=lambda ln: ln.line_number):
-        pool = pools.get(ln.part_type_id)
-        if not pool or ln.status == 'CANCELLED':
-            continue
-        pegged = sum(_wo_owed(w) for w in wos if w.order_line_id == ln.id)
-        take = min(len(pool), max(0, ln.quantity - pegged))
-        out[ln.id], pools[ln.part_type_id] = pool[:take], pool[take:]
-    return out
+    """The order's linked units (linked_units), dealt to its lines by the one deal
+    (deal_to_lines), each line taking what its own work orders leave uncovered —
+    OrderLine.planned_quantity's deal — and any with no room counted as over-delivery
+    on their line: these are progress and shipped readings (the order page, the
+    Shipping card, on-time delivery), and a unit that went is never dropped.
+    {line_id: [Parts]}."""
+    covered = {ln.id: sum(_wo_owed(w) for w in wos if w.order_line_id == ln.id) for ln in lines}
+    items = [(p, p.part_type_id, unit_fulfilment(p))
+             for p in sorted(linked, key=lambda p: p.ERP_id or '')
+             if p.ships_back]   # the one owed-back rule (Parts.wont_ship_back_q)
+    return deal_to_lines(lines, items, covered, overflow=True)
 
 
 def _dues(lines, wos) -> list:
@@ -397,21 +446,32 @@ def _order_due(order, lines, wos):
     return order.estimated_completion or (max(dues) if dues else None)
 
 
+def linked_units(parts):
+    """`parts` narrowed to units LINKED to their order: on an order (Parts.order) and
+    worked on a job that isn't one of that order's lines — a repair core rebuilt on its
+    teardown job, exchange stock, a unit on a job raised for the order with no line. The
+    one rule for which units are dealt to an order's lines rather than counted through
+    their job's line: the Shipping card, on-time delivery and planned quantity read it.
+    A unit on a job of the order with no line used to fall between the two and go
+    uncounted."""
+    from django.db.models import F
+    return (parts.filter(order__isnull=False, work_order__isnull=False)
+            .exclude(work_order__order_line__order=F('order')))
+
+
 def linked_unit_dues(order_ids) -> dict:
     """{part id: (order line or None, the order's due date)} for the orders' linked units
-    (received for an order, shipped from another order's WO — a repair-and-return core
-    rebuilt on its teardown WO): each judged against the line it is dealt to
-    (_deal_linked), else the order — as the order page judges it, so on-time delivery
-    and the page agree. Callers pass ids of orders already scoped to the tenant."""
+    (linked_units): each judged against the line it is dealt to (_deal_linked), else the
+    order — as the order page judges it, so on-time delivery and the page agree. Callers
+    pass ids of orders already scoped to the tenant."""
     from Tracker.models import Orders, Parts, WorkOrder
     out: dict = {}
     for order in Orders.unscoped.filter(pk__in=order_ids).prefetch_related('lines'):  # tenant-safe: ids from tenant rows
         lines = [ln for ln in order.lines.all() if not ln.archived]
         wos = list(WorkOrder.unscoped.live().filter(related_order=order)  # tenant-safe: keyed to the order
                    .exclude(workorder_status='CANCELLED'))
-        linked = list(Parts.unscoped.live().filter(order=order, work_order__isnull=False)  # tenant-safe: keyed to the order
-                      .select_related('core_role')
-                      .exclude(work_order__related_order=order))
+        linked = list(linked_units(Parts.unscoped.live().filter(order=order))  # tenant-safe: keyed to the order
+                      .select_related('core_role'))
         due = _order_due(order, lines, wos)
         dealt = {p.id: ln for ln_id, ps in _deal_linked(lines, wos, linked).items()
                  for ln in lines if ln.id == ln_id for p in ps}
@@ -431,7 +491,8 @@ def _row(order, f: _Facts) -> OrderBookRow:
     if not lines:
         # An order with work but no lines (entered before lines existed): its work
         # orders are the only statement of what it's for.
-        ordered = planned = sum(_wo_owed(w) for w in wos)   # owed, not the gross-up
+        # Owed, not the gross-up; with no line to owe it to, a job's own ending decides.
+        ordered = planned = sum(max(0, w.good_target - (w.short_close_returned_quantity or 0)) for w in wos)
     missing = sum(_missing_units(w, f.parts_by_wo.get(w.id, [])) for w in wos)
 
     dues = _dues(lines, wos)

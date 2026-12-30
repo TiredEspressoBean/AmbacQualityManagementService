@@ -1758,6 +1758,23 @@ class OrderLineViewSet(TenantScopedMixin, CSVImportMixin, DataExportMixin, views
     action_permissions = {'plan': ['add_workorder']}
     crud_exempt_actions = {'plan'}
 
+    # A line added, changed, cancelled or removed changes its order's demand: the order
+    # reads its status again and the plan is out of date (order_line.line_changed).
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        from Tracker.services.mes.order_line import line_changed
+        line_changed(serializer.instance)
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        from Tracker.services.mes.order_line import line_changed
+        line_changed(serializer.instance)
+
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        from Tracker.services.mes.order_line import line_changed
+        line_changed(instance)
+
     @extend_schema(
         request=inline_serializer(name='PlanOrderLineInput', fields={
             'quantity': serializers.IntegerField(
@@ -3305,7 +3322,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             name="WorkOrderSetQuantityResponse",
             fields={"quantity": serializers.IntegerField(),
                     "added": serializers.IntegerField(),
-                    "cancelled": serializers.IntegerField()},
+                    "cancelled": serializers.IntegerField(),
+                    "units_in_work": serializers.ListField(child=serializers.CharField(), required=False)},
         )},
         description="Set a WO's quantity: add parts (increase) or cancel unstarted parts (decrease).",
     )
@@ -3332,11 +3350,17 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                 return Response({"detail": "Taking a work order to 0 cancels it, and you can't "
                                  "cancel work orders."}, status=status.HTTP_403_FORBIDDEN)
             from Tracker.services.mes.work_order import cancel_work_order
+            open_units = Parts.objects.live().filter(work_order=wo).exclude(
+                part_status__in=status_meaning.ENDED).count()
             try:
                 cancel_work_order(wo, user=request.user)
             except ValueError as e:
                 return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-            return Response({"quantity": 0, "added": 0, "cancelled": wo.quantity or 0})
+            # What the cancel did: the unstarted units it cancelled, and the ones already
+            # in work it left on the floor, named — as the Cancel action tells it.
+            in_work = list(getattr(wo, 'units_in_work', None) or [])
+            return Response({"quantity": 0, "added": 0, "cancelled": max(0, open_units - len(in_work)),
+                             "units_in_work": in_work})
         # Parts started — the quantity, scrapped units included (ruling 10/29), as the
         # dialog shows it; against live units, lowering could add a unit.
         from Tracker.services.mes.work_order import pin_order_quantity

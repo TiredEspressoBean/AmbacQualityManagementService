@@ -1176,6 +1176,10 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
         # model's default of 1 read "1 part started" with no parts. Parts added later
         # raise it (Add Parts, make-up).
         validated_data.setdefault('quantity', 0)
+        # No job for an RFI, with units or without (plan_work_order's rule).
+        from Tracker.services.mes.work_order import rfi_refusal
+        if (why := rfi_refusal(validated_data.get('related_order'))):
+            raise serializers.ValidationError({'related_order': why})
         # Naming the order but no line: the job is the order's line's work when there's
         # exactly one it can be (services/mes/order_line.line_for_new_work_order).
         if validated_data.get('related_order') and not validated_data.get('order_line'):
