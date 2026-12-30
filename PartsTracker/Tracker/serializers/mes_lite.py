@@ -308,9 +308,18 @@ class OrdersSerializer(SecureModelMixin, BulkOperationsMixin):
 
     def update(self, instance, validated_data):
         previous = instance.estimated_completion
+        old_status = instance.order_status
         instance = super().update(instance, validated_data)
         from Tracker.services.mes.orders import note_completion_change
         note_completion_change(instance, previous)
+        # Set Completed by hand (a short accepted): it sticks against every automatic
+        # recheck until new demand reopens it (work_order.recheck_order). Set to anything
+        # else by hand, that mark goes.
+        if instance.order_status != old_status:
+            by_hand = instance.order_status == OrdersStatus.COMPLETED
+            if instance.completed_by_hand != by_hand:
+                instance.completed_by_hand = by_hand
+                instance.save(update_fields=['completed_by_hand'])
         return instance
 
     @extend_schema_field(serializers.DictField(allow_null=True))
@@ -1177,8 +1186,8 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
         # raise it (Add Parts, make-up).
         validated_data.setdefault('quantity', 0)
         # No job for an RFI, with units or without (plan_work_order's rule).
-        from Tracker.services.mes.work_order import rfi_refusal
-        if (why := rfi_refusal(validated_data.get('related_order'))):
+        from Tracker.services.mes.work_order import order_work_refusal
+        if (why := order_work_refusal(validated_data.get('related_order'))):
             raise serializers.ValidationError({'related_order': why})
         # Naming the order but no line: the job is the order's line's work when there's
         # exactly one it can be (services/mes/order_line.line_for_new_work_order).
@@ -1191,7 +1200,11 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
                 raise serializers.ValidationError({'order_line': str(e)})
         if validated_data['quantity'] > 0:
             return self._create_with_units(validated_data)
-        return super().create(validated_data)
+        work_order = super().create(validated_data)
+        # A job for an order is a change to it, units or not (job_changed_order).
+        from Tracker.services.mes.work_order import job_changed_order
+        job_changed_order(work_order, None)
+        return work_order
 
     def _create_with_units(self, validated_data):
         """A quantity on create starts that many units at the process's first step,
@@ -1231,7 +1244,7 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
         saves as before. Quantity is the units on the job, so it changes only through
         the paths that make or cancel units (Add parts, make-up, reduce) — never as a
         bare number."""
-        from Tracker.services.mes.work_order import change_priority, parts_follow_order
+        from Tracker.services.mes.work_order import change_priority
         new_process = validated_data.get('process', instance.process)
         if new_process != instance.process and _has_live_units(instance):
             # Its units sit on the old routing's steps (from the moment they're made,
@@ -1246,6 +1259,17 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
         validated_data.pop('quantity', None)
         reason = validated_data.pop('priority_reason', '')
         old_order_id = instance.related_order_id
+        # Moved to another order: one it can be planned for, and never left pegged to the
+        # old order's line — its units counted on both orders.
+        from Tracker.services.mes.work_order import order_work_refusal
+        new_order = validated_data.get('related_order', instance.related_order)
+        if getattr(new_order, 'id', None) != old_order_id and (why := order_work_refusal(new_order)):
+            raise serializers.ValidationError({'related_order': why})
+        line = validated_data.get('order_line', instance.order_line)
+        if line is not None and line.order_id != getattr(new_order, 'id', None):
+            if 'order_line' in validated_data:
+                raise serializers.ValidationError({'order_line': "That line is on another order."})
+            validated_data['order_line'] = None
         new_priority = validated_data.pop('priority', None)
         if new_priority is not None and new_priority != instance.priority:
             request = self.context.get('request')
@@ -1255,7 +1279,8 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
             except ValueError as e:
                 raise serializers.ValidationError({'priority': str(e)})
         work_order = super().update(instance, validated_data)
-        parts_follow_order(work_order, old_order_id)
+        from Tracker.services.mes.work_order import job_changed_order
+        job_changed_order(work_order, old_order_id)
         return work_order
 
     class Meta:

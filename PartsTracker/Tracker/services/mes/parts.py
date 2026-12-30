@@ -364,8 +364,10 @@ def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = N
     wo.true_completion = None
     wo.auto_closed_by = None
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
-    from Tracker.services.mes.work_order import reopen_order
-    reopen_order(order)   # the one place a Completed order goes back
+    # Its order reads its status again. A job reopened isn't new demand: an order someone
+    # completed by hand stays as they set it (recheck_order).
+    from Tracker.services.mes.work_order import recheck_order
+    recheck_order(order)
     part.work_order = wo  # the part's cached order is the reopened one
     return was
 

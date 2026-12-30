@@ -1763,7 +1763,7 @@ class OrderLineViewSet(TenantScopedMixin, CSVImportMixin, DataExportMixin, views
     def perform_create(self, serializer):
         super().perform_create(serializer)
         from Tracker.services.mes.order_line import line_changed
-        line_changed(serializer.instance)
+        line_changed(serializer.instance, added=True)
 
     def perform_update(self, serializer):
         super().perform_update(serializer)
@@ -3312,6 +3312,10 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         if refusal:
             raise serializers.ValidationError(refusal)
         super().perform_destroy(instance)
+        # Its order no longer has the job (job_changed_order: rechecked, plan out of date).
+        from Tracker.services.mes.work_order import job_changed_order
+        instance.archived = True   # delete archives it
+        job_changed_order(instance, instance.related_order_id)
 
     @extend_schema(
         request=inline_serializer(

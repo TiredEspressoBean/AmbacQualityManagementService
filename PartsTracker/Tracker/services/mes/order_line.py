@@ -78,8 +78,8 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
     if line.status == OrderLineStatus.CANCELLED:
         raise CannotPlan("This line is cancelled.")
     # The one rule plan_work_order applies, asked first so the line says why.
-    from Tracker.services.mes.work_order import rfi_refusal
-    if (why := rfi_refusal(line.order)):
+    from Tracker.services.mes.work_order import order_work_refusal
+    if (why := order_work_refusal(line.order)):
         raise CannotPlan(why)
 
     remaining = line.remaining_quantity
@@ -119,14 +119,15 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
     return wo
 
 
-def line_changed(line) -> None:
+def line_changed(line, *, added: bool = False) -> None:
     """A line was added, changed (its quantity lowered to accept a short, say), cancelled
     or removed: its order reads its status again — reopened by new demand, completed by
-    a short accepted — and the plan is out of date."""
+    a short accepted — and the plan is out of date. A line `added` is new demand: it
+    reopens even an order someone completed by hand."""
     from Tracker.models import Orders
     from Tracker.services.mes.work_order import recheck_order
     from Tracker.services.scheduling.staleness import mark_active_schedule_stale
-    recheck_order(Orders.objects.filter(pk=line.order_id).first())  # tenant-safe: .objects auto-scopes
+    recheck_order(Orders.objects.filter(pk=line.order_id).first(), new_demand=added)  # tenant-safe: .objects auto-scopes
     mark_active_schedule_stale(line.tenant_id)
 
 

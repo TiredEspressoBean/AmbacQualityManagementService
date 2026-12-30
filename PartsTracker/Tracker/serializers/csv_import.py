@@ -964,6 +964,10 @@ class WorkOrderImport(PriorityReasonImport):
         return result
 
     def create_instance(self, data: Dict[str, Any]) -> models.Model:
+        # No job for an RFI or a cancelled order (the form's rule, order_work_refusal).
+        from Tracker.services.mes.work_order import job_changed_order, order_work_refusal
+        if (why := order_work_refusal(data.get('related_order'))):
+            raise serializers.ValidationError({'related_order': why})
         # A NEW job naming its order but no line is that line's work when there's exactly
         # one it can be; several, and the row says which (order_line_number). Jobs already
         # on file are never re-attached by a re-import (user ruling 2026-11-19, audit B).
@@ -975,7 +979,26 @@ class WorkOrderImport(PriorityReasonImport):
                 raise serializers.ValidationError({'order_line_number': str(e)})
             if line is not None:
                 data['order_line'] = line
-        return super().create_instance(data)
+        work_order = super().create_instance(data)
+        job_changed_order(work_order, None)   # its order rechecks, as from the form
+        return work_order
+
+    def update_instance(self, instance, data: Dict[str, Any]):
+        # A re-import that moves a job to another order moves it as the form does: no RFI
+        # or cancelled order, never left on the old order's line, both orders rechecked.
+        from Tracker.services.mes.work_order import job_changed_order, order_work_refusal
+        old_order_id = instance.related_order_id
+        new_order = data.get('related_order', instance.related_order)
+        if getattr(new_order, 'id', None) != old_order_id:
+            if (why := order_work_refusal(new_order)):
+                raise serializers.ValidationError({'related_order': why})
+            line = data.get('order_line', instance.order_line)
+            if line is not None and line.order_id != getattr(new_order, 'id', None):
+                data['order_line'] = None
+        work_order = super().update_instance(instance, data)
+        if not getattr(self, 'unchanged', False):
+            job_changed_order(work_order, old_order_id)
+        return work_order
 
 
 # ===== Model-specific CSV Import Serializers =====
@@ -1301,7 +1324,7 @@ class OrderLineCSVImportSerializer(BaseCSVImportSerializer):
     def create_instance(self, data: Dict[str, Any]):
         from Tracker.services.mes.order_line import line_changed
         line = super().create_instance(data)
-        line_changed(line)
+        line_changed(line, added=True)
         return line
 
     def update_instance(self, instance, data: Dict[str, Any]):

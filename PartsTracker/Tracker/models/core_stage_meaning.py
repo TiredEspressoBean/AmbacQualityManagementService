@@ -64,3 +64,7 @@ ENDED = having("ended")
 LEFT = having("left")
 GONE = having("gone")
 REOPENABLE = having("reopenable")
+# Done with as its order's unit: gone, or rebuilt to stock (stock now — the order it came
+# in on is owed nothing more for it). An order whose cores are all here is finished with
+# them (work_order.recheck_order).
+DONE_FOR_ITS_ORDER = GONE | frozenset({REBUILT_TO_STOCK})

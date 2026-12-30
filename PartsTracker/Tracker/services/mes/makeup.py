@@ -25,7 +25,8 @@ def work_order_shortfall(work_order) -> dict:
     from Tracker.models import PartsStatus
 
     target = work_order.good_target
-    parts = work_order.parts  # tenant-safe: reverse FK from the tenant-scoped WO
+    # Its live units: a deleted one isn't alive, and counted as one it hid the shortfall.
+    parts = work_order.parts.filter(archived=False)  # tenant-safe: reverse FK from the tenant-scoped WO
     alive = parts.exclude(
         part_status__in=status_meaning.DISCARDED).count()
     # A reman order's units are cores — someone's units, received, not made — so a

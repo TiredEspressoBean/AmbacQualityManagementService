@@ -95,6 +95,15 @@ def sync_part_status(core) -> None:
     if core.status in ENDED_STAGES and part.work_order_id:
         _cascade_work_order_completion_for_subject(part.work_order, by_part=part)
 
+    # The order it's for reads its status again: opening a customer's core is work on
+    # that order, and its order is finished with it only once it's gone or rebuilt to
+    # stock (work_order.recheck_order). Its teardown job isn't the order's, so nothing
+    # else asks.
+    from Tracker.models import Orders
+    from Tracker.services.mes.work_order import recheck_order
+    for order_id in {core.received_for_order_id, part.order_id} - {None}:
+        recheck_order(Orders.objects.filter(pk=order_id).first())  # tenant-safe: .objects auto-scopes
+
 
 def create_core(*, tenant, work_order=None, step=None, core_number=None,
                 received_in_lot=None, order=None, **fields):

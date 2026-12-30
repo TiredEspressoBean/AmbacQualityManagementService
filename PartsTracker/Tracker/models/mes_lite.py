@@ -2519,6 +2519,11 @@ class Orders(SecureModel):
     """Contract destruction: a unit its customer releases is destroyed, never
     harvested, and the destruction is recorded."""
 
+    completed_by_hand = models.BooleanField(
+        default=False,
+        help_text="Someone set this order Completed (a short accepted, say): no automatic "
+                  "recheck reopens it; only new demand — a new line, new work — does.")
+
     class Meta:
         verbose_name = 'Order'
         indexes = [
@@ -3050,11 +3055,13 @@ class OrderLine(SecureModel):
             return sum(wo_covers(wo) for wo in line.work_orders.filter(archived=False))
 
         pegged = _pegged(self)
-        from Tracker.services.mes.order_book import deal_to_lines, linked_units, unit_fulfilment
+        from Tracker.services.mes.order_book import deal_to_lines, linked_units, unit_cutoff, unit_fulfilment
         # tenant-safe: reverse FK from an in-tenant Orders row.
+        # The one owed-back rule — except a unit destroyed at the customer's instruction,
+        # which fulfils its line (destroyed_for_customer_q).
         pool = list(linked_units(self.order.parts.filter(archived=False, part_type_id=self.part_type_id))
-                    .exclude(Parts.wont_ship_back_q())   # the one owed-back rule
-                    .select_related('core_role').order_by('ERP_id'))
+                    .exclude(Parts.wont_ship_back_q() & ~Parts.destroyed_for_customer_q())
+                    .select_related('core_role', 'work_order').order_by('ERP_id'))
         if not pool:
             return pegged
         # Dealt by the one deal the order page and Shipping card use (deal_to_lines).
@@ -3062,7 +3069,8 @@ class OrderLine(SecureModel):
         lines = list(self.order.lines.filter(archived=False, part_type_id=self.part_type_id)
                      .exclude(status=OrderLineStatus.CANCELLED))
         covered = {ln.pk: (pegged if ln.pk == self.pk else _pegged(ln)) for ln in lines}
-        dealt = deal_to_lines(lines, [(p, p.part_type_id, unit_fulfilment(p)) for p in pool], covered)
+        dealt = deal_to_lines(lines, [(p, p.part_type_id, unit_fulfilment(p), unit_cutoff(p)) for p in pool],
+                              covered)
         return pegged + len(dealt.get(self.pk, []))
 
     @property
@@ -3355,10 +3363,10 @@ class WorkOrder(SecureModel):
         blank=True,
         related_name='+',
     )
-    split_parent_target = models.IntegerField(
+    split_target_taken = models.IntegerField(
         null=True, blank=True,
-        help_text="On a split child: its parent's good-unit target just before the split, so "
-                  "undoing it gives back exactly what the split took. Null on older splits.",
+        help_text="On a split child: the good-unit target the split took from its parent, so "
+                  "undoing it gives back exactly that. Null on older splits.",
     )
 
     # Assembly-convergence peg (plan #9) — DISTINCT from parent_workorder (split
@@ -3841,6 +3849,23 @@ class Parts(SecureModel):
         on-time delivery read it."""
         return (models.Q(**{f'{prefix}part_status__in': status_meaning.WONT_SHIP_BACK})
                 | models.Q(**{f'{prefix}core_role__status': 'REBUILT_TO_STOCK'}))
+
+    @staticmethod
+    def destroyed_for_customer_q(prefix: str = '') -> models.Q:
+        """A customer's unit they released and that was destroyed under their order's
+        destroy-unreturned rule, its destruction recorded (user ruling 12/30): it won't go
+        back, yet it fulfils its line — nothing more is owed for it, as an installed or
+        banked unit is delivered."""
+        return (models.Q(**{f'{prefix}core_role__status': 'SCRAPPED',
+                            f'{prefix}core_role__customer_released_at__isnull': False})
+                & ~models.Q(**{f'{prefix}core_role__destruction_method': ''}))
+
+    @property
+    def destroyed_for_customer(self) -> bool:
+        """`destroyed_for_customer_q`, for a unit already in hand."""
+        core = getattr(self, 'core_role', None)
+        return bool(core is not None and core.status == 'SCRAPPED' and core.customer_released_at
+                    and core.destruction_method)
 
     @property
     def ships_back(self) -> bool:

@@ -538,8 +538,11 @@ def order_shipping(order) -> dict:
     from Tracker.services.mes.order_book import linked_unit_dues
     dealt = linked_unit_dues([order.id])
     seen = {p.id for ps in by_line.values() for p in ps}
+    # Delivered: shipped, or destroyed at the customer's instruction — which fulfils its line
+    # though nothing ships (Parts.destroyed_for_customer_q).
     for p in (Parts.objects.filter(  # tenant-safe: ids from the scoped order's own deal
-            id__in=[pid for pid in dealt if pid not in seen], part_status="SHIPPED", archived=False)
+            Q(part_status="SHIPPED") | Parts.destroyed_for_customer_q(),
+            id__in=[pid for pid in dealt if pid not in seen], archived=False)
             .select_related("customer_shipment")):
         line = dealt[p.id][0]
         if line is not None:

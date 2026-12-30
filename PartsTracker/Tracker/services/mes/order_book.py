@@ -178,19 +178,22 @@ def _facts(user, orders) -> _Facts:
         f.wos_by_order.setdefault(wo.related_order_id, []).append(wo)
     wo_ids = [wo.id for wo in wos]
     wo_order = {wo.id: wo.related_order_id for wo in wos}
+    # The order's linked units by the one rule (linked_units) — counted as linked, dealt
+    # to its lines, and not again under the job they sit on.
+    linked_ids = []
+    for p in (linked_units(Parts.objects.for_user(user)  # scoped
+                           .filter(archived=False, order_id__in=order_ids))
+              .select_related('step', 'work_order', 'core_role')):
+        f.linked_parts_by_order.setdefault(p.order_id, []).append(p)
+        linked_ids.append(p.id)
+    linked_set = set(linked_ids)
     for p in (Parts.objects.for_user(user)  # scoped
               .filter(archived=False, work_order_id__in=wo_ids).select_related('step')):
         # A unit on another order is that order's (stock shipped against an exchange
         # order, off the rebuild work order it came from): counted there, as linked.
-        if p.order_id and p.order_id != wo_order.get(p.work_order_id):
+        if p.id in linked_set or (p.order_id and p.order_id != wo_order.get(p.work_order_id)):
             continue
         f.parts_by_wo.setdefault(p.work_order_id, []).append(p)
-    linked_ids = []
-    for p in (Parts.objects.for_user(user)  # scoped
-              .filter(archived=False, order_id__in=order_ids, work_order__isnull=False)
-              .exclude(work_order_id__in=wo_ids).select_related('step', 'work_order', 'core_role')):
-        f.linked_parts_by_order.setdefault(p.order_id, []).append(p)
-        linked_ids.append(p.id)
     if not wo_ids and not linked_ids:
         return f
 
@@ -332,7 +335,8 @@ def _progress(ordered, planned, parts) -> Progress:
         ordered=ordered, planned=planned,
         in_work=sum(1 for p in parts if p.part_status in IN_WORK_STATUSES),
         done=sum(1 for p in parts if p.part_status in DONE_STATUSES),
-        shipped=sum(1 for p in parts if p.part_status == 'SHIPPED'))
+        # Delivered: shipped, or destroyed at the customer's instruction (fulfils its line).
+        shipped=sum(1 for p in parts if p.part_status == 'SHIPPED' or p.destroyed_for_customer))
 
 
 def _undelivered(parts, owed: int) -> int:
@@ -372,6 +376,17 @@ def unit_fulfilment(part) -> str | None:
     return getattr(core, 'fulfilment_mode', None)
 
 
+def unit_cutoff(part):
+    """When a linked unit's demand was fixed: a unit on a job of its own order with no line
+    is that job's work, and lines are additive — a line added to the order after the job
+    is new demand it doesn't cover (line_for_new_work_order's ruling). None for any other
+    linked unit (a customer's core covers its order's lines whenever they were added)."""
+    wo = part.work_order if part.work_order_id else None
+    if wo is not None and wo.related_order_id == part.order_id and wo.order_line_id is None:
+        return wo.created_at
+    return None
+
+
 def deal_to_lines(lines, items, covered=None, *, overflow: bool = False) -> dict:
     """Deal `items` — (thing, part type id, fulfilment) — ONCE across an order's live
     `lines`, each line taking up to its quantity less what `covered` says its own work
@@ -395,15 +410,20 @@ def deal_to_lines(lines, items, covered=None, *, overflow: bool = False) -> dict
                   key=lambda ln: ln.line_number)
     room = {ln.id: max(0, ln.quantity - covered.get(ln.id, 0)) for ln in live}
     groups: dict = {}
-    for thing, pt, kind in items:
-        groups.setdefault((pt, kind), []).append(thing)
+    for item in items:
+        thing, pt, kind = item[:3]
+        # An optional fourth: the lines it may cover were made by then (unit_cutoff).
+        cutoff = item[3] if len(item) > 3 else None
+        groups.setdefault((pt, kind, cutoff), []).append(thing)
     matched, fallback = [], []
-    for (pt, kind), group in groups.items():
-        targets = [ln for ln in live if ln.part_type_id == pt and ln.fulfilment == kind]
+    for (pt, kind, cutoff), group in groups.items():
+        eligible = [ln for ln in live if ln.part_type_id == pt
+                    and (cutoff is None or ln.created_at is None or ln.created_at <= cutoff)]
+        targets = [ln for ln in eligible if ln.fulfilment == kind]
         if targets:
             matched.append((group, targets))
         else:
-            fallback.append((group, [ln for ln in live if ln.part_type_id == pt]))
+            fallback.append((group, eligible))
     out: dict = {}
     # Matching lines take theirs before a fallback deal can use up their room.
     for group, targets in matched + fallback:
@@ -426,9 +446,11 @@ def _deal_linked(lines, wos, linked) -> dict:
     Shipping card, on-time delivery), and a unit that went is never dropped.
     {line_id: [Parts]}."""
     covered = {ln.id: sum(_wo_owed(w) for w in wos if w.order_line_id == ln.id) for ln in lines}
-    items = [(p, p.part_type_id, unit_fulfilment(p))
+    items = [(p, p.part_type_id, unit_fulfilment(p), unit_cutoff(p))
              for p in sorted(linked, key=lambda p: p.ERP_id or '')
-             if p.ships_back]   # the one owed-back rule (Parts.wont_ship_back_q)
+             # The one owed-back rule (Parts.wont_ship_back_q); a unit destroyed at the
+             # customer's instruction fulfils its line all the same.
+             if p.ships_back or p.destroyed_for_customer]
     return deal_to_lines(lines, items, covered, overflow=True)
 
 
