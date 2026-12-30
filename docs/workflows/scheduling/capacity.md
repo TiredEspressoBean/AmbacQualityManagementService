@@ -258,8 +258,9 @@ reads *340 of the 500 were already forecast (150 in 2027-03, 190 in 2027-02);
       the same reason.
 
     It is also **cumulative**, so a later date can fit what an earlier one
-    cannot. Overdue work counts **in full** before any new due date: it is owed
-    now, so it isn't shared out across the month.
+    cannot. Work **owed by the date** counts in full — overdue, due on or before
+    the date, or undated — and only work due after it is shared out across its
+    month.
 
 !!! info "It checks lead time too"
     A promise also has to clear the routing's lead time: the work itself at that
@@ -270,8 +271,9 @@ reads *340 of the 500 were already forecast (150 in 2027-03, 190 in 2027-02);
 !!! info "And material"
     For each bought item the order needs, it compares your stock plus deliveries
     with a promised date (orders with no promised date don't count), less what's
-    already committed, against the order. If an item would be short by the due
-    date, the earliest promise is today plus that item's purchase lead time, and
+    already committed, against the order — at the due **date**: a delivery promised
+    after it doesn't cover the order, even in the same month. If an item would be
+    short, the earliest promise is today plus that item's purchase lead time, and
     the answer names it — *Earliest 19 Jan: Nozzle kit short, 21-day purchase lead
     time*. Items with no purchase lead time set are listed but don't hold the
     date. The earliest promise is the later of this and the route's own lead

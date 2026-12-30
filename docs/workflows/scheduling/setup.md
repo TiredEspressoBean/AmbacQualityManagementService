@@ -74,6 +74,8 @@ part — against how many pieces it covered.
 At a step with a first-piece buy-off, the first piece's time stops when it is
 handed to QA, so the wait for the buy-off isn't measured as setup or run time;
 the step's authored **First-piece buy-off** time is added once, by the plan.
+A visit counts only if it was started, or completed straight from the queue. Older
+versions of a step that still have work running are compared too.
 
 - **Setup and per piece.** Runs of different lot sizes separate the fixed setup
   from the time per piece. That needs at least **8 runs** over at least **3 lot

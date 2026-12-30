@@ -795,7 +795,7 @@ through receiving, and where it is stuck.
 
 | Card | |
 |------|---|
-| **Lots received** | Deliveries in the window. Opening balances loaded from the Stock-on-Hand sheet aren't receipts and don't count here or in PPM |
+| **Lots received** | Deliveries in the window. Opening balances loaded from the Stock-on-Hand sheet aren't receipts and don't count here, in rejects or in PPM |
 | **Waiting for a decision** | With *Oldest waiting N days* — amber past **5 days**, and it links straight to Incoming Inspection |
 | **Median days to a decision** | Receipt to accepted or rejected |
 | **Rejected** | Pieces, lots, and **PPM** — confirmed rejects of supply only (not an unconfirmed whole-lot request, and not accepted stock damaged in house). A delivery split into pieces counts once, here and in *waiting* |
@@ -841,7 +841,7 @@ with your mix of free-issue work and bulk stock.
 
 | Metric | Shows |
 |--------|-------|
-| **Lots received** | Volume — the deliveries, not the pieces later split off them |
+| **Lots received** | Volume — the deliveries, not the pieces later split off them. Opening balances loaded from the Stock-on-Hand sheet aren't deliveries |
 | **Accepted** / **Rejected** | How each lot's inspection came out, wherever the lot is now. **Rejected** is a lot with a reject decision on it or on pieces split off it — return, scrap, or use as is on a concession — or one still rejected or returned. **Accepted** is the rest that passed: accepted, in use, consumed or shipped, and also held later or rejected after acceptance for a reason that wasn't the supplier's. A reject after acceptance counts as **Rejected** only if it was marked supplier-caused. Lots of cores a customer or supplier sent in aren't scored |
 | **Reject rate** | Rejected out of accepted + rejected |
 | **CoC compliance** | Whether certificates of conformance arrived |

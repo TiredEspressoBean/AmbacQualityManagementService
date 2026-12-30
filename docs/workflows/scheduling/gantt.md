@@ -364,9 +364,12 @@ days against the plan, opening on the hour scale at now. **By machine** or **By
 person** chooses the rows. It shows the live plan only, not a draft. Each plan is
 judged only from when it went live until the next one did, so a committed what-if
 isn't blamed for the days before you committed it. Each operation counts once,
-against the plan in force when it fell due: work finished after a plan was solved
-but before it went live counts as done, and an operation re-planned and started
-late shows once, as late against its first slot. A planned repeat visit to a step
+against the slot it was due in: work finished after a plan was solved but before
+it went live counts as done, and a re-solve never hides a slip. An operation whose
+slot had begun when a new plan landed is judged on that slot, and a running one
+that a re-solve re-placed at "now" is still judged on the plan it started under.
+A visit counts as work only if it was started, or completed straight from the
+queue; one cancelled or rolled back without being started counts as nothing. A planned repeat visit to a step
 (after rework) that never starts shows as missed; an unplanned repeat visit isn't
 judged against the first visit's plan.
 
@@ -535,7 +538,7 @@ applies):
 
 | Reason | Means |
 |--------|-------|
-| **On hold** | The order is held |
+| **On hold** | The order is held — including one put on hold since the last solve, whose bars the next solve drops |
 | **Not released** | Under planner-released gating, nobody has released it |
 | **No process assigned** | It has no routing to schedule against |
 | **No units created yet** | The work order has no parts yet — add them |

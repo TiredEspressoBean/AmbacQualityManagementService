@@ -39,7 +39,8 @@ recommendation at the wrong moment, every time, quietly.
 
 The **Late deliveries** card on Home names the item, quantity, supplier and
 PO/line, with a lateness badge — and, more usefully, **which work orders it is
-holding up**. Each row carries the supplier's deliveries contact and their email,
+holding up** — work orders on hold
+included, marked held with the reason. Each row carries the supplier's deliveries contact and their email,
 so chasing it doesn't start with looking someone up.
 
 !!! note "\"Holding up\" is read from the production BOM"

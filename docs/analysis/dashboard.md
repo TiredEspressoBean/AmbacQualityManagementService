@@ -39,12 +39,14 @@ to the attention list.
 - **FPY Trend** — first pass yield over the period, with its average and the
   target line, and a link to SPC
 - **Needs Attention** — up to five urgent items, each linking to where it is
-  dealt with; *All Clear — No urgent issues* when there are none
+  dealt with (*Awaiting disposition decision* opens the NCR list's view of that
+  name); *All Clear — No urgent issues* when there are none
 - **Top Defects** — the five most frequent error types, with **Full Analysis**
   linking to Defect Analysis
 - **Downtime** — hours lost over the period, **By cause** and **By machine**. A
   stop logged twice on the same machine, even under two causes, counts once,
-  under the cause of the report that started first (whatever period you view), so
+  under the cause of the report that started first — even one that ended before
+  the period you view — so
   the cause bars add up to the total. Stops logged against a work centre with no
   machine each count on their own, and two events where one ends exactly as the
   next starts are two stops

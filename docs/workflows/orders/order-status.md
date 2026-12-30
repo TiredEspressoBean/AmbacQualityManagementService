@@ -55,8 +55,11 @@ Click an order to open it. The page carries:
   work order; a unit returned and shipped again isn't a second delivery. Past its
   due date with anything still owed and undelivered, an order (and each of its
   work orders) reads Late, including units waiting at Ship and work not yet
-  scheduled; extra units built to cover scrap, installed units and a met exchange
-  don't count as owed. *Ready to ship* leaves out units on hold, quarantined or in
+  scheduled. A customer's own unit is owed back only if it will ship back to
+  them: one scrapped or cancelled, dismantled for parts, or an exchange core
+  rebuilt to stock isn't owed, and one fitted into another assembly or banked as
+  a core counts as delivered. Extra units started to cover scrap are never owed;
+  an order entered without lines owes its work orders' good units. *Ready to ship* leaves out units on hold, quarantined or in
   rework. The due date is the order's estimated completion, else its latest line's
   due date, else its work orders'; on-time delivery uses the same date
 - **Details**

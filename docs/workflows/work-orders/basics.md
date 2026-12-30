@@ -243,7 +243,9 @@ To split a work order (e.g., partial shipment):
 2. Click **Split…** (or select parts in the table and choose **Split selection…**)
 3. Choose **Quantity**, **Selected parts** or **Rework**, then give the quantity
    to move (or select the parts), the **New ERP id** and any notes
-4. Click **Create child WO**. A new work order is created with them
+4. Click **Create child WO**. A new work order is created with them, on the
+   same order line with the same due date, so the line doesn't read the moved
+   units as unplanned
 
 ## Cancelling Work Orders
 
