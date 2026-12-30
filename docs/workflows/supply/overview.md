@@ -492,8 +492,10 @@ This is deliberately one queue rather than two. Purchased material and returning
 subcontract work both need the same thing on arrival, so **Inspect** opens the
 same runtime for both. Filter by source or status to narrow it.
 
-Accepting or rejecting an incoming lot is for Receiving, QA Inspector, QA
-Manager and Tenant Admin (`inspect_materiallot`).
+Opening an incoming lot's inspection, recording its readings and results, and
+accepting or rejecting it are for Receiving, QA Inspector, QA Manager and Tenant
+Admin (`inspect_materiallot`). Anyone on receiving can still record the count,
+damage and certificates.
 
 !!! tip "QA Inspectors get this on their Home page"
     If you're a QA Inspector, incoming work already appears on your Home queue,

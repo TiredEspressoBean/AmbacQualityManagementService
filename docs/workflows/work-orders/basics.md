@@ -78,7 +78,8 @@ An order may have multiple work orders if:
     work order** dialog, which adds parts for an increase and cancels unstarted
     ones for a decrease. Parts started counts every unit started, scrapped ones
     included, so setting it to the number shown changes nothing. Setting it to 0
-    cancels the work order, which needs permission to cancel. The work order page
+    cancels the work order, which needs permission to cancel; the dialog asks
+    first and names any units already in work. An empty field isn't accepted. The work order page
     shows both: *Order quantity · &lt;n&gt; parts started*.
 
     New units always continue after the last serial number made: Add Parts,
@@ -252,8 +253,10 @@ To split a work order (e.g., partial shipment):
    split offers, and accepts, only a process for the work order's own part type
 4. Click **Create child WO**. A new work order is created with them, released
    and dated like the original, on the same order line and linked to the same
-   assembly, so the line doesn't read the moved units as unplanned. Undoing the
-   split gives the original its target back
+   assembly, so the line doesn't read the moved units as unplanned. A split of
+   started units reads In progress; splitting an assembly splits its component
+   jobs in proportion, or refuses and names the one that can't. Undoing the split
+   restores the original target exactly
 
 ## Cancelling Work Orders
 
@@ -263,7 +266,8 @@ To cancel:
 2. Click **Cancel**
 3. Click **Confirm Cancel**
 
-No reason is asked for. The status becomes **Cancelled**, so the work order
+A completed or cancelled job can't be released, and a job with any units, even
+finished ones, can't be deleted. No reason is asked for a cancel. The status becomes **Cancelled**, so the work order
 drops out of scheduling, and its parts keep their link to it. The record of what
 was planned stays intact. The customer order completes only when everything on
 its lines is delivered or still to come, so units a cancel hands back keep it
@@ -308,7 +312,8 @@ The work order becomes **Completed**, with a **Short-closed** badge whose
 tooltip gives the reason. Every scrap, move and quantity change is recorded as a
 correction with that reason (see [Part History](../tracking/part-history.md#corrections)).
 On the order page, **Planned** notes *N short-closed*. Units given back reappear
-in **Remaining**.
+in **Remaining**. Units moved to another job on the same line with "raise" count
+on that job only.
 
 Short-close is refused:
 

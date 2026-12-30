@@ -61,9 +61,11 @@ Click an order to open it. The page carries:
   a core counts as delivered. Extra units started to cover scrap are never owed;
   an order entered without lines owes its work orders' good units. A unit counts
   on the order it now belongs to, not on the work order it was built on.
-  Repair cores and exchange units shipped for the order count on the Shipping
-  card, the same way the order book counts them *Ready to ship* leaves out units on hold, quarantined or in
-  rework. The due date is the order's estimated completion, else its latest line's
+  The Shipping card, the order page and on-time delivery count every shipped
+  unit the same way: a customer's core counts on the repair or exchange line it
+  belongs to (or on a line of its type when the order has no such line), and a
+  unit beyond a line's quantity shows as over-delivery. *Ready to ship* leaves
+  out units on hold, quarantined or in rework. The due date is the order's estimated completion, else its latest line's
   due date, else its work orders'; on-time delivery uses the same date
 - **Details**
 - **Documents** attached to the order
@@ -73,11 +75,17 @@ Click an order to open it. The page carries:
 
 ### When an order completes
 
-An order completes only when everything on its lines is delivered or still to
-come. A shortfall given back at a short-close, units a cancel hands back, or a
-line never planned keep it open. An open order reads **In progress** once any of
-its jobs has started or finished, and **Pending** when nothing has. Planning new
-work onto a completed order reopens it.
+An order completes only when its lines are delivered. A shortfall given back at
+a short-close, units a cancel hands back, a job that ended with fewer good units
+than planned, or a line never planned keep it open, until the work is planned
+again or the short is accepted by lowering the line. An open order reads **In
+progress** as soon as any of its jobs starts, and **Pending** when nothing has.
+Planning new work, shipping stock against the order, voiding a shipment, and
+adding, changing or removing a line all update its status; a hold or cancel set
+by hand, or an RFI, is never changed by the system.
+
+A line warns when a job on it is a different kind from the line (a new build on
+a repair line, for example). That's allowed — leave it if intended.
 
 Units planned from an order line, or made with a new work order for the order,
 belong to the order from the start, so the order page, the customer's tracker
@@ -124,7 +132,7 @@ For example:
 
 | Status | Meaning |
 |--------|---------|
-| **RFI** | Request for information — not yet a firm order. Its lines count as **tentative** demand in [capacity planning](../scheduling/capacity.md#rfis-and-the-forecast), and can't be planned into work: *"&lt;order&gt; is still an RFI — its lines can't be planned into work until the order moves past RFI."* |
+| **RFI** | Request for information — not yet a firm order. Its lines count as **tentative** demand in [capacity planning](../scheduling/capacity.md#rfis-and-the-forecast), and no job can be made for it from any screen: *"&lt;order&gt; is still an RFI — its lines can't be planned into work until the order moves past RFI."* |
 | **Pending** | Created, not started |
 | **In progress** | Work underway |
 | **On hold** | Temporarily paused |
