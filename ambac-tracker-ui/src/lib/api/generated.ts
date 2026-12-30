@@ -4827,6 +4827,8 @@ export type LateDeliveryWorkOrder = {
   work_order_id: string;
   erp_id: string;
   expected_start: string | null;
+  held: boolean;
+  held_reason: string | null;
 };
 export type LifeExtensionRequested = {
   approval_number: string;
@@ -24308,6 +24310,8 @@ const LateDeliveryWorkOrder = z.object({
   work_order_id: z.string(),
   erp_id: z.string(),
   expected_start: z.string().nullable(),
+  held: z.boolean(),
+  held_reason: z.string().nullable(),
 });
 const LateDelivery = z.object({
   lot_id: z.string(),
@@ -47398,6 +47402,11 @@ Not deleted: an NCR is closed by its decisions.`,
       },
       {
         name: "assigned_to__isnull",
+        type: "Query",
+        schema: z.boolean().optional(),
+      },
+      {
+        name: "awaiting_decision",
         type: "Query",
         schema: z.boolean().optional(),
       },

@@ -1289,7 +1289,7 @@ function LateDeliveriesBlock() {
                                     : r.supplier_contact})</> : ""}
                                 {r.erp_po_number ? ` · PO ${r.erp_po_number}${r.erp_po_line ? `/${r.erp_po_line}` : ""}${releaseSuffix(r.erp_po_release)}` : ""}
                                 {r.holding_up_count > 0
-                                    ? ` · holding up ${r.holding_up.slice(0, 3).map((w) => w.erp_id).join(", ")}${r.holding_up_count > 3 ? ` +${r.holding_up_count - 3}` : ""}`
+                                    ? ` · holding up ${r.holding_up.slice(0, 3).map((w) => (w.held ? `${w.erp_id} (held: ${w.held_reason})` : w.erp_id)).join(", ")}${r.holding_up_count > 3 ? ` +${r.holding_up_count - 3}` : ""}`
                                     : ""}
                                 {r.original_promised_date ? ` · first promised ${r.original_promised_date}` : ""}
                             </div>

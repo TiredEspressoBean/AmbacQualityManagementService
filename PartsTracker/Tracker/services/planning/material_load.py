@@ -89,7 +89,7 @@ class BomExplosion:
 
 
 def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None = None,
-                    *, today=None) -> list:
+                    *, today=None, cover_until=None) -> list:
     """Per material: demand per bucket, and the stock left after it.
 
     `wo_starts` maps work-order id -> the bucket index its work begins in, which the
@@ -106,7 +106,8 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
     Each bucket's demand is also broken out by `band`.
 
     `today` is the plant's date the view is measured from (default: now), for what is
-    already late.
+    already late. `cover_until`: a promise's due date — incoming promised after it in its
+    month counts from the next month, so that month's cover is read at the date.
     """
     from django.db.models import Q
     from Tracker.models import BOM, BOMLine, MaterialLot, Processes, WorkOrder
@@ -257,6 +258,12 @@ def material_series(tenant, buckets, wo_starts: dict, extra_demand: list | None 
             continue
         for i, b in enumerate(buckets):
             if b.start.date() <= lot['promised_date'] < b.end.date():
+                # Cover read AT a date (a promise): a lot promised after it, in the same
+                # month, can't serve it — it counts from the next month.
+                if cover_until is not None and lot['promised_date'] > cover_until >= b.start.date():
+                    if i + 1 < n:
+                        incoming[_key(lot)][i + 1] += qty
+                    break
                 incoming[_key(lot)][i] += qty
                 break
 

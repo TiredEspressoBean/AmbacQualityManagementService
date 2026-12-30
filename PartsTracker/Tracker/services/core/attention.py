@@ -206,7 +206,8 @@ def _disposition_rows(tenant, user, *, assigned_to, whole_lot_requests=True):
     for d in qs.order_by('due_date')[:SOURCE_CAP]:
         yield AttentionItem(
             kind='disposition', object_id=str(d.id),
-            title=f"Decide {d.disposition_number}",
+            # Assigned and already decided: what's left is to carry it out.
+            title=f"{'Carry out' if d.is_decided else 'Decide'} {d.disposition_number}",
             detail=(d.ncr.description if d.ncr_id else '') or '',
             due=d.due_date, link=f"/production/dispositions/{d.id}/edit",
             assignee_id=assigned_to.pk if assigned_to is not None else None, record=d)

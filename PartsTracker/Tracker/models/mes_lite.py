@@ -1609,6 +1609,18 @@ class StepExecutionQuerySet(SecureQuerySet):
         the visit a rollback undoes next). An undone visit stays on record as worked."""
         return self.filter(status='COMPLETED', undone_at__isnull=True, archived=False)
 
+    def worked(self):
+        """Visits that represent work: started (and not skipped or cancelled), or
+        COMPLETED straight from the queue without a start. A rolled-back visit that had
+        started was worked; one that never started wasn't. Labor, plan-vs-actual and
+        actuals read it."""
+        return (self.filter(archived=False).exclude(status__in=NOT_WORK_STATUSES)
+                .filter(models.Q(started_at__isnull=False) | models.Q(status='COMPLETED', exited_at__isnull=False)))
+
+
+# Visit statuses that never represent work done (StepExecutionQuerySet.worked).
+NOT_WORK_STATUSES = ('PENDING', 'SKIPPED', 'CANCELLED')
+
 
 def _step_execution_queryset(qs):
     return StepExecutionQuerySet(qs.model, query=qs.query, using=qs._db, hints=qs._hints)
@@ -1626,6 +1638,9 @@ class StepExecutionManager(SecureManager):
     def completed(self):
         return self.get_queryset().completed()
 
+    def worked(self):
+        return self.get_queryset().worked()
+
 
 class UnscopedStepExecutionManager(UnscopedSecureManager):
     """`unscoped` / `all_tenants` with the same rules (cross-tenant reads). Also the
@@ -1639,6 +1654,9 @@ class UnscopedStepExecutionManager(UnscopedSecureManager):
 
     def completed(self):
         return self.get_queryset().completed()
+
+    def worked(self):
+        return self.get_queryset().worked()
 
 
 class StepExecution(SecureModel):
@@ -3047,7 +3065,7 @@ class OrderLine(SecureModel):
                 .filter(archived=False, part_type_id=self.part_type_id,
                         work_order__isnull=False)
                 .exclude(work_order__related_order_id=self.order_id)
-                .exclude(part_status__in=status_meaning.DISCARDED).count())
+                .exclude(Parts.wont_ship_back_q()).count())   # the one owed-back rule
         if not pool:
             return pegged
         # tenant-safe: reverse FK from an in-tenant Orders row.
@@ -3814,6 +3832,23 @@ class Parts(SecureModel):
     def storage_location(self) -> str:
         """The location's name ('' for none) — what lists and reports print."""
         return self.location.name if self.location_id else ""
+
+    @staticmethod
+    def wont_ship_back_q(prefix: str = '') -> models.Q:
+        """A customer's unit that won't go back to them as itself (with `prefix`, of
+        something reaching a part): scrapped or cancelled, dismantled for parts, or an
+        exchange core rebuilt to stock — ours now. Order lines, the order page and
+        on-time delivery read it."""
+        return (models.Q(**{f'{prefix}part_status__in': status_meaning.WONT_SHIP_BACK})
+                | models.Q(**{f'{prefix}core_role__status': 'REBUILT_TO_STOCK'}))
+
+    @property
+    def ships_back(self) -> bool:
+        """`wont_ship_back_q`'s negation, for a unit already in hand."""
+        if self.part_status in status_meaning.WONT_SHIP_BACK:
+            return False
+        core = getattr(self, 'core_role', None)
+        return not (core is not None and core.status == 'REBUILT_TO_STOCK')
 
     # String reference: Core lives in models/reman.py, which imports THIS module.
     # PROTECT rather than SET_NULL. Nothing hits it today — hard delete is disabled

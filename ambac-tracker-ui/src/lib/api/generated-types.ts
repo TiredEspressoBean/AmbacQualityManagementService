@@ -28065,6 +28065,8 @@ export interface components {
             erp_id: string;
             /** Format: date */
             expected_start: string | null;
+            held: boolean;
+            held_reason: string | null;
         };
         LifeExtensionRequestRequest: {
             /** Format: decimal */
@@ -58296,6 +58298,8 @@ export interface operations {
             query?: {
                 assigned_to?: number;
                 assigned_to__isnull?: boolean;
+                /** @description Only NCRs with a disposition still waiting on a decision (open, undecided) — the dashboard's "Awaiting disposition decision" count. */
+                awaiting_decision?: boolean;
                 batch_execution?: string;
                 batch_execution__parts?: string[];
                 /**

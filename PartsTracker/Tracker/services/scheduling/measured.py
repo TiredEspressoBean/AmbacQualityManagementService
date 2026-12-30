@@ -146,13 +146,12 @@ def _runs(tenant, since, now, step_ids) -> dict:
     first-pass work at the step."""
     from Tracker.models import StepExecution, WorkOrderHold
     from Tracker.services.mes.labor_report import (
-        _NOT_WORK, _clock_outs, _merge, _subtract, _total,
+        _clock_outs, _merge, _subtract, _total,
     )
 
-    qs = (StepExecution.objects
-          .filter(tenant=tenant, archived=False, started_at__gte=since,
+    qs = (StepExecution.objects.worked()
+          .filter(tenant=tenant, started_at__gte=since,
                   exited_at__isnull=False, part__work_order__isnull=False)
-          .exclude(status__in=_NOT_WORK)
           .exclude(visit_number__gt=1)
           .exclude(step__step_type='REWORK'))
     if step_ids is not None:
@@ -264,7 +263,8 @@ class StepTimingComparison:
 
 
 def compare_step_timings(tenant, step_ids=None) -> list[StepTimingComparison]:
-    """One row per current step that has an authored timing or any measured history
+    """One row per live step — older versions still running work included, as the
+    scheduler times them — that has an authored timing or any measured history
     (narrowed to `step_ids` when given)."""
     from Tracker.models import OptimizationConfig, Steps, StepTiming
     from Tracker.services.scheduling.data import get_step_timings
@@ -274,7 +274,7 @@ def compare_step_timings(tenant, step_ids=None) -> list[StepTimingComparison]:
     authored = {t.step_id: t for t in StepTiming.objects.filter(tenant=tenant, archived=False)}
     cfg = OptimizationConfig.objects.filter(tenant=tenant).only('timing_drift_pct').first()
     pct = cfg.timing_drift_pct if cfg else 25
-    names = dict(Steps.objects.filter(tenant=tenant, is_current_version=True)
+    names = dict(Steps.objects.filter(tenant=tenant, archived=False)   # older live versions too
                  .values_list('id', 'name'))
     wanted = set(step_ids) if step_ids is not None else set(authored) | set(measured)
 
@@ -286,7 +286,7 @@ def compare_step_timings(tenant, step_ids=None) -> list[StepTimingComparison]:
     rows = []
     for sid in wanted:
         if sid not in names:
-            continue  # an old version: the scheduler only plans current steps
+            continue  # a deleted step: the scheduler times every live version, older ones too
         m = measured.get(sid) or _measure(sid, [], [])
         t, r = authored.get(sid), resolved.get(sid)
         cycle_m = m.cycle_per_load_minutes if m.cycle_per_load_minutes is not None else m.per_piece_minutes

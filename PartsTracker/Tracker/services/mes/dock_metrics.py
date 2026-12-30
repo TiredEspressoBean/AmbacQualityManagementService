@@ -63,15 +63,17 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
 
     # Time from inspection opened to decision, for runs decided in the window.
     runs = list(StepExecution.objects.filter(  # tenant-safe: explicit tenant filter
-        tenant=tenant, subject_content_type=lot_ct, exited_at__isnull=False,
+        tenant=tenant, subject_content_type=lot_ct, exited_at__isnull=False, archived=False,
         # The plant's days, as instants: `__date` reads the active zone (UTC outside a
         # request or tenant_context).
         exited_at__gte=plant_midnight(start, tenant),
         exited_at__lt=plant_midnight(today + timedelta(days=1), tenant))
         .values_list("entered_at", "exited_at", "subject_id"))
-    inspect_hours = [(out - inn).total_seconds() / 3600 for inn, out, _ in runs if inn and out]
     received_on = dict(lots.filter(id__in=[s for _, _, s in runs])
                        .values_list("id", "received_date"))
+    # A deleted lot's inspection isn't a decision the dock made (the archived-link rule).
+    runs = [r for r in runs if r[2] in received_on]
+    inspect_hours = [(out - inn).total_seconds() / 3600 for inn, out, _ in runs if inn and out]
     # The plant's day it left the dock, against the plant's day it arrived: UTC's day of
     # an evening decision in New York counted a day too many (batch 61, 4).
     tz = plant_tz(tenant)
@@ -109,8 +111,13 @@ def dock_metrics(tenant, days: int = 30, today=None) -> dict:
     # Lots rejected counts deliveries: a partial reject decided in two dispositions, or on
     # a piece split off at any depth, is one lot rejected (inventory.delivery_roots).
     from Tracker.services.mes.inventory import delivery_roots
-    lot_ids = set(rejected.values_list("material_lot_id", flat=True))
-    rejects = {"n": len(set(delivery_roots(lot_ids).values()))}
+    roots = delivery_roots(set(rejected.values_list("material_lot_id", flat=True)))
+    # Received here only, as the deliveries are (received_here — one rule): a reject of
+    # an opening balance, or of a piece split from one, isn't a dock reject.
+    here = set(lots.filter(id__in=set(roots.values())).received_here().values_list("id", flat=True))
+    lot_ids = {lot for lot, root in roots.items() if root in here}
+    rejected = rejected.filter(material_lot_id__in=lot_ids)
+    rejects = {"n": len({roots[lot] for lot in lot_ids})}
     # Rejects reach the lot through a link, so they name its owner; the deliveries are
     # lots, read through MaterialLot.our_stock.
     pieces = (rejected.filter(material_lot__unit_of_measure__iexact="EA",

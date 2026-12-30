@@ -10,12 +10,17 @@ signals in `Tracker/signals.py`).
 from __future__ import annotations
 
 
-def execution_start(step_execution):
-    """When work began: `started_at`. A visit finished without ever being started (an
-    advance straight from the queue) falls back to its arrival — the best there is."""
-    if step_execution.started_at is not None:
-        return step_execution.started_at
-    return step_execution.entered_at if step_execution.exited_at is not None else None
+def execution_start(step_execution=None, *, started_at=None, entered_at=None, exited_at=None, status=None):
+    """When work began: `started_at`. A visit COMPLETED without ever being started (an
+    advance straight from the queue) falls back to its arrival — the best there is. Only
+    a completion: a cancelled or rolled-back visit that never started did no work, and
+    counting it put a phantom "done" in front of the real visit."""
+    if step_execution is not None:
+        started_at, entered_at = step_execution.started_at, step_execution.entered_at
+        exited_at, status = step_execution.exited_at, step_execution.status
+    if started_at is not None:
+        return started_at
+    return entered_at if exited_at is not None and status == 'COMPLETED' else None
 
 
 def record_execution_actuals(step_execution) -> None:

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from Tracker.models import order_status_meaning
 from Tracker.services.mes.material_lot import DUE_SOON_DAYS, delivery_state
 
 # Enough to see what's at stake; the full list is on the work-order pages.
@@ -42,7 +41,7 @@ def company_contact(company_ids, preferred_roles) -> dict:
 def late_deliveries(tenant, today=None) -> list[dict]:
     """Every ON_ORDER lot overdue or due within DUE_SOON_DAYS, most overdue first."""
     from django.db.models import Q
-    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder
+    from Tracker.models import BOM, BOMLine, MaterialLot, WorkOrder, WorkOrderHold
     from Tracker.services.core.clock import tenant_today
 
     today = today or tenant_today(tenant)
@@ -79,12 +78,16 @@ def late_deliveries(tenant, today=None) -> list[dict]:
     assemblies = set().union(*needed_by.values()) if needed_by else set()
     wos_by_pt: dict = {}
     if assemblies:
-        for wo in (WorkOrder.objects.filter(  # tenant-safe: explicit tenant filter
-                tenant=tenant, archived=False, process__part_type_id__in=assemblies)
-                .filter(workorder_status__in=order_status_meaning.WO_WORKING)
+        # Open, held ones included: a held order is still owed and still waits on the lot
+        # (user ruling 12/29) — marked held, with why.
+        for wo in (WorkOrder.objects.open().filter(  # tenant-safe: explicit tenant filter
+                tenant=tenant, process__part_type_id__in=assemblies)
                 .select_related("process")
                 .order_by("expected_start", "ERP_id")):
             wos_by_pt.setdefault(wo.process.part_type_id, []).append(wo)
+    held_why = {h.work_order_id: h.get_reason_display() + (f": {h.notes}" if h.notes else "")
+                for h in WorkOrderHold.objects.open().filter(  # tenant-safe: explicit tenant filter
+                    tenant=tenant, work_order_id__in={w.id for ws in wos_by_pt.values() for w in ws})}
 
     # Who to chase: the supplier's deliveries contact, or failing that a general one.
     contacts = company_contact({lot.supplier_id for lot in lots if lot.supplier_id},
@@ -118,7 +121,9 @@ def late_deliveries(tenant, today=None) -> list[dict]:
             "holding_up_count": len(wos),
             "holding_up": [
                 {"work_order_id": str(wo.id), "erp_id": wo.ERP_id,
-                 "expected_start": wo.expected_start}
+                 "expected_start": wo.expected_start,
+                 "held": wo.workorder_status == "ON_HOLD",
+                 "held_reason": (held_why.get(wo.id) or "On hold") if wo.workorder_status == "ON_HOLD" else None}
                 for wo in wos[:HOLDING_UP_LIMIT]
             ],
         })

@@ -800,6 +800,8 @@ class LateDeliveryWorkOrderSerializer(serializers.Serializer):
     work_order_id = serializers.CharField()
     erp_id = serializers.CharField()
     expected_start = serializers.DateField(allow_null=True)
+    held = serializers.BooleanField()
+    held_reason = serializers.CharField(allow_null=True)
 
 
 class LateDeliverySerializer(serializers.Serializer):

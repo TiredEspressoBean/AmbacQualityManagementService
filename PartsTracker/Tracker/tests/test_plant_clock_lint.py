@@ -187,6 +187,8 @@ ALLOWED_DATE: dict = {
         "RCCP buckets are cut in the plant's zone",
     "services/planning/material_load.py:if b.start.date() <= lot['promised_date'] < b.end.date():":
         "RCCP buckets are cut in the plant's zone",
+    "services/planning/material_load.py:if cover_until is not None and lot['promised_date'] > cover_until >= b.start.date():":
+        "RCCP buckets are cut in the plant's zone",
     "services/planning/rccp.py:first = buckets[0].start.date()": "RCCP buckets are cut in the plant's zone",
     "services/planning/rccp.py:if due is None or due < buckets[0].start.date():": "RCCP buckets, plant zone",
     "services/planning/rccp.py:cells = unclaimed_forecast(tenant, first, add_months(buckets[-1].start.date(), 12))":

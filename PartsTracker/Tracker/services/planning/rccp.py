@@ -132,7 +132,7 @@ def load_and_capacity(tenant, bucket: Bucket) -> dict:
     # gate) — this explains why a solve failed, so it counts what that solve placed.
     # Every active order overstated the need with work starting after the window.
     for wo in sched_data.get_active_workorders(tenant, within_horizon=True):
-        labor_h, _pools, wc_h = _route_hours(ref, _route_counts(wo))
+        labor_h, _pools, wc_h = _route_hours(ref, _route_counts(wo, include_unstarted=False))
         labor_req += labor_h
         for wc_id, h in wc_h.items():
             wc_req[wc_id] += h
@@ -301,7 +301,7 @@ def _load_reference(tenant) -> _RefData:
         # A pool's label: the step's training under its processes, as the pool was
         # built (data.required_across).
         processes_of = sched_data.processes_by_step(tenant)
-        for step in Steps.objects.filter(tenant=tenant, is_current_version=True,
+        for step in Steps.objects.filter(tenant=tenant, archived=False,   # older live versions too
                                          id__in=list(step_pools)):
             req = sched_data.required_across(step, processes_of.get(step.id)) or {}
             names = tuple(sorted(getattr(t, 'name', str(t)) for t in req))
@@ -383,7 +383,7 @@ def _step_hours(ref: _RefData, step_id, quantity: int) -> tuple[float, float]:
 
 # --- load accumulation -----------------------------------------------------
 
-def _route_counts(wo) -> dict:
+def _route_counts(wo, *, include_unstarted: bool = True) -> dict:
     """step_id -> number of units whose REMAINING nominal route passes through it.
     Uses the same `resolve_route` as the solver: from each unit's current step,
     following default edges only (no conditional rework branch), stopping before
@@ -399,7 +399,9 @@ def _route_counts(wo) -> dict:
         route_ids, _ = resolve_route(unit.current_step_id, wo.steps, wo.edges)
         for sid in route_ids:
             counts[sid] = counts.get(sid, 0) + 1
-    unstarted = getattr(wo, 'unstarted', 0)
+    # include_unstarted=False: the solver's own set — it plans the units that exist, not those
+    # still to be created (an infeasible solve is explained by what it was given).
+    unstarted = getattr(wo, 'unstarted', 0) if include_unstarted else 0
     if unstarted:
         route_ids, _ = resolve_route(None, wo.steps, wo.edges)
         for sid in route_ids:
@@ -1061,18 +1063,18 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     band_wc: dict = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0] * n))
     band_pool: dict = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0] * n))
 
-    # Of that load, what is already overdue (due before today, parked in the current
-    # month): owed in full before any new due date, never prorated with the month.
+    # Of that load, what is OWED BY THE PROMISE DATE: overdue, due on or before the
+    # target date, or undated (owed now). It counts in full before the new order, never
+    # prorated with the month (user ruling 12/29); only load due after the target is.
     od_labor = [0.0] * n
     od_wc: dict = collections.defaultdict(lambda: [0.0] * n)
     od_pool: dict = collections.defaultdict(lambda: [0.0] * n)
-    plant_today_ctp = _plant_date(buckets, start)
 
-    def _commit(labor_h, wc_h, pool_h, lo, hi, band, due=None):
+    def _commit(labor_h, wc_h, pool_h, lo, hi, band, due):
         _add_spread_load(labor_h, wc_h, lo, hi, n, wc_load, labor_load, pool_h, pool_load)
         _add_spread_load(labor_h, wc_h, lo, hi, n, band_wc[band], band_labor[band],
                          pool_h, band_pool[band])
-        if due is not None and due < plant_today_ctp:
+        if due is None or due <= target_date:
             _add_spread_load(labor_h, wc_h, lo, hi, n, od_wc, od_labor, pool_h, od_pool)
 
     wo_starts: dict = {}        # for the material check: when committed work draws stock
@@ -1113,7 +1115,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             continue
         f = u['quantity'] / p['quantity']
         _commit(-p['labor'] * f, {k: -v * f for k, v in p['wc'].items()},
-                {k: -v * f for k, v in p['pool'].items()}, p['lo'], p['hi'], 'forecast')
+                {k: -v * f for k, v in p['pool'].items()}, p['lo'], p['hi'], 'forecast', p.get('due_date'))
         u['rebooked'] = True
         rebooked += u['quantity']
     need_qty = quantity - absorbed + rebooked
@@ -1202,9 +1204,9 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
             """Free hours through the window as a running balance, floored only at the
             end: a month's excess load is still owed, and works off in the hours that
             follow (user ruling 2026-12-07). Floored per month, an overloaded month's
-            excess vanished and the next months read free. Overdue load counts in full —
-            it is owed before any new due date; only load spread across the month is
-            prorated (a 300 h backlog against 200 h by the 8th read a 100 h quote as
+            excess vanished and the next months read free. Load owed by the promise date
+            (overdue, due by it, or undated) counts in full; only load due after it is
+            prorated (300 h due the 5th against 200 h by the 8th read a 100 h quote as
             feasible)."""
             return max(0.0, sum(cap(i) - (load(i) - overdue(i)) * share(i) - overdue(i)
                                 for i in range(upto + 1)))
@@ -1272,13 +1274,14 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
     # (BomExplosion, through the material outlook) netted as the outlook nets them — our
     # usable stock plus incoming lots with a promised date (undated counts as nothing),
     # less the firm demand already committed. An item is SHORT if what's left by the due
-    # month doesn't cover the order. The material-ready date is today plus the longest
-    # purchase lead time among the short items; a short item with no lead time set is
-    # named and doesn't block, as the outlook treats it.
+    # DATE doesn't cover the order — a lot promised after it, even that month, doesn't
+    # (user ruling 12/29). The material-ready date is today plus the longest purchase
+    # lead time among the short items; a short item with no lead time set is named and
+    # doesn't block, as the outlook treats it.
     from Tracker.services.planning.material_load import material_series
     rows = material_series(tenant, buckets, wo_starts, committed_material + [
         {'part_type_id': part_type_id, 'quantity': quantity, 'idx': tgt, 'band': 'candidate'}],
-        today=plant_today)
+        today=plant_today, cover_until=target_date)
     short_items, no_lead = [], []
     for r in rows:
         if not any(b['demand_by_band'].get('candidate') for b in r['series'][:tgt + 1]):
@@ -1325,7 +1328,7 @@ def capable_to_promise(tenant, part_type_id, quantity: int, target_date: date,
         'lead_time_days': round(lead_days, 1),
         'earliest_by_lead_time': earliest_by_lead.isoformat(),
         'lead_time_short': lead_short,
-        # Material: the bought items short by the due month (with their purchase lead
+        # Material: the bought items short by the due date (with their purchase lead
         # times), the date they'd be in, and those short with no lead time set (named,
         # not blocking). The earliest promise is the later of route and material.
         'material_short': material_short,

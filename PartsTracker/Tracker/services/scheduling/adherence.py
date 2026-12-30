@@ -72,15 +72,18 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
                              activated_at__lte=now)
                      .order_by('activated_at').values_list('id', 'activated_at', 'created_at'))
     # Started, not merely arrived: a part waiting in the queue past its slot is missed.
-    # A visit advanced without ever being started counts as worked.
+    # A visit COMPLETED without ever being started counts as worked (StepExecution.worked).
     # Its start as actuals stamp it (actuals.execution_start): started, else arrival for a
     # visit finished without being started.
+    from Tracker.services.scheduling.actuals import execution_start
     visits: dict[tuple, list] = {}
-    for vid, part_id, step_id, started_at, entered_at, exited_at in (
-            StepExecution.objects  # tenant-safe: explicit tenant filter
+    for vid, part_id, step_id, started_at, entered_at, exited_at, status in (
+            StepExecution.objects.worked()  # tenant-safe: explicit tenant filter
             .filter(Q(started_at__lte=now) | Q(exited_at__lte=now), tenant=tenant, part_id__isnull=False)
-            .values_list('id', 'part_id', 'step_id', 'started_at', 'entered_at', 'exited_at')):
-        visits.setdefault((part_id, step_id), []).append((started_at or entered_at, exited_at, vid))
+            .values_list('id', 'part_id', 'step_id', 'started_at', 'entered_at', 'exited_at', 'status')):
+        began = execution_start(started_at=started_at, entered_at=entered_at, exited_at=exited_at,
+                                status=status)
+        visits.setdefault((part_id, step_id), []).append((began, exited_at, vid))
     for vs in visits.values():
         vs.sort(key=lambda v: v[0])
     # A plan's due task is the op of the first visit still under way when that plan was
@@ -90,21 +93,28 @@ def adherence_ops(tenant, *, days: int = 7, now=None) -> list[dict]:
     # not "never started" plus a second row. No such visit: missed — a planned rework
     # revisit never started included (bounded by the solve, the first visit doesn't hide
     # it).
+    # A re-solve never hides a slip (board ruling 10/26): a slot that had already BEGUN
+    # when the next plan landed is one the op was due in, even though it hadn't ended; and
+    # a plan solved after the visit started only re-pinned it at "now" — that task is
+    # never its due task.
     due_of_visit: dict = {}             # visit id -> the due task it is judged against
     missed: dict[tuple, object] = {}
     for i, (sid, activated, solved) in enumerate(schedules):
         retired = schedules[i + 1][1] if i + 1 < len(schedules) else now
         if retired < since:
             continue
-        for t in base.filter(schedule_id=sid, end_time__gte=max(since, activated),
-                             end_time__lt=min(retired, now)):
+        cut = min(retired, now)
+        for t in base.filter(schedule_id=sid, end_time__gte=max(since, activated), start_time__lt=cut):
             key = (t.part_id, t.step_id)
             v = next((v for v in visits.get(key, ()) if v[0] is not None
                       and (v[1] is None or v[1] >= solved)), None)
             if v is None:
-                if t.actual_start is None:
+                if t.actual_start is None and t.end_time < cut:
                     missed[key] = t   # a later schedule's miss replaces an earlier one
                 continue
+            if v[0] < solved:
+                missed.pop(key, None)
+                continue        # running when this plan was solved: a re-pin, not its slot
             held = due_of_visit.get(v[2])
             if held is None or t.end_time < held.end_time:
                 due_of_visit[v[2]] = t   # the earliest plan it fell due under

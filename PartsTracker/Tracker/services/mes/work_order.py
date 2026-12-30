@@ -1345,6 +1345,11 @@ def split_work_order(
             priority=parent_wo.priority,
             quantity=len(parts),
             related_order=parent_wo.related_order,
+            # Still the same line's units, due when they were: without them the line read
+            # the moved units as unplanned (planning re-offered them — built twice), and
+            # delivery and shipping missed them.
+            order_line=parent_wo.order_line,
+            expected_completion=parent_wo.expected_completion,
             process=target_process,
             notes=notes or "",
             parent_workorder=parent_wo,
@@ -1395,7 +1400,11 @@ def split_work_order(
         # started drops by them, or the planner loaded them twice, once unstarted on
         # each order (shop floor round 4, 3). undo_split gives them back.
         parent_wo.quantity = max(0, (parent_wo.quantity or 0) - len(parts))
-        parent_wo.save(update_fields=['quantity', 'updated_at'])
+        # Its good-unit target too, where it has one: the child now owes those units
+        # (its quantity), and the line counted them on both orders.
+        if parent_wo.target_good_quantity is not None:
+            parent_wo.target_good_quantity = max(0, parent_wo.target_good_quantity - len(parts))
+        parent_wo.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
 
         # Units changed hands: either order may now hold nothing but ended units.
         from Tracker.services.mes.parts import recheck_work_order_completion
@@ -1541,7 +1550,9 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
         child_wo.save(update_fields=['archived', 'updated_at'])
         # Its units are the parent's to make again (round 4, 3).
         parent_wo.quantity = (parent_wo.quantity or 0) + (child_wo.quantity or 0)
-        parent_wo.save(update_fields=['quantity', 'updated_at'])
+        if parent_wo.target_good_quantity is not None:   # and its good-unit target (split_work_order)
+            parent_wo.target_good_quantity += child_wo.quantity or 0
+        parent_wo.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
         # The parent's units changed hands (round 3, 3), and a lot staged on the child may
         # now be whole on the parent (round 3, 2).
         from Tracker.services.mes.parts import recheck_work_order_completion

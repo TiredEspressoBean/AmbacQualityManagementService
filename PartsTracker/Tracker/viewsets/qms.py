@@ -174,6 +174,10 @@ def _destruction(request):
     return core_scrap_input(request.data)['destruction']
 
 
+@extend_schema_view(list=extend_schema(parameters=[OpenApiParameter(
+    name='awaiting_decision', type=bool, required=False,
+    description="Only NCRs with a disposition still waiting on a decision (open, undecided) — "
+                "the dashboard's \"Awaiting disposition decision\" count.")]))
 class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPersonMixin,
                  mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                  mixins.UpdateModelMixin, viewsets.GenericViewSet):
@@ -229,9 +233,14 @@ class NCRViewSet(TenantScopedMixin, ListMetadataMixin, DataExportMixin, SecondPe
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return NCR.objects.none()
+        qs = super().get_queryset()
+        if self.request.query_params.get('awaiting_decision') in ('true', 'True', '1'):
+            # The dashboard count's own rule: open and undecided.
+            qs = qs.filter(id__in=QuarantineDisposition.objects.open().undecided()
+                           .filter(ncr__isnull=False).values('ncr_id'))
         # One query per relation for the whole page, not per NCR: members, records and
         # CAPAs are read off these (services/qms/ncr.members uses the prefetch).
-        return (super().get_queryset()
+        return (qs
                 .select_related('step', 'work_order', 'raised_by', 'assigned_to', 'containment_completed_by',
                                 'containment_corrected_by',
                                 'capa_decided_by', 'batch_execution', 'combined_into')

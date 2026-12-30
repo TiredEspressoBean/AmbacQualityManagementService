@@ -181,7 +181,7 @@ def _facts(user, orders) -> _Facts:
     linked_ids = []
     for p in (Parts.objects.for_user(user)  # scoped
               .filter(archived=False, order_id__in=order_ids, work_order__isnull=False)
-              .exclude(work_order_id__in=wo_ids).select_related('step', 'work_order')):
+              .exclude(work_order_id__in=wo_ids).select_related('step', 'work_order', 'core_role')):
         f.linked_parts_by_order.setdefault(p.order_id, []).append(p)
         linked_ids.append(p.id)
     if not wo_ids and not linked_ids:
@@ -331,13 +331,22 @@ def _progress(ordered, planned, parts) -> Progress:
 
 
 def _undelivered(parts, owed: int) -> int:
-    """Units still OWED and not shipped: `owed` less the units of `parts` shipped —
-    whatever state the rest are in (in work, waiting at Ship, built, not started or not
-    yet created). The one count the order row and its work-order rows judge "past due"
-    by. Surplus beyond what's owed (a work order's yield gross-up, an exchange core
-    rebuilt to stock once the exchange is met) never counts: it isn't owed to anyone."""
-    shipped = sum(1 for p in parts if p.part_status == 'SHIPPED')
-    return max(0, owed - shipped)
+    """Units still OWED and not shipped: `owed` less the units of `parts` shipped or
+    placed elsewhere (fitted into another unit, banked as a core — built output that
+    never ships as itself) — whatever state the rest are in (in work, waiting at Ship,
+    built, not started or not yet created). The one count the order row and its
+    work-order rows judge "past due" by. Surplus beyond what's owed (a work order's
+    yield gross-up, an exchange core rebuilt to stock once the exchange is met) never
+    counts: it isn't owed to anyone."""
+    gone = sum(1 for p in parts if p.part_status == 'SHIPPED'
+               or p.part_status in status_meaning.PLACED_ELSEWHERE)
+    return max(0, owed - gone)
+
+
+def _owed_back(parts) -> int:
+    """A customer's own units owed back to them: those that will ship back as
+    themselves (Parts.ships_back)."""
+    return sum(1 for p in parts if p.ships_back)
 
 
 def _wo_owed(wo) -> int:
@@ -352,10 +361,9 @@ def _deal_linked(lines, wos, linked) -> dict:
     its own work orders leave uncovered — OrderLine.planned_quantity's deal, so a line's
     progress and its planned figure agree. Counted against every line of the type, a
     mixed order showed each unit on two lines. {line_id: [Parts]}."""
-    from Tracker.models import part_status_meaning
     pools: dict = {}
     for p in sorted(linked, key=lambda p: p.ERP_id or ''):
-        if p.part_status not in part_status_meaning.DISCARDED:
+        if p.ships_back:   # the one owed-back rule (Parts.wont_ship_back_q)
             pools.setdefault(p.part_type_id, []).append(p)
     out: dict = {}
     for ln in sorted(lines, key=lambda ln: ln.line_number):
@@ -395,6 +403,7 @@ def linked_unit_dues(order_ids) -> dict:
         wos = list(WorkOrder.unscoped.live().filter(related_order=order)  # tenant-safe: keyed to the order
                    .exclude(workorder_status='CANCELLED'))
         linked = list(Parts.unscoped.live().filter(order=order, work_order__isnull=False)  # tenant-safe: keyed to the order
+                      .select_related('core_role')
                       .exclude(work_order__related_order=order))
         due = _order_due(order, lines, wos)
         dealt = {p.id: ln for ln_id, ps in _deal_linked(lines, wos, linked).items()
@@ -415,7 +424,7 @@ def _row(order, f: _Facts) -> OrderBookRow:
     if not lines:
         # An order with work but no lines (entered before lines existed): its work
         # orders are the only statement of what it's for.
-        ordered = planned = sum(w.quantity or 0 for w in wos)
+        ordered = planned = sum(_wo_owed(w) for w in wos)   # owed, not the gross-up
     missing = sum(_missing_units(w, f.parts_by_wo.get(w.id, [])) for w in wos)
 
     dues = _dues(lines, wos)
@@ -519,8 +528,8 @@ def order_detail(order, user) -> OrderDetail:
             released=w.released_at is not None, due=row.projection.due,
             projection=_projection(row.projection.due, max(finishes) if finishes else None, len(op),
                                    sum(1 for p in op if p.id in f.finish_by_part), 0, order.tenant,
-                                   # The customer's own units: each is owed back.
-                                   undelivered=_undelivered(ps, len(ps))),
+                                   # The customer's own units: owed back if they ship back.
+                                   undelivered=_undelivered(ps, _owed_back(ps))),
             blockers=(), units=tuple(p.ERP_id for p in ps)))
 
     # One row per shipment per line, judged as delivery_performance judges it — over the

@@ -64,6 +64,13 @@ class CtpMaterialTests(_RccpFixture, TestCase):
         self._lot(5, status="ON_ORDER", promised_date=EVENING.date() + timedelta(days=3))
         self.assertFalse(self._quote(10)["material_short"])
 
+    def test_a_lot_promised_after_the_due_date_doesnt_cover_it_even_that_month(self):
+        # Due Jan 8; the lot is promised Jan 20 — the same month, after the date.
+        self._lot(10, status="ON_ORDER", promised_date=EVENING.date() + timedelta(days=22))
+        self.assertTrue(self._quote(10)["material_short"])
+        self._lot(5, status="ON_ORDER", promised_date=EVENING.date() + timedelta(days=5))
+        self.assertFalse(self._quote(10)["material_short"])
+
     def test_a_short_item_with_no_lead_time_is_named_and_doesnt_block(self):
         Material.objects.filter(pk=self.kit.pk).update(purchase_lead_time_days=None)
         r = self._quote(10)

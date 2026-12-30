@@ -28,7 +28,10 @@ class KeptAreFactsTests(_Board, TestCase):
                                      status="IN_PROGRESS", started_at=self.now - timedelta(minutes=30))
         TimeEntry.objects.create(tenant=self.tenant, user=op, entry_type='LUNCH', start_time=self.now,
                                  end_time=self.now + timedelta(minutes=30))
-        later = self._task(self.parts[1], self.now + timedelta(hours=4))
+        # Tomorrow mid-morning in the plant: inside the shift whatever time the test runs.
+        at = datetime.combine(timezone.localtime(self.now, ZoneInfo("America/New_York")).date() + timedelta(days=1),
+                              dtime(10, 0), ZoneInfo("America/New_York"))
+        later = self._task(self.parts[1], at)
         s = dispatch_operators(self.tenant, self.sched)
         later.refresh_from_db()
         running.refresh_from_db()

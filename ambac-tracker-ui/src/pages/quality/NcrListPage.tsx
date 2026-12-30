@@ -16,7 +16,7 @@ import type { NcrListSearchParams } from "@/lib/routes/search-params";
 
 const col = createColumnHelper<Schema<"NCR">>();
 
-type View = "open" | "mine" | "capa" | "all";
+type View = "open" | "mine" | "decision" | "capa" | "all";
 
 // A filtered list hook per view: open NCRs (the default), NCRs still waiting for the
 // CAPA call (ISO 9001 10.2.1(b) — evaluated, not only acted on), or every NCR.
@@ -35,6 +35,8 @@ function useNcrList(view: View, me: number | undefined) {
         if (view === "mine" && me != null) queries.assigned_to = me;
         // A combined NCR's CAPA call is made on the one it went into.
         if (view === "capa") { queries.capa_decision__isnull = true; queries.combined_into__isnull = true; }
+        // A disposition under it still waiting on a decision (the dashboard's count).
+        if (view === "decision") queries.awaiting_decision = true;
         return useListNcrs(queries);
     };
 }
@@ -80,6 +82,7 @@ export function NcrListPage() {
     const views: { value: View; label: string }[] = [
         { value: "open", label: "Open" },
         { value: "mine", label: "Mine" },
+        { value: "decision", label: "Awaiting disposition decision" },
         { value: "capa", label: "Awaiting CAPA decision" },
         { value: "all", label: "All" },
     ];

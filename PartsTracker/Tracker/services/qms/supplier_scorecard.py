@@ -54,8 +54,10 @@ def _rating(*, inspected, reject_rate, on_time_rate, coc_compliance, open_scar_c
 def scored_lots(lots):
     """Of `lots` (a MaterialLot queryset), the ones a supplier's scorecard counts: lots we
     bought (MaterialLot bought(): not customer property, not returned cores) that arrived
-    (not still on order or cancelled), as delivered — not the pieces split off them."""
-    return (lots.bought()
+    (not still on order or cancelled), as delivered — not the pieces split off them, and
+    not opening balances the Stock on Hand sheet loaded (received_here: they never came
+    across the dock, as the dock's receipts and rejects read it)."""
+    return (lots.bought().received_here()
             .filter(archived=False, received_date__isnull=False, parent_lot__isnull=True)
             .exclude(status__in=lot_status_meaning.NEVER_HERE))
 

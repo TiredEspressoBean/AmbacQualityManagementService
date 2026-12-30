@@ -273,7 +273,7 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             id__in={p['work_order_id'] for p in part_now.values()}, workorder_status='ON_HOLD')
             .values_list('id', flat=True))
         from Tracker.models import part_status_meaning as status_meaning
-        gone = status_meaning.NOT_SHIPPABLE | status_meaning.ENDED   # held/rework/ended: nothing to fill
+        gone = status_meaning.NOTHING_TO_FILL
         # Moved on: the part already finished that step (a completion that stands). A plan
         # holds each part's later steps too, so "not at it now" isn't "moved on".
         done_here = set(StepExecution.objects.completed().filter(  # tenant-safe: keyed to in-tenant parts

@@ -967,8 +967,10 @@ class DashboardViewSet(TenantAwareMixin, viewsets.GenericViewSet):
                 'message': 'Awaiting disposition decision',
                 'count': pending_dispositions,
                 'severity': 'medium',
-                'link': '/production/dispositions',
-                'linkParams': {'status': 'PENDING'},
+                # The NCRs holding those decisions, by the count's own rule
+                # (NCRs ?awaiting_decision) — Quarantined Parts is a different list.
+                'link': '/quality/ncrs',
+                'linkParams': {'view': 'decision'},
             })
 
         # 4. Parts in quarantine

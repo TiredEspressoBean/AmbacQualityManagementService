@@ -83,7 +83,7 @@ export const NcrDetailSearch = z.object({
 /** `/quality/ncrs` — the view (Open / Awaiting CAPA decision / All); any other key is a
  *  list filter the editor seeds from the URL (`state`, `created_at__lt`, …), kept as is. */
 export const NcrListSearch = z.object({
-    view: z.enum(["open", "mine", "capa", "all"]).optional().catch(undefined),
+    view: z.enum(["open", "mine", "decision", "capa", "all"]).optional().catch(undefined),
 }).passthrough();
 export type NcrListSearchParams = z.infer<typeof NcrListSearch>;
 

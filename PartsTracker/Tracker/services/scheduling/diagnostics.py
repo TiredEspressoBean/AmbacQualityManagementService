@@ -137,7 +137,7 @@ def diagnose_unscheduled(tenant, horizon_days: int | None = None) -> dict:
 
     graph_cache: dict = {}
     life_limited = data._life_limited_part_ids(tenant)
-    from Tracker.models import StepExecution
+    from Tracker.models import StepExecution, WorkOrderStatus
     running = set(StepExecution.objects.open().filter(  # tenant-safe: explicit tenant filter
         tenant=tenant, part__isnull=False, started_at__isnull=False).values_list('part_id', 'step_id'))
     rows = []
@@ -171,7 +171,9 @@ def diagnose_unscheduled(tenant, horizon_days: int | None = None) -> dict:
         # solve that predates the gate, and the next solve drops them. Report it even
         # while it still looks covered — "why did my work vanish?" asked in advance is
         # exactly what this panel is for.
-        doomed = manual_release and wo.released_at is None
+        # Likewise an order held since the last solve: its bars stand until the next one.
+        doomed = ((manual_release and wo.released_at is None)
+                  or wo.workorder_status == WorkOrderStatus.ON_HOLD)
         wo_route: set = set()
         if wo.process_id is not None:
             for p in open_parts:
@@ -280,8 +282,8 @@ def _lapsing_in_horizon(tenant, horizon, route_step_ids: set) -> list[dict]:
         eq_steps[('machine', a['equipment_id'])].add(a['step_id'])
     # The definition in force (an old version's gauge isn't the one measured with now).
     for md in MeasurementDefinition.objects.filter(  # tenant-safe: explicit tenant filter
-            archived=False, is_current_version=True, tenant=tenant, step_id__in=route_step_ids,
-            default_equipment__isnull=False).values('default_equipment_id', 'step_id'):
+            tenant=tenant, step_id__in=route_step_ids,
+            default_equipment__isnull=False).active_current().values('default_equipment_id', 'step_id'):
         eq_steps[('gauge', md['default_equipment_id'])].add(md['step_id'])
     # `requires_calibration` is a property (type default + per-unit override). A deleted
     # machine or gauge isn't a resource the work needs (the archived-link rule).
@@ -313,7 +315,9 @@ def _classify(wo, open_parts, open_units, covered, schedule, horizon_end_date,
 
     if wo.workorder_status == WorkOrderStatus.ON_HOLD:
         return ('on_hold',
-                "The solver skips held work orders.",
+                "The solver skips held work orders." + (
+                    " Its bars are from a solve before the hold; the next solve drops them."
+                    if covered else ""),
                 "Clear the hold to put it back in the plan.")
 
     # Only a gate under MANUAL release mode; `manual_release` is False under AUTO, so

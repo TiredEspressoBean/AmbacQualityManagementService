@@ -46,8 +46,6 @@ _ATTENDANCE = 'SHIFT'
 _BREAKS = {'BREAK', 'LUNCH'}
 # The clock entries a lead approves; job time is derived, so it has no lines to approve.
 ATTENDANCE_TYPES = ('SHIFT', 'BREAK', 'LUNCH')
-# Executions that never represent work done.
-_NOT_WORK = ('PENDING', 'SKIPPED', 'CANCELLED')
 
 
 # --- interval helpers (lists of (start, end) datetimes) ---------------------------------
@@ -155,9 +153,8 @@ def _work_intervals(tenant, start, cap, user_ids=None) -> dict:
     from django.db.models import Q
     from Tracker.models import StepExecution, WorkOrderHold
 
-    qs = (StepExecution.objects.filter(tenant=tenant, archived=False, started_at__isnull=False,
-                                       started_at__lt=cap)
-          .exclude(status__in=_NOT_WORK)
+    qs = (StepExecution.objects.worked().filter(tenant=tenant, started_at__isnull=False,
+                                                started_at__lt=cap)
           .exclude(exited_at__lte=start)
           .filter(Q(assigned_to__isnull=False) | Q(completed_by__isnull=False)))
     if user_ids is not None:
@@ -337,8 +334,8 @@ def work_order_labor(work_order) -> dict:
     from Tracker.models import StepExecution
 
     tenant = work_order.tenant
-    execs = StepExecution.objects.filter(tenant=tenant, part__work_order=work_order,
-                                         started_at__isnull=False).exclude(status__in=_NOT_WORK)
+    execs = StepExecution.objects.worked().filter(tenant=tenant, part__work_order=work_order,
+                                                  started_at__isnull=False)
     first = execs.aggregate(m=Min('started_at'))['m']
     rows = []
     if first:

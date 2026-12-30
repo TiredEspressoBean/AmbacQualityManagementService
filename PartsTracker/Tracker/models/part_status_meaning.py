@@ -140,3 +140,11 @@ HELD_OR_ENDED = UNDER_A_HOLD | ENDED
 NOT_GATE_HELD = NOT_QUARANTINED_ON_FAIL | UNDER_A_HOLD
 # Changes the schedulable set: the unit left the flow, or is held out of it (re-solve).
 DISRUPTS_SCHEDULE = DISCARDED | UNDER_A_HOLD
+# A customer's unit that won't go back to them as itself: scrapped or cancelled, or
+# dismantled for parts (Parts.wont_ship_back_q adds an exchange core rebuilt to stock).
+WONT_SHIP_BACK = DISCARDED | {DISMANTLED}
+# Built output placed elsewhere, never shipped as itself: fitted into another unit, or
+# banked as a core. It isn't owed to the customer as a shipment.
+PLACED_ELSEWHERE = frozenset({INSTALLED, CORE_BANKED})
+# Dispatch has nothing to fill on these: held, in rework, or ended.
+NOTHING_TO_FILL = NOT_SHIPPABLE | ENDED
