@@ -107,7 +107,10 @@ search, so find the card by its name.
 normal flow. Advancement fires reactively whenever work at a step is recorded —
 completing a substep, sealing a batch, splitting a part, or approving an
 override. When the step's requirements are satisfied, the parts move on by
-themselves.
+themselves — but only once their own work at the step is recorded (started,
+completed, or a work-instruction step recorded on them). A step with no work
+instructions at all is passed straight through; a batch step moves units on only
+when their load completes. A lot-mate nobody started at a step waits there.
 
 !!! tip "Lot cohesion"
     Parts that have not been split advance **as a cohort**: all parts at the

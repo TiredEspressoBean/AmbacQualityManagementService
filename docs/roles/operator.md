@@ -112,7 +112,9 @@ order. When you finish the last one, it returns you to the work order.
 ## Moving Parts Forward
 
 **There is no "Pass" button.** Parts advance automatically once the work at a
-step is recorded. Your job is to complete the step; the system handles the
+step is recorded: started, completed, or a work-instruction step recorded on the
+unit. A step with no work instructions at all is passed straight through; a batch
+step moves units on only when their load completes. Your job is to complete the step; the system handles the
 transition.
 
 ### Working a Step
