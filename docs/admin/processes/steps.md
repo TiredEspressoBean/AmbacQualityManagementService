@@ -396,9 +396,10 @@ runs on the defaults below unless they are changed directly in the database.
     the window it is sent for approval rather than refused — *"Past the 15-minute
     undo window — the rollback needs approval"*.
 
-**Auto-advance** is different again: it lives on the step's place *in a
-particular process*, not on the step, and defaults to **on**. It is settable
-through the API but has no control in the editor either.
+A step's place in a process also carries an **auto-advance** flag, settable
+through the API, but nothing reads it: it has no effect on how parts move. Parts
+move on when the work at a step is recorded (see [Moving Parts
+Forward](../../getting-started/first-order.md#moving-parts-forward)).
 
 ## Sampling Configuration
 
