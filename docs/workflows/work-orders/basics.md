@@ -76,8 +76,14 @@ An order may have multiple work orders if:
     parts are on the job: it rises when parts are added — **Add Parts** on the WO
     Control Center, or make-up for scrap — and changes from the schedule's **Edit
     work order** dialog, which adds parts for an increase and cancels unstarted
-    ones for a decrease. The work order page shows both: *Order quantity ·
-    &lt;n&gt; parts started*.
+    ones for a decrease. Parts started counts every unit started, scrapped ones
+    included, so setting it to the number shown changes nothing. Setting it to 0
+    cancels the work order, which needs permission to cancel. The work order page
+    shows both: *Order quantity · &lt;n&gt; parts started*.
+
+    New units always continue after the last serial number made: Add Parts,
+    raising the quantity and make-up units never reuse a number. A completed,
+    short-closed or cancelled work order takes no more units; reopen it first.
 
     A work order created on this form with a **Quantity** gets both, the same as
     one planned from the schedule or an order line. Left empty, it starts with 0
@@ -243,9 +249,10 @@ To split a work order (e.g., partial shipment):
 2. Click **Split…** (or select parts in the table and choose **Split selection…**)
 3. Choose **Quantity**, **Selected parts** or **Rework**, then give the quantity
    to move (or select the parts), the **New ERP id** and any notes
-4. Click **Create child WO**. A new work order is created with them, on the
-   same order line with the same due date, so the line doesn't read the moved
-   units as unplanned
+4. Click **Create child WO**. A new work order is created with them, released
+   and dated like the original, on the same order line and linked to the same
+   assembly, so the line doesn't read the moved units as unplanned. Undoing the
+   split gives the original its target back
 
 ## Cancelling Work Orders
 
@@ -257,8 +264,9 @@ To cancel:
 
 No reason is asked for. The status becomes **Cancelled**, so the work order
 drops out of scheduling, and its parts keep their link to it. The record of what
-was planned stays intact. If every work order on the customer order is now
-completed or cancelled, and at least one completed, the order completes too.
+was planned stays intact. The customer order completes only when everything on
+its lines is delivered or still to come, so units a cancel hands back keep it
+open. A work order that has units can't be deleted; cancel it instead.
 
 A work order already completed or cancelled cannot be cancelled again.
 

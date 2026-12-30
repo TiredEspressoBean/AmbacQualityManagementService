@@ -60,7 +60,9 @@ Click an order to open it. The page carries:
   rebuilt to stock isn't owed, and one fitted into another assembly or banked as
   a core counts as delivered. Extra units started to cover scrap are never owed;
   an order entered without lines owes its work orders' good units. A unit counts
-  on the order it now belongs to, not on the work order it was built on. *Ready to ship* leaves out units on hold, quarantined or in
+  on the order it now belongs to, not on the work order it was built on.
+  Repair cores and exchange units shipped for the order count on the Shipping
+  card, the same way the order book counts them *Ready to ship* leaves out units on hold, quarantined or in
   rework. The due date is the order's estimated completion, else its latest line's
   due date, else its work orders'; on-time delivery uses the same date
 - **Details**
@@ -68,6 +70,18 @@ Click an order to open it. The page carries:
 - **People** — the order's customer, then everyone else who can see it, each
   with how they got access (**Direct Invitation**, **Company Member** or **Staff
   Assigned**); **Invite someone** gives another person access
+
+### When an order completes
+
+An order completes only when everything on its lines is delivered or still to
+come. A shortfall given back at a short-close, units a cancel hands back, or a
+line never planned keep it open. An open order reads **In progress** once any of
+its jobs has started or finished, and **Pending** when nothing has. Planning new
+work onto a completed order reopens it.
+
+Units planned from an order line, or made with a new work order for the order,
+belong to the order from the start, so the order page, the customer's tracker
+and the customer's own view all see them.
 
 ### When the delivery date moves
 
