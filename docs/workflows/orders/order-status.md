@@ -82,7 +82,9 @@ again or the short is accepted by lowering the line. An open order reads **In
 progress** as soon as any of its jobs starts, and **Pending** when nothing has.
 Planning new work, shipping stock against the order, voiding a shipment, and
 adding, changing or removing a line all update its status; a hold or cancel set
-by hand, or an RFI, is never changed by the system.
+by hand, or an RFI, is never changed by the system. Importing order lines updates
+each order's status the same way as adding a line on its page: a line added to a
+completed order reopens it.
 
 A line warns when a job on it is a different kind from the line (a new build on
 a repair line, for example). That's allowed — leave it if intended.
