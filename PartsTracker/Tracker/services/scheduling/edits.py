@@ -48,12 +48,47 @@ def edit_refusal(schedule) -> str | None:
     return None
 
 
+def task_refusal(task) -> str | None:
+    """Why `task` can't be put anywhere else, or None: running work is what's happening
+    on the floor (its machine, its start, whoever started it), and finished work is
+    history. Neither is moved, merged, split, reassigned or undone into a new place."""
+    if task.actual_end is not None:
+        return "That operation is finished; it can't be changed."
+    if task.in_progress or task.actual_start is not None:
+        return "That operation is running; it can't be changed."
+    return None
+
+
+def _refuse_changes(prior_rows, tasks, *, operator_too: bool) -> None:
+    """Undo's form of task_refusal: a running or finished task whose time or machine —
+    or operator, unless it undoes a Dispatch — would change. Undoing a pin changes none
+    of them, so it still goes through."""
+    from Tracker.services.scheduling.manual_move import MoveRejected
+    by_id = {t.id: t for t in tasks if t.id}
+    for r in prior_rows:
+        t = by_id.get(r['id'])
+        if t is None:
+            continue
+        why = task_refusal(t)
+        if why is None:
+            continue
+        changed = (r['start_time'] != t.start_time or r['end_time'] != t.end_time
+                   or r['machine_id'] != t.machine_id
+                   or (operator_too and r['assigned_operator_id'] != t.assigned_operator_id))
+        if changed:
+            name = t.step.name if t.step_id else "That operation"
+            raise MoveRejected(why.replace("That operation", f"'{name}'", 1))
+
+
 def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
     """Snapshot `tasks` as they are ON DISK, before the caller's writes land.
 
     Called inside the caller's transaction with the in-memory objects already mutated —
     their rows are not, so a fresh read is exactly the prior state. That is the whole
     trick, and it is why this must be called before `save()` rather than after.
+
+    Refuses (MoveRejected) an edit that would put running or finished work anywhere else
+    (task_refusal) — every edit path records, so every path is checked here.
     """
     from Tracker.models.scheduling import ScheduledTask, ScheduleEdit
 
@@ -61,9 +96,24 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
     if not ids:
         return
     # tenant-safe: explicit tenant filter
-    prior = (ScheduledTask.objects.filter(tenant=schedule.tenant, id__in=ids)
-             .values('id', 'start_time', 'end_time', 'is_pinned', 'machine_id',
-                     'assigned_operator_id', 'operator_pinned'))
+    prior = list(ScheduledTask.objects.filter(tenant=schedule.tenant, id__in=ids)
+                 .values('id', 'start_time', 'end_time', 'is_pinned', 'machine_id',
+                         'assigned_operator_id', 'operator_pinned'))
+    # Every edit but a pin moves, merges, splits or reassigns what it records — some paths
+    # record before they write, so the state is checked, not a before/after. Dispatch
+    # writes the operator of a running op (whoever started it) on purpose.
+    if kind not in ('pin', 'unpin', 'dispatch'):
+        from Tracker.services.scheduling.manual_move import MoveRejected
+        for t in tasks:
+            if (why := task_refusal(t)):
+                name = t.step.name if t.step_id else "That operation"
+                raise MoveRejected(why.replace("That operation", f"'{name}'", 1))
+    if not schedule.is_draft:
+        # An edit to the live plan is a plan change: a draft solved before it doesn't
+        # carry it, so committing that draft goes live out of date (staleness.out_of_date).
+        from Tracker.models import OptimizationConfig
+        OptimizationConfig.objects.filter(tenant=schedule.tenant).update(  # tenant-safe: explicit tenant filter
+            plan_changed_at=timezone.now())
     # Machine and operator too: every board edit is recorded (moves, batches, pins,
     # reassignments, regroups), so Undo reverses the last one — it used to see only
     # single moves and, after a reassignment, undid an older move instead.
@@ -112,6 +162,8 @@ def undo_last(schedule, *, user=None) -> dict:
                 tenant=schedule.tenant, id=row['task']).first()
             if task is None:
                 continue
+            now_at = {'id': task.id, 'start_time': task.start_time, 'end_time': task.end_time,
+                      'machine_id': task.machine_id, 'assigned_operator_id': task.assigned_operator_id}
             # Parse back to datetimes. Django would accept the ISO strings on the way
             # to the database, but the in-memory instance would keep them — and the
             # next `str(task)` (auditlog does one on every save) formats start_time
@@ -127,6 +179,8 @@ def undo_last(schedule, *, user=None) -> dict:
             if 'operator_pinned' in row:
                 task.operator_pinned = row['operator_pinned']
                 fields.append('operator_pinned')
+            # Work that started or finished since the edit stays where it is (task_refusal).
+            _refuse_changes([now_at], [task], operator_too=edit.kind != 'dispatch')
             task.save(update_fields=fields)
             restored += 1
 

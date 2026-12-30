@@ -142,7 +142,7 @@ class RunningFurnaceLoadTests(_ShopFixture, TestCase):
         result = solve_schedule(self.tenant, time_limit_seconds=15)
         self.assertIn(result.solver_status, _SOLVED, result.infeasible_reason)
         t = ScheduledTask.objects.filter(schedule=result, step=cure).first()
-        minutes = (t.end_time - t.start_time).total_seconds() / 60
+        minutes = (t.end_time - result.horizon_start).total_seconds() / 60   # from now: it starts at its actual start
         self.assertLessEqual(minutes, 61, "one 120-min load, 60 min of it left")
 
 

@@ -220,6 +220,13 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
             assigned_op_id = None if quick else next(
                 (op for op, lit in t.get('named_assign', ()) if solver.Value(lit) == 1),
                 None)
+            if t.get('in_progress'):
+                # Running: as it is on the floor — from its actual start, by whoever
+                # started it (running.running_now). Its end is the plan's: now plus what's
+                # left.
+                if t.get('actual_start_dt') is not None:
+                    start_dt = t['actual_start_dt']
+                assigned_op_id = t.get('running_operator') or assigned_op_id
             common = dict(
                 tenant=tenant, schedule=result, step_id=t['step_id'],
                 machine_id=machine_id, start_time=start_dt, end_time=end_dt,

@@ -146,5 +146,3 @@ WONT_SHIP_BACK = DISCARDED | {DISMANTLED}
 # Built output placed elsewhere, never shipped as itself: fitted into another unit, or
 # banked as a core. It isn't owed to the customer as a shipment.
 PLACED_ELSEWHERE = frozenset({INSTALLED, CORE_BANKED})
-# Dispatch has nothing to fill on these: held, in rework, or ended.
-NOTHING_TO_FILL = NOT_SHIPPABLE | ENDED

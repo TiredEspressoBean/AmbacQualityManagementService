@@ -192,7 +192,7 @@ class Shop:
         return why
 
     def _refusal(self, *, prev_raw, rep, release_min, mat_lb, choices, durs, dur_free,
-                 step_id, lm, front_len, fixed_attended=()):
+                 step_id, lm, front_len, fixed_attended=(), named=True):
         """The reason itself, before `frozen_refusal` names a passed slot as such.
 
         Only reasons it CAN'T happen there: its order may not start yet or its material
@@ -241,7 +241,10 @@ class Shop:
                 return ('crew_full', "the crew on shift then is already taken by other "
                         "fixed work")
         op = getattr(rep, 'assigned_operator_id', None)
-        if op is not None and lm != 'off':
+        # Pool mode (named=False): the operator is Dispatch's to fill, not part of the slot —
+        # one absent or no longer qualified goes back to Dispatch; the op stays held
+        # (fence ruling 10/21: freed only when it can't happen where it is).
+        if op is not None and lm != 'off' and named:
             if op not in self.all_op_ids:
                 return ('operator_off_crew', "its operator is no longer on the crew")
             pool = self.skill_pools.get(step_id)

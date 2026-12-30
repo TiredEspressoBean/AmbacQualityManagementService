@@ -133,6 +133,11 @@ def ripple_forward(task, schedule) -> list:
                 continue
             if nb.start_time >= cur.end_time:
                 continue            # already clear of its predecessor
+            from .edits import task_refusal
+            if task_refusal(nb):    # running or finished work never moves
+                raise MoveRejected(
+                    f"'{nb.step.name}' has already started, so nothing before it can move "
+                    f"past its start.")
             if nb.is_pinned:
                 raise MoveRejected(
                     f"'{nb.step.name}' is pinned at "
@@ -164,9 +169,10 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
     duration = task.end_time - task.start_time
     new_end = new_start + duration
 
-    # 0) A running op is fixed at now: it's happening, not planned.
-    if task.in_progress or (task.actual_start is not None and task.actual_end is None):
-        raise MoveRejected("That operation is running; it can't be moved.")
+    # 0) Running or finished work stays where it is (edits.task_refusal, the one rule).
+    from .edits import task_refusal
+    if (why := task_refusal(task)):
+        raise MoveRejected(why)
 
     # 1) Not in the past, and inside the horizon. The horizon's start is when the plan
     #    was solved, not a bound: the past is (nothing can be planned to have started
@@ -195,7 +201,9 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
         siblings = _unit_sibling_tasks(task)
         for sid in preds:
             nb = siblings.get(sid)
-            if nb and nb.end_time and new_start < nb.end_time:
+            # When it actually finished, if it has: one done early frees the slot after it.
+            done_at = (nb.actual_end or nb.end_time) if nb else None
+            if done_at and new_start < done_at:
                 raise MoveRejected(
                     f"That would start before its predecessor step "
                     f"'{nb.step.name}' finishes."

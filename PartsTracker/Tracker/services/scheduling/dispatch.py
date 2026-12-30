@@ -263,17 +263,15 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         now = _tz.now()
         now_min = int((now - H0).total_seconds() // 60)
         part_ids = {t.part_id for t in tasks if t.part_id}
-        running_by = {(r['part_id'], r['step_id']): r['assigned_to_id']
-                      for r in StepExecution.objects.open().filter(  # tenant-safe: keyed to in-tenant parts
-                          part_id__in=part_ids, started_at__isnull=False)
-                      .values('part_id', 'step_id', 'assigned_to_id')}
+        from Tracker.services.scheduling.running import expected_end, running_now
+        running_by = running_now(tenant, part_ids)   # the one reading: who, and since when
         part_now = {p['id']: p for p in Parts.objects.filter(  # tenant-safe: keyed to in-tenant parts
             id__in=part_ids).values('id', 'step_id', 'part_status', 'archived', 'work_order_id')}
         held_wos = set(WorkOrder.objects.filter(  # tenant-safe: keyed to in-tenant parts' orders
             id__in={p['work_order_id'] for p in part_now.values()}, workorder_status='ON_HOLD')
             .values_list('id', flat=True))
-        from Tracker.models import part_status_meaning as status_meaning
-        gone = status_meaning.NOTHING_TO_FILL
+        # What can't run: the solver's own set (rework is schedulable, and filled).
+        gone = data._UNSCHEDULABLE_PART_STATUSES
         # Moved on: the part already finished that step (a completion that stands). A plan
         # holds each part's later steps too, so "not at it now" isn't "moved on".
         done_here = set(StepExecution.objects.completed().filter(  # tenant-safe: keyed to in-tenant parts
@@ -313,17 +311,43 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             # means an operator to keep: one nobody holds is still Dispatch's to fill.
             held_row = next((t for t in rows if (t.is_pinned or t.operator_pinned or t.fence_zone == 'frozen')
                              and t.assigned_operator_id is not None), None)
-            if running or held_row is not None:
-                r0 = running[0] if running else None
-                op = (running_by.get((r0.part_id, r0.step_id), r0.assigned_operator_id) if r0
-                      else held_row.assigned_operator_id)
-                dur_total = max(1, int((rep.end_time - rep.start_time).total_seconds() // 60))
-                s = max(start_min, now_min) if r0 else start_min
-                e = min(H, start_min + _attended(rows, rep, dur_total))
-                if op is not None and op in op_ids and e > s:
-                    kept_spans[op].append((s, e))
+            # Work that can no longer run (its order held, its units scrapped, quarantined
+            # or moved on) releases whoever was kept on it.
+            if (running or held_row is not None) and not any(_fillable(t) for t in rows):
+                lot_meta.append({'rows': rows, 'lits': {}, 'requires_op': False})
+                continue
+            off = labor_models.get(rep.step_id, 'pool') == 'off'
+            if running:
+                # Running (running.running_now, the one rule): whoever started it, busy from
+                # now until it's expected to end — from its ACTUAL start, not the planned
+                # one — for its attended part only; a step that needs nobody blocks nobody.
+                r0 = running[0]
+                live = running_by.get((r0.part_id, r0.step_id))
+                op = live.operator_id if live and live.operator_id else r0.assigned_operator_id
+                began = live.started_at if live else (r0.actual_start or rep.start_time)
+                began_min = int((began - H0).total_seconds() // 60)
+                # Its own length from its actual start: a late start ends late. (A row the
+                # solver re-placed already starts at the actual start, so this is its end.)
+                end_min_run = _mins(expected_end(began + (rep.end_time - rep.start_time), now))
+                timing = timings.get(rep.step_id)
+                if timing is not None and timing.attention_type != 'full':
+                    e = min(end_min_run, began_min + max(0, int(round(timing.operator_attended_time(count)))))
+                else:
+                    e = end_min_run
+                s = max(0, now_min)
+                if not off and op is not None and op in op_ids and e > s:
+                    kept_spans[op].append((s, min(H, e)))
                 lot_meta.append({'rows': rows, 'lits': {}, 'kept': op,
-                                 'requires_op': rep.requires_operator if r0 else True})
+                                 'requires_op': not off and rep.requires_operator})
+                continue
+            if held_row is not None:
+                op = held_row.assigned_operator_id
+                dur_total = max(1, int((rep.end_time - rep.start_time).total_seconds() // 60))
+                s = max(start_min, now_min)   # a slot partly past is held from now
+                e = min(H, start_min + _attended(rows, rep, dur_total))
+                if not off and op is not None and op in op_ids and e > s:
+                    kept_spans[op].append((s, e))
+                lot_meta.append({'rows': rows, 'lits': {}, 'kept': op, 'requires_op': not off})
                 continue
             # Not filled: a slot already past, or units no longer there to work.
             if end_min <= now_min or not any(_fillable(t) for t in rows):
@@ -348,7 +372,14 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 lot_meta.append({'rows': rows, 'lits': {}, 'requires_op': False})
                 continue
 
+            # A slot partly past is filled from now: the part already gone by can't be
+            # staffed, and booked from its planned start it clashed with what the
+            # operator did then.
             end_min = min(H, start_min + attended)
+            start_min = max(start_min, now_min)
+            attended = end_min - start_min
+            if attended <= 0:
+                continue
             wo = rep.part.work_order if rep.part_id else None
             process = wo.process if wo else None
             weight = _PRIORITY_WEIGHT.get(getattr(wo, 'priority', 3), 100)

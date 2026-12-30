@@ -560,6 +560,9 @@ export function SchedulingGanttPage() {
     [tasksQuery.data]
   );
   const detailTask = allRows.find((r) => r.id === detailId) ?? null;
+  // Running or finished work stays where it is: no merge, break or reassign (edits.task_refusal).
+  const isFixed = (r: { in_progress: boolean; actual_start: string | null }) => r.in_progress || r.actual_start != null;
+  const detailFixed = detailTask != null && isFixed(detailTask);
   const focusTask = allRows.find((r) => r.id === focusId) ?? null;
 
   // Visible day-fraction window for bar virtualization. Bars are positioned as a
@@ -767,7 +770,8 @@ export function SchedulingGanttPage() {
         status: { id: t.fence_zone, name: zone.name, color: zone.color },
         is_pinned: t.is_pinned,
         is_late: t.is_late,
-        in_progress: t.in_progress,
+        // Running or finished: what happened on the floor, so it never drags (edits.task_refusal).
+        in_progress: t.in_progress || t.actual_start != null,
       };
     };
     // A work order's batch key on a lane (parts of the same WO run contiguously).
@@ -911,6 +915,7 @@ export function SchedulingGanttPage() {
   }, [groups, rows]);
   const batchMeta = groupData.batchMeta;
   const detailBatch = detailBatchId ? batchMeta.get(detailBatchId) ?? null : null;
+  const batchFixed = detailBatch != null && detailBatch.taskIds.some((id) => { const r = allRows.find((x) => x.id === id); return r != null && isFixed(r); });
 
   // Merge/break the given tasks (from a bar's detail dialog) into / out of one lot.
   const runBatch = useCallback(
@@ -1928,7 +1933,7 @@ export function SchedulingGanttPage() {
                     : "OK"}
                 </dd>
               </dl>
-              {canTouch && detailTask.part_erp && (
+              {canTouch && detailTask.part_erp && !detailFixed && (
                 <TaskReassignControls
                   taskId={detailTask.id}
                   machineId={detailTask.machine}
@@ -1939,7 +1944,7 @@ export function SchedulingGanttPage() {
               )}
               <DialogFooter className="flex-wrap gap-2 sm:justify-between">
                 <div className="flex min-w-0 flex-wrap gap-2">
-                  {canTouch && (
+                  {canTouch && !detailFixed && (
                     <Button
                       variant="outline"
                       onClick={() => runBatch([detailTask.id], true, () => setDetailId(null))}
@@ -2016,7 +2021,7 @@ export function SchedulingGanttPage() {
               </p>
               <DialogFooter className="flex-wrap gap-2 sm:justify-between">
                 <div className="flex min-w-0 flex-wrap gap-2">
-                  {canTouch && (
+                  {canTouch && !batchFixed && (
                     <>
                       <Button
                         variant="outline"

@@ -375,10 +375,13 @@ class ScheduleViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                             status=status.HTTP_404_NOT_FOUND)
         if (reason := edit_refusal(sched)):
             return Response({'detail': reason, 'code': 'edit_refused'}, status=status.HTTP_409_CONFLICT)
+        from Tracker.services.scheduling.manual_move import MoveRejected
         try:
             result = undo_last(sched, user=request.user)
         except NothingToUndo as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_404_NOT_FOUND)
+        except MoveRejected as exc:   # it would put running or finished work elsewhere
+            return Response({'detail': str(exc), 'code': 'edit_refused'}, status=status.HTTP_409_CONFLICT)
         return Response(result)
 
     @extend_schema(parameters=[OpenApiParameter('schedule', str, required=False,
@@ -1337,7 +1340,11 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             )
         if (refused := self._edit_refusal(tasks)) is not None:
             return refused
-        changed = regroup_batch(tasks, merge=body.validated_data["merge"], user=request.user)
+        from Tracker.services.scheduling.manual_move import MoveRejected
+        try:
+            changed = regroup_batch(tasks, merge=body.validated_data["merge"], user=request.user)
+        except MoveRejected as exc:   # running or finished work in the selection
+            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response({'changed': changed, 'merged': body.validated_data['merge']})
 
     # OpenApiTypes.OBJECT generates a bare {} -- enough to pass --fail-on-warn,
@@ -1434,7 +1441,11 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
                 return Response({'detail': why}, status=status.HTTP_400_BAD_REQUEST)
         if (refused := self._edit_refusal([task])) is not None:
             return refused
-        result = svc(task, operator, user=request.user)
+        from Tracker.services.scheduling.manual_move import MoveRejected
+        try:
+            result = svc(task, operator, user=request.user)
+        except MoveRejected as exc:   # running or finished work keeps who ran it
+            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response({**result, **ScheduledTaskSerializer(task).data})
 
     @extend_schema(request=BulkReassignMachineRequestSerializer, responses={200: OpenApiTypes.OBJECT})
@@ -1488,7 +1499,11 @@ class ScheduledTaskViewSet(TenantScopedMixin, viewsets.ReadOnlyModelViewSet):
             return Response({'detail': 'No matching tasks.'}, status=status.HTTP_404_NOT_FOUND)
         if (refused := self._edit_refusal(tasks)) is not None:
             return refused
-        return Response(svc(tasks, operator, user=request.user))
+        from Tracker.services.scheduling.manual_move import MoveRejected
+        try:
+            return Response(svc(tasks, operator, user=request.user))
+        except MoveRejected as exc:   # running or finished work keeps who ran it
+            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
 
 
 class FixtureViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExportMixin,

@@ -62,14 +62,19 @@ class DispatchTests(_Board, TestCase):
     def test_overlapping_breaks_dont_wipe_the_board(self):
         from Tracker.services.scheduling.dispatch import dispatch_operators
         op = self._op("op77")
-        at = self.now + timedelta(hours=3)
+        # Tomorrow morning in the plant, clock pinned: late in the evening the slot ran
+        # past the shift's 23:59 end.
+        base = datetime.combine(timezone.localtime(self.now, ZoneInfo("America/New_York")).date()
+                                + timedelta(days=1), dtime(7, 0), ZoneInfo("America/New_York"))
+        at = base + timedelta(hours=3)
         # Lunch and an open break overlapping it: one no-overlap held both and failed.
         TimeEntry.objects.create(tenant=self.tenant, user=op, entry_type='LUNCH',
-                                 start_time=self.now + timedelta(minutes=30), end_time=self.now + timedelta(minutes=90))
+                                 start_time=base + timedelta(minutes=30), end_time=base + timedelta(minutes=90))
         TimeEntry.objects.create(tenant=self.tenant, user=op, entry_type='BREAK',
-                                 start_time=self.now + timedelta(minutes=60), end_time=None)
+                                 start_time=base + timedelta(minutes=60), end_time=None)
         t = self._task(self.parts[0], at)
-        s = dispatch_operators(self.tenant, self.sched)
+        with mock.patch("django.utils.timezone.now", return_value=base):
+            s = dispatch_operators(self.tenant, self.sched)
         t.refresh_from_db()
         self.assertEqual((s.status, s.filled, t.assigned_operator_id), ('ok', 1, op.id))
 

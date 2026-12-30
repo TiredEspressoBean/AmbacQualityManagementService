@@ -322,10 +322,10 @@ class SolverTests(TenantContextMixin, TestCase):
         result = solve_schedule(self.tenant, time_limit_seconds=15)
         self.assertIn(result.solver_status, (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE))
         t1 = ScheduledTask.objects.get(schedule=result, part=part, step=self.step1)
-        # starts ~now (minute 0 of the horizon)
-        self.assertLess(abs((t1.start_time - result.horizon_start).total_seconds()), 120)
-        # only the remaining ~20 min is booked, not the full 60
-        dur_min = (t1.end_time - t1.start_time).total_seconds() / 60
+        # written from its actual start (as it is on the floor) ...
+        self.assertEqual(t1.start_time, now - _td(minutes=40))
+        # ... and only the remaining ~20 min is booked from now, not the full 60
+        dur_min = (t1.end_time - result.horizon_start).total_seconds() / 60
         self.assertLess(dur_min, 40)
         self.assertGreaterEqual(dur_min, 10)
         # pinned on the machine it was running on, and flagged in-progress

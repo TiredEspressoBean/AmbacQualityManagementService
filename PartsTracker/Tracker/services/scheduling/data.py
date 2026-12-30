@@ -144,6 +144,11 @@ class PartData:
     # It books the main line like any part — every op runs (services/reman/
     # repair_routing); a repair branch is booked only once the unit takes it.
     individual: bool = False
+    # The machine a running op was started on (Start Work's production machine): it is
+    # held there, not on the plan's machine (running.running_now).
+    running_machine_id: UUID | None = None
+    started_at: datetime | None = None      # a running op's actual start
+    running_operator_id: int | None = None  # whoever started it
 
 
 @dataclass(frozen=True)
@@ -644,8 +649,9 @@ def get_active_workorders(tenant, within_horizon: bool = True, *, include_held: 
         tenant=tenant, part__isnull=False,
     ).values('part_id', 'step_id', 'started_at'))
     at_step = {(se['part_id'], se['step_id']) for se in open_rows}
-    open_execs = {(se['part_id'], se['step_id']): se['started_at']
-                  for se in open_rows if se['started_at'] is not None}
+    from Tracker.services.scheduling.running import running_now
+    running = running_now(tenant)   # the one reading of what's running, and where
+    open_execs = {k: r.started_at for k, r in running.items()}
 
     life_limited = _life_limited_part_ids(tenant)
 
@@ -664,6 +670,9 @@ def get_active_workorders(tenant, within_horizon: bool = True, *, include_held: 
                 ),
                 at_step=(p.id, p.step_id) in at_step,
                 individual=_under_rebuild(p),
+                running_machine_id=getattr(running.get((p.id, p.step_id)), 'machine_id', None),
+                started_at=getattr(running.get((p.id, p.step_id)), 'started_at', None),
+                running_operator_id=getattr(running.get((p.id, p.step_id)), 'operator_id', None),
             )
             for p in wo.parts.all()
             # A deleted part is not work to schedule (read off the prefetch); nor is one
