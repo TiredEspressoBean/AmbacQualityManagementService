@@ -204,6 +204,9 @@ Two things worth knowing:
   busy from now until it's expected to finish, counted from when it actually
   started, and only for the part that needs them; an operation that needs nobody
   keeps nobody busy.
+- What an operation's work is right now comes from the floor itself, part by
+  part: a part back for rework is running on its own, even inside a finished
+  lot, and work stopped by a hold is still running if someone started it.
 - It works from what's true now: it fills rework operations; it doesn't book
   finished operations; work that can no longer run (its order on hold, its unit
   scrapped or quarantined) frees whoever was kept on it; and a slot that has
@@ -212,9 +215,11 @@ Two things worth knowing:
   someone else.
 - Operators chosen by hand, and those on frozen or pinned work, stay through a
   re-plan — the automatic one every 15 minutes included — and Dispatch keeps
-  them, as long as they are fit to do it then: on the crew, qualified, and on
-  shift for that slot. Someone on leave, off sick or in training isn't kept, by a
-  re-plan or by Dispatch; the work goes to someone who can do it.
+  them, as long as they are fit to do it then: on the crew, qualified for that
+  work order's process and the machine, and on shift for the slot, with leave,
+  training and their clock-outs (breaks, lunch) all counted. It is one check
+  everywhere, so a re-plan and Dispatch always agree. Someone who isn't fit isn't
+  kept; the work goes to someone who can do it.
 - The person running an operation is busy until it's expected to finish,
   everywhere — in Dispatch and in a re-plan that names operators — including
   work started since the last plan that has no bar on the board yet.
@@ -294,13 +299,17 @@ closure or through a bar change; running work stays on its machine until the
 machine actually goes down or its calibration actually lapses. A station that
 runs several jobs at once holds that many running jobs, and stays closed outside
 its hours even beside running work; parts running on two machines are two loads.
-A running assembly operation never makes the plan fail because a component it's
-waiting for is still being made. Running or finished work can't be moved, merged,
+Work at a vendor is fixed in time like running work: neither makes the plan fail
+because of an assembly waiting on it or an order dated later. Running or finished work can't be moved, merged,
 split or reassigned, and Undo skips it and restores the rest; an undo on the live
 plan counts as a change for any what-if solved before it. Merge and Break never
 place work in the past or onto a slot already worked. Moving an earlier step past the start of a step that
 has already started is refused, and a step can be moved to start as soon as its
-previous step actually finished.
+previous step actually finished — and not before a running earlier step is
+expected to finish, counted from when it actually started. Undo won't put work in
+the past or ahead of a step still running. Committing a what-if records work
+started or finished since it was solved. Two people pressing Solve, What-if or
+Dispatch at once can't both start one.
 
 ### Why a drop is refused
 
