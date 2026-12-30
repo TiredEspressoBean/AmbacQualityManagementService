@@ -1,0 +1,188 @@
+"""The running-op rule, end to end in one plant: the pieces meeting is where 77 and 79's
+regressions came from (keep plus re-solve, running hold plus off-shift, merge plus
+running), and stage tests can't see that.
+
+solve -> starts (late, on a different machine, a rework unit, two jobs in a wash tank)
+-> Dispatch -> hand reassign -> re-solve at 15:50 New York -> Dispatch -> undo. After
+each stage: every solve plans; every running op sits on the machine it started on, from
+its actual start, with whoever started it; and nobody is booked on two things at once.
+"""
+from datetime import datetime, time as dtime, timedelta
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+from django.test import TestCase
+
+from Tracker.models import (
+    Equipments, Parts, PartsStatus, PartTypes, Processes, ProcessStep, ScheduledTask, ScheduleResult, Shift,
+    StepEquipmentAffinity, StepExecution, Steps, StepTiming, Tenant, User, WorkOrder, WorkOrderStatus,
+)
+from Tracker.models.scheduling import SolverStatus
+from Tracker.tests.base import TenantContextMixin
+
+NY = ZoneInfo("America/New_York")
+UTC = ZoneInfo("UTC")
+
+
+def _at(h, m=0):
+    """A Tuesday in the plant."""
+    return datetime(2027, 1, 5, h, m, tzinfo=NY).astimezone(UTC)
+
+
+class RunningRuleScenarioTests(TenantContextMixin, TestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.tenant = Tenant.objects.create(name="Run81", slug="run81", tier="PRO", default_timezone="America/New_York")
+        self.set_tenant_context(self.tenant)
+        self.shift = Shift.objects.create(tenant=self.tenant, name="Day", code="DR81", start_time=dtime(8, 0),
+                                          end_time=dtime(16, 0), days_of_week="0,1,2,3,4", is_active=True)
+        self.ops = [User.objects.create(username=f"run81-{i}", email=f"run81-{i}@o.test", tenant=self.tenant,
+                                        user_type='INTERNAL', is_active=True, default_shift=self.shift)
+                    for i in range(3)]
+        pt = PartTypes.objects.create(tenant=self.tenant, name="InjR81")
+        self.pt = pt
+        # Turning on two attended machines (the default: on shift only).
+        self.m1 = Equipments.objects.create(tenant=self.tenant, name="CNC-R1", is_schedulable=True, runs_unattended=False)
+        self.m2 = Equipments.objects.create(tenant=self.tenant, name="CNC-R2", is_schedulable=True, runs_unattended=False)
+        self.turn = Steps.objects.create(tenant=self.tenant, part_type=pt, name="TurnR", step_type="TASK")
+        StepTiming.objects.create(tenant=self.tenant, step=self.turn, cycle_time_minutes=120)
+        for m in (self.m1, self.m2):
+            StepEquipmentAffinity.objects.create(tenant=self.tenant, step=self.turn, equipment=m)
+        self.turning = Processes.objects.create(tenant=self.tenant, name="TurnP", part_type=pt)
+        ProcessStep.objects.create(process=self.turning, step=self.turn, order=1)
+        # Washing in a tank that takes two jobs at once.
+        self.tank = Equipments.objects.create(tenant=self.tenant, name="Wash-R", is_schedulable=True,
+                                              runs_unattended=True, batch_capacity=2, batch_mode="concurrent")
+        self.wash = Steps.objects.create(tenant=self.tenant, part_type=pt, name="WashR", step_type="TASK")
+        StepTiming.objects.create(tenant=self.tenant, step=self.wash, cycle_time_minutes=60)
+        StepEquipmentAffinity.objects.create(tenant=self.tenant, step=self.wash, equipment=self.tank)
+        self.washing = Processes.objects.create(tenant=self.tenant, name="WashP", part_type=pt)
+        ProcessStep.objects.create(process=self.washing, step=self.wash, order=1)
+
+        self.units = {}
+        for name, process, step, status in (
+                ("late", self.turning, self.turn, "PENDING"),        # starts late, on the other machine
+                ("other", self.turning, self.turn, "PENDING"),       # planned work beside it
+                ("rework", self.turning, self.turn, PartsStatus.REWORK_NEEDED),
+                ("eve", self.turning, self.turn, "PENDING"),         # starts at 15:00, runs past 16:00
+                ("tank1", self.washing, self.wash, "PENDING"),
+                ("tank2", self.washing, self.wash, "PENDING")):
+            wo = WorkOrder.objects.create(tenant=self.tenant, ERP_id=f"WO-R-{name}", quantity=1, process=process,
+                                          workorder_status=WorkOrderStatus.IN_PROGRESS)
+            self.units[name] = Parts.objects.create(tenant=self.tenant, ERP_id=f"R-{name}", part_type=pt,
+                                                    work_order=wo, step=step, part_status=status)
+
+    # --- stages -----------------------------------------------------------------
+
+    def _solve(self, now):
+        from Tracker.services.scheduling.solver import solve_schedule
+        with mock.patch("django.utils.timezone.now", return_value=now):
+            result = solve_schedule(self.tenant, time_limit_seconds=15)
+        self.assertIn(result.solver_status, (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE),
+                      f"solve at {now:%H:%M}Z: {result.infeasible_reason}")
+        return result
+
+    def _dispatch(self, now):
+        from Tracker.services.scheduling.dispatch import dispatch_operators
+        with mock.patch("django.utils.timezone.now", return_value=now):
+            summary = dispatch_operators(self.tenant)
+        self.assertEqual(summary.status, 'ok', f"dispatch at {now:%H:%M}Z")
+        return summary
+
+    def _start(self, name, step, machine, operator, at):
+        from Tracker.models.qms import EquipmentRole, StepExecutionEquipment
+        part = self.units[name]
+        Parts.objects.filter(pk=part.pk).update(part_status=PartsStatus.IN_PROGRESS)
+        se = StepExecution.objects.create(tenant=self.tenant, part=part, step=step, status="IN_PROGRESS",
+                                          assigned_to=operator, started_at=at)
+        StepExecutionEquipment.objects.create(step_execution=se, equipment=machine, role=EquipmentRole.PRODUCTION)
+
+    # --- the rule ---------------------------------------------------------------
+
+    def _assert_rule(self, stage, now, *, operators_written=True):
+        sched = ScheduleResult.objects.in_force().filter(tenant=self.tenant).first()
+        self.assertIsNotNone(sched, stage)
+        # Read off the visits directly, not through the code under test.
+        running = {}
+        for se in StepExecution.objects.open().filter(started_at__isnull=False).prefetch_related('equipment_links'):
+            links = list(se.equipment_links.all())
+            running[(se.part_id, se.step_id)] = (se.started_at, links[0].equipment_id if links else None,
+                                                 se.assigned_to_id)
+        for (part_id, step_id), (started_at, machine_id, operator_id) in running.items():
+            t = ScheduledTask.objects.filter(schedule=sched, part_id=part_id, step_id=step_id).first()
+            self.assertIsNotNone(t, f"{stage}: running op missing from the plan")
+            if t.in_progress:   # placed by a solve that saw it running
+                self.assertEqual(t.machine_id, machine_id, f"{stage}: not where it runs")
+                self.assertEqual(t.start_time, started_at, f"{stage}: not from its actual start")
+            if operators_written:
+                self.assertEqual(t.assigned_operator_id, operator_id, f"{stage}: not whoever started it")
+        # Nobody booked onto two things at once: each person's planned lots (one per bar),
+        # from now on, clear of each other and of the running work they're on. Running
+        # work may overlap running work — two tank jobs started together are what happened.
+        lots: dict = {}
+        for t in ScheduledTask.objects.filter(schedule=sched, assigned_operator__isnull=False).select_related('part'):
+            key = (t.assigned_operator_id, t.step_id, t.start_time, t.end_time, t.machine_id, t.part.work_order_id)
+            is_running = (t.part_id, t.step_id) in running
+            lots[key] = (max(t.start_time, now), t.end_time, is_running)
+        by_op: dict = {}
+        for (op, *_), span in lots.items():
+            if span[1] > span[0]:
+                by_op.setdefault(op, []).append(span)
+        for op, spans in by_op.items():
+            for i, (a0, a1, a_run) in enumerate(spans):
+                for b0, b1, b_run in spans[i + 1:]:
+                    if a_run and b_run:
+                        continue
+                    self.assertFalse(a0 < b1 and b0 < a1, f"{stage}: operator {op} double-booked")
+
+    # --- the scenario -------------------------------------------------------------
+
+    def test_the_running_rule_holds_through_a_day(self):
+        from Tracker.services.scheduling.edits import undo_last
+        from Tracker.services.scheduling.manual_move import MoveRejected, reassign_operator
+        op_a, op_b, op_c = self.ops
+
+        # 1. Morning solve.
+        self._solve(_at(9))
+        self._assert_rule("1 solve", _at(9))
+
+        # 2. Starts: one late on the machine the plan didn't pick, both tank jobs.
+        plan_machine = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"]).machine_id
+        other_machine = self.m2 if plan_machine == self.m1.id else self.m1
+        self._start("late", self.turn, other_machine, op_a, _at(10))
+        self._start("tank1", self.wash, self.tank, op_b, _at(10))
+        self._start("tank2", self.wash, self.tank, op_b, _at(10))
+
+        # 3. Dispatch: the starters keep their work; nobody doubles up; rework is filled.
+        self._dispatch(_at(10, 5))
+        self._assert_rule("3 dispatch", _at(10, 5))
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        self.assertIsNotNone(rework.assigned_operator_id, "rework is filled")
+
+        # 4. A hand reassign of planned work goes through; of running work, it's refused.
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        reassign_operator(other, op_c)
+        late = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"])
+        ScheduledTask.objects.filter(pk=late.pk).update(actual_start=_at(10))   # Start Work's actuals
+        late.refresh_from_db()
+        with self.assertRaises(MoveRejected):
+            reassign_operator(late, op_c)
+
+        # 5. Another start at 15:00 that runs past the shift's end, then a re-solve at 15:50.
+        self._start("eve", self.turn, self.m1 if other_machine == self.m2 else self.m2, op_c, _at(15))
+        self._solve(_at(15, 50))
+        self._assert_rule("5 re-solve", _at(15, 50))
+        tanked = set(ScheduledTask.objects.filter(schedule__is_active=True, step=self.wash)
+                     .values_list('machine_id', flat=True))
+        self.assertEqual(tanked, {self.tank.id}, "both running tank jobs stay in the tank")
+
+        # 6. Dispatch again.
+        self._dispatch(_at(15, 52))
+        self._assert_rule("6 dispatch", _at(15, 52))
+
+        # 7. Undo the Dispatch: running work stays where it is, with whoever started it.
+        sched = ScheduleResult.objects.in_force().filter(tenant=self.tenant).first()
+        with mock.patch("django.utils.timezone.now", return_value=_at(15, 53)):
+            undo_last(sched)
+        self._assert_rule("7 undo", _at(15, 53))
