@@ -212,8 +212,12 @@ Two things worth knowing:
   someone else.
 - Operators chosen by hand, and those on frozen or pinned work, stay through a
   re-plan — the automatic one every 15 minutes included — and Dispatch keeps
-  them. If that person has left the crew or is no longer qualified, the
-  operation goes back to Dispatch.
+  them, as long as they are fit to do it then: on the crew, qualified, and on
+  shift for that slot. Someone on leave, off sick or in training isn't kept, by a
+  re-plan or by Dispatch; the work goes to someone who can do it.
+- The person running an operation is busy until it's expected to finish,
+  everywhere — in Dispatch and in a re-plan that names operators — including
+  work started since the last plan that has no bar on the board yet.
 - Breaks on a shift keep operator-attended work and assignments out of them,
   on overtime runs too (a one-off overtime never removes the weekday breaks);
   machines keep running through a break.
@@ -286,11 +290,15 @@ a change: a what-if solved before the edit goes live marked out of date.
 Running work is shown and planned as it is on the floor: on the machine it was
 started on, from when it actually started, by the person who started it. A
 re-plan never fails because work is running past the end of a shift, into a
-closure or through a bar change; only the machine going down, or its calibration
-lapsing, takes running work off it. A station that runs several jobs at once
-holds that many running jobs, and parts running on two machines are two loads.
-Running or finished work can't be moved, merged, split or reassigned, and Undo
-won't put it anywhere else. Moving an earlier step past the start of a step that
+closure or through a bar change; running work stays on its machine until the
+machine actually goes down or its calibration actually lapses. A station that
+runs several jobs at once holds that many running jobs, and stays closed outside
+its hours even beside running work; parts running on two machines are two loads.
+A running assembly operation never makes the plan fail because a component it's
+waiting for is still being made. Running or finished work can't be moved, merged,
+split or reassigned, and Undo skips it and restores the rest; an undo on the live
+plan counts as a change for any what-if solved before it. Merge and Break never
+place work in the past or onto a slot already worked. Moving an earlier step past the start of a step that
 has already started is refused, and a step can be moved to start as soon as its
 previous step actually finished.
 
@@ -390,7 +398,8 @@ it went live counts as done, and a re-solve never hides a slip. An operation who
 slot had begun when a new plan landed is judged on that slot, and a running one
 that a re-solve re-placed at "now" is still judged on the plan it started under.
 A visit counts as work only if it was started, or completed straight from the
-queue; one cancelled or rolled back without being started counts as nothing. A planned repeat visit to a step
+queue; one cancelled or rolled back without being started counts as nothing and
+doesn't show as finished. A planned repeat visit to a step
 (after rework) that never starts shows as missed; an unplanned repeat visit isn't
 judged against the first visit's plan.
 
