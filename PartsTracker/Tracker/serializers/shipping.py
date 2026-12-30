@@ -170,6 +170,9 @@ class ShipRequestSerializer(serializers.Serializer):
     reference = serializers.CharField(required=False, allow_blank=True, default='')
     notes = serializers.CharField(required=False, allow_blank=True, default='')
     expected_delivery = serializers.DateField(required=False, allow_null=True)
+    # The order this fulfils: stock on no order (an exchange unit rebuilt to stock) goes
+    # on to it as it ships (shipping.ship).
+    order = serializers.UUIDField(required=False, allow_null=True)
 
 
 class VoidShipmentRequestSerializer(serializers.Serializer):

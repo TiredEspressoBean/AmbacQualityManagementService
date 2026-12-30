@@ -63,6 +63,12 @@ class CustomerShipmentViewSet(TenantScopedMixin, DataExportMixin, mixins.ListMod
             customer = Companies.objects.filter(pk=d['customer']).first()  # tenant-safe: .objects auto-scopes (request context)
             if customer is None:
                 return Response({'detail': 'Customer not found.'}, status=status.HTTP_400_BAD_REQUEST)
+        order = None
+        if d.get('order'):
+            from Tracker.models import Orders
+            order = Orders.objects.filter(pk=d['order']).first()  # tenant-safe: .objects auto-scopes (request context)
+            if order is None:
+                return Response({'detail': 'Order not found.'}, status=status.HTTP_400_BAD_REQUEST)
         parts = list(Parts.objects.filter(pk__in=d['part_ids']))  # tenant-safe: .objects auto-scopes (request context)
         found = {l.id: l for l in MaterialLot.objects.filter(  # tenant-safe: .objects auto-scopes (request context)
             pk__in=[r['lot_id'] for r in d['lots']])}
@@ -74,7 +80,7 @@ class CustomerShipmentViewSet(TenantScopedMixin, DataExportMixin, mixins.ListMod
                 tenant=request.tenant, parts=parts, lots=lots, user=request.user, customer=customer,
                 carrier=d['carrier'], tracking_number=d['tracking_number'],
                 reference=d['reference'], notes=d['notes'],
-                expected_delivery=d.get('expected_delivery'))
+                expected_delivery=d.get('expected_delivery'), order=order)
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(shipment).data, status=status.HTTP_201_CREATED)

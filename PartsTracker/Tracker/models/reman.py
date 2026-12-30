@@ -312,6 +312,12 @@ class Core(SecureModel):
         related_name='core_role',
         help_text="The part this core is. Its part_status is derived from `status`.",
     )
+    # The order the unit was received for, kept once it's rebuilt to stock: stock is on no
+    # order (its part leaves it, rebuild_execution.complete_rebuild) until it ships against
+    # one, but the order it came in on stays on record.
+    received_for_order = models.ForeignKey(
+        'Tracker.Orders', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        help_text="The order the unit came in on, kept after it was rebuilt to stock.")
 
     # Where the unit is — its work order and its current step — belongs to the part, not
     # the role: read `core.part.work_order` / `core.part.step`, and move a core with

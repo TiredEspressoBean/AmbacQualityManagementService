@@ -170,16 +170,23 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
             reassign_operator(late, op_c)
 
         # 5. Another start at 15:00 that runs past the shift's end, then a re-solve at 15:50.
-        self._start("eve", self.turn, self.m1 if other_machine == self.m2 else self.m2, op_c, _at(15))
+        self._start("eve", self.turn, self.m1 if other_machine == self.m2 else self.m2, op_b, _at(15))
         self._solve(_at(15, 50))
         self._assert_rule("5 re-solve", _at(15, 50))
         tanked = set(ScheduledTask.objects.filter(schedule__is_active=True, step=self.wash)
                      .values_list('machine_id', flat=True))
         self.assertEqual(tanked, {self.tank.id}, "both running tank jobs stay in the tank")
+        # The hand choice survived the re-solve (user ruling 12/29).
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        self.assertEqual((other.assigned_operator_id, other.operator_pinned), (op_c.id, True),
+                         "5 re-solve: the hand-chosen operator was wiped")
 
-        # 6. Dispatch again.
+        # 6. Dispatch again: it keeps the hand choice.
         self._dispatch(_at(15, 52))
         self._assert_rule("6 dispatch", _at(15, 52))
+        other.refresh_from_db()
+        self.assertEqual((other.assigned_operator_id, other.operator_pinned), (op_c.id, True),
+                         "6 dispatch: the hand-chosen operator wasn't kept")
 
         # 7. Undo the Dispatch: running work stays where it is, with whoever started it.
         sched = ScheduleResult.objects.in_force().filter(tenant=self.tenant).first()

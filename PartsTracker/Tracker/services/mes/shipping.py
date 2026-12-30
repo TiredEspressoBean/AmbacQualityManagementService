@@ -205,7 +205,7 @@ from Tracker.models.mes_standard import LOT_ON_HAND_STATUSES as SHIPPABLE_LOT_ST
 
 def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
          tracking_number: str = "", reference: str = "", notes: str = "",
-         expected_delivery: date | None = None):
+         expected_delivery: date | None = None, order=None):
     """Ship to one customer on one shipment: serialised ``parts`` and material ``lots``
     (``[{"lot": MaterialLot, "quantity": Decimal | None}]``). All or nothing.
 
@@ -214,6 +214,10 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
     a Ship step completes it through ``advance_part_step`` (its gate runs); finished stock
     goes straight to SHIPPED. A lot ships whole, or — with a quantity less than what's
     left — that much is split off and the split ships.
+
+    ``order``: the order this fulfils. Stock on no order (an exchange unit rebuilt to
+    stock) goes on to it, so delivery and the order book credit the order it actually
+    fulfils; its company is the customer. A part already on another order can't.
     """
     from django.contrib.contenttypes.models import ContentType
     from Tracker.models import CustomerShipment, MaterialLot, Parts, PartsStatus, RecordEdit
@@ -237,6 +241,13 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
         if len(locked) != len(set(ids)):
             raise ValueError("Some of those parts weren't found.")
         problems = [f"{p.ERP_id}: {why}" for p in locked if (why := shippable(p))]
+        if order is not None:
+            problems += [f"{p.ERP_id}: on order {p.order.order_number or p.order.name}"
+                         for p in locked if p.order_id and p.order_id != order.id]
+            if customer is None:
+                customer = order.company
+            elif order.company_id != customer.id:
+                problems.append(f"order {order.order_number or order.name} is another customer's")
         locked_lots = []
         for req in lot_reqs:
             lot = (MaterialLot.objects.select_for_update(of=("self",))  # tenant-safe: explicit tenant filter
@@ -274,6 +285,15 @@ def ship(*, tenant, user, parts=(), lots=(), customer=None, carrier: str = "",
             reference=reference.strip(), notes=notes, expected_delivery=expected_delivery)
 
         for p in locked:
+            if order is not None and p.order_id is None:
+                # Stock going against the order it fulfils (recorded, so a void takes it
+                # off again).
+                RecordEdit.objects.create(
+                    tenant=tenant, content_type=part_ct, object_id=p.id, field_name="order",
+                    old_value="", new_value=str(order.id),
+                    reason=f"Shipped on {shipment.shipment_number}", edited_by=user)
+                p.order = order
+                p.save(update_fields=["order"])
             if (core := core_of(p)) is not None:
                 # The reman stage moves the unit, and derives its part status.
                 p.customer_shipment = shipment
@@ -378,6 +398,13 @@ def void_shipment(shipment, *, user, reason: str) -> None:
     with transaction.atomic():
         for p in shipment.parts.select_for_update(of=("self",)).select_related(  # tenant-safe: reverse FK from a scoped shipment
                 "step", "work_order__related_order"):
+            # Stock it put on an order (ship's record) is stock again, on no order.
+            if RecordEdit.objects.filter(  # tenant-safe: explicit tenant filter
+                    tenant=p.tenant, content_type=part_ct, object_id=p.id, field_name="order",
+                    old_value="", new_value=str(p.order_id),
+                    reason=f"Shipped on {shipment.shipment_number}").exists():
+                p.order = None
+                p.save(update_fields=["order"])
             if (core := core_of(p)) is not None:
                 # Back to the stage it left from. Its work order closed when the work
                 # ended, not when it shipped, so nothing reopens.

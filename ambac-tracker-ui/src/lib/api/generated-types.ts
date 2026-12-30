@@ -38835,6 +38835,8 @@ export interface components {
             notes: string;
             /** Format: date */
             expected_delivery?: string | null;
+            /** Format: uuid */
+            order?: string | null;
         };
         ShipRequirement: {
             order_line_id: string;

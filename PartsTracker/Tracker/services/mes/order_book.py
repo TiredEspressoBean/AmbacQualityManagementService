@@ -165,18 +165,25 @@ def _facts(user, orders) -> _Facts:
         return f
     # The cores received FOR each order (`Parts.order`, set at receipt). Fetched before
     # the work orders: a repair order's cores arrive before anything is planned.
+    from django.db.models import Q
     for core in (Core.objects  # tenant-safe: .objects auto-scopes; keyed to scoped orders
-                 .filter(archived=False, part__order_id__in=order_ids)
+                 .filter(Q(part__order_id__in=order_ids) | Q(received_for_order_id__in=order_ids), archived=False)
                  .exclude(status='SCRAPPED').select_related('part')):
-        f.cores_by_order.setdefault(core.part.order_id, []).append(core)
+        # Received for it — still so once rebuilt to stock and off the order.
+        f.cores_by_order.setdefault(core.received_for_order_id or core.part.order_id, []).append(core)
     wos = list(WorkOrder.objects.for_user(user)  # scoped to what the user may see
                .filter(archived=False, related_order_id__in=order_ids)
                .select_related('order_line', 'process'))
     for wo in wos:
         f.wos_by_order.setdefault(wo.related_order_id, []).append(wo)
     wo_ids = [wo.id for wo in wos]
+    wo_order = {wo.id: wo.related_order_id for wo in wos}
     for p in (Parts.objects.for_user(user)  # scoped
               .filter(archived=False, work_order_id__in=wo_ids).select_related('step')):
+        # A unit on another order is that order's (stock shipped against an exchange
+        # order, off the rebuild work order it came from): counted there, as linked.
+        if p.order_id and p.order_id != wo_order.get(p.work_order_id):
+            continue
         f.parts_by_wo.setdefault(p.work_order_id, []).append(p)
     linked_ids = []
     for p in (Parts.objects.for_user(user)  # scoped

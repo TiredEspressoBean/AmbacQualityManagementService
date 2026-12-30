@@ -57,7 +57,16 @@ def complete_rebuild(core, user=None):
             "rebuild can be completed."
         )
     core.status = 'REBUILT' if core.returns_to_customer else 'REBUILT_TO_STOCK'
-    core.save(update_fields=['status', 'updated_at'])
+    fields = ['status', 'updated_at']
+    if core.status == 'REBUILT_TO_STOCK' and core.part.order_id:
+        # Stock (user ruling 12/29): it leaves the order it came in on — which keeps on the
+        # core as the order it was received for — until it ships against the exchange
+        # order it fulfils (shipping.ship). Left on, delivery credited the wrong order.
+        core.received_for_order_id = core.part.order_id
+        fields.append('received_for_order')
+        core.part.order = None
+        core.part.save(update_fields=['order'])
+    core.save(update_fields=fields)
     from Tracker.services.reman.core_part import sync_part_status
     sync_part_status(core)
     return core

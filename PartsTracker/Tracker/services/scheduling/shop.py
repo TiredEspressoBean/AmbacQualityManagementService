@@ -245,20 +245,28 @@ class Shop:
         # one absent or no longer qualified goes back to Dispatch; the op stays held
         # (fence ruling 10/21: freed only when it can't happen where it is).
         if op is not None and lm != 'off' and named:
-            if op not in self.all_op_ids:
-                return ('operator_off_crew', "its operator is no longer on the crew")
-            pool = self.skill_pools.get(step_id)
-            if pool is not None and op not in pool:
-                return ('operator_unqualified', "its operator is no longer qualified for it")
-            type_pool = self.machine_type_pool(step_id, eq) if choices else None
-            if ((type_pool is not None and op not in type_pool)
-                    or (not choices and not self.may_run_unplaced(step_id, op))):   # 9B
-                return ('operator_unqualified',
-                        "its operator lacks the training its machine's type needs")
+            if (why := self.operator_unfit(op, step_id, eq if choices else None)):
+                return why
             att = front_len if front_len is not None else op_dur
             if att and not _covered(ps, ps + att, self.op_minutes.get(op, ())):
                 return ('operator_unavailable',
                         "its operator isn't on shift then (rota, leave or training)")
+        return None
+
+    def operator_unfit(self, op, step_id, machine_id) -> tuple | None:
+        """Why `op` can no longer run `step_id` (on `machine_id`, None for no machine), as
+        `(code, text)`, or None: off the crew, or not qualified for the step or the
+        machine's type (9B). The one test a held operator meets — to stay on held work in
+        a named solve (_refusal) and to be carried onto it otherwise (write_back)."""
+        if op not in self.all_op_ids:
+            return ('operator_off_crew', "its operator is no longer on the crew")
+        pool = self.skill_pools.get(step_id)
+        if pool is not None and op not in pool:
+            return ('operator_unqualified', "its operator is no longer qualified for it")
+        type_pool = self.machine_type_pool(step_id, machine_id) if machine_id is not None else None
+        if ((type_pool is not None and op not in type_pool)
+                or (machine_id is None and not self.may_run_unplaced(step_id, op))):
+            return ('operator_unqualified', "its operator lacks the training its machine's type needs")
         return None
 
     def greedy_plan(self, tasks) -> list:

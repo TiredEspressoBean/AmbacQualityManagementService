@@ -18472,6 +18472,7 @@ export type ShipRequestRequest = Partial<{
    */
   notes: string;
   expected_delivery: string | null;
+  order: string | null;
 }>;
 export type ShipLotRequestRequest = {
   lot_id: string;
@@ -22146,6 +22147,7 @@ const ShipRequestRequest = z
     reference: z.string().default(""),
     notes: z.string().default(""),
     expected_delivery: z.string().nullable(),
+    order: z.string().uuid().nullable(),
   })
   .partial();
 const UserDetail = z.object({

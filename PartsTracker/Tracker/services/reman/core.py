@@ -6,6 +6,7 @@ scrapping, and credit issuance.
 """
 from __future__ import annotations
 
+from django.db.models import Q
 from django.utils import timezone
 
 from Tracker.models import AssemblyUsage, Core, core_stage_meaning
@@ -178,7 +179,8 @@ def parts_needing_destruction(part_ids) -> set:
     query — what a list reads, so a page of rows doesn't cost two queries a row (the
     disposition list and Needs-you grew with every row: sweep 2026-12-15)."""
     return set(Core.objects.filter(  # tenant-safe: .objects auto-scopes
-        part_id__in=[p for p in part_ids if p], part__order__destroy_unreturned_units=True)
+        Q(part__order__destroy_unreturned_units=True) | Q(received_for_order__destroy_unreturned_units=True),
+        part_id__in=[p for p in part_ids if p])
         .values_list('part_id', flat=True))
 
 
@@ -208,7 +210,8 @@ def needs_destruction_in_list(serializer, obj, part_id_of=lambda r: r.part_id) -
 def must_destroy(core: Core) -> bool:
     """The core's order says units not returned to the customer are destroyed
     (Orders.destroy_unreturned_units) — every unit on it inherits that."""
-    order = core.part.order if core.part_id else None
+    # The order it came in on — kept as received_for_order once it's rebuilt to stock.
+    order = core.received_for_order or (core.part.order if core.part_id else None)
     return bool(order is not None and order.destroy_unreturned_units)
 
 

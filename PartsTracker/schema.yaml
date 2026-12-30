@@ -86141,6 +86141,10 @@ components:
           type: string
           format: date
           nullable: true
+        order:
+          type: string
+          format: uuid
+          nullable: true
     ShipRequirement:
       type: object
       properties:

@@ -220,6 +220,7 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
             assigned_op_id = None if quick else next(
                 (op for op, lit in t.get('named_assign', ()) if solver.Value(lit) == 1),
                 None)
+            op_pinned = False
             if t.get('in_progress'):
                 # Running: as it is on the floor — from its actual start, by whoever
                 # started it (running.running_now). Its end is the plan's: now plus what's
@@ -227,12 +228,26 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
                 if t.get('actual_start_dt') is not None:
                     start_dt = t['actual_start_dt']
                 assigned_op_id = t.get('running_operator') or assigned_op_id
+            elif t.get('requires_operator', True):
+                # Held work keeps its operator (user ruling 12/29): frozen or planner-
+                # pinned work held this solve, or a hand choice, keeps the previous
+                # plan's operator and hand-chosen flag where the solve named nobody — while
+                # that person is still on the crew and qualified (shop.operator_unfit);
+                # otherwise it's left for Dispatch. A re-solve every 15 minutes wiped them,
+                # and Dispatch had nothing to keep.
+                prevs = [p for pid in t['part_ids'] if (p := shop.prev_map.get((pid, t['step_id'])))]
+                prev_op = next((p.assigned_operator_id for p in prevs if p.assigned_operator_id), None)
+                chosen = any(p.operator_pinned for p in prevs)
+                if prev_op is not None and (t['pinned'] or chosen):
+                    if assigned_op_id is None and shop.operator_unfit(prev_op, t['step_id'], machine_id) is None:
+                        assigned_op_id = prev_op
+                    op_pinned = chosen and assigned_op_id == prev_op
             common = dict(
                 tenant=tenant, schedule=result, step_id=t['step_id'],
                 machine_id=machine_id, start_time=start_dt, end_time=end_dt,
                 is_pinned=t['planner_pinned'], fence_zone=fence,
                 requires_operator=t.get('requires_operator', True),
-                assigned_operator_id=assigned_op_id,
+                assigned_operator_id=assigned_op_id, operator_pinned=op_pinned,
                 material_shortage=t.get('material_short', False),
                 material_detail=t.get('material_detail', ''),
                 cure_window_violation=t.get('cure_violation', False),

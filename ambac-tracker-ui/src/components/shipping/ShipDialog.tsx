@@ -17,6 +17,7 @@ import { resolveScan } from "@/lib/scan";
 import { apiErrorMessage } from "@/lib/api/describeApiError";
 import { useReportEmail } from "@/hooks/useReportEmail";
 import { useRetrieveCompanies } from "@/hooks/useRetrieveCompanies";
+import { useRetrieveOrders } from "@/hooks/useRetrieveOrders";
 import { errorOf, useShipParts, type ReadyOrder } from "@/hooks/useShipping";
 
 /** A material lot going on the shipment, and how much of it (blank = all). */
@@ -115,6 +116,13 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
     const { downloadReport } = useReportEmail();
     const customers = useRetrieveCompanies({ ordering: "name", limit: 1000, is_customer: true });
     const [customer, setCustomer] = useState<string>("");
+    // The order this fulfils: stock on no order (an exchange unit rebuilt to stock) goes on to
+    // it, so delivery is credited to the order it actually fulfils.
+    const [orderId, setOrderId] = useState<string>("");
+    const customerOrders = useRetrieveOrders({ company: customer, archived: false, ordering: "-created_at", limit: 200 },
+        undefined, { enabled: !!customer });
+    const openOrders = useMemo(() => (customerOrders.data?.results ?? [])
+        .filter((o) => !["COMPLETED", "CANCELLED"].includes(String(o.order_status))), [customerOrders.data]);
     const [lots, setLots] = useState<LotPick[]>(initialLots);
     const [units, setUnits] = useState<UnitPick[]>([]);
     const [carrier, setCarrier] = useState("");
@@ -130,6 +138,7 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
         part_ids: [...partIds, ...units.map((u) => u.id)],
         lots: lots.map((l) => ({ lot_id: l.id, quantity: l.quantity || null })),
         customer: needsCustomer ? customer || null : null,
+        order: needsCustomer ? orderId || null : null,
         carrier, tracking_number: tracking, reference, notes,
         expected_delivery: expected || null,
     }, {
@@ -172,12 +181,28 @@ export function ShipDialog({ group, partIds, initialLots, open, onOpenChange, on
                     {needsCustomer && (
                         <div className="space-y-1.5 sm:col-span-2">
                             <Label>Customer</Label>
-                            <Select value={customer} onValueChange={setCustomer}>
+                            <Select value={customer} onValueChange={(v) => { setCustomer(v); setOrderId(""); }}>
                                 <SelectTrigger><SelectValue placeholder="Choose the customer" /></SelectTrigger>
                                 <SelectContent>
                                     {customerList.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
+                        </div>
+                    )}
+                    {needsCustomer && customer && openOrders.length > 0 && (
+                        <div className="space-y-1.5 sm:col-span-2">
+                            <Label>Fulfils order (optional)</Label>
+                            <Select value={orderId} onValueChange={setOrderId}>
+                                <SelectTrigger><SelectValue placeholder="No order — stock going out" /></SelectTrigger>
+                                <SelectContent>
+                                    {openOrders.map((o) => (
+                                        <SelectItem key={o.id} value={String(o.id)}>{o.order_number || o.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                                An exchange unit from stock goes on to this order, so it counts as delivered on it.
+                            </p>
                         </div>
                     )}
                     {!group && (
