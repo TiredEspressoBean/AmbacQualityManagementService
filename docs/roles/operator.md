@@ -40,6 +40,10 @@ As an Operator, you:
 *See everything ready* — you do not have to be told what to work on, and you do
 not start from the Work Orders page. Your own unfinished work leads **Up next**
 (**Finish**), then the plan's order; work someone else is holding isn't offered.
+Your queue shows only what you can start: a job the planner hasn't released yet, a
+step you aren't trained for, or a step whose machines are all down or out of
+calibration shows as blocked, with the reason, and offers nothing to start —
+exactly what **Start Work** would refuse.
 A job waiting on a first piece is offered only for the parts that can start:
 its line reads *&lt;n&gt; pcs waiting · &lt;m&gt; can start until QA buys off the
 first piece*. A job where none can start isn't offered. When nothing else is
