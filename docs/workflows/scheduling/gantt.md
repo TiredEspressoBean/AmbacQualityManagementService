@@ -300,7 +300,11 @@ machine actually goes down or its calibration actually lapses. A station that
 runs several jobs at once holds that many running jobs, and stays closed outside
 its hours even beside running work; parts running on two machines are two loads.
 Work at a vendor is fixed in time like running work: neither makes the plan fail
-because of an assembly waiting on it or an order dated later. Running or finished work can't be moved, merged,
+because of an assembly waiting on it or an order dated later. Work at a vendor needs
+nobody here: no one is dispatched to it or booked busy by it, and it doesn't
+appear in **Resume**. Its slot on the board is fixed at the expected return —
+drag, reassign, merge, split and Undo leave it where it is (*"That part is out at
+a vendor; its return can't be moved."*). Running or finished work can't be moved, merged,
 split or reassigned, and Undo skips it and restores the rest; an undo on the live
 plan counts as a change for any what-if solved before it. Merge and Break never
 place work in the past or onto a slot already worked. Moving an earlier step past the start of a step that
