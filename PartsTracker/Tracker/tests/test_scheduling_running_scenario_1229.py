@@ -6,6 +6,8 @@ solve -> starts (late, on a different machine, a rework unit, two jobs in a wash
 -> Dispatch -> hand reassign -> re-solve at 15:50 New York -> Dispatch -> undo. After
 each stage: every solve plans; every running op sits on the machine it started on, from
 its actual start, with whoever started it; and nobody is booked on two things at once.
+A part is out at a vendor throughout (and another back from it, waiting): its slot stays
+at the expected return, nobody here is put on it, and no drag or Undo moves it.
 """
 from datetime import datetime, time as dtime, timedelta
 from unittest import mock
@@ -52,6 +54,17 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
             StepEquipmentAffinity.objects.create(tenant=self.tenant, step=self.turn, equipment=m)
         self.turning = Processes.objects.create(tenant=self.tenant, name="TurnP", part_type=pt)
         ProcessStep.objects.create(process=self.turning, step=self.turn, order=1)
+        # Then out to a plater (outside processing, 2 days) and back for a final check — a
+        # real vendor step on the route every stage runs with.
+        from Tracker.models import Companies
+        self.vendor = Companies.objects.create(tenant=self.tenant, name="Plater R81")
+        self.plate = Steps.objects.create(tenant=self.tenant, part_type=pt, name="PlateR", step_type="TASK",
+                                          is_outside_process=True, outside_supplier=self.vendor,
+                                          outside_process_lead_days=2)
+        self.final = Steps.objects.create(tenant=self.tenant, part_type=pt, name="FinalR", step_type="TASK")
+        StepTiming.objects.create(tenant=self.tenant, step=self.final, cycle_time_minutes=30)
+        ProcessStep.objects.create(process=self.turning, step=self.plate, order=2)
+        ProcessStep.objects.create(process=self.turning, step=self.final, order=3)
         # Washing in a tank that takes two jobs at once.
         self.tank = Equipments.objects.create(tenant=self.tenant, name="Wash-R", is_schedulable=True,
                                               runs_unattended=True, batch_capacity=2, batch_mode="concurrent")
@@ -68,11 +81,34 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
                 ("rework", self.turning, self.turn, PartsStatus.REWORK_NEEDED),
                 ("eve", self.turning, self.turn, "PENDING"),         # starts at 15:00, runs past 16:00
                 ("tank1", self.washing, self.wash, "PENDING"),
-                ("tank2", self.washing, self.wash, "PENDING")):
+                ("tank2", self.washing, self.wash, "PENDING"),
+                ("vendor", self.turning, self.plate, PartsStatus.AT_OUTSIDE_PROCESS),   # out at the plater
+                ("returned", self.turning, self.final, "PENDING")):                     # back, waiting
             wo = WorkOrder.objects.create(tenant=self.tenant, ERP_id=f"WO-R-{name}", quantity=1, process=process,
                                           workorder_status=WorkOrderStatus.IN_PROGRESS)
             self.units[name] = Parts.objects.create(tenant=self.tenant, ERP_id=f"R-{name}", part_type=pt,
                                                     work_order=wo, step=step, part_status=status)
+        self.shipped_at = _at(8)
+        self._send_out("vendor", self.shipped_at)
+        from Tracker.models import OutsideProcessShipment
+        back = OutsideProcessShipment.objects.create(tenant=self.tenant, supplier=self.vendor, step=self.plate,
+                                                     status="RETURNED", returned_at=_at(8) - timedelta(days=1))
+        OutsideProcessShipment.objects.filter(pk=back.pk).update(shipped_at=_at(8) - timedelta(days=3))  # auto_now_add
+        back.refresh_from_db()
+        StepExecution.objects.create(tenant=self.tenant, part=self.units["returned"], step=self.plate,
+                                     status="COMPLETED", started_at=back.shipped_at, exited_at=back.returned_at,
+                                     outside_process_shipment=back)
+
+    def _send_out(self, name, at):
+        """A unit shipped to the plater at `at`: a SENT shipment, its visit started by op_d."""
+        from Tracker.models import OutsideProcessShipment
+        sh = OutsideProcessShipment.objects.create(tenant=self.tenant, supplier=self.vendor, step=self.plate,
+                                                   status="SENT")
+        OutsideProcessShipment.objects.filter(pk=sh.pk).update(shipped_at=at)   # auto_now_add
+        StepExecution.objects.create(tenant=self.tenant, part=self.units[name], step=self.plate,
+                                     status="IN_PROGRESS", assigned_to=self.ops[3], started_at=at,
+                                     outside_process_shipment=sh)
+        return sh
 
     # --- stages -----------------------------------------------------------------
 
@@ -120,6 +156,12 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
             if t.in_progress:   # placed by a solve that saw it running
                 self.assertEqual(t.machine_id, machine_id, f"{stage}: not where it runs")
                 self.assertEqual(t.start_time, started_at, f"{stage}: not from its actual start")
+            if step_id == self.plate.id:
+                # At the vendor: fixed at its expected return, and nobody here is on it.
+                self.assertIsNone(t.assigned_operator_id, f"{stage}: someone dispatched to a part at a vendor")
+                self.assertIsNone(t.machine_id, f"{stage}: vendor work on a machine")
+                self.assertEqual(t.end_time, self.shipped_at + timedelta(days=2), f"{stage}: vendor slot moved")
+                continue
             if operators_written:
                 self.assertEqual(t.assigned_operator_id, operator_id, f"{stage}: not whoever started it")
         # Nobody booked onto two things at once: each person's planned lots (one per bar),
@@ -172,7 +214,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         self._assert_rule("1 solve", _at(9))
 
         # 2. Starts: one late on the machine the plan didn't pick, both tank jobs.
-        plan_machine = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"]).machine_id
+        plan_machine = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"], step=self.turn).machine_id
         other_machine = self.m2 if plan_machine == self.m1.id else self.m1
         self._start("late", self.turn, other_machine, op_a, _at(10))
         self._start("tank1", self.wash, self.tank, op_b, _at(10))
@@ -181,17 +223,25 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         # 3. Dispatch: the starters keep their work; nobody doubles up; rework is filled.
         self._dispatch(_at(10, 5))
         self._assert_rule("3 dispatch", _at(10, 5))
-        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"], step=self.turn)
         self.assertIsNotNone(rework.assigned_operator_id, "rework is filled")
 
         # 4. A hand reassign of planned work goes through; of running work, it's refused.
-        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"], step=self.turn)
         reassign_operator(other, op_c)
-        late = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"])
+        late = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["late"], step=self.turn)
         ScheduledTask.objects.filter(pk=late.pk).update(actual_start=_at(10))   # Start Work's actuals
         late.refresh_from_db()
         with self.assertRaises(MoveRejected):
             reassign_operator(late, op_c)
+        # The part at the vendor can't be dragged or handed to anyone.
+        from Tracker.services.scheduling.manual_move import move_task
+        out = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["vendor"], step=self.plate)
+        with mock.patch("django.utils.timezone.now", return_value=_at(10, 6)):
+            with self.assertRaises(MoveRejected):
+                move_task(out, _at(11))
+            with self.assertRaises(MoveRejected):
+                reassign_operator(out, op_c)
 
         # 5. Another start at 15:00 that runs past the shift's end, then a re-solve at 15:50.
         self._start("eve", self.turn, self.m1 if other_machine == self.m2 else self.m2, op_b, _at(15))
@@ -201,7 +251,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
                      .values_list('machine_id', flat=True))
         self.assertEqual(tanked, {self.tank.id}, "both running tank jobs stay in the tank")
         # The hand choice survived the re-solve (user ruling 12/29).
-        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"], step=self.turn)
         self.assertEqual((other.assigned_operator_id, other.operator_pinned), (op_c.id, True),
                          "5 re-solve: the hand-chosen operator was wiped")
 
@@ -242,7 +292,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         self._assert_rule("8 dispatch", _at(15, 55), walk_ins=walk_ins)
         # op_c's hand choice isn't kept while they're on leave (running.available, the one
         # "on shift for the slot" test Dispatch and the solve share).
-        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"], step=self.turn)
         if other.end_time > _at(15, 55):
             self.assertNotEqual(other.assigned_operator_id, op_c.id, "8 dispatch: kept on leave")
         self._solve(_at(15, 56))
@@ -255,10 +305,25 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         # slot. Dispatch: nobody is booked on the finished row, the hand choice isn't kept
         # through the lunch. Re-solve, Dispatch: the same holds.
         from Tracker.models import TimeEntry
+        # And an assembly with its part out at the plater, pegged after a component still
+        # to turn: the vendor part is a fact the peg can't move.
+        assembly = Processes.objects.create(tenant=self.tenant, name="AsmP", part_type=self.pt)
+        ProcessStep.objects.create(process=assembly, step=self.plate, order=1)
+        ProcessStep.objects.create(process=assembly, step=self.final, order=2)
+        parent = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-R-asm", quantity=1, process=assembly,
+                                          workorder_status=WorkOrderStatus.IN_PROGRESS)
+        self.units["asm"] = Parts.objects.create(tenant=self.tenant, ERP_id="R-asm", part_type=self.pt,
+                                                 work_order=parent, step=self.plate,
+                                                 part_status=PartsStatus.AT_OUTSIDE_PROCESS)
+        self._send_out("asm", self.shipped_at)
+        comp = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-R-comp", quantity=1, process=self.turning,
+                                        workorder_status=WorkOrderStatus.IN_PROGRESS, pegged_to_workorder=parent)
+        self.units["comp"] = Parts.objects.create(tenant=self.tenant, ERP_id="R-comp", part_type=self.pt,
+                                                  work_order=comp, step=self.turn, part_status="PENDING")
         StepExecution.objects.filter(part=self.units["eve"], exited_at__isnull=True).update(
             status="COMPLETED", exited_at=_at(15, 58))
         Parts.objects.filter(pk=self.units["eve"].pk).update(part_status="COMPLETED")
-        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"], step=self.turn)
         ScheduledTask.objects.filter(pk=rework.pk).update(assigned_operator=op_a, operator_pinned=True)
         rework.refresh_from_db()
         TimeEntry.objects.create(tenant=self.tenant, user=op_a, entry_type='LUNCH',
@@ -267,7 +332,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         lunch = (min(rework.start_time, _at(15, 58)), rework.end_time)
         self._solve(_at(15, 59))
         self._assert_rule("9 re-solve", _at(15, 59))
-        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"], step=self.turn)
         self.assertFalse(rework.assigned_operator_id == op_a.id
                          and rework.start_time < lunch[1] and lunch[0] < rework.end_time,
                          "9 re-solve: hand choice carried through their lunch")
