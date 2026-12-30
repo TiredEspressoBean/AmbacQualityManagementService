@@ -1020,6 +1020,7 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             step_id=str(part.step_id),
             tenant_id=str(part.tenant_id),
             operator=request.user,
+            acting_part_id=str(part.pk),
         )
         reason = result.reason
         if result.status == "blocked" and str(part.pk) in (result.blockers_by_part or {}):

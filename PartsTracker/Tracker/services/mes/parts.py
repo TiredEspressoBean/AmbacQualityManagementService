@@ -581,10 +581,13 @@ def advance_part_step(
     # hold it as they would an opened unit with nothing recorded. It used to skip
     # every gate (walk 2026-11-24, user ruling).
     if not skip_gate_check and part.work_order:
+        # A person moving this unit on records its work here (shipping, a return
+        # accepted, a force advance); the engine passes skip_gate_check instead.
         can_advance, blockers = part.step.can_advance_from_step(
             current_execution,
             part.work_order,
             part=part,
+            acted=True,
         )
         from Tracker.services.qms.first_piece import note_ready_for_buyoff
         note_ready_for_buyoff(current_execution, blockers)   # only the buy-off holds it: the hand-off

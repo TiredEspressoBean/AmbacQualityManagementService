@@ -78,6 +78,7 @@ class GateCode(StrEnum):
     SUBSTEPS_INCOMPLETE = 'substeps_incomplete'
     QUALIFIED_OPERATOR = 'qualified_operator'
     OPTIONAL_PART_UNANSWERED = 'optional_part_unanswered'
+    NOT_WORKED = 'not_worked'
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,9 @@ _SPECS = [
     # made from the answer as the unit leaves (services/mes/optional_usage).
     GateSpec(GateCode.OPTIONAL_PART_UNANSWERED, Stage.RELEASE, Escape.NONE,
              "Operator", "whether the optional part was used"),
+    # Not composable: a step with work content is never passed unseen (has_work_content).
+    GateSpec(GateCode.NOT_WORKED, Stage.RELEASE, Escape.NONE,
+             "Operator", "the work at the step to be started"),
 ]
 SPECS: dict[GateCode, GateSpec] = {s.code: s for s in _SPECS}
 
@@ -589,16 +593,50 @@ def record_start(execution, decision: StartDecision, *, by=None, at=None) -> Non
 # RELEASE
 # ============================================================================
 
-def release_blockers(step: 'Steps', step_execution, work_order, part=None) -> list[Blocker]:
+def has_work_content(step) -> bool:
+    """Whether `step` has work to do: any work instruction (a substep, optional or not,
+    per part or per batch) or a batch to complete. A step with none is a pass-through;
+    every other step is left only once its work was recorded (rulings 11/03, 12/30)."""
+    from Tracker.models import Substep
+    return (bool(getattr(step, 'requires_batch_completion', False))
+            or Substep.objects.filter(step=step, archived=False).exists())  # tenant-safe: FK to a scoped step
+
+
+def worked_here(step_execution) -> bool:
+    """Whether someone recorded work on the visit: started (or under way), completed, a
+    substep recorded on it, or in a load. Arriving isn't work."""
+    if step_execution is None:
+        return False
+    if (step_execution.started_at is not None
+            or step_execution.status in ('IN_PROGRESS', 'COMPLETED')):
+        return True
+    from Tracker.models import BatchExecution, SubstepCompletion
+    return (SubstepCompletion.objects.filter(  # tenant-safe: FK-correlated to a scoped visit
+                step_execution=step_execution, is_voided=False).exists()
+            or BatchExecution.objects.filter(  # tenant-safe: FK-correlated to a scoped part
+                step_id=step_execution.step_id, parts=step_execution.part_id).exists())
+
+
+def release_blockers(step: 'Steps', step_execution, work_order, part=None, *,
+                     acted: bool = False) -> list[Blocker]:
     """Everything that holds `step_execution`'s part at `step`, before any bypass.
 
     `step_execution` may be None — a unit at the step with no visit recorded (placed
     there, or a new order's unit nobody has opened). That is "nothing done yet", not
     "nothing to check": the step's gates hold it as they would an opened unit with
-    nothing recorded (user ruling 2026-11-24). Pass `part` then."""
+    nothing recorded (user ruling 2026-11-24). Pass `part` then.
+
+    `acted`: a person is moving this very unit on now (its Complete, a force advance,
+    shipping, a return accepted) — that records its work here. Without one, a unit at a
+    step with work content waits until its work is recorded: the engine never carries a
+    unit through a worked step unseen (N9, ruling 12/30)."""
     out: list[Blocker] = []
     if step_execution is not None:
         part = step_execution.part  # None for a core's teardown execution.
+
+    if (not acted and part is not None and not worked_here(step_execution)
+            and has_work_content(step)):
+        out.append(Blocker(GateCode.NOT_WORKED, f"{part.ERP_id} hasn't been started at this step."))
 
     # A nonconformance holds the part until its disposition is decided — one question
     # for the quarantine hold, an out-of-spec reading and a failed sample alike
