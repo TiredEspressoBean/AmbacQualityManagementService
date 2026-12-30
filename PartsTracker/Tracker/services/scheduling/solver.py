@@ -71,7 +71,7 @@ from Tracker.services.scheduling.shop import Shop
 from Tracker.services.scheduling.solver_terms import (
     _AFFINITY_PENALTY_DEFAULT, _CURE_WINDOW_WEIGHT, _SLIDE_WEIGHT_FACTOR,
     _affinity_penalty, _batch_cycle_dur, _chosen_machine, _due_minutes, _dur,
-    _dur_on_machine, _overlaps, _penalty_cents_per_min, _release_minutes,
+    _dur_on_machine, _minute, _overlaps, _penalty_cents_per_min, _release_minutes,
     _cp_solve, _staffing_segments, _transition,
 )
 from Tracker.services.scheduling.write_back import persist
@@ -138,15 +138,17 @@ def _lots(wo, prev_map) -> list[dict]:
         return ahead_cache[step_id]
 
     def _group_key(p):
-        if p.individual:
-            # A core under rebuild: its scope is its own, so it never moves in
-            # lock-step with another unit. (Teardown cores batch like parts.)
-            return ('u', p.part_id)
         if p.in_progress:
             # Parts running at a step on one machine are one load now, whatever their
             # later pins (split by them, each piece was held on that machine from minute 0
             # and the solve went infeasible) — one lot per machine they actually run on.
-            return ('r', getattr(p, 'running_machine_id', None))
+            # A core under rebuild runs on its own, but on its recorded machine all the same.
+            machine = getattr(p, 'running_machine_id', None)
+            return ('r', machine, p.part_id) if p.individual else ('r', machine)
+        if p.individual:
+            # A core under rebuild: its scope is its own, so it never moves in
+            # lock-step with another unit. (Teardown cores batch like parts.)
+            return ('u', p.part_id)
         if p.split_from_lot:
             return ('q',)  # quality carve-out → its own lot
         ahead = _ahead(p.current_step_id)
@@ -173,7 +175,7 @@ def _lots(wo, prev_map) -> list[dict]:
         starter = next((getattr(p, 'running_operator_id', None) for p in sorted(
             (p for p in ip_parts if getattr(p, 'started_at', None)), key=lambda p: p.started_at)), None)
         run_m = gk[1] if gk[0] == 'r' else None
-        lots.append({'label': f"b{wo.wo_id}:{step}:{gk[0]}{':run' if started else ''}{f':{run_m}' if run_m else ''}",
+        lots.append({'label': f"b{wo.wo_id}:{step}:{gk[0]}{':run' if started else ''}{f':{run_m}' if run_m else ''}{f':{gk[2]}' if gk[0] == 'r' and len(gk) > 2 else ''}",
                      'step': step, 'part_ids': tuple(pids), 'count': len(pids),
                      'in_progress': started, 'running_machine': run_m,
                      'started_at': began, 'running_operator': starter,
@@ -228,7 +230,9 @@ class _Phase:
         # the waiting lots at that step -> (their start, buy-off minutes).
         self.fp_running: dict = {}
         self.running_on: dict = defaultdict(int)     # running holds per machine
-        self.running_spans: dict = defaultdict(list)  # machine -> [(0, remaining)] of its running holds
+        self.running_spans: dict = defaultdict(list)  # machine -> [(0, held)] of its running holds
+        self.running_by_op: dict = defaultdict(list)  # operator -> [(0, attended)] of running work they started
+        self.running_starts: set = set()              # id() of running ops' start vars (fixed at 0)
         self.fp_waiters: dict = defaultdict(list)
 
     def labor_model(self, step_id) -> str:
@@ -560,17 +564,21 @@ class _Phase:
             full_dur = _dur(timing, None, shop.pfd_factor, lot['count'])
         remaining = max(1, min(H, full_dur - int(round(lot['elapsed']))))
         model.Add(start == 0)
+        self.running_starts.add(id(start))
         model.Add(end == remaining)
-        # The machine it's running on went down: it isn't running
-        # there any more, so don't hold the remainder on it (that
-        # made the whole model infeasible — walk 2026-10-22).
-        # Likewise its calibration lapsing before the run ends.
+        # Held on its machine until the machine actually goes down or its calibration
+        # actually lapses (user ruling 12/30): held through it, the whole model was
+        # infeasible (walk 2026-10-22); freed from minute 0, the machine was double-booked
+        # now. Down already: not running there, so not held.
+        held_len = remaining
         if fixed_m is not None:
-            run_end = shop.horizon.start + timedelta(minutes=remaining)
+            stops = [_minute(s, shop.horizon.start) for s, e in shop.machine_downtime.get(fixed_m, ())
+                     if e > shop.horizon.start]
             lapse = shop.calibration_lapse.get(fixed_m)
-            if (any(s < run_end and e > shop.horizon.start
-                    for s, e in shop.machine_downtime.get(fixed_m, ()))
-                    or (lapse is not None and lapse < run_end)):
+            if lapse is not None:
+                stops.append(_minute(lapse, shop.horizon.start))
+            held_len = min([remaining] + [max(0, m) for m in stops if m < remaining])
+            if held_len <= 0:
                 fixed_m = None
         # No more running holds on a machine than it runs at once — one, or a concurrent
         # station's capacity: more, all mandatory from minute 0, can't fit, and that made
@@ -582,15 +590,24 @@ class _Phase:
             self.running_on[fixed_m] += 1
             # Its span, which the machine's gaps (off-shift, closures, bar changes) give
             # way to: it's running through them, and a gap under it was infeasible.
-            self.running_spans[fixed_m].append((0, remaining))
+            self.running_spans[fixed_m].append((0, held_len))
             lit = model.NewBoolVar(f"ip_{key}_{fixed_m}")
             model.Add(lit == 1)
-            iv = model.NewOptionalFixedSizeIntervalVar(start, remaining, lit, f"ipi_{key}")
+            iv = model.NewOptionalFixedSizeIntervalVar(start, held_len, lit, f"ipi_{key}")
             self.machine_intervals[fixed_m].append(iv)
             self.machine_tasks[fixed_m].append((lit, start, end, step_id, 0, wo.wo_id))
             choices.append((lit, fixed_m))
         else:
             model.NewIntervalVar(start, remaining, end, f"ipi_{key}")
+        # Its starter is on it for its attended remainder (user ruling 12/30): a named
+        # solve mustn't name them elsewhere then (_add_labor_capacity).
+        op = lot.get('running_operator')
+        if op is not None and shop.labor_models.get(step_id, 'pool') != 'off':
+            attended = remaining
+            if timing is not None and timing.attention_type != 'full':
+                attended = max(0, int(round(timing.operator_attended_time(lot['count']))) - int(round(lot['elapsed'])))
+            if attended > 0:
+                self.running_by_op[op].append((0, min(attended, remaining)))
         self._running_occupancy(step_id, key, start, end)
         self.tasks.append({'part_ids': lot['part_ids'], 'wo_id': wo.wo_id,
                            'step_id': step_id, 'start': start, 'end': end,
@@ -641,7 +658,7 @@ class _Phase:
                            'held_minute': fence['held_minute'],
                            'op_unfixed': fence['op_unfixed'],
                            'named_assign': named_assign,
-                           'requires_operator': lm != 'off',
+                           'requires_operator': lm != 'off', 'front_len': front_len,
                            'material_short': mat_short,
                            'material_detail': mat_detail,
                            'durs': durs, 'dur_free': dur_free,
@@ -940,6 +957,10 @@ class _Phase:
             child_done = model.NewIntVar(0, self.shop.H_ext, f"child_done_{wo.wo_id}")
             model.AddMaxEquality(child_done, child_ends)
             for ps in gated:
+                # A running op's start is a fact (fixed at 0): pegged after a component
+                # still being made, the whole solve was infeasible.
+                if id(ps) in self.running_starts:
+                    continue
                 model.Add(ps >= child_done + self.shop.staging_buffer)
 
     def _add_held_order(self):
@@ -966,12 +987,28 @@ class _Phase:
         for equipment_id, intervals in self.machine_intervals.items():
             # Running work is a fact: the gaps (off-shift, closures) give way under it.
             # A running op left past shift end sat in its machine's gap from minute 0
-            # and made the whole tenant's solve infeasible. Downtime and a calibration
-            # lapse free the hold instead (_running_op), so none is left under one.
-            running = calendars._merge_intervals(self.running_spans.get(equipment_id, []))
-            gaps = calendars._subtract_intervals(shop.machine_gaps(equipment_id), running)
-            blocked = [model.NewFixedSizeIntervalVar(gs, ge - gs, f"gap_{equipment_id}_{i}")
-                       for i, (gs, ge) in enumerate(gaps) if ge > gs]
+            # and made the whole tenant's solve infeasible. A hold ends where downtime or a
+            # calibration lapse begins (_running_op), so neither is ever under one.
+            spans = self.running_spans.get(equipment_id, [])
+            running = calendars._merge_intervals(spans)
+            cap = shop.concurrent_cap.get(equipment_id)
+            blocked, demands = [], []
+            if cap:
+                # A concurrent station keeps its gaps, each demanding the capacity less the
+                # running holds under it: subtracted whole, a gap opened cap-1 slots inside
+                # a closure or off-shift time.
+                for i, (gs, ge) in enumerate(shop.machine_gaps(equipment_id)):
+                    cuts = sorted({gs, ge, *(x for s, e in spans for x in (s, e) if gs < x < ge)})
+                    for a, b in zip(cuts, cuts[1:]):
+                        demand = cap - sum(1 for s, e in spans if s < b and a < e)
+                        if demand > 0 and b > a:
+                            blocked.append(model.NewFixedSizeIntervalVar(a, b - a, f"gap_{equipment_id}_{i}_{a}"))
+                            demands.append(demand)
+            else:
+                for i, (gs, ge) in enumerate(calendars._subtract_intervals(shop.machine_gaps(equipment_id), running)):
+                    if ge > gs:
+                        blocked.append(model.NewFixedSizeIntervalVar(gs, ge - gs, f"gap_{equipment_id}_{i}"))
+                        demands.append(1)
             cm = shop.continuous.get(equipment_id)
             if cm is not None and cm.bar_change_interval_hours and cm.bar_change_duration_minutes:
                 step = int(cm.bar_change_interval_hours * 60)
@@ -982,14 +1019,14 @@ class _Phase:
                     if not any(rs < bc_end and t < re for rs, re in running):
                         blocked.append(model.NewFixedSizeIntervalVar(
                             t, bc_end - t, f"bar_{equipment_id}_{t}"))
+                        demands.append(cap or 1)
                     t += step + dur_bc
-            cap = shop.concurrent_cap.get(equipment_id)
             if cap:
                 # CONCURRENT batch resource: up to `cap` jobs run at once. Downtime/closure
-                # gaps demand the full capacity so they still block it entirely. (CYCLE
-                # furnaces stay no-overlap — one load at a time — with a per-load duration.)
-                model.AddCumulative(intervals + blocked,
-                                    [1] * len(intervals) + [cap] * len(blocked), cap)
+                # gaps demand the capacity (less running holds, above) so they still block
+                # it. (CYCLE furnaces stay no-overlap — one load at a time — with a per-load
+                # duration.)
+                model.AddCumulative(intervals + blocked, [1] * len(intervals) + demands, cap)
             else:
                 model.AddNoOverlap(intervals + blocked)
 
@@ -1083,8 +1120,11 @@ class _Phase:
         for op, intervals in self.named_op_intervals.items():
             _, off_segs = _staffing_segments({op: shop.op_windows.get(op, [])},
                                              shop.horizon.start, shop.H)
+            # Off shift, and on running work they started (merged: two jobs started
+            # together overlap, and that's what happened, not a booking).
+            spans = [(a, b) for a, b, c in off_segs if c == 0 and b > a] + self.running_by_op.get(op, [])
             blockers = [self.model.NewFixedSizeIntervalVar(a, b - a, f"noff_{op}_{a}")
-                        for a, b, c in off_segs if c == 0 and b > a]
+                        for a, b in calendars._merge_intervals(spans) if b > a]
             self.model.AddNoOverlap(intervals + blockers)
 
     def _set_objective(self):

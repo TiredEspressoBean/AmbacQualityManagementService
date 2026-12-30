@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 from django.test import TestCase
 
 from Tracker.models import (
-    Equipments, Parts, PartsStatus, PartTypes, Processes, ProcessStep, ScheduledTask, ScheduleResult, Shift,
+    DowntimeEvent, Equipments, LaborCalendarBlock, Parts, PartsStatus, PartTypes, Processes, ProcessStep,
+    ScheduledTask, ScheduleResult, Shift,
     StepEquipmentAffinity, StepExecution, Steps, StepTiming, Tenant, User, WorkOrder, WorkOrderStatus,
 )
 from Tracker.models.scheduling import SolverStatus
@@ -39,7 +40,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
                                           end_time=dtime(16, 0), days_of_week="0,1,2,3,4", is_active=True)
         self.ops = [User.objects.create(username=f"run81-{i}", email=f"run81-{i}@o.test", tenant=self.tenant,
                                         user_type='INTERNAL', is_active=True, default_shift=self.shift)
-                    for i in range(3)]
+                    for i in range(4)]
         pt = PartTypes.objects.create(tenant=self.tenant, name="InjR81")
         self.pt = pt
         # Turning on two attended machines (the default: on shift only).
@@ -100,7 +101,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
 
     # --- the rule ---------------------------------------------------------------
 
-    def _assert_rule(self, stage, now, *, operators_written=True):
+    def _assert_rule(self, stage, now, *, operators_written=True, walk_ins=()):
         sched = ScheduleResult.objects.in_force().filter(tenant=self.tenant).first()
         self.assertIsNotNone(sched, stage)
         # Read off the visits directly, not through the code under test.
@@ -109,8 +110,12 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
             links = list(se.equipment_links.all())
             running[(se.part_id, se.step_id)] = (se.started_at, links[0].equipment_id if links else None,
                                                  se.assigned_to_id)
+        no_row = []   # running work the plan has no row for yet (new work since the solve)
         for (part_id, step_id), (started_at, machine_id, operator_id) in running.items():
             t = ScheduledTask.objects.filter(schedule=sched, part_id=part_id, step_id=step_id).first()
+            if t is None and part_id in walk_ins:
+                no_row.append((operator_id, started_at))
+                continue
             self.assertIsNotNone(t, f"{stage}: running op missing from the plan")
             if t.in_progress:   # placed by a solve that saw it running
                 self.assertEqual(t.machine_id, machine_id, f"{stage}: not where it runs")
@@ -118,17 +123,36 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
             if operators_written:
                 self.assertEqual(t.assigned_operator_id, operator_id, f"{stage}: not whoever started it")
         # Nobody booked onto two things at once: each person's planned lots (one per bar),
-        # from now on, clear of each other and of the running work they're on. Running
-        # work may overlap running work — two tank jobs started together are what happened.
+        # from now on, clear of each other and of the running work they're on — with or
+        # without a plan row. Running work may overlap running work — two tank jobs
+        # started together are what happened.
         lots: dict = {}
-        for t in ScheduledTask.objects.filter(schedule=sched, assigned_operator__isnull=False).select_related('part'):
+        tasks = list(ScheduledTask.objects.filter(schedule=sched).select_related('part'))
+        for t in tasks:
+            if t.assigned_operator_id is None:
+                continue
             key = (t.assigned_operator_id, t.step_id, t.start_time, t.end_time, t.machine_id, t.part.work_order_id)
             is_running = (t.part_id, t.step_id) in running
             lots[key] = (max(t.start_time, now), t.end_time, is_running)
+            # Nobody is planned onto a slot inside their leave (fit to keep: on shift).
+            if not is_running:
+                self.assertFalse(LaborCalendarBlock.objects.filter(
+                    user_id=t.assigned_operator_id, start_time__lt=t.end_time,
+                    end_time__gt=max(t.start_time, now)).exists(), f"{stage}: operator booked during their leave")
+        for i, (op, started_at) in enumerate(no_row):
+            lots[(op, 'walk-in', i)] = (now, max(started_at + timedelta(minutes=120), now + timedelta(minutes=1)), True)
         by_op: dict = {}
         for (op, *_), span in lots.items():
             if span[1] > span[0]:
                 by_op.setdefault(op, []).append(span)
+        # And no one-at-a-time machine has planned work on top of running work.
+        for m in (self.m1, self.m2):
+            on = [(max(t.start_time, now), t.end_time, (t.part_id, t.step_id) in running)
+                  for t in tasks if t.machine_id == m.id and t.end_time > now]
+            for a0, a1, a_run in on:
+                for b0, b1, b_run in on:
+                    if a_run and not b_run:
+                        self.assertFalse(a0 < b1 and b0 < a1, f"{stage}: {m.name} double-booked over running work")
         for op, spans in by_op.items():
             for i, (a0, a1, a_run) in enumerate(spans):
                 for b0, b1, b_run in spans[i + 1:]:
@@ -141,7 +165,7 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
     def test_the_running_rule_holds_through_a_day(self):
         from Tracker.services.scheduling.edits import undo_last
         from Tracker.services.scheduling.manual_move import MoveRejected, reassign_operator
-        op_a, op_b, op_c = self.ops
+        op_a, op_b, op_c, op_d = self.ops
 
         # 1. Morning solve.
         self._solve(_at(9))
@@ -193,3 +217,35 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         with mock.patch("django.utils.timezone.now", return_value=_at(15, 53)):
             undo_last(sched)
         self._assert_rule("7 undo", _at(15, 53))
+
+        # 8. What actually happens next (user rulings 12/30): op_c goes on leave for two days;
+        # the machine running "eve" goes down at 16:30, mid-run; op_d starts walk-in work
+        # the plan has no row for. Dispatch, re-solve, Dispatch: the leave is respected
+        # (fit to keep), the machine isn't double-booked before it goes down, and the
+        # walk-in's starter is busy whether or not a row exists yet.
+        LaborCalendarBlock.objects.create(tenant=self.tenant, user=op_c, kind='PTO', recurrence='ONCE',
+                                          start_time=_at(15, 54), end_time=_at(15, 54) + timedelta(days=2))
+        eve_machine = self.m1 if other_machine == self.m2 else self.m2
+        DowntimeEvent.objects.create(tenant=self.tenant, reported_by=op_a, equipment=eve_machine,
+                                     category="UNPLANNED", start_time=_at(16, 30), end_time=_at(18))
+        # "late" finishes, freeing its machine for the walk-in.
+        StepExecution.objects.filter(part=self.units["late"], exited_at__isnull=True).update(
+            status="COMPLETED", exited_at=_at(15, 53))
+        Parts.objects.filter(pk=self.units["late"].pk).update(part_status="COMPLETED")
+        wo = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-R-walkin", quantity=1, process=self.turning,
+                                      workorder_status=WorkOrderStatus.IN_PROGRESS)
+        self.units["walkin"] = Parts.objects.create(tenant=self.tenant, ERP_id="R-walkin", part_type=self.pt,
+                                                    work_order=wo, step=self.turn, part_status="PENDING")
+        self._start("walkin", self.turn, other_machine, op_d, _at(15, 54))
+        walk_ins = {self.units["walkin"].id}
+        self._dispatch(_at(15, 55))
+        self._assert_rule("8 dispatch", _at(15, 55), walk_ins=walk_ins)
+        # op_c's hand choice isn't kept while they're on leave (running.available, the one
+        # "on shift for the slot" test Dispatch and the solve share).
+        other = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["other"])
+        if other.end_time > _at(15, 55):
+            self.assertNotEqual(other.assigned_operator_id, op_c.id, "8 dispatch: kept on leave")
+        self._solve(_at(15, 56))
+        self._assert_rule("8 re-solve", _at(15, 56))
+        self._dispatch(_at(15, 57))
+        self._assert_rule("8 dispatch again", _at(15, 57))

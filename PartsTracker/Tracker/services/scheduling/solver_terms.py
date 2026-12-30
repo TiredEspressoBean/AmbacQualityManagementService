@@ -238,8 +238,10 @@ def _overlaps(a, b, gaps) -> bool:
 
 
 def _covered(a, b, windows) -> bool:
-    """[a, b) lies inside one of `windows` (merged minute intervals)."""
-    return any(ws <= a and b <= we for ws, we in windows)
+    """[a, b) lies inside one of `windows` (merged minute intervals) — running.available,
+    the one rule."""
+    from Tracker.services.scheduling.running import available
+    return b > a and available(windows, a, b)
 
 
 def _peak_with(a, b, held) -> int:

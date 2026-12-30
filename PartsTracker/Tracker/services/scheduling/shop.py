@@ -13,7 +13,7 @@ from uuid import UUID
 from Tracker.services.core.clock import plant_tz
 from Tracker.services.scheduling import calendars, data
 from Tracker.services.scheduling.solver_terms import (
-    _SLUSHY_MACHINE_MINUTES, SLUSHY_STICKINESS, _OTWindow, _covered, _earliest_slot,
+    _SLUSHY_MACHINE_MINUTES, SLUSHY_STICKINESS, _OTWindow, _earliest_slot,
     _job_change_minutes, _minute, _overlaps, _peak_with, _penalty_cents_per_min,
     _pfd_factor, _staffing_segments, _to_minutes, _window_gaps,
 )
@@ -245,19 +245,19 @@ class Shop:
         # one absent or no longer qualified goes back to Dispatch; the op stays held
         # (fence ruling 10/21: freed only when it can't happen where it is).
         if op is not None and lm != 'off' and named:
-            if (why := self.operator_unfit(op, step_id, eq if choices else None)):
-                return why
             att = front_len if front_len is not None else op_dur
-            if att and not _covered(ps, ps + att, self.op_minutes.get(op, ())):
-                return ('operator_unavailable',
-                        "its operator isn't on shift then (rota, leave or training)")
+            if (why := self.operator_unfit(op, step_id, eq if choices else None,
+                                           span=(ps, ps + att) if att else None)):
+                return why
         return None
 
-    def operator_unfit(self, op, step_id, machine_id) -> tuple | None:
-        """Why `op` can no longer run `step_id` (on `machine_id`, None for no machine), as
-        `(code, text)`, or None: off the crew, or not qualified for the step or the
-        machine's type (9B). The one test a held operator meets — to stay on held work in
-        a named solve (_refusal) and to be carried onto it otherwise (write_back)."""
+    def operator_unfit(self, op, step_id, machine_id, span=None) -> tuple | None:
+        """Why `op` can no longer run `step_id` (on `machine_id`, None for no machine) in
+        `span` (minutes, its attended part), as `(code, text)`, or None: off the crew, not
+        qualified for the step or the machine's type (9B), or not on shift for the slot
+        (op_minutes nets out leave, sickness and training — user ruling 12/30). The one
+        test a held operator meets — to stay on held work in a named solve (_refusal) and
+        to be carried onto it otherwise (write_back)."""
         if op not in self.all_op_ids:
             return ('operator_off_crew', "its operator is no longer on the crew")
         pool = self.skill_pools.get(step_id)
@@ -267,6 +267,9 @@ class Shop:
         if ((type_pool is not None and op not in type_pool)
                 or (machine_id is None and not self.may_run_unplaced(step_id, op))):
             return ('operator_unqualified', "its operator lacks the training its machine's type needs")
+        from Tracker.services.scheduling.running import available
+        if span is not None and not available(self.op_minutes.get(op, ()), span[0], span[1]):
+            return ('operator_unavailable', "its operator isn't on shift then (rota, leave or training)")
         return None
 
     def greedy_plan(self, tasks) -> list:

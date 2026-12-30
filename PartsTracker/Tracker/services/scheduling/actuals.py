@@ -64,6 +64,11 @@ def record_execution_actuals(step_execution) -> None:
     if prev_exit is not None:
         live = live.filter(schedule__created_at__gt=prev_exit)
     live = live.filter(Q(actual_start__isnull=True) | Q(actual_start=started))
+    if started is None:
+        # Not work (execution_start, the worked() rule): a visit cancelled or rolled
+        # back without ever starting stamps nothing — an end with no start read as
+        # finished, and Dispatch skipped the op when the part came back.
+        return
     live.update(actual_start=started, actual_end=step_execution.exited_at)
     # Freeze the plan as it stood when the op started: the task in the schedule that was
     # live at its start, which a re-solve since may have replaced — a running op is

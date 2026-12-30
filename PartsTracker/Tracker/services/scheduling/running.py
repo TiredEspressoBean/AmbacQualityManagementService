@@ -38,6 +38,28 @@ def running_now(tenant, part_ids=None) -> dict:
             for r in rows}
 
 
+def available(windows, start, end, blocked=()) -> bool:
+    """Whether an operator is free to keep work at [start, end): inside one of their
+    `windows` (minutes — their shift less leave, sickness and training,
+    calendars.get_operator_shift_windows) and clear of `blocked` (clock-outs, breaks).
+    The one test of "on shift for the slot": the solve's fence and write-back carry
+    (Shop.operator_unfit) and Dispatch's keep both read it (user ruling 12/30)."""
+    if end <= start:
+        return True
+    return (any(ws <= start and end <= we for ws, we in windows)
+            and not any(bs < end and start < be for bs, be in blocked))
+
+
+def held_operator(rows) -> tuple:
+    """`(operator_id, chosen_by_hand)` a lot's rows hold: the hand-chosen row's operator
+    first (operator_pinned), else the first with one. Write-back's carry and Dispatch's
+    keep read it, so a lot with mixed operators keeps the same person in both."""
+    chosen = next((r for r in rows if r.operator_pinned and r.assigned_operator_id), None)
+    if chosen is not None:
+        return chosen.assigned_operator_id, True
+    return next((r.assigned_operator_id for r in rows if r.assigned_operator_id), None), False
+
+
 def expected_end(planned_end: datetime, now: datetime) -> datetime:
     """When running work is expected to finish: as planned from its actual start, or —
     overrunning — a minute from now (the least the solver books for it, too)."""

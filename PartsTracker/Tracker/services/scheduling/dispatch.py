@@ -38,6 +38,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import timedelta
 
 from Tracker.services.scheduling import calendars, data
 from Tracker.utils.tenant_context import tenant_context
@@ -214,9 +215,10 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         brk_min = {o: [(_mins(s), _mins(e)) for s, e in unavail.get(o, [])] for o in op_ids}
 
         def _available(o, s, e):
-            if not any(ws <= s and e <= we for ws, we in win_min.get(o, [])):
-                return False
-            return not any(bs < e and s < be for bs, be in brk_min.get(o, []))
+            # The one "on shift for the slot" test (running.available), with this
+            # operator's clock-outs and breaks on top.
+            from Tracker.services.scheduling.running import available
+            return available(win_min.get(o, []), s, e, brk_min.get(o, []))
 
         tasks = list(
             schedule.tasks.select_related('step', 'part__work_order', 'machine__equipment_type').all()
@@ -249,6 +251,15 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 qual_cache[ck] = {u.id for u in users} & op_ids
             return qual_cache[ck]
 
+        def _machine_for(rep):
+            # The machine the start would run on: the task's, else the step's authored
+            # one (parts.authored_machine) — the one the start gate judges.
+            if rep.machine_id:
+                return rep.machine
+            if rep.step_id not in authored_cache:
+                authored_cache[rep.step_id] = authored_machine(rep.step_id)
+            return authored_cache[rep.step_id]
+
         model = cp_model.CpModel()
         per_op_intervals: dict = defaultdict(list)   # user_id -> [interval, ...]
         covered_terms = []                           # (covered_bool, weight)
@@ -263,8 +274,10 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         now = _tz.now()
         now_min = int((now - H0).total_seconds() // 60)
         part_ids = {t.part_id for t in tasks if t.part_id}
-        from Tracker.services.scheduling.running import expected_end, running_now
-        running_by = running_now(tenant, part_ids)   # the one reading: who, and since when
+        from Tracker.services.scheduling.running import expected_end, held_operator, running_now
+        # All running work, not just this plan's units: new work started since the solve
+        # occupies its starter too (below).
+        running_by = running_now(tenant)   # the one reading: who, and since when
         part_now = {p['id']: p for p in Parts.objects.filter(  # tenant-safe: keyed to in-tenant parts
             id__in=part_ids).values('id', 'step_id', 'part_status', 'archived', 'work_order_id')}
         held_wos = set(WorkOrder.objects.filter(  # tenant-safe: keyed to in-tenant parts' orders
@@ -276,6 +289,8 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         # holds each part's later steps too, so "not at it now" isn't "moved on".
         done_here = set(StepExecution.objects.completed().filter(  # tenant-safe: keyed to in-tenant parts
             part_id__in=part_ids, exited_at__gte=H0).values_list('part_id', 'step_id'))
+        # ...unless it's back and running again (a rework revisit): the newer open visit wins.
+        done_here -= set(running_by)
 
         def _fillable(t) -> bool:
             p = part_now.get(t.part_id)
@@ -287,6 +302,7 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
         # a hard interval of its own — kept-vs-kept and kept-vs-break overlaps are what
         # happened, and as hard intervals they made the whole model INFEASIBLE.
         kept_spans: dict = defaultdict(list)
+        seen_running: set = set()   # running work met on a plan row
 
         def _attended(rows, rep, dur_total):
             timing = timings.get(rep.step_id)
@@ -299,18 +315,22 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             count = len(rows)
             start_min = max(0, min(H, int((rep.start_time - H0).total_seconds() // 60)))
             end_min = min(H, max(start_min, int((rep.end_time - H0).total_seconds() // 60)))
-            # Finished since the solve: books nobody, and isn't Dispatch's to touch.
-            if all(t.actual_end is not None for t in rows):
-                continue
-            # Running now — started since the solve, or running then and not finished —
-            # keeps whoever runs it, and occupies them from now.
+            # Running now — started since the solve (a rework revisit on a finished row
+            # too), or running then and not finished — keeps whoever runs it, and
+            # occupies them from now.
             running = [t for t in rows if (t.part_id, t.step_id) in running_by
                        or (t.actual_start is not None and t.actual_end is None) or t.in_progress]
+            seen_running.update((t.part_id, t.step_id) for t in running)
+            # Finished since the solve: books nobody, and isn't Dispatch's to touch.
+            if not running and all(t.actual_end is not None for t in rows):
+                continue
             # Held: ANY row of the lot pinned, chosen by hand or frozen with an operator —
             # judged from the first row alone, another row's pin was overwritten. Kept
-            # means an operator to keep: one nobody holds is still Dispatch's to fill.
-            held_row = next((t for t in rows if (t.is_pinned or t.operator_pinned or t.fence_zone == 'frozen')
-                             and t.assigned_operator_id is not None), None)
+            # means an operator to keep: one nobody holds is still Dispatch's to fill. The
+            # hand-chosen row's person first (running.held_operator, as write-back carries).
+            held_rows = [t for t in rows if (t.is_pinned or t.operator_pinned or t.fence_zone == 'frozen')
+                         and t.assigned_operator_id is not None]
+            held_row = held_rows[0] if held_rows else None
             # Work that can no longer run (its order held, its units scrapped, quarantined
             # or moved on) releases whoever was kept on it.
             if (running or held_row is not None) and not any(_fillable(t) for t in rows):
@@ -341,14 +361,22 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                                  'requires_op': not off and rep.requires_operator})
                 continue
             if held_row is not None:
-                op = held_row.assigned_operator_id
+                op, _chosen = held_operator(held_rows)
                 dur_total = max(1, int((rep.end_time - rep.start_time).total_seconds() // 60))
                 s = max(start_min, now_min)   # a slot partly past is held from now
                 e = min(H, start_min + _attended(rows, rep, dur_total))
-                if not off and op is not None and op in op_ids and e > s:
-                    kept_spans[op].append((s, e))
-                lot_meta.append({'rows': rows, 'lits': {}, 'kept': op, 'requires_op': not off})
-                continue
+                wo = rep.part.work_order if rep.part_id else None
+                # Kept only while fit to keep it (user ruling 12/30, write-back's test): on
+                # the crew, qualified, and on shift for the slot — on leave or off sick,
+                # the work read covered and nobody was sent. Otherwise it's filled below.
+                fit = off or (op in op_ids and op in _qualified(rep.step, getattr(wo, 'process', None),
+                                                                _machine_for(rep))
+                              and (e <= s or _available(op, s, e)))
+                if fit:
+                    if not off and e > s:
+                        kept_spans[op].append((s, e))
+                    lot_meta.append({'rows': rows, 'lits': {}, 'kept': op, 'requires_op': not off})
+                    continue
             # Not filled: a slot already past, or units no longer there to work.
             if end_min <= now_min or not any(_fillable(t) for t in rows):
                 continue
@@ -385,15 +413,7 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             weight = _PRIORITY_WEIGHT.get(getattr(wo, 'priority', 3), 100)
             step_wc = getattr(rep.step, 'work_center_id', None)
 
-            # The machine the start would run on: the task's, else the step's authored
-            # one (parts.authored_machine) — the one the start gate judges.
-            if rep.machine_id:
-                machine = rep.machine
-            else:
-                if rep.step_id not in authored_cache:
-                    authored_cache[rep.step_id] = authored_machine(rep.step_id)
-                machine = authored_cache[rep.step_id]
-            candidates = _qualified(rep.step, process, machine)
+            candidates = _qualified(rep.step, process, _machine_for(rep))
             lits = {}
             for op_id in candidates:
                 lit = model.NewBoolVar(f"a_{rep.id}_{op_id}")
@@ -415,6 +435,22 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 's': start_min, 'e': end_min, 'elig': elig,
                 'wo': getattr(wo, 'id', None), 'step': rep.step_id,
             })
+
+        # Running work occupies its starter whether or not this plan has a row for it — a
+        # rework revisit or new work started since the solve (running.running_now itself):
+        # busy from now until its expected end, for its attended part.
+        for (part_id, step_id), live in running_by.items():
+            if (part_id, step_id) in seen_running or live.operator_id not in op_ids:
+                continue
+            if labor_models.get(step_id, 'pool') == 'off':
+                continue
+            timing = timings.get(step_id)
+            full = timing.machine_wall_time(1) if timing is not None else 0
+            if timing is not None and timing.attention_type != 'full':
+                full = min(full, timing.operator_attended_time(1))
+            e = _mins(expected_end(live.started_at + timedelta(minutes=full), now))
+            if e > now_min:
+                kept_spans[live.operator_id].append((max(0, now_min), e))
 
         # Operator capacity: no two assigned lots overlap, and none overlap a break
         # or fall outside the operator's rostered shift.
@@ -476,9 +512,13 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             # Every part-row of the lot carries the same operator + attention flag. Only
             # rows that change are written.
             for t in meta['rows']:
-                if (t.requires_operator, t.assigned_operator_id) != (requires_op, chosen):
+                # A hand choice that couldn't be kept (its person away or unqualified)
+                # stops reading as one once someone else, or nobody, is on it.
+                stale_choice = t.operator_pinned and not kept
+                if (t.requires_operator, t.assigned_operator_id) != (requires_op, chosen) or stale_choice:
                     t.requires_operator = requires_op
                     t.assigned_operator_id = chosen
+                    t.operator_pinned = t.operator_pinned and kept
                     changed.append(t)
 
         if changed:
@@ -489,7 +529,7 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             from Tracker.services.scheduling.edits import record_edit
             with transaction.atomic():
                 record_edit(schedule, changed, kind='dispatch')
-                ScheduledTask.objects.bulk_update(changed, ['requires_operator', 'assigned_operator'])
+                ScheduledTask.objects.bulk_update(changed, ['requires_operator', 'assigned_operator', 'operator_pinned'])
 
         return DispatchSummary(
             schedule_id=schedule.id, attended=attended_n,

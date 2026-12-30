@@ -197,6 +197,17 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
         # lot-operation's machine/time window. The Gantt merges contiguous same-WO
         # bars, so a lot renders as one bar.
         rows = []
+        # Who is already on what (minutes): running work by its starter, and what the
+        # named phase assigned — a carried operator mustn't land on top of either.
+        from collections import defaultdict
+        busy_of: dict = defaultdict(list)
+        for t in tasks:
+            if t.get('in_progress') and t.get('running_operator'):
+                busy_of[t['running_operator']].append((0, end_of(t)))
+            elif not quick:
+                op = next((op for op, lit in t.get('named_assign', ()) if solver.Value(lit) == 1), None)
+                if op is not None:
+                    busy_of[op].append((start_of(t), start_of(t) + (t.get('front_len') or end_of(t) - start_of(t))))
         for t in tasks:
             start_min = start_of(t)
             if start_min >= min(shop.H, t.get('deadline', shop.H)):
@@ -232,15 +243,22 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
                 # Held work keeps its operator (user ruling 12/29): frozen or planner-
                 # pinned work held this solve, or a hand choice, keeps the previous
                 # plan's operator and hand-chosen flag where the solve named nobody — while
-                # that person is still on the crew and qualified (shop.operator_unfit);
-                # otherwise it's left for Dispatch. A re-solve every 15 minutes wiped them,
-                # and Dispatch had nothing to keep.
+                # that person is fit to keep it (shop.operator_unfit: on the crew,
+                # qualified, on shift for its attended part) and not already on other
+                # work then; otherwise it's left for Dispatch. A re-solve every 15 minutes
+                # wiped them, and Dispatch had nothing to keep.
+                from Tracker.services.scheduling.running import held_operator
                 prevs = [p for pid in t['part_ids'] if (p := shop.prev_map.get((pid, t['step_id'])))]
-                prev_op = next((p.assigned_operator_id for p in prevs if p.assigned_operator_id), None)
-                chosen = any(p.operator_pinned for p in prevs)
+                prev_op, chosen = held_operator(prevs)
                 if prev_op is not None and (t['pinned'] or chosen):
-                    if assigned_op_id is None and shop.operator_unfit(prev_op, t['step_id'], machine_id) is None:
+                    s0 = start_of(t)
+                    att = t.get('front_len') or (end_of(t) - s0)
+                    span = (s0, s0 + att)
+                    if (assigned_op_id is None and t.get('op_unfixed') != prev_op
+                            and shop.operator_unfit(prev_op, t['step_id'], machine_id, span=span) is None
+                            and not any(a < span[1] and span[0] < b for a, b in busy_of[prev_op])):
                         assigned_op_id = prev_op
+                        busy_of[prev_op].append(span)
                     op_pinned = chosen and assigned_op_id == prev_op
             common = dict(
                 tenant=tenant, schedule=result, step_id=t['step_id'],

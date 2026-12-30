@@ -202,7 +202,14 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
         for sid in preds:
             nb = siblings.get(sid)
             # When it actually finished, if it has: one done early frees the slot after it.
-            done_at = (nb.actual_end or nb.end_time) if nb else None
+            done_at = None
+            if nb is not None:
+                done_at = nb.actual_end or nb.end_time
+                if nb.actual_end is None and (nb.in_progress or nb.actual_start is not None):
+                    # Running: done when it's expected to be — an overrunning one isn't
+                    # done at its planned end (running.expected_end).
+                    from Tracker.services.scheduling.running import expected_end
+                    done_at = expected_end(nb.end_time, timezone.now())
             if done_at and new_start < done_at:
                 raise MoveRejected(
                     f"That would start before its predecessor step "
@@ -380,14 +387,17 @@ def _merge_group(schedule, group, wo_id, step_id) -> int:
     # Target = an unpinned, scheduled sibling of the same WO+step NOT in this selection.
     # Fall back to the earliest selected task when the whole cell is being merged.
     # tenant-safe: schedule/part FKs constrain to the tenant.
+    # Not a running or finished sibling: its slot is the floor's, already past — snapped
+    # there, the next solve froze the cohort in the past (edits.task_refusal).
     cohort = (
         ScheduledTask.objects
         .filter(schedule=schedule, step_id=step_id,
-                part__work_order_id=wo_id, is_pinned=False)
+                part__work_order_id=wo_id, is_pinned=False,
+                actual_start__isnull=True, actual_end__isnull=True, in_progress=False)
         .exclude(id__in=sel_ids).exclude(part__isnull=True)
         .order_by('start_time').first()
     )
-    base = cohort.start_time if cohort else rep.start_time
+    base = max(cohort.start_time if cohort else rep.start_time, timezone.now())
     machine_id = cohort.machine_id if cohort else rep.machine_id
     # Preview length of the merged lot: one setup + N×cycle (saves the repeated setups).
     # Falls back to each task's own length when the step has no timing.
@@ -409,7 +419,7 @@ def _break_group(schedule, group, step_id) -> int:
     # setup + cycle. Falls back to the task's own length without timing.
     sc = _step_setup_cycle(step_id)
     part_dur = timedelta(minutes=sc[0] + sc[1]) if sc else None
-    cursor = group[0].start_time
+    cursor = max(group[0].start_time, timezone.now())   # pinned slots, never in the past
     for t in group:
         dur = part_dur if part_dur is not None else (t.end_time - t.start_time)
         t.start_time = cursor

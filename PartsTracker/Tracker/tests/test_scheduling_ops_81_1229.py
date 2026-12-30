@@ -181,8 +181,10 @@ class BoardEditsLeaveRunningWorkTests(_Board, TestCase):
         t = self._task(self.parts[0], self.now + timedelta(hours=3))
         move_task(t, self.now + timedelta(hours=5))
         ScheduledTask.objects.filter(pk=t.pk).update(actual_start=self.now)   # started since
-        with self.assertRaises(MoveRejected):
-            undo_last(self.sched)
+        # Skipped, not refused (user ruling 12/30): the undo goes through, the started row stays.
+        self.assertEqual(undo_last(self.sched)['task_count'], 0)
+        t.refresh_from_db()
+        self.assertEqual(t.start_time, self.now + timedelta(hours=5))
 
     def test_a_finished_op_cant_move_and_a_successor_can_follow_its_actual_finish(self):
         from Tracker.services.scheduling.manual_move import MoveRejected, move_task

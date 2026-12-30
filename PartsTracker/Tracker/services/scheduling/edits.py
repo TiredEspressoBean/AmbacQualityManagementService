@@ -59,25 +59,15 @@ def task_refusal(task) -> str | None:
     return None
 
 
-def _refuse_changes(prior_rows, tasks, *, operator_too: bool) -> None:
-    """Undo's form of task_refusal: a running or finished task whose time or machine —
-    or operator, unless it undoes a Dispatch — would change. Undoing a pin changes none
-    of them, so it still goes through."""
-    from Tracker.services.scheduling.manual_move import MoveRejected
-    by_id = {t.id: t for t in tasks if t.id}
-    for r in prior_rows:
-        t = by_id.get(r['id'])
-        if t is None:
-            continue
-        why = task_refusal(t)
-        if why is None:
-            continue
-        changed = (r['start_time'] != t.start_time or r['end_time'] != t.end_time
-                   or r['machine_id'] != t.machine_id
-                   or (operator_too and r['assigned_operator_id'] != t.assigned_operator_id))
-        if changed:
-            name = t.step.name if t.step_id else "That operation"
-            raise MoveRejected(why.replace("That operation", f"'{name}'", 1))
+def _plan_changed(schedule) -> None:
+    """An edit to the live plan (an undo too) is a plan change: a draft solved before it
+    doesn't carry it, so committing that draft goes live out of date
+    (staleness.out_of_date)."""
+    if schedule.is_draft:
+        return
+    from Tracker.models import OptimizationConfig
+    OptimizationConfig.objects.filter(tenant=schedule.tenant).update(  # tenant-safe: explicit tenant filter
+        plan_changed_at=timezone.now())
 
 
 def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
@@ -108,12 +98,7 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
             if (why := task_refusal(t)):
                 name = t.step.name if t.step_id else "That operation"
                 raise MoveRejected(why.replace("That operation", f"'{name}'", 1))
-    if not schedule.is_draft:
-        # An edit to the live plan is a plan change: a draft solved before it doesn't
-        # carry it, so committing that draft goes live out of date (staleness.out_of_date).
-        from Tracker.models import OptimizationConfig
-        OptimizationConfig.objects.filter(tenant=schedule.tenant).update(  # tenant-safe: explicit tenant filter
-            plan_changed_at=timezone.now())
+    _plan_changed(schedule)
     # Machine and operator too: every board edit is recorded (moves, batches, pins,
     # reassignments, regroups), so Undo reverses the last one — it used to see only
     # single moves and, after a reassignment, undid an older move instead.
@@ -162,8 +147,10 @@ def undo_last(schedule, *, user=None) -> dict:
                 tenant=schedule.tenant, id=row['task']).first()
             if task is None:
                 continue
-            now_at = {'id': task.id, 'start_time': task.start_time, 'end_time': task.end_time,
-                      'machine_id': task.machine_id, 'assigned_operator_id': task.assigned_operator_id}
+            # Running or finished work is never changed by an undo (user ruling 12/30):
+            # skipped, as a row a solve has since replaced is — not the whole undo refused.
+            if task_refusal(task):
+                continue
             # Parse back to datetimes. Django would accept the ISO strings on the way
             # to the database, but the in-memory instance would keep them — and the
             # next `str(task)` (auditlog does one on every save) formats start_time
@@ -179,8 +166,6 @@ def undo_last(schedule, *, user=None) -> dict:
             if 'operator_pinned' in row:
                 task.operator_pinned = row['operator_pinned']
                 fields.append('operator_pinned')
-            # Work that started or finished since the edit stays where it is (task_refusal).
-            _refuse_changes([now_at], [task], operator_too=edit.kind != 'dispatch')
             task.save(update_fields=fields)
             restored += 1
 
@@ -188,5 +173,6 @@ def undo_last(schedule, *, user=None) -> dict:
         edit.save(update_fields=['undone_at'])
         schedule.is_stale = True
         schedule.save(update_fields=['is_stale'])
+        _plan_changed(schedule)   # an undo is a live edit like any other
 
     return {'kind': edit.kind, 'task_count': restored}
