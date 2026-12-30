@@ -1414,6 +1414,11 @@ def split_work_order(
         ).first()
         if target_process is None:
             raise ValueError("target_process_id not found in tenant")
+        # The same units on another routing: it must make the same part type.
+        if (parent_wo.process is not None
+                and target_process.part_type_id != parent_wo.process.part_type_id):
+            raise ValueError(f"{target_process.name} makes a different part type than "
+                             f"{parent_wo.ERP_id}; rework its units on a process for the same part.")
         refusal = new_work_refusal(target_process)
         if refusal:
             raise ValueError(refusal)

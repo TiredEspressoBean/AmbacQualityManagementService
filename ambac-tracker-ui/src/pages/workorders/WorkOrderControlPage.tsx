@@ -1274,7 +1274,11 @@ export function WorkOrderControlPage() {
     // Rework-split targets: real, tenant-scoped remanufacturing processes
     // (replaces the old hardcoded MOCK_REWORK_PROCESSES). The backend requires a
     // valid target_process_id for a REWORK split, so the picker must be real.
-    const { data: reworkProcessesData } = useRetrieveProcesses({ is_remanufactured: true, for_new_work: true });
+    // Only processes for this order's part type: the server refuses another (split_work_order).
+    const woPartType = (realWo?.process_info as { part_type?: string } | null | undefined)?.part_type;
+    const { data: reworkProcessesData } = useRetrieveProcesses(
+        { is_remanufactured: true, for_new_work: true, ...(woPartType ? { part_type: String(woPartType) } : {}) },
+        undefined, { enabled: !!woPartType });
     const reworkProcesses = reworkProcessesData?.results ?? [];
     // In-process rework steps for the "send to rework" picker (2c).
     const reworkSteps = (wo?.steps ?? []).filter((s) => s.node_type === "REWORK");

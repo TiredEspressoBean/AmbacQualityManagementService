@@ -2257,6 +2257,9 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         'release': ['release_workorder'],
         'unrelease': ['release_workorder'],
         'bulk_release': ['release_workorder'],
+        # The planner's release inbox (and its workload advice) is release authority, not
+        # a read every role holds — the Customer preset has view_workorder.
+        'release_queue': ['release_workorder'],
         # Cancelling abandons a commitment and strands whatever is already on the
         # job. Exempt from the POST->add_workorder default, which every staff role
         # holds — without this an operator could cancel a work order.
@@ -2935,7 +2938,8 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
 
         ctx = build_release_context(self.tenant)
         rows = []
-        for wo in releasable_work_orders(self.tenant):
+        # From the viewset's own scoped rows (for_user): it never returns what a list wouldn't.
+        for wo in releasable_work_orders(self.tenant).filter(id__in=self.get_queryset().values("id")):
             r = evaluate_release(wo, ctx)
             # A reman core is a part, so it is counted with the parts.
             open_units = sum(1 for p in wo.parts.all()

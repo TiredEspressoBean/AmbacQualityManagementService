@@ -106,12 +106,11 @@ class WorkCenterViewSet(VersionHistoryMixin, TenantScopedMixin, CSVImportMixin, 
     ordering_fields = ['name', 'code', 'created_at']
     ordering = ['code']
 
-    # Recording a pick writes a staging line, not a work centre — without this the
-    # inherited CRUD rule would gate it on `add_workcenter`, which has nothing to do
-    # with the act. (`mark_staged` above still inherits that; left alone rather than
-    # changing its gate as a side effect of this work.)
-    action_permissions = {'record_pick': ['add_materialstagingline']}
-    crud_exempt_actions = {'record_pick'}
+    # Both write staging, not the work centre: gated on the staging models' own perms, not
+    # the viewset's authoring CRUD — inherited, they took `add_workcenter` (authoring
+    # tier) and refused the leads and receiving who stage.
+    action_permissions = {'record_pick': ['add_materialstagingline'], 'mark_staged': ['change_materialstaging']}
+    crud_exempt_actions = {'record_pick', 'mark_staged'}
 
     def perform_destroy(self, instance):
         # Delete archives (SecureModel), so PROTECT never fires: steps stationed here

@@ -1041,7 +1041,8 @@ class WorkOrderListSerializer(SecureModelMixin):
     @extend_schema_field(_PROCESS_INFO_SCHEMA)
     def get_process_info(self, obj):
         if obj.process:
-            return {'id': obj.process.id, 'name': obj.process.name, 'version': obj.process.version}
+            return {'id': obj.process.id, 'name': obj.process.name, 'version': obj.process.version,
+                    'part_type': obj.process.part_type_id}   # a rework split's picker filters by it
         return None
 
     @extend_schema_field(serializers.DictField(allow_null=True))
@@ -1340,7 +1341,8 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
     @extend_schema_field(_PROCESS_INFO_SCHEMA)
     def get_process_info(self, obj):
         if obj.process:
-            return {'id': obj.process.id, 'name': obj.process.name, 'version': obj.process.version}
+            return {'id': obj.process.id, 'name': obj.process.name, 'version': obj.process.version,
+                    'part_type': obj.process.part_type_id}   # a rework split's picker filters by it
         return None
 
     @extend_schema_field(serializers.DictField(allow_null=True))
