@@ -260,12 +260,15 @@ class FrozenFenceTests(TenantContextMixin, TestCase):
             starts = [x.start_time for x in later]
             self.assertEqual(starts, sorted(starts), "held work changed order on its machine")
 
-    def test_c_an_operator_off_the_crew_frees_it(self):
+    def test_c_an_operator_off_the_crew_doesnt_free_it_in_pool_mode(self):
+        # Pool mode (the default): the operator is Dispatch's to fill, not part of the
+        # slot — it stays held, its operator cleared (user ruling 12/29).
         r1, t = self._held_task()
         stranger = User.objects.create(username="gone", tenant=self.tenant, user_type='INTERNAL')
         ScheduledTask.objects.filter(pk=t.pk).update(assigned_operator=stranger)
         r2 = self._solve()
-        self.assertIn('operator_off_crew', self._freed_codes(r2))
+        self.assertNotIn('operator_off_crew', self._freed_codes(r2))
+        self.assertIsNone(r2.tasks.get(step=self.turn).assigned_operator_id)
 
     def test_c_a_held_order_is_simply_not_planned(self):
         """An order on hold isn't in the solve at all, so its old slot isn't consulted —
