@@ -120,11 +120,13 @@ def in_flight(tenant, *, user, everyone=False, work_order_id=None,
         BatchExecution, StepExecution, Substep, SubstepCompletion, WorkOrderHold,
     )
 
-    # Started and still at the step; never a terminal (Ship) step.
+    # Started and still at the step; never a terminal (Ship) step, nor a part out at a
+    # vendor — nothing to resume until it's back (the outside-process list tracks it).
     execs = (StepExecution.objects.open()
              .filter(tenant=tenant, status='IN_PROGRESS', started_at__isnull=False,
                      assigned_to__isnull=False)
              .exclude(step__is_terminal=True).exclude(step__step_type='TERMINAL')
+             .exclude(outside_process_shipment__status='SENT')
              .select_related('step', 'part', 'part__work_order', 'assigned_to'))
     loads = (BatchExecution.objects
              .filter(tenant=tenant, archived=False, completed_at__isnull=True)

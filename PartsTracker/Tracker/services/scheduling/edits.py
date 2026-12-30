@@ -48,13 +48,34 @@ def edit_refusal(schedule) -> str | None:
     return None
 
 
-def task_refusal(task) -> str | None:
+AT_VENDOR_REFUSAL = "That part is out at a vendor; its return can't be moved."
+
+
+def work_states(tasks) -> dict:
+    """What each task's work is now (running.work_now), read once for a set of tasks —
+    pass it to task_refusal when checking many."""
+    from Tracker.services.scheduling.running import work_now
+    tasks = [t for t in tasks if t.part_id]
+    if not tasks:
+        return {}
+    schedule = tasks[0].schedule
+    return work_now(schedule.tenant, tasks, since=schedule.data_read_at or schedule.horizon_start)
+
+
+def task_refusal(task, states=None) -> str | None:
     """Why `task` can't be put anywhere else, or None: running work is what's happening
-    on the floor (its machine, its start, whoever started it), and finished work is
-    history. Neither is moved, merged, split, reassigned or undone into a new place."""
-    if task.actual_end is not None:
+    on the floor (its machine, its start, whoever started it), finished work is history,
+    and a part at a vendor comes back when the vendor sends it. None is moved, merged,
+    split, reassigned or undone into a new place. Read from the visits
+    (running.work_now) as well as the row's own actuals."""
+    from Tracker.services.scheduling import running
+    state = (states if states is not None else work_states([task])).get((task.part_id, task.step_id),
+                                                                       (running.TO_DO, None))[0]
+    if state == running.AT_VENDOR:
+        return AT_VENDOR_REFUSAL
+    if task.actual_end is not None or state == running.FINISHED:
         return "That operation is finished; it can't be changed."
-    if task.in_progress or task.actual_start is not None:
+    if task.in_progress or task.actual_start is not None or state == running.RUNNING:
         return "That operation is running; it can't be changed."
     return None
 
@@ -94,8 +115,9 @@ def record_edit(schedule, tasks, *, user=None, kind: str) -> None:
     # writes the operator of a running op (whoever started it) on purpose.
     if kind not in ('pin', 'unpin', 'dispatch'):
         from Tracker.services.scheduling.manual_move import MoveRejected
+        states = work_states(tasks)
         for t in tasks:
-            if (why := task_refusal(t)):
+            if (why := task_refusal(t, states)):
                 name = t.step.name if t.step_id else "That operation"
                 raise MoveRejected(why.replace("That operation", f"'{name}'", 1))
     _plan_changed(schedule)

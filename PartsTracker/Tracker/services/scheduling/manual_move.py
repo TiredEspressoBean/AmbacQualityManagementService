@@ -133,11 +133,11 @@ def ripple_forward(task, schedule) -> list:
                 continue
             if nb.start_time >= cur.end_time:
                 continue            # already clear of its predecessor
-            from .edits import task_refusal
-            if task_refusal(nb):    # running or finished work never moves
+            from .edits import AT_VENDOR_REFUSAL, task_refusal
+            if (why := task_refusal(nb)):    # running, finished or at-vendor work never moves
+                fact = "is out at a vendor" if why == AT_VENDOR_REFUSAL else "has already started"
                 raise MoveRejected(
-                    f"'{nb.step.name}' has already started, so nothing before it can move "
-                    f"past its start.")
+                    f"'{nb.step.name}' {fact}, so nothing before it can move past its start.")
             if nb.is_pinned:
                 raise MoveRejected(
                     f"'{nb.step.name}' is pinned at "
@@ -382,16 +382,19 @@ def _merge_group(schedule, group, wo_id, step_id) -> int:
     # Target = an unpinned, scheduled sibling of the same WO+step NOT in this selection.
     # Fall back to the earliest selected task when the whole cell is being merged.
     # tenant-safe: schedule/part FKs constrain to the tenant.
-    # Not a running or finished sibling: its slot is the floor's, already past — snapped
-    # there, the next solve froze the cohort in the past (edits.task_refusal).
-    cohort = (
+    # Not a running, finished or at-vendor sibling: its slot is the floor's, already
+    # past — snapped there, the next solve froze the cohort in the past
+    # (edits.task_refusal).
+    from .edits import task_refusal, work_states
+    candidates = list(
         ScheduledTask.objects
         .filter(schedule=schedule, step_id=step_id,
-                part__work_order_id=wo_id, is_pinned=False,
-                actual_start__isnull=True, actual_end__isnull=True, in_progress=False)
+                part__work_order_id=wo_id, is_pinned=False)
         .exclude(id__in=sel_ids).exclude(part__isnull=True)
-        .order_by('start_time').first()
+        .order_by('start_time')
     )
+    states = work_states(candidates)
+    cohort = next((c for c in candidates if not task_refusal(c, states)), None)
     base = max(cohort.start_time if cohort else rep.start_time, timezone.now())
     machine_id = cohort.machine_id if cohort else rep.machine_id
     # Preview length of the merged lot: one setup + N×cycle (saves the repeated setups).

@@ -778,13 +778,16 @@ def get_step_labor_models(tenant) -> dict[UUID, str]:
     """Effective labor model per live step (older versions too: a route pinned to one
     read None, as if crew-gated): the step's own `labor_model`, else the
     tenant's `OptimizationConfig.default_labor_model` ('pool' when unconfigured). One of
-    'off' | 'pool' | 'named' — how the solver constrains that step's operators."""
+    'off' | 'pool' | 'named' — how the solver constrains that step's operators.
+
+    An outside-process step is always 'off': the work happens at the vendor, so nobody
+    here is kept, filled or booked busy on it — whoever recorded the shipment included."""
     from Tracker.models import OptimizationConfig, Steps
 
     cfg = OptimizationConfig.objects.filter(tenant=tenant).first()
     default = cfg.default_labor_model if cfg else 'pool'
     return {
-        s.id: (s.labor_model or default)
+        s.id: ('off' if s.is_outside_process else (s.labor_model or default))
         for s in Steps.objects.filter(tenant=tenant, archived=False)  # tenant-safe: explicit tenant filter
     }
 

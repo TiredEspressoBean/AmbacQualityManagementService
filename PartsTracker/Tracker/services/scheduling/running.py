@@ -79,7 +79,8 @@ def held_operator(rows) -> tuple:
     return next((r.assigned_operator_id for r in rows if r.assigned_operator_id), None), False
 
 
-RUNNING, FINISHED, CANT_RUN, TO_DO = 'running', 'finished', 'cant_run', 'to_do'
+RUNNING, FINISHED, AT_VENDOR, CANT_RUN, TO_DO = 'running', 'finished', 'at_vendor', 'cant_run', 'to_do'
+FIXED = (RUNNING, FINISHED, AT_VENDOR)   # facts, not plans: never moved, merged or reassigned
 
 
 def work_now(tenant, rows, *, since) -> dict:
@@ -87,6 +88,8 @@ def work_now(tenant, rows, *, since) -> dict:
     from the visits, never from the row's own solve-time flags (in_progress is a snapshot
     nobody clears). Per PART: a rework revisit is that one part's, not its lot's.
 
+    - AT_VENDOR: an open visit on a shipment still out (SENT) — the part is at the
+      vendor, back when the vendor sends it; nobody here is on it;
     - RUNNING: an open started visit (with its starter and actual start) — whatever its
       order's hold: it is physically running;
     - FINISHED: a visit that counts as work (StepExecution.worked) exited since `since`
@@ -100,6 +103,8 @@ def work_now(tenant, rows, *, since) -> dict:
     keys = {(t.part_id, t.step_id) for t in rows if t.part_id}
     part_ids = {k[0] for k in keys}
     running = running_now(tenant, part_ids)
+    away = set(StepExecution.objects.open().filter(  # tenant-safe: keyed to in-tenant parts
+        part_id__in=part_ids, outside_process_shipment__status='SENT').values_list('part_id', 'step_id'))
     finished = set(StepExecution.objects.worked().filter(  # tenant-safe: keyed to in-tenant parts
         part_id__in=part_ids, exited_at__isnull=False, exited_at__gte=since).values_list('part_id', 'step_id'))
     parts = {p['id']: p for p in Parts.objects.filter(id__in=part_ids).values(  # tenant-safe: keyed to in-tenant parts
@@ -109,7 +114,9 @@ def work_now(tenant, rows, *, since) -> dict:
     out = {}
     for key in keys:
         p = parts.get(key[0])
-        if key in running:
+        if key in away:
+            out[key] = (AT_VENDOR, None)
+        elif key in running:
             out[key] = (RUNNING, running[key])
         elif key in finished:
             out[key] = (FINISHED, None)

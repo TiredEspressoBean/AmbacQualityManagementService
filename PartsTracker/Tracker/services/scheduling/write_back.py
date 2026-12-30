@@ -225,10 +225,11 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
             if t.get('in_progress'):
                 # Running: as it is on the floor — from its actual start, by whoever
                 # started it (running.running_now). Its end is the plan's: now plus what's
-                # left.
+                # left. Work needing nobody ('off') has nobody on it, as Dispatch reads it.
                 if t.get('actual_start_dt') is not None:
                     start_dt = t['actual_start_dt']
-                assigned_op_id = t.get('running_operator') or assigned_op_id
+                if shop.labor_models.get(t['step_id'], 'pool') != 'off':
+                    assigned_op_id = t.get('running_operator') or assigned_op_id
             elif t.get('requires_operator', True):
                 # Held work keeps its operator (user ruling 12/29): frozen or planner-
                 # pinned work held this solve, or a hand choice, keeps the previous

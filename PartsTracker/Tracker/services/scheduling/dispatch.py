@@ -301,9 +301,13 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
             off = labor_models.get(all_rows[0].step_id, 'pool') == 'off'
             for t in all_rows:
                 state, live = _state(t)
-                if state == run_rule.RUNNING:
+                if state == run_rule.AT_VENDOR or (state == run_rule.RUNNING and off):
+                    # At a vendor, or running with nobody needed (an unattended cell): its
+                    # starter isn't on it — nobody is.
+                    lot_meta.append({'rows': [t], 'lits': {}, 'requires_op': False})
+                elif state == run_rule.RUNNING:
                     lot_meta.append({'rows': [t], 'lits': {}, 'kept': live.operator_id,
-                                     'requires_op': not off and t.requires_operator})
+                                     'requires_op': t.requires_operator})
                 elif state == run_rule.CANT_RUN:
                     lot_meta.append({'rows': [t], 'lits': {}, 'requires_op': False})
             rows = [t for t in all_rows if _state(t)[0] == run_rule.TO_DO]
