@@ -1295,6 +1295,22 @@ class OrderLineCSVImportSerializer(BaseCSVImportSerializer):
             result['status'] = status
         return result
 
+    # A line imported, or changed by a re-import, changes its order's demand as the API's
+    # does: the order reads its status again and the plan is out of date
+    # (order_line.line_changed, the one home every line path calls).
+    def create_instance(self, data: Dict[str, Any]):
+        from Tracker.services.mes.order_line import line_changed
+        line = super().create_instance(data)
+        line_changed(line)
+        return line
+
+    def update_instance(self, instance, data: Dict[str, Any]):
+        from Tracker.services.mes.order_line import line_changed
+        line = super().update_instance(instance, data)
+        if not getattr(self, 'unchanged', False):
+            line_changed(line)
+        return line
+
 
 class EquipmentCSVImportSerializer(BaseCSVImportSerializer):
     """CSV import serializer for Equipment."""

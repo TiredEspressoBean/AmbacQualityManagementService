@@ -66,6 +66,18 @@ class OrderLineImportTests(APITestCase):
         self.assertEqual((line1.quantity, line1.fulfilment), (12, "EXCHANGE"))
         self.assertEqual(OrderLine.objects.get(order=self.order, line_number=2).status, "OPEN")
 
+    def test_an_imported_line_reopens_a_completed_order(self):
+        """Every line path rechecks the order (order_line.line_changed): new demand on a
+        Completed order opens it again, as adding a line on its page does."""
+        done = Orders.objects.create(tenant=self.tenant, name="Done", order_number="ORD-DONE",
+                                     order_status="COMPLETED")
+        WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-DONE", quantity=1, process=self.process,
+                                 related_order=done, workorder_status="COMPLETED")
+        r = self._lines(self.HEADER, "ORD-DONE,1,INJ-1,2,2027-03-01,")
+        self.assertIn(r.status_code, (200, 207), r.content)
+        done.refresh_from_db()
+        self.assertEqual(done.order_status, "IN_PROGRESS")
+
     def test_a_bad_row_is_listed_and_the_rest_load(self):
         r = self._lines(self.HEADER, "ORD-9,1,INJ-1,10,,", "ORD-9,2,NOPE,4,,", "ORD-9,3,INJ-1,4,,Lease")
         body = r.json()
