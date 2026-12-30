@@ -124,7 +124,9 @@ else's unit away for parts.
 It has two exits:
 
 - **Rebuild to stock** — rebuilt and shelved as finished goods, keeping its
-  own identity. The stage ends at *Rebuilt to stock*
+  own identity. The stage ends at *Rebuilt to stock*, and the unit leaves the
+  order its core came in on (the core record keeps it); shipping it with
+  **Fulfils order** credits the exchange order it goes against
 - **Release to inventory** — harvested: stripped, its components becoming stock
   in their own right, and the core itself consumed
 

@@ -210,6 +210,10 @@ Two things worth knowing:
   partly passed is filled from now.
 - A frozen operation whose operator is away stays where it is; Dispatch gives it
   someone else.
+- Operators chosen by hand, and those on frozen or pinned work, stay through a
+  re-plan — the automatic one every 15 minutes included — and Dispatch keeps
+  them. If that person has left the crew or is no longer qualified, the
+  operation goes back to Dispatch.
 - Breaks on a shift keep operator-attended work and assignments out of them,
   on overtime runs too (a one-off overtime never removes the weekday breaks);
   machines keep running through a break.

@@ -285,7 +285,11 @@ and closing a teardown by hand with a reason (**Complete teardown**,
 [Teardown](../workflows/reman/disassembly.md).
 
 A rebuilt exchange unit ends at **Rebuilt to stock** and **keeps its identity** —
-same unit, same core number — ready to go out against the next exchange.
+same unit, same core number — ready to go out against the next exchange. It is
+stock: it's no longer on the order its core came in on (the core record still
+shows that order). Ship it from stock with **Fulfils order** set to the exchange
+order it goes against, and that order gets the delivery; voiding the shipment
+puts it back in stock, on no order.
 
 Releasing to rebuild is refused when the unit's **route does not continue past
 teardown** — there is nowhere for the rebuild to pick up:

@@ -59,7 +59,8 @@ Click an order to open it. The page carries:
   them: one scrapped or cancelled, dismantled for parts, or an exchange core
   rebuilt to stock isn't owed, and one fitted into another assembly or banked as
   a core counts as delivered. Extra units started to cover scrap are never owed;
-  an order entered without lines owes its work orders' good units. *Ready to ship* leaves out units on hold, quarantined or in
+  an order entered without lines owes its work orders' good units. A unit counts
+  on the order it now belongs to, not on the work order it was built on. *Ready to ship* leaves out units on hold, quarantined or in
   rework. The due date is the order's estimated completion, else its latest line's
   due date, else its work orders'; on-time delivery uses the same date
 - **Details**
