@@ -213,6 +213,10 @@ Two things worth knowing:
   partly passed is filled from now.
 - A frozen operation whose operator is away stays where it is; Dispatch gives it
   someone else.
+- A person is never planned onto two jobs at once. Work already running may
+  overlap, because it's what's happening; a held or frozen job keeps its person
+  only if they're free then — otherwise the earlier job keeps them and Dispatch
+  staffs the other.
 - Operators chosen by hand, and those on frozen or pinned work, stay through a
   re-plan — the automatic one every 15 minutes included — and Dispatch keeps
   them, as long as they are fit to do it then: on the crew, qualified for that
