@@ -70,7 +70,7 @@ empty table.
 |--------|------|
 | **Confirm** | Marks that line staged; the station count moves, and it records who staged it |
 | **Took another** | You picked a different lot than the one suggested — records the lot actually taken |
-| **Mark staged** | The whole job at once |
+| **Mark staged** | The whole job at once. Needs the staging permission (shift leads, planners, receiving), not work-centre editing |
 
 !!! tip "\"Took another\" is not an error path"
     The picker grabs what is physically nearest. Recording the real lot is what

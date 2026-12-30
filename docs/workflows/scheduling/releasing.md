@@ -52,7 +52,8 @@ is deciding which of the ones that already exist should go on the schedule.
 That queue lives on the **Schedule board** itself, under **Pull in work**, for
 the same reason: at this size the planner and the scheduler are the same person
 looking at the same screen. Creating a work order stays available there as the
-secondary, rush-order path.
+secondary, rush-order path. The queue is for people who can release work orders
+(`release_workorder`), and lists only the work orders they can see.
 
 Each row shows the order's id and part type, its open units and due date, and
 any **blockers** or **warnings**. A priority badge appears only for Urgent and
