@@ -180,6 +180,9 @@ class DispatchWhatsTrueNowTests(_Board, TestCase):
         self._op("op79e")
         finished = self._task(self.parts[0], self.now + timedelta(hours=2),
                               actual_start=self.now - timedelta(minutes=5), actual_end=self.now)
+        # Finished as the floor finishes: its visit at the step exited (the visits decide).
+        StepExecution.objects.create(tenant=self.tenant, part=self.parts[0], step=self.step, status="COMPLETED",
+                                     started_at=self.now - timedelta(minutes=5), exited_at=self.now)
         past = self._task(self.parts[1], self.now - timedelta(minutes=50), hours=0.5)
         wo_h = WorkOrder.objects.create(tenant=self.tenant, ERP_id="WO-79h", quantity=1, process=self.process,
                                         workorder_status=WorkOrderStatus.ON_HOLD)

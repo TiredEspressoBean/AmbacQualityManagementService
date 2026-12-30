@@ -197,17 +197,7 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
         # lot-operation's machine/time window. The Gantt merges contiguous same-WO
         # bars, so a lot renders as one bar.
         rows = []
-        # Who is already on what (minutes): running work by its starter, and what the
-        # named phase assigned — a carried operator mustn't land on top of either.
-        from collections import defaultdict
-        busy_of: dict = defaultdict(list)
-        for t in tasks:
-            if t.get('in_progress') and t.get('running_operator'):
-                busy_of[t['running_operator']].append((0, end_of(t)))
-            elif not quick:
-                op = next((op for op, lit in t.get('named_assign', ()) if solver.Value(lit) == 1), None)
-                if op is not None:
-                    busy_of[op].append((start_of(t), start_of(t) + (t.get('front_len') or end_of(t) - start_of(t))))
+        wo_process = {wo.wo_id: wo.process_id for wo in shop.wos}
         for t in tasks:
             start_min = start_of(t)
             if start_min >= min(shop.H, t.get('deadline', shop.H)):
@@ -252,13 +242,17 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
                 prev_op, chosen = held_operator(prevs)
                 if prev_op is not None and (t['pinned'] or chosen):
                     s0 = start_of(t)
-                    att = t.get('front_len') or (end_of(t) - s0)
+                    # Its attended part: 0 for a step a robot loads is 0, not "the whole run".
+                    att = t['front_len'] if t.get('front_len') is not None else end_of(t) - s0
                     span = (s0, s0 + att)
+                    # Kept work may overlap kept work (12/29); only the person's attended
+                    # running remainder rules it out — the span the solve and Dispatch use.
                     if (assigned_op_id is None and t.get('op_unfixed') != prev_op
-                            and shop.operator_unfit(prev_op, t['step_id'], machine_id, span=span) is None
-                            and not any(a < span[1] and span[0] < b for a, b in busy_of[prev_op])):
+                            and shop.operator_unfit(prev_op, t['step_id'], machine_id, span=span,
+                                                    process_id=wo_process.get(t['wo_id'])) is None
+                            and not any(a < span[1] and span[0] < b
+                                        for a, b in shop.running_spans_by_op.get(prev_op, []))):
                         assigned_op_id = prev_op
-                        busy_of[prev_op].append(span)
                     op_pinned = chosen and assigned_op_id == prev_op
             common = dict(
                 tenant=tenant, schedule=result, step_id=t['step_id'],

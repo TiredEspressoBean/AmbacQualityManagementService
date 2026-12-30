@@ -67,6 +67,7 @@ from datetime import timedelta
 
 from Tracker.services.scheduling import calendars
 from Tracker.services.scheduling.routing import resolve_route
+from Tracker.services.scheduling.running import held_operator
 from Tracker.services.scheduling.shop import Shop
 from Tracker.services.scheduling.solver_terms import (
     _AFFINITY_PENALTY_DEFAULT, _CURE_WINDOW_WEIGHT, _SLIDE_WEIGHT_FACTOR,
@@ -231,8 +232,7 @@ class _Phase:
         self.fp_running: dict = {}
         self.running_on: dict = defaultdict(int)     # running holds per machine
         self.running_spans: dict = defaultdict(list)  # machine -> [(0, held)] of its running holds
-        self.running_by_op: dict = defaultdict(list)  # operator -> [(0, attended)] of running work they started
-        self.running_starts: set = set()              # id() of running ops' start vars (fixed at 0)
+        self.fixed_starts: set = set()                # id() of start vars fixed in time: running, or at a vendor
         self.fp_waiters: dict = defaultdict(list)
 
     def labor_model(self, step_id) -> str:
@@ -502,15 +502,18 @@ class _Phase:
         return (shipped_at + turnaround)."""
         shop, model, H = self.shop, self.model, self.shop.H
         dur = shop.osp_minutes[step_id]
-        if release_min:
-            model.Add(start >= release_min)
         ret = min((shop.osp_return[(pid, step_id)] for pid in lot['part_ids']
                    if (pid, step_id) in shop.osp_return), default=None)
         if ret is not None:
+            # At the vendor: fixed in time, like running work — no release gate (an order
+            # dated later contradicted its fixed start: INFEASIBLE) and no peg moves it.
             ret = max(1, min(H, ret))
             model.Add(end == ret)
             model.Add(start == max(0, ret - dur))
+            self.fixed_starts.add(id(start))
         else:
+            if release_min:
+                model.Add(start >= release_min)
             model.Add(end == start + dur)
             # Frozen and not yet sent: like any held op it may slide
             # later but never earlier — shipping out sooner is a shop
@@ -564,7 +567,7 @@ class _Phase:
             full_dur = _dur(timing, None, shop.pfd_factor, lot['count'])
         remaining = max(1, min(H, full_dur - int(round(lot['elapsed']))))
         model.Add(start == 0)
-        self.running_starts.add(id(start))
+        self.fixed_starts.add(id(start))
         model.Add(end == remaining)
         # Held on its machine until the machine actually goes down or its calibration
         # actually lapses (user ruling 12/30): held through it, the whole model was
@@ -599,15 +602,6 @@ class _Phase:
             choices.append((lit, fixed_m))
         else:
             model.NewIntervalVar(start, remaining, end, f"ipi_{key}")
-        # Its starter is on it for its attended remainder (user ruling 12/30): a named
-        # solve mustn't name them elsewhere then (_add_labor_capacity).
-        op = lot.get('running_operator')
-        if op is not None and shop.labor_models.get(step_id, 'pool') != 'off':
-            attended = remaining
-            if timing is not None and timing.attention_type != 'full':
-                attended = max(0, int(round(timing.operator_attended_time(lot['count']))) - int(round(lot['elapsed'])))
-            if attended > 0:
-                self.running_by_op[op].append((0, min(attended, remaining)))
         self._running_occupancy(step_id, key, start, end)
         self.tasks.append({'part_ids': lot['part_ids'], 'wo_id': wo.wo_id,
                            'step_id': step_id, 'start': start, 'end': end,
@@ -857,6 +851,7 @@ class _Phase:
                 prev_raw=prev_raw, rep=rep, release_min=release_min,
                 mat_lb=mat_lb, choices=choices, durs=durs,
                 dur_free=dur_free, step_id=step_id, lm=lm, front_len=front_len, named=bool(named_assign),
+                process_id=wo.process_id, held_op=held_operator(prevts)[0],
                 fixed_attended=self.fixed_attended)
         if fence_held and why is None:
             # Held: same machine, start no earlier than its slot. Held work on a
@@ -888,13 +883,13 @@ class _Phase:
             # the horizon: held work may slide, and sliding past the lapse
             # would leave no way to finish it. Time and machine still hold;
             # the solve picks the operator.
-            op_id = rep.assigned_operator_id
+            op_id = held_operator(prevts)[0]   # the hand-chosen row's person first (running.held_operator)
             if op_id is not None and named_assign:
                 att = front_len if front_len is not None else op_dur
                 span = (prev_start, prev_start + (att or 0))
                 if (att and op_id not in shop.qual_lapse.get(step_id, {})
                         and not _overlaps(span[0], span[1],
-                                          self.fixed_by_operator.get(op_id, ()))):
+                                          list(self.fixed_by_operator.get(op_id, ())) + shop.running_spans_by_op.get(op_id, []))):
                     for op, lit in named_assign:
                         model.Add(lit == (1 if op == op_id else 0))
                     self.fixed_by_operator[op_id].append(span)
@@ -959,7 +954,7 @@ class _Phase:
             for ps in gated:
                 # A running op's start is a fact (fixed at 0): pegged after a component
                 # still being made, the whole solve was infeasible.
-                if id(ps) in self.running_starts:
+                if id(ps) in self.fixed_starts:
                     continue
                 model.Add(ps >= child_done + self.shop.staging_buffer)
 
@@ -990,6 +985,7 @@ class _Phase:
             # and made the whole tenant's solve infeasible. A hold ends where downtime or a
             # calibration lapse begins (_running_op), so neither is ever under one.
             spans = self.running_spans.get(equipment_id, [])
+            machine_gaps = shop.machine_gaps(equipment_id)
             running = calendars._merge_intervals(spans)
             cap = shop.concurrent_cap.get(equipment_id)
             blocked, demands = [], []
@@ -997,7 +993,7 @@ class _Phase:
                 # A concurrent station keeps its gaps, each demanding the capacity less the
                 # running holds under it: subtracted whole, a gap opened cap-1 slots inside
                 # a closure or off-shift time.
-                for i, (gs, ge) in enumerate(shop.machine_gaps(equipment_id)):
+                for i, (gs, ge) in enumerate(machine_gaps):
                     cuts = sorted({gs, ge, *(x for s, e in spans for x in (s, e) if gs < x < ge)})
                     for a, b in zip(cuts, cuts[1:]):
                         demand = cap - sum(1 for s, e in spans if s < b and a < e)
@@ -1005,7 +1001,7 @@ class _Phase:
                             blocked.append(model.NewFixedSizeIntervalVar(a, b - a, f"gap_{equipment_id}_{i}_{a}"))
                             demands.append(demand)
             else:
-                for i, (gs, ge) in enumerate(calendars._subtract_intervals(shop.machine_gaps(equipment_id), running)):
+                for i, (gs, ge) in enumerate(calendars._subtract_intervals(machine_gaps, running)):
                     if ge > gs:
                         blocked.append(model.NewFixedSizeIntervalVar(gs, ge - gs, f"gap_{equipment_id}_{i}"))
                         demands.append(1)
@@ -1016,7 +1012,9 @@ class _Phase:
                 t = step
                 while t < H:
                     bc_end = t + min(dur_bc, H - t)
-                    if not any(rs < bc_end and t < re for rs, re in running):
+                    # Not under running work, nor inside a gap (downtime, closure, off-shift):
+                    # a bar change overlapping one doubled the block and could fail a solve.
+                    if not any(rs < bc_end and t < re for rs, re in running + machine_gaps):
                         blocked.append(model.NewFixedSizeIntervalVar(
                             t, bc_end - t, f"bar_{equipment_id}_{t}"))
                         demands.append(cap or 1)
@@ -1122,7 +1120,9 @@ class _Phase:
                                              shop.horizon.start, shop.H)
             # Off shift, and on running work they started (merged: two jobs started
             # together overlap, and that's what happened, not a booking).
-            spans = [(a, b) for a, b, c in off_segs if c == 0 and b > a] + self.running_by_op.get(op, [])
+            # Running work they started books them (shop.running_spans_by_op — the one
+            # reading: every running visit, a held order's too, attended part only).
+            spans = [(a, b) for a, b, c in off_segs if c == 0 and b > a] + shop.running_spans_by_op.get(op, [])
             blockers = [self.model.NewFixedSizeIntervalVar(a, b - a, f"noff_{op}_{a}")
                         for a, b in calendars._merge_intervals(spans) if b > a]
             self.model.AddNoOverlap(intervals + blockers)

@@ -66,7 +66,24 @@ def go_live(tenant, schedule, *, superseded=None, fresh: bool = False, restamp: 
         # it and judges it fairly.
         from Tracker.services.scheduling.actuals import carry_running_actuals
         carry_running_actuals(schedule)
+        # And every visit since its data was read — started or finished while it solved,
+        # or before a draft was committed — stamps its rows as it would have, had this
+        # plan been live then (the visits decide, not the solver's in_progress flag).
+        _stamp_visits_since(schedule)
     return schedule
+
+
+def _stamp_visits_since(schedule) -> None:
+    from django.db.models import Q
+    from Tracker.models import StepExecution
+    from Tracker.services.scheduling.actuals import record_execution_actuals
+    since = schedule.data_read_at or schedule.horizon_start
+    if since is None:
+        return
+    for se in StepExecution.objects.worked().filter(  # tenant-safe: explicit tenant filter
+            Q(started_at__gte=since) | Q(exited_at__gte=since), tenant=schedule.tenant,
+            part__isnull=False).order_by('started_at'):
+        record_execution_actuals(se)
 
 
 def _refuse_while_running(tenant) -> None:

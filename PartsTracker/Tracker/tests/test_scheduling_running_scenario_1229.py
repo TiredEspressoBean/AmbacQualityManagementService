@@ -249,3 +249,31 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         self._assert_rule("8 re-solve", _at(15, 56))
         self._dispatch(_at(15, 57))
         self._assert_rule("8 dispatch again", _at(15, 57))
+
+        # 9. (user rulings 12/30, the visits decide) "eve" finishes since the solve; the
+        # rework unit is chosen by hand for op_a, who then clocks out for lunch over its
+        # slot. Dispatch: nobody is booked on the finished row, the hand choice isn't kept
+        # through the lunch. Re-solve, Dispatch: the same holds.
+        from Tracker.models import TimeEntry
+        StepExecution.objects.filter(part=self.units["eve"], exited_at__isnull=True).update(
+            status="COMPLETED", exited_at=_at(15, 58))
+        Parts.objects.filter(pk=self.units["eve"].pk).update(part_status="COMPLETED")
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        ScheduledTask.objects.filter(pk=rework.pk).update(assigned_operator=op_a, operator_pinned=True)
+        rework.refresh_from_db()
+        TimeEntry.objects.create(tenant=self.tenant, user=op_a, entry_type='LUNCH',
+                                 start_time=min(rework.start_time, _at(15, 58)), end_time=rework.end_time)
+        # Re-solve first: the carry must read the clock-out as Dispatch does.
+        lunch = (min(rework.start_time, _at(15, 58)), rework.end_time)
+        self._solve(_at(15, 59))
+        self._assert_rule("9 re-solve", _at(15, 59))
+        rework = ScheduledTask.objects.get(schedule__is_active=True, part=self.units["rework"])
+        self.assertFalse(rework.assigned_operator_id == op_a.id
+                         and rework.start_time < lunch[1] and lunch[0] < rework.end_time,
+                         "9 re-solve: hand choice carried through their lunch")
+        self._dispatch(_at(16, 0))
+        self._assert_rule("9 dispatch", _at(16, 0))
+        rework.refresh_from_db()
+        self.assertFalse(rework.assigned_operator_id == op_a.id
+                         and rework.start_time < lunch[1] and lunch[0] < rework.end_time,
+                         "9 dispatch: hand choice kept through their lunch")

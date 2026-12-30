@@ -115,6 +115,10 @@ class Shop:
         self.pfd_factor = _pfd_factor(config)               # attended-time allowance multiplier
 
         self.op_minutes = {u: _to_minutes(w, horizon.start, H) for u, w in self.op_windows.items()}
+        # Clock-outs (TimeEntry breaks and lunches; an open one: 30 min) — the same input
+        # Dispatch gives running.available, so 'on shift for the slot' is one answer.
+        self.op_clocked_out = {u: _to_minutes(iv, horizon.start, H)
+                               for u, iv in calendars.get_operator_unavailability(tenant, horizon).items()}
         _crew_cap, self.crew_segs = _staffing_segments(self.op_windows, horizon.start, H)
         normal_per_min = max(1, _penalty_cents_per_min(config, 3))
         self.slushy_per_min = max(1, round(normal_per_min * SLUSHY_STICKINESS))
@@ -192,7 +196,7 @@ class Shop:
         return why
 
     def _refusal(self, *, prev_raw, rep, release_min, mat_lb, choices, durs, dur_free,
-                 step_id, lm, front_len, fixed_attended=(), named=True):
+                 step_id, lm, front_len, fixed_attended=(), named=True, process_id=None, held_op=None):
         """The reason itself, before `frozen_refusal` names a passed slot as such.
 
         Only reasons it CAN'T happen there: its order may not start yet or its material
@@ -240,18 +244,62 @@ class Shop:
             if _peak_with(ps, ps + att_len, fixed_attended) > self.crew_on_shift(ps, ps + att_len):
                 return ('crew_full', "the crew on shift then is already taken by other "
                         "fixed work")
-        op = getattr(rep, 'assigned_operator_id', None)
+        op = held_op if held_op is not None else getattr(rep, 'assigned_operator_id', None)
         # Pool mode (named=False): the operator is Dispatch's to fill, not part of the slot —
         # one absent or no longer qualified goes back to Dispatch; the op stays held
         # (fence ruling 10/21: freed only when it can't happen where it is).
         if op is not None and lm != 'off' and named:
             att = front_len if front_len is not None else op_dur
             if (why := self.operator_unfit(op, step_id, eq if choices else None,
-                                           span=(ps, ps + att) if att else None)):
+                                           span=(ps, ps + att) if att is not None else None,
+                                           process_id=process_id)):
                 return why
         return None
 
-    def operator_unfit(self, op, step_id, machine_id, span=None) -> tuple | None:
+    def _step_process(self, step_id, process_id):
+        """`(Step, Process or None)` objects for the qualification check, cached."""
+        cache = self.__dict__.setdefault('_objs', {})
+        if ('s', step_id) not in cache:
+            from Tracker.models import Steps
+            cache[('s', step_id)] = Steps.objects.get(pk=step_id)   # tenant-safe: an id from this tenant's solve
+        if process_id is not None and ('p', process_id) not in cache:
+            from Tracker.models import Processes
+            cache[('p', process_id)] = Processes.objects.filter(pk=process_id).first()   # tenant-safe: an id from this tenant's solve
+        return cache[('s', step_id)], (cache[('p', process_id)] if process_id is not None else None)
+
+    def _machines_for(self, step_id, machine_id) -> list:
+        """The machine(s) work would run on: its own, or on none, the step's production
+        machines (as may_run_unplaced reads them)."""
+        cache = self.__dict__.setdefault('_mach', {})
+        key = (step_id, machine_id)
+        if key not in cache:
+            from Tracker.models import Equipments
+            from Tracker.services.mes.parts import production_machines
+            cache[key] = (list(Equipments.objects.filter(pk=machine_id).select_related('equipment_type'))  # tenant-safe: an id from this tenant's solve
+                          if machine_id is not None else production_machines(step_id))
+        return cache[key]
+
+    @property
+    def running_spans_by_op(self) -> dict:
+        """{operator: [(0, attended remainder)]} of running work they started, in solve
+        minutes — "other fixed work" a held operator can't also be fixed onto in a named
+        solve (they keep the slot and machine; someone free takes it). Attended part
+        only; a step needing nobody books nobody."""
+        cache = self.__dict__.get('_running_by_op')
+        if cache is not None:
+            return cache
+        # The one reading (running.running_busy) — every running visit, a held order's too.
+        from Tracker.services.scheduling.running import running_busy
+        busy = running_busy(self.tenant, self.timings, self.labor_models, self.horizon.read_at or self.horizon.start)
+        self.__dict__['_running_by_op'] = {
+            op: [(0, max(0, _minute(e, self.horizon.start))) for _s, e in spans] for op, spans in busy.items()}
+        return self.__dict__['_running_by_op']
+
+    @property
+    def _qual_cache(self) -> dict:
+        return self.__dict__.setdefault('_qualified', {})
+
+    def operator_unfit(self, op, step_id, machine_id, span=None, process_id=None) -> tuple | None:
         """Why `op` can no longer run `step_id` (on `machine_id`, None for no machine) in
         `span` (minutes, its attended part), as `(code, text)`, or None: off the crew, not
         qualified for the step or the machine's type (9B), or not on shift for the slot
@@ -260,15 +308,16 @@ class Shop:
         to be carried onto it otherwise (write_back)."""
         if op not in self.all_op_ids:
             return ('operator_off_crew', "its operator is no longer on the crew")
-        pool = self.skill_pools.get(step_id)
-        if pool is not None and op not in pool:
+        # Qualified from the one source Dispatch reads too (running.qualified_operators):
+        # the work order's own process, and the machine's type — on no machine, any of
+        # the step's production machines.
+        from Tracker.services.scheduling.running import qualified_operators
+        if op not in qualified_operators(self.tenant, *self._step_process(step_id, process_id),
+                                         self._machines_for(step_id, machine_id), self._qual_cache):
             return ('operator_unqualified', "its operator is no longer qualified for it")
-        type_pool = self.machine_type_pool(step_id, machine_id) if machine_id is not None else None
-        if ((type_pool is not None and op not in type_pool)
-                or (machine_id is None and not self.may_run_unplaced(step_id, op))):
-            return ('operator_unqualified', "its operator lacks the training its machine's type needs")
         from Tracker.services.scheduling.running import available
-        if span is not None and not available(self.op_minutes.get(op, ()), span[0], span[1]):
+        if span is not None and not available(self.op_minutes.get(op, ()), span[0], span[1],
+                                              self.op_clocked_out.get(op, ())):
             return ('operator_unavailable', "its operator isn't on shift then (rota, leave or training)")
         return None
 

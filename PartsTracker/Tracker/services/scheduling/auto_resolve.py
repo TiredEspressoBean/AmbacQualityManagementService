@@ -48,14 +48,15 @@ def due_auto_resolve_tenant_ids():
         AutoResolveMode, OptimizationConfig, ScheduleResult,
     )
 
-    from Tracker.services.scheduling.run_status import _is_stale
+    from Tracker.services.scheduling.run_status import in_flight
 
     now = timezone.now()
     due = []
-    for cfg in OptimizationConfig.all_tenants.filter(auto_resolve=AutoResolveMode.LIVE):
+    for cfg in OptimizationConfig.all_tenants.filter(auto_resolve=AutoResolveMode.LIVE):  # tenant-safe: a beat task over every tenant by design
         # A solve already in flight (a long overnight one): another queued behind it
-        # would only redo it. Not once the marker has gone stale — that worker died.
-        if cfg.active_run_task_id and not _is_stale(cfg, now):
+        # would only redo it. Truly in flight (run_status.in_flight): a finished run nobody
+        # polled is cleared, not counted until its limit; a stale marker's worker died.
+        if in_flight(cfg):
             continue
         interval = timedelta(minutes=cfg.auto_resolve_min_interval_minutes)
         # Back off after a failed attempt: a failed solve keeps the live plan, stale,

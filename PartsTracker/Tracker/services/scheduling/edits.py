@@ -151,6 +151,14 @@ def undo_last(schedule, *, user=None) -> dict:
             # skipped, as a row a solve has since replaced is — not the whole undo refused.
             if task_refusal(task):
                 continue
+            # Nor into the past, or before a predecessor is done (a running one: its
+            # actual start plus its length) — the checks a move makes (_validate_move).
+            if row['start_time'] and parse_datetime(row['start_time']) != task.start_time:
+                from Tracker.services.scheduling.manual_move import MoveRejected, _validate_move
+                try:
+                    _validate_move(task, parse_datetime(row['start_time']), schedule, check_successors=False)
+                except MoveRejected:
+                    continue
             # Parse back to datetimes. Django would accept the ISO strings on the way
             # to the database, but the in-memory instance would keep them — and the
             # next `str(task)` (auditlog does one on every save) formats start_time

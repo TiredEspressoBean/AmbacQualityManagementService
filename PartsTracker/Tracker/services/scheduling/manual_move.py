@@ -199,17 +199,12 @@ def _validate_move(task, new_start: datetime, schedule, *, check_successors=True
         preds = {f for (f, t) in prec if t == task.step_id}
         succs = {t for (f, t) in prec if f == task.step_id}
         siblings = _unit_sibling_tasks(task)
+        from Tracker.services.scheduling.running import done_at as work_done_at
         for sid in preds:
             nb = siblings.get(sid)
-            # When it actually finished, if it has: one done early frees the slot after it.
-            done_at = None
-            if nb is not None:
-                done_at = nb.actual_end or nb.end_time
-                if nb.actual_end is None and (nb.in_progress or nb.actual_start is not None):
-                    # Running: done when it's expected to be — an overrunning one isn't
-                    # done at its planned end (running.expected_end).
-                    from Tracker.services.scheduling.running import expected_end
-                    done_at = expected_end(nb.end_time, timezone.now())
+            # When its work is done (running.done_at): finished early frees the slot after
+            # it; running, its actual start plus its length.
+            done_at = work_done_at(nb, timezone.now()) if nb is not None else None
             if done_at and new_start < done_at:
                 raise MoveRejected(
                     f"That would start before its predecessor step "

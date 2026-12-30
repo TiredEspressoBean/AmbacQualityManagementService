@@ -69,6 +69,23 @@ def activity_refusal(config, kinds=('solve', 'draft', 'dispatch')) -> str | None
     return None
 
 
+def start_run(tenant, kind: str, queue):
+    """Start a run of `kind` unless one is in flight: `(task, None)`, or `(None, why)`.
+    The check, the queueing and the marker happen under a lock on the tenant's config
+    row, so two clicks at once can't both pass the check and both start."""
+    from django.db import transaction
+    from Tracker.models.scheduling import OptimizationConfig
+    OptimizationConfig.objects.get_or_create(tenant=tenant)
+    with transaction.atomic():
+        config = OptimizationConfig.objects.select_for_update().get(tenant=tenant)  # tenant-safe: explicit tenant filter
+        refusal = activity_refusal(config)
+        if refusal:
+            return None, refusal
+        task = queue()
+        mark_started(config, task.id, kind)
+    return task, None
+
+
 def mark_started(config, task_id: str, kind: str) -> None:
     """Record a queued run so every client can see it, not just the requester — with
     its own time limit, which judges whether it died."""
