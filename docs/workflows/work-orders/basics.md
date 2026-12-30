@@ -255,8 +255,9 @@ To split a work order (e.g., partial shipment):
    and dated like the original, on the same order line and linked to the same
    assembly, so the line doesn't read the moved units as unplanned. A split of
    started units reads In progress; splitting an assembly splits its component
-   jobs in proportion, or refuses and names the one that can't. Undoing the split
-   restores the original target exactly
+   jobs in proportion, or refuses and names the one that can't. A split takes the
+   target the moved units were for, never more; undoing it gives back exactly
+   that, and a split can't be undone twice
 
 ## Cancelling Work Orders
 

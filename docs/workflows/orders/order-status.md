@@ -79,12 +79,30 @@ An order completes only when its lines are delivered. A shortfall given back at
 a short-close, units a cancel hands back, a job that ended with fewer good units
 than planned, or a line never planned keep it open, until the work is planned
 again or the short is accepted by lowering the line. An open order reads **In
-progress** as soon as any of its jobs starts, and **Pending** when nothing has.
+progress** as soon as any of its jobs starts (a job on hold that nobody started
+doesn't count), or, for a repair or exchange order, as soon as one of its
+customer's cores is opened; it reads **Pending** when nothing has.
 Planning new work, shipping stock against the order, voiding a shipment, and
 adding, changing or removing a line all update its status; a hold or cancel set
-by hand, or an RFI, is never changed by the system. Importing order lines updates
+by hand, or an RFI, is never changed by the system — and an order you set to
+**Completed** by hand stays Completed: shipments, voids, line edits and jobs
+ending don't change it; only new demand (a new line, or new work planned onto it)
+reopens it. Importing order lines updates
 each order's status the same way as adding a line on its page: a line added to a
 completed order reopens it.
+
+A repair or exchange order completes when nothing is owed and none of its cores
+is still being worked or waiting to go — including an exchange order fulfilled
+from stock, which has no job of its own. A mixed order isn't completed while its
+repair cores are still in rebuild. A unit the customer released and that was
+destroyed under the order's destroy-unreturned rule, with its destruction
+recorded, counts as delivered on its line; the certificate of destruction is the
+record.
+
+No work can be planned or made for a cancelled order or an RFI, from any screen or
+import — reopen it first. Moving a job to another order takes it off the old
+order's line, and both orders update. Units on a job of the order with no line
+don't cover a line added to the order later.
 
 A line warns when a job on it is a different kind from the line (a new build on
 a repair line, for example). That's allowed — leave it if intended.
@@ -134,7 +152,7 @@ For example:
 
 | Status | Meaning |
 |--------|---------|
-| **RFI** | Request for information — not yet a firm order. Its lines count as **tentative** demand in [capacity planning](../scheduling/capacity.md#rfis-and-the-forecast), and no job can be made for it from any screen: *"&lt;order&gt; is still an RFI — its lines can't be planned into work until the order moves past RFI."* |
+| **RFI** | Request for information — not yet a firm order. Its lines count as **tentative** demand in [capacity planning](../scheduling/capacity.md#rfis-and-the-forecast), and no job can be made for it from any screen or import: *"&lt;order&gt; is still an RFI — its lines can't be planned into work until the order moves past RFI."* |
 | **Pending** | Created, not started |
 | **In progress** | Work underway |
 | **On hold** | Temporarily paused |
