@@ -95124,7 +95124,7 @@ components:
         erp_id_start:
           type: integer
           minimum: 1
-          default: 1
+          nullable: true
       required:
       - part_type
       - quantity

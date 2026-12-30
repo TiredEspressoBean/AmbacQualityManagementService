@@ -43143,8 +43143,7 @@ export interface components {
             /** Format: uuid */
             step: string;
             quantity: number;
-            /** @default 1 */
-            erp_id_start: number;
+            erp_id_start?: number | null;
         };
         WorkOrderBulkAddPartsResponse: {
             count: number;

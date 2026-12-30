@@ -68,15 +68,17 @@ def create_makeup_parts(work_order, user=None) -> dict:
     if first_ps is None:
         raise ValueError("process has no steps")
 
-    # live-ok: numbering counts deleted make-up units too, so a serial is never reused.
-    existing_mu = Parts.objects.filter(work_order=work_order, is_makeup=True).count()
+    # After every MU serial ever made for it, tenant-wide (next_serial): counted only on
+    # this order, a make-up unit moved off it freed its number and serials repeated.
+    from Tracker.services.mes.work_order import next_serial, pin_order_quantity
+    start = next_serial(work_order.tenant_id, f"{work_order.ERP_id}-MU")
     with transaction.atomic():
         new_parts = [
             Parts(
                 tenant=work_order.tenant, work_order=work_order, part_type=part_type,
                 order_id=work_order.related_order_id,
                 step=first_ps.step, is_makeup=True, part_status=PartsStatus.PENDING,
-                ERP_id=f"{work_order.ERP_id}-MU{existing_mu + i + 1:04d}",
+                ERP_id=f"{work_order.ERP_id}-MU{start + i:04d}",
             )
             for i in range(n)
         ]
@@ -88,8 +90,7 @@ def create_makeup_parts(work_order, user=None) -> dict:
         # would never see the gap close.
         from django.db.models import F
         from Tracker.models import WorkOrder
-        WorkOrder.objects.filter(pk=work_order.pk, target_good_quantity__isnull=True).update(  # tenant-safe: pk
-            target_good_quantity=F('quantity'))
+        pin_order_quantity(work_order)
         WorkOrder.objects.filter(pk=work_order.pk).update(  # tenant-safe: pk of a scoped WO
             quantity=F('quantity') + n)
         work_order.refresh_from_db(fields=['quantity', 'target_good_quantity'])

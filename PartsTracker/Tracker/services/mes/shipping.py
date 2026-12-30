@@ -502,11 +502,27 @@ def order_shipping(order) -> dict:
     from Tracker.services.core.clock import plant_tz
     tz = plant_tz(order.tenant)
     lines = list(order.lines.filter(archived=False).order_by("line_number"))  # tenant-safe: reverse FK from a scoped order
+    from django.db.models import Q
     by_line = defaultdict(list)
+    # Its line-pegged work orders' units — not one now on another order (that order's) …
     for p in (Parts.objects.filter(  # tenant-safe: FK to a scoped order
+            Q(order__isnull=True) | Q(order=order),
             work_order__order_line__order=order, part_status="SHIPPED", archived=False)
             .select_related("customer_shipment", "work_order")):
         by_line[p.work_order.order_line_id].append(p)
+    # … and its linked units (a repair core shipped from its teardown order, exchange
+    # stock shipped against it), dealt to its lines as the order book and on-time
+    # delivery deal them (order_book.linked_unit_dues — one home). Counted only by the
+    # WO path, a reman order with every core shipped read "Not shipped".
+    from Tracker.services.mes.order_book import linked_unit_dues
+    dealt = linked_unit_dues([order.id])
+    seen = {p.id for ps in by_line.values() for p in ps}
+    for p in (Parts.objects.filter(  # tenant-safe: ids from the scoped order's own deal
+            id__in=[pid for pid in dealt if pid not in seen], part_status="SHIPPED", archived=False)
+            .select_related("customer_shipment")):
+        line = dealt[p.id][0]
+        if line is not None:
+            by_line[line.id].append(p)
 
     out = []
     for line in lines:

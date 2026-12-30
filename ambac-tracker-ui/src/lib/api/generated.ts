@@ -30273,7 +30273,7 @@ const WorkOrderBulkAddPartsInputRequest = z.object({
   part_type: z.string().uuid(),
   step: z.string().uuid(),
   quantity: z.number().int().gte(1),
-  erp_id_start: z.number().int().gte(1).optional().default(1),
+  erp_id_start: z.number().int().gte(1).nullish(),
 });
 const WorkOrderBulkAddPartsResponse = z.object({
   count: z.number().int(),

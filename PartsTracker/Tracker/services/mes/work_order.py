@@ -46,6 +46,17 @@ class BulkResult:
         return d
 
 
+def next_serial(tenant_id, prefix: str) -> int:
+    """The next free number after `prefix` across the tenant — archived units and units
+    since moved to other orders included, so a serial is never reused (user ruling
+    2026-12-08). Add parts, a quantity increase and make-up all number from here."""
+    import re
+    numbers = [int(m.group(1)) for erp in Parts.unscoped.filter(  # tenant-safe: explicit tenant filter  # live-ok: archived serials are taken
+                   tenant_id=tenant_id, ERP_id__startswith=prefix).values_list('ERP_id', flat=True)
+               if (m := re.fullmatch(re.escape(prefix) + r"(\d+)", erp))]
+    return max(numbers, default=0) + 1
+
+
 def create_parts_batch(
     work_order: WorkOrder,
     part_type,
@@ -180,9 +191,15 @@ def plan_work_order(
     expected_completion=None,
     auto_explode: bool = True,
     apply_yield: bool = False,
+    related_order=None,
+    order_line=None,
 ) -> WorkOrder:
     """Create a new work order for `process` and spawn its `quantity` parts at the
     process's first step — the scheduler's "add work" entry point.
+
+    `related_order` / `order_line`: the demand it's for, set at creation so its units are
+    the order's from birth (Parts.order) — the one home for that; a Completed order it's
+    planned onto is reopened.
 
     The WO is created PENDING (schedulable but not started) so a Solve picks it up
     immediately (the solver excludes only COMPLETED / CANCELLED / ON_HOLD). ERP_id is
@@ -230,6 +247,9 @@ def plan_work_order(
         slug = ''.join(ch for ch in (process.name or 'WO') if ch.isalnum())[:6].upper() or 'WO'
         base = f"WO-{slug}"
         n = WorkOrder.objects.filter(ERP_id__startswith=base).count() + 1
+        # Not one already taken (a hand-typed id inside the run), as a split's id is checked.
+        while WorkOrder.unscoped.filter(tenant=tenant, ERP_id=f"{base}-{n:03d}").exists():  # tenant-safe: explicit tenant filter
+            n += 1
         erp_id = f"{base}-{n:03d}"
 
     fields = dict(
@@ -241,6 +261,8 @@ def plan_work_order(
         workorder_status=WorkOrderStatus.PENDING,
         expected_start=expected_start,
         expected_completion=expected_completion,
+        related_order=related_order,
+        order_line=order_line,
     )
     if priority is not None:
         fields['priority'] = priority
@@ -248,6 +270,7 @@ def plan_work_order(
     with transaction.atomic():
         # tenant-safe: `fields` sets tenant=tenant explicitly above.
         wo = WorkOrder.objects.create(**fields)
+        reopen_order(related_order)   # new work on a Completed order: it's open again
         bulk_add_parts_to_workorder(wo, part_type, first_ps.step, quantity)
         summary = None
         if auto_explode:
@@ -271,7 +294,9 @@ def reduce_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=No
         raise ValueError("quantity must be >= 0")
     live = Parts.objects.live().filter(work_order=work_order).exclude(
         part_status__in=status_meaning.DISCARDED)
-    current = live.count()
+    # Against parts started — the quantity, scrapped units included (ruling 10/29) —
+    # as the dialog shows it: against live units, lowering could even add one.
+    current = work_order.quantity or 0
     if new_quantity >= current:
         raise ValueError("new quantity is not a reduction; use bulk_add_parts to increase")
     to_remove = current - new_quantity
@@ -325,11 +350,10 @@ def increase_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=
         ValueError: not an increase; no process, part type or first step; or the units
             couldn't all be made.
     """
-    import re
-    from Tracker.models import ProcessStep
-    live = Parts.objects.live().filter(work_order=work_order).exclude(
-        part_status__in=status_meaning.DISCARDED)
-    current = live.count()
+    if work_order.is_ended:
+        raise ValueError(f"{work_order.ERP_id} has ended — reopen it to add units.")
+    # Against parts started — the quantity, scrapped units included (ruling 10/29).
+    current = work_order.quantity or 0
     if new_quantity <= current:
         raise ValueError("new quantity is not an increase; reduce it instead")
     process = work_order.process
@@ -339,25 +363,19 @@ def increase_work_order_quantity(work_order: WorkOrder, new_quantity: int, user=
     if first is None:
         raise ValueError("The process has no steps.")
     part_type = process.part_type
-    prefix = f"{work_order.ERP_id}-{part_type.ID_prefix or 'P'}"
-    # Archived units keep their serials, so the next number counts them too.
-    numbers = [int(m.group(1)) for erp in Parts.unscoped.filter(  # tenant-safe: explicit tenant filter  # live-ok: archived serials are taken
-                   tenant_id=work_order.tenant_id, work_order=work_order, ERP_id__startswith=prefix)
-               .values_list('ERP_id', flat=True)
-               if (m := re.fullmatch(re.escape(prefix) + r"(\d+)", erp))]
     wanted = new_quantity - current
     with transaction.atomic():
-        if work_order.target_good_quantity is None:
-            # A legacy WO reads `quantity` as its order quantity: pin it before it moves.
-            work_order.target_good_quantity = work_order.quantity
-            work_order.save(update_fields=['target_good_quantity'])
-        added = bulk_add_parts_to_workorder(work_order, part_type, first.step, wanted,
-                                            erp_id_start=max(numbers, default=0) + 1)
+        pin_order_quantity(work_order)
+        # Numbered after every serial ever made with its prefix (next_serial).
+        added = bulk_add_parts_to_workorder(work_order, part_type, first.step, wanted)
         if len(added) != wanted:
             raise ValueError(f"Only {len(added)} of {wanted} new units could be made on "
                              f"{work_order.ERP_id}; its quantity is unchanged.")
-        work_order.quantity = live.count()
+        # Parts started is what was asked for — never rewritten as the live count.
+        work_order.quantity = new_quantity
         work_order.save(update_fields=['quantity'])
+        from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+        mark_active_schedule_stale(work_order.tenant_id)   # new demand, as make-up does
     logger.info("Raised WO %s to qty %s (added %s) by user=%s",
                 work_order.ERP_id, work_order.quantity, len(added), getattr(user, 'id', None))
     return len(added)
@@ -368,7 +386,7 @@ def bulk_add_parts_to_workorder(
     part_type,
     step,
     quantity: int,
-    erp_id_start: int = 1,
+    erp_id_start: int | None = None,
     part_status: str = PartsStatus.PENDING,
     *,
     count_as_started: bool = False,
@@ -387,10 +405,17 @@ def bulk_add_parts_to_workorder(
     """
     if quantity <= 0:
         raise ValueError("quantity must be > 0")
+    if work_order.is_ended:
+        # Completed, short-closed or cancelled takes no more parts (as make-up refuses).
+        raise ValueError(f"{work_order.ERP_id} has ended — reopen it to add units.")
     if work_order.process and work_order.process.part_type_id != part_type.id:
         raise ValueError(
             "part_type does not match the work order's process part_type"
         )
+    if erp_id_start is None:
+        # After every serial already made with this prefix: numbered from 1 on an order
+        # that had units, every number was "already here" and none was made.
+        erp_id_start = next_serial(work_order.tenant_id, f"{work_order.ERP_id}-{part_type.ID_prefix or 'P'}")
 
     with transaction.atomic():
         # live-ok: a diff of every row before and after, to find the ones just made.
@@ -412,10 +437,7 @@ def bulk_add_parts_to_workorder(
             .order_by('ERP_id')
         )
         if count_as_started and new_parts:
-            # A legacy WO has no order quantity and reads `quantity` as it: pin it first
-            # so the order quantity doesn't move with the parts started.
-            WorkOrder.objects.filter(pk=work_order.pk, target_good_quantity__isnull=True).update(  # tenant-safe: pk
-                target_good_quantity=F('quantity'))
+            pin_order_quantity(work_order)
             # Parts started is at least the parts that exist (cancelled ones never
             # started; scrapped ones did), not the old count plus the new ones: an
             # imported job carries its quantity with no parts yet, and adding its parts
@@ -425,7 +447,20 @@ def bulk_add_parts_to_workorder(
             WorkOrder.objects.filter(pk=work_order.pk).update(  # tenant-safe: pk of a scoped WO
                 quantity=Greatest(F('quantity'), Value(started)))
             work_order.refresh_from_db(fields=['quantity', 'target_good_quantity'])
+            from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+            mark_active_schedule_stale(work_order.tenant_id)   # new demand, as make-up does
     return new_parts
+
+
+def pin_order_quantity(work_order: WorkOrder) -> None:
+    """A legacy WO reads `quantity` (parts started) as its order quantity: pin it as the
+    target before parts started moves — but only when there is one. A WO made with no
+    units pinned 0, and its line read unplanned (a double-build risk); its target is
+    left for the add to set by what it makes."""
+    WorkOrder.objects.filter(  # tenant-safe: pk of a scoped WO
+        pk=work_order.pk, target_good_quantity__isnull=True, quantity__gt=0,
+    ).update(target_good_quantity=F('quantity'))
+    work_order.refresh_from_db(fields=['target_good_quantity'])
 
 
 def mark_started(work_order: WorkOrder) -> bool:
@@ -449,6 +484,58 @@ def mark_started(work_order: WorkOrder) -> bool:
     work_order.workorder_status = WorkOrderStatus.IN_PROGRESS
     work_order.save(update_fields=['workorder_status', 'updated_at'])
     return True
+
+
+def delete_refusal(work_order: WorkOrder) -> str | None:
+    """Why `work_order` can't be deleted, or None (the archive rule: archiving a record
+    handles what points at it). Delete archives, so its live units — started or not —
+    stayed workable while its line offered them again. Cancel it first."""
+    live = Parts.objects.live().filter(work_order=work_order).exclude(
+        part_status__in=status_meaning.ENDED).count()
+    if live:
+        return (f"{work_order.ERP_id} has {live} live unit{'s' if live != 1 else ''} — "
+                f"cancel it first.")
+    return None
+
+
+def order_owes(order) -> bool:
+    """Whether `order` still owes its customer anything on its open lines: demand not
+    yet turned into work (OrderLine.remaining_quantity — a short-close's returned
+    shortfall and cancelled units come back as remaining). An order with no lines owes
+    what its work orders say; their own ending decides."""
+    from Tracker.models import OrderLineStatus
+    return any(ln.remaining_quantity > 0 for ln in order.lines.filter(  # tenant-safe: reverse FK from a scoped order
+        archived=False, status=OrderLineStatus.OPEN))
+
+
+def open_order_status(order) -> str:
+    """What an open order reads from its work: IN_PROGRESS once any of its work orders —
+    running or ended — has started or completed, else PENDING (nothing started). A
+    cancelled one did no work; a reopened order's completed jobs did."""
+    started = (order.related_orders.live()
+               .exclude(workorder_status__in=(WorkOrderStatus.PENDING, WorkOrderStatus.CANCELLED)).exists())
+    return OrdersStatus.IN_PROGRESS if started else OrdersStatus.PENDING
+
+
+def reopen_order(order) -> bool:
+    """A Completed order is open again — new work planned onto it, or a closed job
+    reopened — reading its status from its work (open_order_status). The one place the
+    status goes back. Returns whether it changed."""
+    if order is None or order.order_status != OrdersStatus.COMPLETED:
+        return False
+    order.order_status = open_order_status(order)
+    order.save(update_fields=['order_status'])
+    return True
+
+
+def _keep_open(order) -> None:
+    """An order a job just ended on that still owes (order_owes): open, with started work
+    reading IN_PROGRESS rather than staying PENDING."""
+    if order.order_status in (OrdersStatus.PENDING, OrdersStatus.COMPLETED):
+        status = open_order_status(order)
+        if status != order.order_status:
+            order.order_status = status
+            order.save(update_fields=['order_status'])
 
 
 def cascade_order_status(work_order: WorkOrder) -> None:
@@ -478,6 +565,13 @@ def cascade_order_status(work_order: WorkOrder) -> None:
         workorder_status=WorkOrderStatus.COMPLETED
     ).exists():
         return  # every job was cancelled — the order was abandoned, not fulfilled
+
+    # And only when its open lines are fulfilled (user ruling 12/30): a short-close that
+    # gave its shortfall back, a cancelled unit or a line never planned still owes the
+    # customer — Completed, the order dropped off the book, ship lane and planning.
+    if order_owes(order):
+        _keep_open(order)
+        return
 
     if order.order_status != OrdersStatus.COMPLETED:
         order.order_status = OrdersStatus.COMPLETED
@@ -1121,10 +1215,7 @@ def reopen_short_closed(work_order: WorkOrder, *, user, reason: str) -> WorkOrde
         wo.true_completion = None
         wo.save(update_fields=['workorder_status', 'short_closed', 'short_close_returned_quantity',
                                'true_completion', 'updated_at'])
-        order = wo.related_order
-        if order is not None and order.order_status == OrdersStatus.COMPLETED:
-            order.order_status = OrdersStatus.IN_PROGRESS
-            order.save(update_fields=['order_status'])
+        reopen_order(wo.related_order)
     work_order.refresh_from_db()
     return work_order
 
@@ -1350,6 +1441,13 @@ def split_work_order(
             # delivery and shipping missed them.
             order_line=parent_wo.order_line,
             expected_completion=parent_wo.expected_completion,
+            # Released and dated as its parent (under MANUAL release the moved units left
+            # the board), and pegged as it (the assembly read short and re-explosion
+            # built the components twice).
+            released_at=parent_wo.released_at,
+            expected_start=parent_wo.expected_start,
+            pegged_to_workorder=parent_wo.pegged_to_workorder,
+            pegged_to_bom_line=parent_wo.pegged_to_bom_line,
             process=target_process,
             notes=notes or "",
             parent_workorder=parent_wo,
@@ -1551,8 +1649,13 @@ def undo_split(child_wo: WorkOrder, actor) -> WorkOrder:
         # Its units are the parent's to make again (round 4, 3).
         parent_wo.quantity = (parent_wo.quantity or 0) + (child_wo.quantity or 0)
         if parent_wo.target_good_quantity is not None:   # and its good-unit target (split_work_order)
-            parent_wo.target_good_quantity += child_wo.quantity or 0
+            # By what the child owed: its target where it has one, else its quantity.
+            parent_wo.target_good_quantity += (child_wo.target_good_quantity
+                                               if child_wo.target_good_quantity is not None
+                                               else child_wo.quantity or 0)
         parent_wo.save(update_fields=['quantity', 'target_good_quantity', 'updated_at'])
+        from Tracker.services.scheduling.staleness import mark_active_schedule_stale
+        mark_active_schedule_stale(parent_wo.tenant_id)   # units moved back: the plan changed
         # The parent's units changed hands (round 3, 3), and a lot staged on the child may
         # now be whole on the parent (round 3, 2).
         from Tracker.services.mes.parts import recheck_work_order_completion

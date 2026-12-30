@@ -1205,11 +1205,15 @@ class WorkOrderSerializer(SecureModelMixin, BulkOperationsMixin):
                 erp_id=validated_data.get('ERP_id') or None,
                 priority=validated_data.get('priority'),
                 expected_start=validated_data.get('expected_start'),
-                expected_completion=validated_data.get('expected_completion'))
+                expected_completion=validated_data.get('expected_completion'),
+                # The order it's for, at creation: its units are the order's from birth.
+                related_order=validated_data.get('related_order'),
+                order_line=validated_data.get('order_line'))
         except ValueError as e:
             raise serializers.ValidationError({'quantity': str(e)})
         planned = {'tenant', 'process', 'quantity', 'ERP_id', 'priority',
-                   'expected_start', 'expected_completion', 'workorder_status'}
+                   'expected_start', 'expected_completion', 'workorder_status',
+                   'related_order', 'order_line'}
         rest = {k: v for k, v in validated_data.items() if k not in planned}
         for k, v in rest.items():
             setattr(wo, k, v)

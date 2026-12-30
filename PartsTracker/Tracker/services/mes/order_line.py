@@ -112,13 +112,10 @@ def plan_order_line(line, *, user=None, quantity: int | None = None,
             # scheduler back-schedule against what the customer was told, rather than
             # against a date somebody retyped.
             expected_completion=line.due_date,
+            # Both pegs, for the reason in the docstring — at creation, so its units are
+            # the order's from birth (Parts.order) and its save runs as any WO's does.
+            related_order=line.order, order_line=line,
         )
-        # Both pegs, for the reason in the docstring.
-        # tenant-safe: `wo` was just created by plan_work_order under line.tenant, and
-        # this addresses it by its own pk — there is no wider set to leak into.
-        WorkOrder.objects.filter(pk=wo.pk).update(
-            order_line=line, related_order_id=line.order_id)
-        wo.refresh_from_db()
     return wo
 
 

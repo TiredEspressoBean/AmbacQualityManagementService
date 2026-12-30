@@ -2536,7 +2536,10 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         max_order_reached = -1
         for part in parts:
             if part.part_status in status_meaning.PROGRESS_DONE:   # through the route (6)
-                max_order_reached = max(max_order_reached, len(ordered_steps))
+                # Past the LAST step's order (orders aren't 1..N, and at len(steps) the
+                # last step read Pending on a finished traveler).
+                max_order_reached = max(max_order_reached,
+                                        max((o for _, o in ordered_steps), default=0) + 1)
             elif part.step_id and part.part_status not in status_meaning.ENDED:
                 for step, order in ordered_steps:
                     if step.id == part.step_id:
@@ -3217,7 +3220,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             "part_type": TenantScopedPrimaryKeyRelatedField(queryset=PartTypes.unscoped.all()),
             "step": TenantScopedPrimaryKeyRelatedField(queryset=Steps.unscoped.all()),
             "quantity": serializers.IntegerField(min_value=1),
-            "erp_id_start": serializers.IntegerField(default=1, required=False, min_value=1),
+            "erp_id_start": serializers.IntegerField(required=False, allow_null=True, min_value=1),
         }),
         responses={201: inline_serializer(name="WorkOrderBulkAddPartsResponse", fields={
             "count": serializers.IntegerField(),
@@ -3240,7 +3243,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
         part_type_id = request.data.get('part_type')
         step_id = request.data.get('step')
         quantity = request.data.get('quantity')
-        erp_id_start = request.data.get('erp_id_start', 1)
+        erp_id_start = request.data.get('erp_id_start')   # default: after every serial made
 
         if not all([part_type_id, step_id, quantity]):
             return Response(
@@ -3249,7 +3252,7 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             )
         try:
             quantity_int = int(quantity)
-            erp_id_start_int = int(erp_id_start)
+            erp_id_start_int = int(erp_id_start) if erp_id_start not in (None, "") else None
         except (TypeError, ValueError):
             return Response({"detail": "quantity and erp_id_start must be integers"},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -3280,6 +3283,15 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
             status=status.HTTP_201_CREATED,
         )
 
+    def perform_destroy(self, instance):
+        # Delete archives (SecureModel): its live units stayed workable while the line
+        # offered them again. Refused while it has any (work_order.delete_refusal).
+        from Tracker.services.mes.work_order import delete_refusal
+        refusal = delete_refusal(instance)
+        if refusal:
+            raise serializers.ValidationError(refusal)
+        super().perform_destroy(instance)
+
     @extend_schema(
         request=inline_serializer(
             name="WorkOrderSetQuantityInput",
@@ -3309,17 +3321,28 @@ class WorkOrderViewSet(TenantScopedMixin, SecondPersonMixin, ListMetadataMixin, 
                             status=status.HTTP_400_BAD_REQUEST)
         if new_q < 0:
             return Response({"detail": "quantity must be >= 0"}, status=status.HTTP_400_BAD_REQUEST)
-        # This changes parts started, not the order quantity: the services, one each way.
-        current = wo.parts.exclude(part_status__in=status_meaning.DISCARDED).count()
+        if new_q == 0:
+            # No units started is a cancel (user ruling 12/30): the cancel's own permission
+            # and service, not a quantity change.
+            if not request.user.has_tenant_perm('cancel_workorder'):
+                return Response({"detail": "Taking a work order to 0 cancels it, and you can't "
+                                 "cancel work orders."}, status=status.HTTP_403_FORBIDDEN)
+            from Tracker.services.mes.work_order import cancel_work_order
+            try:
+                cancel_work_order(wo, user=request.user)
+            except ValueError as e:
+                return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"quantity": 0, "added": 0, "cancelled": wo.quantity or 0})
+        # Parts started — the quantity, scrapped units included (ruling 10/29), as the
+        # dialog shows it; against live units, lowering could add a unit.
+        from Tracker.services.mes.work_order import pin_order_quantity
+        current = wo.quantity or 0
         added = cancelled = 0
         try:
             if new_q > current:
                 added = increase_work_order_quantity(wo, new_q, user=request.user)
             elif new_q < current:
-                if wo.target_good_quantity is None:
-                    # A legacy WO reads `quantity` as its order quantity: pin it first.
-                    wo.target_good_quantity = wo.quantity
-                    wo.save(update_fields=['target_good_quantity'])
+                pin_order_quantity(wo)
                 cancelled = reduce_work_order_quantity(wo, new_q, user=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)

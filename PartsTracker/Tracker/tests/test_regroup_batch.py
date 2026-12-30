@@ -84,8 +84,12 @@ class RegroupBatchTests(TenantContextMixin, TestCase):
         # back — they should snap onto the cohort part's slot (not their own).
         cohort_task = self.tasks[0]
         broken = self.tasks[1:]
-        regroup_batch(broken, merge=False)  # pin the two away
-        regroup_batch(list(ScheduledTask.objects.filter(schedule=self.sched, id__in=[t.id for t in broken])), merge=True)
+        # The clock at the fixture's "now": its slot isn't past, so nothing is clamped to now.
+        from unittest import mock
+        with mock.patch("django.utils.timezone.now", return_value=cohort_task.start_time):
+            regroup_batch(broken, merge=False)  # pin the two away
+            regroup_batch(list(ScheduledTask.objects.filter(schedule=self.sched, id__in=[t.id for t in broken])),
+                          merge=True)
         cohort_task.refresh_from_db()
         for t in ScheduledTask.objects.filter(schedule=self.sched, id__in=[t.id for t in broken]):
             self.assertEqual(t.start_time, cohort_task.start_time, "snapped to cohort slot")

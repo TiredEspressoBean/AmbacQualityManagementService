@@ -247,7 +247,7 @@ class ApiTests(TenantTestCase):
         create_parts_batch(self.wo, self.pt, self.step, quantity=2)
         first = Parts.objects.filter(work_order=self.wo).order_by("ERP_id").first()
         Parts.objects.filter(pk=first.pk).update(part_status=PartsStatus.SCRAPPED)
-        resp = self.client.post(f"/api/WorkOrders/{self.wo.id}/set_quantity/", {"quantity": 2},
+        resp = self.client.post(f"/api/WorkOrders/{self.wo.id}/set_quantity/", {"quantity": 3},   # parts started counts the scrapped one (10/29): 2 -> 3 makes one
                                 format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         live = Parts.objects.filter(work_order=self.wo).exclude(part_status=PartsStatus.SCRAPPED)

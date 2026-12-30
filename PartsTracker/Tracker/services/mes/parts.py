@@ -364,9 +364,8 @@ def reopen_order_closed_by(part, wo, user, reason: str, *, label: str | None = N
     wo.true_completion = None
     wo.auto_closed_by = None
     wo.save(update_fields=['workorder_status', 'true_completion', 'auto_closed_by'])
-    if order is not None and order.order_status == OrdersStatus.COMPLETED:
-        order.order_status = OrdersStatus.IN_PROGRESS   # as reopen_short_closed does
-        order.save(update_fields=['order_status'])
+    from Tracker.services.mes.work_order import reopen_order
+    reopen_order(order)   # the one place a Completed order goes back
     part.work_order = wo  # the part's cached order is the reopened one
     return was
 

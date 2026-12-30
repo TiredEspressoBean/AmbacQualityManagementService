@@ -221,6 +221,16 @@ class ShortCloseOrderLineTests(ShortCloseTests):
         over.setdefault("return_shortfall", False)
         return super()._body(**over)
 
+    def test_short_close_scraps_moves_and_completes_the_order(self):
+        # On a line of 7 with 6 planned, the order still owes one (user ruling 12/30: it
+        # completes only when its lines are fulfilled) — kept open, reading in progress.
+        resp = self._post(self._body())
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.wo.refresh_from_db()
+        self.assertEqual(self.wo.workorder_status, "COMPLETED")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.order_status, OrdersStatus.IN_PROGRESS)
+
     def test_the_give_back_question_must_be_answered(self):
         resp = self._post(self._body(return_shortfall=None))
         self.assertEqual(resp.status_code, 400)
