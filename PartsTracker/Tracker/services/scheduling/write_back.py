@@ -186,6 +186,52 @@ def persist(shop, final, machine_solve_ms, operator_solve_ms, draft):
     return result
 
 
+def _decide_carries(tasks, shop, solver, quick, start_of, end_of, machine_of, wo_process) -> dict:
+    """{id(task): (operator, chosen_by_hand)} — the held ops that keep their previous
+    plan's operator (user ruling 12/29): frozen or planner-pinned work held this solve, or
+    a hand choice, where the solve named nobody, while that person is fit to keep it
+    (shop.operator_unfit: on the crew, qualified, on shift for its attended part). A
+    re-solve every 15 minutes wiped them, and Dispatch had nothing to keep.
+
+    And clear of everything already booked for them (running.plan_fits): their running
+    remainder, what the solve named them to, and the plans kept before it — earliest
+    start first, then priority. Two held ops that slid onto one slot kept the same person
+    on both; the later one is now left for Dispatch."""
+    from collections import defaultdict
+    from Tracker.services.scheduling.running import held_operator, plan_fits
+    if quick:
+        return {}
+    booked: dict = defaultdict(list)
+    for op, spans in shop.running_spans_by_op.items():
+        booked[op] += list(spans)
+    candidates = []
+    for t in tasks:
+        if t.get('in_progress') or not t.get('requires_operator', True):
+            continue
+        s0 = start_of(t)
+        # Its attended part: 0 for a step a robot loads is 0, not "the whole run".
+        att = t['front_len'] if t.get('front_len') is not None else end_of(t) - s0
+        span = (s0, s0 + att)
+        named = next((op for op, lit in t.get('named_assign', ()) if solver.Value(lit) == 1), None)
+        if named is not None:
+            booked[named].append(span)
+            continue
+        prevs = [p for pid in t['part_ids'] if (p := shop.prev_map.get((pid, t['step_id'])))]
+        prev_op, chosen = held_operator(prevs)
+        if prev_op is None or not (t['pinned'] or chosen) or t.get('op_unfixed') == prev_op:
+            continue
+        if shop.operator_unfit(prev_op, t['step_id'], machine_of(t), span=span,
+                               process_id=wo_process.get(t['wo_id'])) is not None:
+            continue
+        candidates.append((s0, -(t.get('prio') or 0), id(t), prev_op, chosen, span))
+    out = {}
+    for _s0, _prio, tid, op, chosen, span in sorted(candidates, key=lambda c: c[:2]):
+        if plan_fits(booked[op], span):
+            booked[op].append(span)
+            out[tid] = (op, chosen)
+    return out
+
+
 def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
                  start_of, end_of, machine_of) -> None:
     """The plan's rows: one ScheduledTask per part per operation."""
@@ -198,6 +244,7 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
         # bars, so a lot renders as one bar.
         rows = []
         wo_process = {wo.wo_id: wo.process_id for wo in shop.wos}
+        carried = _decide_carries(tasks, shop, solver, quick, start_of, end_of, machine_of, wo_process)
         for t in tasks:
             start_min = start_of(t)
             if start_min >= min(shop.H, t.get('deadline', shop.H)):
@@ -230,31 +277,13 @@ def _write_tasks(tasks, placed, result, horizon, shop, quick, solver, draft,
                     start_dt = t['actual_start_dt']
                 if shop.labor_models.get(t['step_id'], 'pool') != 'off':
                     assigned_op_id = t.get('running_operator') or assigned_op_id
-            elif t.get('requires_operator', True):
-                # Held work keeps its operator (user ruling 12/29): frozen or planner-
-                # pinned work held this solve, or a hand choice, keeps the previous
-                # plan's operator and hand-chosen flag where the solve named nobody — while
-                # that person is fit to keep it (shop.operator_unfit: on the crew,
-                # qualified, on shift for its attended part) and not already on other
-                # work then; otherwise it's left for Dispatch. A re-solve every 15 minutes
-                # wiped them, and Dispatch had nothing to keep.
-                from Tracker.services.scheduling.running import held_operator
-                prevs = [p for pid in t['part_ids'] if (p := shop.prev_map.get((pid, t['step_id'])))]
-                prev_op, chosen = held_operator(prevs)
-                if prev_op is not None and (t['pinned'] or chosen):
-                    s0 = start_of(t)
-                    # Its attended part: 0 for a step a robot loads is 0, not "the whole run".
-                    att = t['front_len'] if t.get('front_len') is not None else end_of(t) - s0
-                    span = (s0, s0 + att)
-                    # Kept work may overlap kept work (12/29); only the person's attended
-                    # running remainder rules it out — the span the solve and Dispatch use.
-                    if (assigned_op_id is None and t.get('op_unfixed') != prev_op
-                            and shop.operator_unfit(prev_op, t['step_id'], machine_id, span=span,
-                                                    process_id=wo_process.get(t['wo_id'])) is None
-                            and not any(a < span[1] and span[0] < b
-                                        for a, b in shop.running_spans_by_op.get(prev_op, []))):
-                        assigned_op_id = prev_op
-                    op_pinned = chosen and assigned_op_id == prev_op
+            elif t.get('requires_operator', True) and id(t) in carried:
+                # Held work keeps its operator (user ruling 12/29), decided earliest-first
+                # in _decide_carries.
+                prev_op, chosen = carried[id(t)]
+                if assigned_op_id is None:
+                    assigned_op_id = prev_op
+                op_pinned = chosen and assigned_op_id == prev_op
             common = dict(
                 tenant=tenant, schedule=result, step_id=t['step_id'],
                 machine_id=machine_id, start_time=start_dt, end_time=end_dt,

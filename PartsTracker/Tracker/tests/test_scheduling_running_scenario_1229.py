@@ -169,13 +169,19 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
         # without a plan row. Running work may overlap running work — two tank jobs
         # started together are what happened.
         lots: dict = {}
-        tasks = list(ScheduledTask.objects.filter(schedule=sched).select_related('part'))
+        evidence: dict = {}   # key -> what the task was, for a failure to show
+        tasks = list(ScheduledTask.objects.filter(schedule=sched).select_related('part', 'step'))
         for t in tasks:
             if t.assigned_operator_id is None:
                 continue
             key = (t.assigned_operator_id, t.step_id, t.start_time, t.end_time, t.machine_id, t.part.work_order_id)
             is_running = (t.part_id, t.step_id) in running
             lots[key] = (max(t.start_time, now), t.end_time, is_running)
+            evidence[key] = (f"{t.part.ERP_id}@{t.step.name} {t.start_time:%H:%M}-{t.end_time:%H:%M}Z "
+                             f"machine={t.machine_id and str(t.machine_id)[-4:]} running={is_running} "
+                             f"in_progress={t.in_progress} pinned={t.is_pinned} op_pinned={t.operator_pinned} "
+                             f"fence={t.fence_zone} requires_op={t.requires_operator} "
+                             f"actual_start={t.actual_start and f'{t.actual_start:%H:%M}'}")
             # Nobody is planned onto a slot inside their leave (fit to keep: on shift).
             if not is_running:
                 self.assertFalse(LaborCalendarBlock.objects.filter(
@@ -183,10 +189,11 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
                     end_time__gt=max(t.start_time, now)).exists(), f"{stage}: operator booked during their leave")
         for i, (op, started_at) in enumerate(no_row):
             lots[(op, 'walk-in', i)] = (now, max(started_at + timedelta(minutes=120), now + timedelta(minutes=1)), True)
+            evidence[(op, 'walk-in', i)] = f"walk-in started {started_at:%H:%M}Z, no plan row"
         by_op: dict = {}
-        for (op, *_), span in lots.items():
+        for key, span in lots.items():
             if span[1] > span[0]:
-                by_op.setdefault(op, []).append(span)
+                by_op.setdefault(key[0], []).append((*span, evidence.get(key, "?")))
         # And no one-at-a-time machine has planned work on top of running work.
         for m in (self.m1, self.m2):
             on = [(max(t.start_time, now), t.end_time, (t.part_id, t.step_id) in running)
@@ -196,11 +203,24 @@ class RunningRuleScenarioTests(TenantContextMixin, TestCase):
                     if a_run and not b_run:
                         self.assertFalse(a0 < b1 and b0 < a1, f"{stage}: {m.name} double-booked over running work")
         for op, spans in by_op.items():
-            for i, (a0, a1, a_run) in enumerate(spans):
-                for b0, b1, b_run in spans[i + 1:]:
+            for i, (a0, a1, a_run, a_what) in enumerate(spans):
+                for b0, b1, b_run, b_what in spans[i + 1:]:
                     if a_run and b_run:
                         continue
-                    self.assertFalse(a0 < b1 and b0 < a1, f"{stage}: operator {op} double-booked")
+                    # The evidence when it fires: the person, both tasks and their flags,
+                    # and the phase that last wrote operators (this stage's name).
+                    self.assertFalse(a0 < b1 and b0 < a1, (
+                        f"{stage}: operator {op} double-booked "
+                        f"(written by: {stage.split(' ', 1)[1]})\n  A: {a_what}\n  B: {b_what}"))
+        # Not vacuous: there was running work to check (the part at the vendor at least),
+        # people to check once Dispatch has run, and running work on a machine from the
+        # first starts on.
+        self.assertTrue(running, f"{stage}: no running work to check")
+        if "dispatch" in stage:
+            self.assertTrue(by_op, f"{stage}: nobody booked to check for double-booking")
+        if int(stage.split()[0]) >= 3:
+            self.assertTrue(any(t.machine_id in (self.m1.id, self.m2.id) and (t.part_id, t.step_id) in running
+                                for t in tasks), f"{stage}: no running work on a machine to check")
 
     # --- the scenario -------------------------------------------------------------
 

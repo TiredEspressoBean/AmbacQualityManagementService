@@ -294,7 +294,15 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 return min(dur_total, max(0, int(round(timing.operator_attended_time(len(rows))))))
             return dur_total
 
-        for key, all_rows in lot_map.items():
+        # Earliest start first, then priority: when two kept plans of one person clash,
+        # the first keeps them and the other is filled (running.plan_fits).
+        def _lot_order(item):
+            rows_ = item[1]
+            first = min(rows_, key=lambda r: r.start_time)
+            wo_ = first.part.work_order if first.part_id else None
+            return (first.start_time, getattr(wo_, 'priority', None) or 99)
+
+        for key, all_rows in sorted(lot_map.items(), key=_lot_order):
             # Per part (running.work_now): a running part keeps its starter, its own row
             # only — a revisit inside a finished lot is that part's; finished rows book
             # nobody; rows that can't run are released; the rest are the lot to fill.
@@ -333,9 +341,13 @@ def dispatch_operators(tenant, schedule=None, time_limit_seconds: int = 60) -> D
                 # Kept only while fit to keep it (user ruling 12/30, write-back's test): on
                 # the crew, qualified, and on shift for the slot — on leave or off sick,
                 # the work read covered and nobody was sent. Otherwise it's filled below.
+                # And clear of their running work and the plans already kept for them: a
+                # kept plan is still a plan, and two of one person never overlap (user
+                # ruling 12/30, running.plan_fits) — the later one is filled below.
                 fit = off or (op in op_ids and op in _qualified(rep.step, getattr(wo, 'process', None),
                                                                 _machine_for(rep))
-                              and (e <= s or _available(op, s, e)))
+                              and (e <= s or _available(op, s, e))
+                              and run_rule.plan_fits(kept_spans[op], (s, e)))
                 if fit:
                     if not off and e > s:
                         kept_spans[op].append((s, e))

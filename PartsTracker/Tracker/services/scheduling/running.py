@@ -69,6 +69,17 @@ def qualified_operators(tenant, step, process, machines, cache: dict) -> set:
     return out
 
 
+def plan_fits(booked, span) -> bool:
+    """Whether a planned op may keep (or take) a person for `span`: clear of everything
+    already booked for them — their running work and the plans already kept. Only
+    RUNNING work is a fact that may overlap other facts; a held or frozen op not yet
+    started is still a plan, and two plans of one person never overlap, whether they slid
+    or not (user ruling 12/30). The one test write-back's carry and Dispatch's keep both
+    read, each deciding earliest-first so the first plan keeps the person."""
+    s, e = span
+    return e <= s or not any(a < e and s < b for a, b in booked)
+
+
 def held_operator(rows) -> tuple:
     """`(operator_id, chosen_by_hand)` a lot's rows hold: the hand-chosen row's operator
     first (operator_pinned), else the first with one. Write-back's carry and Dispatch's
