@@ -200,10 +200,16 @@ Two things worth knowing:
 - It **keeps** an operator already on running work, on frozen-zone or pinned
   operations, and anyone you chose by hand, and fills the rest. A lot counts as
   held if any of its parts is. Kept time counts as busy, breaks included, so a
-  kept person is never handed clashing work.
-- It works from what's true now: it doesn't book finished operations, orders on
-  hold, units scrapped, quarantined or already past that step, or slots already
-  in the past.
+  kept person is never handed clashing work. The person running an operation is
+  busy from now until it's expected to finish, counted from when it actually
+  started, and only for the part that needs them; an operation that needs nobody
+  keeps nobody busy.
+- It works from what's true now: it fills rework operations; it doesn't book
+  finished operations; work that can no longer run (its order on hold, its unit
+  scrapped or quarantined) frees whoever was kept on it; and a slot that has
+  partly passed is filled from now.
+- A frozen operation whose operator is away stays where it is; Dispatch gives it
+  someone else.
 - Breaks on a shift keep operator-attended work and assignments out of them,
   on overtime runs too (a one-off overtime never removes the weekday breaks);
   machines keep running through a break.
@@ -270,8 +276,19 @@ One scheduling activity runs at a time. While a solve, a what-if solve or a
 Dispatch is running, the others can't start, a what-if can't be committed or
 restored, and the board can't be edited: the buttons are off, and the server
 refuses with *"… is running; wait for it to land."* An edit on a plan that is no
-longer live is refused with a prompt to reload. A running operation can't be
-moved; parts running at a step stay one load, whatever later pins they have.
+longer live is refused with a prompt to reload. Editing the live plan counts as
+a change: a what-if solved before the edit goes live marked out of date.
+
+Running work is shown and planned as it is on the floor: on the machine it was
+started on, from when it actually started, by the person who started it. A
+re-plan never fails because work is running past the end of a shift, into a
+closure or through a bar change; only the machine going down, or its calibration
+lapsing, takes running work off it. A station that runs several jobs at once
+holds that many running jobs, and parts running on two machines are two loads.
+Running or finished work can't be moved, merged, split or reassigned, and Undo
+won't put it anywhere else. Moving an earlier step past the start of a step that
+has already started is refused, and a step can be moved to start as soon as its
+previous step actually finished.
 
 ### Why a drop is refused
 
