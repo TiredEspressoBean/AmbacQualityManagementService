@@ -155,16 +155,21 @@ class WorkOrderLifecycleScenarioTests(TenantTestCase):
         t = self.tenant_a
         orders = list(Orders.objects.filter(tenant=t))
 
+        n = int(stage.split()[0][0])   # the stage number, for the not-vacuous guards
         # Every unit is on its order, or deliberately on none.
+        units_checked = 0
         for p in Parts.objects.filter(tenant=t, archived=False).select_related('work_order'):
             wo = p.work_order
             if p.id in self.rebuilt_stock or wo is None or wo.related_order_id is None:
                 continue
+            units_checked += 1
             self._soft(stage, p.order_id == wo.related_order_id,
                        f"{p.ERP_id} on {wo.ERP_id} (order {wo.related_order.name}) is on order "
                        f"{p.order.name if p.order_id else None}")
 
+        self._soft(stage, units_checked > 0, "no units on an order to check")
         book = {r.order_id: r for r in order_book(self.user_a, t).rows}
+        otd_checked = 0
         for o in orders:
             o.refresh_from_db()
             lines = list(OrderLine.objects.filter(order=o).exclude(status='CANCELLED'))
@@ -189,6 +194,7 @@ class WorkOrderLifecycleScenarioTests(TenantTestCase):
                 b = book[str(o.id)].progress.shipped
                 self._soft(stage, b == page, f"{o.name}: order book {b} != order page {page} shipped")
             if page:
+                otd_checked += 1
                 otd = delivery_performance(t, units=Parts.objects.filter(order=o))
                 self._soft(stage, otd["deliveries"] > 0 and not otd["unmeasured"],
                            f"{o.name}: on-time delivery doesn't measure its shipments ({otd})")
@@ -210,6 +216,9 @@ class WorkOrderLifecycleScenarioTests(TenantTestCase):
             elif lines and wos and all(w.workorder_status in ENDED_WO for w in wos):
                 self._soft(stage, o.order_status == OrdersStatus.COMPLETED,
                            f"{o.name}: nothing owed and every job ended, yet it reads {o.order_status}")
+
+        if n >= 5:   # units have shipped: on-time delivery was checked against real shipments
+            self._soft(stage, otd_checked > 0, "nothing shipped to check on-time delivery against")
 
         # Serials unique; no live unit on an ended work order.
         dupes = list(Parts.objects.filter(tenant=t).values('ERP_id').annotate(n=Count('id')).filter(n__gt=1)

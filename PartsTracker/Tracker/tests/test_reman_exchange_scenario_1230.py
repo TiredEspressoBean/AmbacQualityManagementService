@@ -112,8 +112,11 @@ class RemanExchangeScenarioTests(TenantTestCase):
         orders = list(Orders.objects.filter(tenant=t))
         mine = {o.id for o in orders}
 
+        n = int(stage.split()[0][0])   # the stage number, for the not-vacuous guards
+        counted = {'cores': 0, 'harvested': 0, 'otd': 0, 'chips': 0}
         # Every core is on its order, or deliberately on none.
         for core in Core.objects.filter(tenant=t).select_related('part'):
+            counted['cores'] += 1
             p = core.part
             received = core.received_for_order_id or self.received_for.get(core.id)
             allowed = {received, self.shipped_against.get(p.id)}
@@ -123,6 +126,7 @@ class RemanExchangeScenarioTests(TenantTestCase):
                        f"core {core.core_number} ({core.status}) is on order {p.order_id}, expected one of {allowed}")
         # Every harvested component is stock traceable to its core, on no order.
         for p in Parts.objects.filter(tenant=t, harvested_from__isnull=False).select_related('harvested_from'):
+            counted['harvested'] += 1
             self._soft(stage, p.harvested_from.core_id is not None and p.order_id is None
                        and p.part_status == PartsStatus.IN_STOCK,
                        f"harvested {p.ERP_id}: core {p.harvested_from.core_id}, order {p.order_id}, {p.part_status}")
@@ -148,6 +152,7 @@ class RemanExchangeScenarioTests(TenantTestCase):
             self._soft(stage, card == page, f"{o.name}: card {card} != page {page} "
                                             f"({[(r['shipped'], r['ordered']) for r in ship_lines.values()]})")
             if page:
+                counted['otd'] += 1
                 otd = delivery_performance(t, units=Parts.objects.filter(order=o))
                 self._soft(stage, not otd["unmeasured"], f"{o.name}: on-time delivery leaves shipments unmeasured {otd}")
             # The cores chip: a reman line with all its cores received has no "missing" chip.
@@ -156,6 +161,7 @@ class RemanExchangeScenarioTests(TenantTestCase):
             for line in lines:
                 if line.fulfilment == 'NEW_BUILD':
                     continue
+                counted['chips'] += 1
                 got = sum(1 for c in f.cores_by_order.get(o.id, []) if c.fulfilment_mode == line.fulfilment)
                 self._soft(stage, (f"L{line.line_number}" in chips) == (0 < got < line.quantity),
                            f"{o.name} L{line.line_number}: cores chip {chips} disagrees with {got}/{line.quantity} received")
@@ -176,6 +182,13 @@ class RemanExchangeScenarioTests(TenantTestCase):
             elif lines:
                 self._soft(stage, o.order_status == OrdersStatus.COMPLETED,
                            f"{o.name}: every line delivered, yet it reads {o.order_status}")
+
+        # Not vacuous: each check compared something once the scenario gave it something.
+        for what, from_stage in (('cores', 1), ('chips', 1), ('harvested', 2), ('otd', 4)):
+            if n >= from_stage:
+                self._soft(stage, counted[what] > 0, f"the {what} check compared nothing")
+        if stage == "3 exchange shipped":   # the first shipment, mid-stage
+            self._soft(stage, counted['otd'] > 0, "the otd check compared nothing")
 
     # --- the scenario ------------------------------------------------------------------
 
