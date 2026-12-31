@@ -72,6 +72,14 @@ def awaiting_release(work_order) -> bool:
     return work_order.released_at is None and manual_release(work_order.tenant_id)
 
 
+def releases_on_start(user, tenant) -> bool:
+    """Whether a job `user` creates and starts at once is born released: only someone
+    with release rights releases, wherever a job is made (ruling 12/30, teardown (b)).
+    Anyone else's starts unreleased, and the floor waits for the planner."""
+    return bool(user is not None and getattr(user, 'is_authenticated', False)
+                and user.has_tenant_perm('release_workorder', tenant))
+
+
 @dataclass(frozen=True)
 class _Context:
     """Tenant-wide inputs shared across a bulk evaluation. Building these costs a

@@ -7151,7 +7151,9 @@ paths:
     post:
       operationId: api_Cores_start_teardown_batch_create
       description: Create one teardown WorkOrder that links the given cores and transitions
-        each from RECEIVED to IN_DISASSEMBLY. All-or-nothing.
+        each from RECEIVED to IN_DISASSEMBLY. All-or-nothing. Under manual release,
+        a starter without release rights creates it unreleased and nothing starts
+        until the planner releases it (`started` false).
       tags:
       - api
       requestBody:
@@ -58366,7 +58368,15 @@ components:
           items:
             type: string
             format: uuid
+        started:
+          type: boolean
+          description: 'False when the job waits for the planner to release it (manual
+            release, starter without release rights): disassembly not started.'
+        detail:
+          type: string
       required:
+      - detail
+      - started
       - transitioned_core_ids
       - work_order_erp_id
       - work_order_id

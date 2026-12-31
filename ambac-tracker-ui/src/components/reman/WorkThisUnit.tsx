@@ -68,7 +68,14 @@ export function WorkThisUnit({ core }: { core: WorkableCore }) {
                     startTeardown.mutate(
                         { core_ids: [String(core.id)] },
                         {
-                            onSuccess: (res) => workUnit(partId, String(res.work_order_id)),
+                            onSuccess: (res) => {
+                                // Waiting for the planner's release: nothing to open yet.
+                                if (!res.started) {
+                                    toast.info(res.detail);
+                                    return;
+                                }
+                                workUnit(partId, String(res.work_order_id));
+                            },
                             onError: (err: unknown) => {
                                 const detail = apiErrorMessage(err);
                                 toast.error(detail ?? "Could not start the teardown.");

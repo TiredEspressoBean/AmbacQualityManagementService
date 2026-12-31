@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import logging
 from django.db import transaction
+from django.utils import timezone
 
 from Tracker.models import Core, Processes, ProcessStatus, WorkOrder, WorkOrderStatus
+from Tracker.services.mes.release import releases_on_start
 from Tracker.services.reman.core import start_core_disassembly
 from Tracker.services.reman.core_part import move_core
 
@@ -116,22 +118,32 @@ def start_teardown_batch(
 
     Atomic: any validation failure or per-core transition error rolls back
     the whole batch including the WO creation.
+
+    Under manual release only someone with release rights releases (ruling 12/30,
+    teardown (b)): their start is released and under way; anyone else's is created
+    unreleased with the cores on it, disassembly not started — it waits for the planner
+    like a planned teardown, and the floor refuses it until then.
     """
+    from Tracker.services.mes.release import manual_release
     shared_core_type, target_process = _validate_batch(cores, process)
     tenant = cores[0].tenant
+    released = releases_on_start(user, tenant)
+    starts = released or not manual_release(tenant)
 
     with transaction.atomic():
         wo = _create_teardown_work_order(
             tenant, shared_core_type, target_process, len(cores),
-            status=WorkOrderStatus.IN_PROGRESS,
+            status=WorkOrderStatus.IN_PROGRESS if starts else WorkOrderStatus.PENDING,
             notes=f"Teardown batch of {len(cores)} cores",
+            released_by=user if released else None,
         )
         entry = _entry_step(target_process)
         for core in cores:
             # A core's position is its part's: put the UNIT on the work order, at the
             # route's first step — or there is nowhere to open it in the DWI runtime.
             move_core(core, work_order=wo, step=entry)
-            start_core_disassembly(core, user)
+            if starts:
+                start_core_disassembly(core, user)
 
         logger.info(
             "Teardown batch WO %s created with %d cores (core_type=%s)",
@@ -174,7 +186,10 @@ def _entry_step(process):
 
 
 def _create_teardown_work_order(tenant, core_type, process, quantity, *, status,
-                                notes, expected_start=None):
+                                notes, expected_start=None, released_by=None):
+    # `released_by`: a teardown started now by someone with release rights is released by
+    # them (release.releases_on_start); anyone else's, and a planned one, waits for the
+    # planner like any job — under manual release the floor refuses it until then.
     # A short sequential number in the house style — TD-<core prefix>-<year>-NNNN, e.g.
     # TD-INJ-2026-0001 — not TEARDOWN-<date>-<time>-<microseconds>-INJ (35 characters:
     # unreadable on a screen or aloud, and it widened every dispatch-list column).
@@ -199,6 +214,8 @@ def _create_teardown_work_order(tenant, core_type, process, quantity, *, status,
             process=process,
             expected_start=expected_start,
             notes=notes,
+            released_at=timezone.now() if released_by is not None else None,
+            released_by=released_by,
         )
 
 

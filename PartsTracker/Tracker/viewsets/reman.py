@@ -789,11 +789,17 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
                 "work_order_id": serializers.UUIDField(),
                 "work_order_erp_id": serializers.CharField(),
                 "transitioned_core_ids": serializers.ListField(child=serializers.UUIDField()),
+                "started": serializers.BooleanField(
+                    help_text="False when the job waits for the planner to release it (manual "
+                              "release, starter without release rights): disassembly not started."),
+                "detail": serializers.CharField(),
             }),
         },
         description=(
             "Create one teardown WorkOrder that links the given cores and "
-            "transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing."
+            "transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing. Under "
+            "manual release, a starter without release rights creates it unreleased "
+            "and nothing starts until the planner releases it (`started` false)."
         ),
     )
     @action(detail=False, methods=['post'], url_path='start_teardown_batch')
@@ -830,11 +836,17 @@ class CoreViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExpo
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        from Tracker.models import WorkOrderStatus
+        started = wo.workorder_status != WorkOrderStatus.PENDING
         return Response(
             {
                 "work_order_id": str(wo.id),
                 "work_order_erp_id": wo.ERP_id,
-                "transitioned_core_ids": [str(c.id) for c in cores],
+                "transitioned_core_ids": [str(c.id) for c in cores] if started else [],
+                "started": started,
+                "detail": (f"Teardown {wo.ERP_id} started." if started else
+                           f"Teardown {wo.ERP_id} created — waiting for the planner to release it "
+                           f"before disassembly can start."),
             },
             status=status.HTTP_201_CREATED,
         )

@@ -2377,7 +2377,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Create one teardown WorkOrder that links the given cores and transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing. */
+        /** @description Create one teardown WorkOrder that links the given cores and transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing. Under manual release, a starter without release rights creates it unreleased and nothing starts until the planner releases it (`started` false). */
         post: operations["api_Cores_start_teardown_batch_create"];
         delete?: never;
         options?: never;
@@ -24800,6 +24800,9 @@ export interface components {
             work_order_id: string;
             work_order_erp_id: string;
             transitioned_core_ids: string[];
+            /** @description False when the job waits for the planner to release it (manual release, starter without release rights): disassembly not started. */
+            started: boolean;
+            detail: string;
         };
         /**
          * @description * `RECEIVED` - Received

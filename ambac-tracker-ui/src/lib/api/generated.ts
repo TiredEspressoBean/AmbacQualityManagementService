@@ -21935,6 +21935,8 @@ const CoreStartTeardownBatchResponse = z.object({
   work_order_id: z.string().uuid(),
   work_order_erp_id: z.string(),
   transitioned_core_ids: z.array(z.string().uuid()),
+  started: z.boolean(),
+  detail: z.string(),
 });
 const OpenClosedEnum = z.enum(["OPEN", "CLOSED"]);
 const CustomerReturnOutcomeEnum = z.enum([
@@ -38295,7 +38297,7 @@ issue_credit is).`,
     method: "post",
     path: "/api/Cores/start_teardown_batch/",
     alias: "api_Cores_start_teardown_batch_create",
-    description: `Create one teardown WorkOrder that links the given cores and transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing.`,
+    description: `Create one teardown WorkOrder that links the given cores and transitions each from RECEIVED to IN_DISASSEMBLY. All-or-nothing. Under manual release, a starter without release rights creates it unreleased and nothing starts until the planner releases it (&#x60;started&#x60; false).`,
     requestFormat: "json",
     parameters: [
       {

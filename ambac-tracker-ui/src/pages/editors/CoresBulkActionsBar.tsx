@@ -131,9 +131,15 @@ export function CoresBulkActionsBar({ selected, onClear }: CoresBulkActionsBarPr
             { core_ids: selected.map((c) => c.id), process_id: selectedProcessId },
             {
                 onSuccess: (data) => {
-                    const wo = (data as { work_order_id?: string; work_order_erp_id?: string }) ?? {};
+                    const wo = (data as { work_order_id?: string; work_order_erp_id?: string;
+                                          started?: boolean; detail?: string }) ?? {};
                     const erp = wo.work_order_erp_id ?? "teardown WO";
-                    toast.success(`Started teardown batch ${erp} (${selected.length} cores)`);
+                    if (wo.started === false) {
+                        // Waiting for the planner's release before disassembly can start.
+                        toast.info(wo.detail ?? `Teardown ${erp} created — waiting for the planner to release it.`);
+                    } else {
+                        toast.success(`Started teardown batch ${erp} (${selected.length} cores)`);
+                    }
                     setTeardownOpen(false);
                     onClear();
                     // Post-submit choice: navigate to the new WO so the
