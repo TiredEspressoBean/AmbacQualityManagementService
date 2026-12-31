@@ -694,7 +694,55 @@ def get_active_workorders(tenant, within_horizon: bool = True, *, include_held: 
                           - sum(1 for p in wo.parts.all() if not p.archived)),
             held=wo.workorder_status == 'ON_HOLD',
         ))
+    if within_horizon:
+        result += _running_facts(tenant, {w.wo_id for w in result}, running, now, graph_cache)
     return result
+
+
+def _running_facts(tenant, planned_wo_ids, running, now, graph_cache) -> list:
+    """Running work on a job the detailed solve leaves out — not released (manual
+    release), dated past the horizon, or on hold — as facts only: each such job carries
+    just its running units, routed over just the steps they run at, so the plan holds
+    the machine and the person where the unit is and plans nothing else of it (N8b,
+    rulings 12/29, 12/30: running work is a fact; a hold stops new starts, not work under
+    way). An ended job takes no more work and stays out."""
+    from collections import defaultdict
+    from Tracker.models import Parts
+    ids = {pid for pid, _sid in running}
+    if not ids:
+        return []
+    by_wo: dict = defaultdict(list)
+    for p in (Parts.objects.filter(  # tenant-safe: explicit tenant filter
+                  tenant=tenant, id__in=ids, archived=False, work_order__isnull=False,
+                  work_order__process__isnull=False)
+              .exclude(work_order_id__in=planned_wo_ids)
+              .exclude(work_order__workorder_status__in=order_status_meaning.WO_ENDED)
+              .select_related('work_order')):
+        r = running.get((p.id, p.step_id))
+        if r is not None:
+            by_wo[p.work_order_id].append((p, r))
+    out = []
+    for runs in by_wo.values():
+        wo = runs[0][0].work_order
+        steps, _edges = process_graph(wo.process_id, graph_cache)
+        at = {p.step_id for p, _r in runs}
+        out.append(WorkOrderData(
+            wo_id=wo.id, erp_id=wo.ERP_id, priority=wo.priority,
+            expected_completion=wo.expected_completion, expected_start=None,
+            pegged_to_wo_id=None, pegged_consumes_step_id=None, quantity=len(runs),
+            process_id=wo.process_id,
+            parts=tuple(PartData(
+                part_id=p.id, current_step_id=p.step_id, split_from_lot=p.split_from_lot,
+                in_progress=True,
+                elapsed_minutes=max(0.0, (now - r.started_at).total_seconds() / 60.0),
+                at_step=True, individual=_under_rebuild(p),
+                running_machine_id=r.machine_id, started_at=r.started_at,
+                running_operator_id=r.operator_id,
+            ) for p, r in runs),
+            steps=tuple(n for n in steps if n.step_id in at),
+            edges=(),
+        ))
+    return out
 
 
 # --- Machine availability (shift windows minus downtime) --------------------
