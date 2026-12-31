@@ -23,6 +23,14 @@ From the core's page:
 On the work order's **Cores** card the same thing is one button, **Work**, which
 opens the unit at the step it is at.
 
+!!! note "Under manual release, starting a teardown needs release rights"
+    If your shop releases work by hand, a teardown begins at once only when the
+    person starting it can release work orders (`release_workorder`). Without
+    that right, the teardown is created and waits for the planner to release it
+    before disassembly can start — you're told so (*"Teardown TD-… created —
+    waiting for the planner to release it before disassembly can start"*), and
+    the runtime doesn't open.
+
 !!! note "Starting several at once"
     From **Remanufacturing > Cores**, tick the cores and use **Start teardown
     batch** in the selection bar. It asks for the **Disassembly process** and
