@@ -190,47 +190,35 @@ class WorkQueueViewSet(TenantScopedMixin, viewsets.GenericViewSet):
                 row["readiness"] = "waiting_fpi"
 
     def _apply_blockers(self, rows) -> None:
-        """A row nobody can start is blocked, and says why — the floor refusals a start
-        would meet (scheduling review 2026-11-13): the work order held (set already),
-        its deviation ended, the step's machine down or past calibration, a tool it
-        needs at its life limit, or every waiting part on hold, quarantined or at its
-        life limit. Your own in-progress work isn't blocked by them: it's resumed, not
+        """A row the asker can start nothing on is blocked, says why, and offers none —
+        the start gates Start Work applies to them, read from the one home
+        (gates.queue_refusal: the work order held, ended or unreleased, its deviation
+        ended, no machine of the step that can run, a tool at its life limit, the
+        asker not trained), or every waiting part on hold, quarantined or at its life
+        limit. Your own in-progress work isn't blocked by them: it's resumed, not
         started."""
-        from Tracker.models import Steps
-        from Tracker.services.change_control.temporary import refusal as deviation_refusal
-        from Tracker.services.life_tracking.tool_life import start_refusals
-        from Tracker.services.mes.gates import machine_refusal
-        from Tracker.models import Equipments
-        from Tracker.services.mes.parts import authored_machine
+        from Tracker.models import Equipments, Steps
+        from Tracker.services.mes.gates import queue_refusal
         steps = {s.id: s for s in Steps.unscoped.filter(  # tenant-safe: ids from the tenant's own rows
             tenant=self.tenant, id__in={r["step"] for r in rows})}
         orders = {wo.id: wo for wo in WorkOrder.unscoped.filter(  # tenant-safe: explicit tenant filter
             tenant=self.tenant, id__in={r["work_order"] for r in rows}).select_related("process")}
-        machines: dict = {}
-        tools: dict = {}
+        machines = {m.id: m for m in Equipments.unscoped.filter(  # tenant-safe: explicit tenant filter
+            tenant=self.tenant, id__in={r["machine"] for r in rows if r["machine"]})}
         for row in rows:
-            if row["readiness"] == "blocked" or row["qty_mine"]:
+            if row["qty_mine"]:
                 continue
             step, wo = steps.get(row["step"]), orders.get(row["work_order"])
-            reason = deviation_refusal(wo) if wo is not None else None
+            reason = row["blocked_reason"] if row["readiness"] == "blocked" else None
             if reason is None and step is not None:
-                key = row["machine"] or ("authored", step.id)
-                if key not in machines:
-                    m = (Equipments.unscoped.filter(tenant=self.tenant, id=row["machine"]).first()  # tenant-safe: explicit tenant filter
-                         if row["machine"] else authored_machine(step.id))
-                    machines[key] = machine_refusal(m)
-                reason = machines[key]
-            if reason is None and step is not None and step.has_gate("tool_life"):
-                if step.id not in tools:
-                    refused = start_refusals(step)
-                    tools[step.id] = refused[0][1] if refused else None
-                reason = tools[step.id]
+                reason = queue_refusal(step, wo, self.request.user, machines.get(row["machine"]))
             if reason is None and row["qty_ready"] == 0 and row["qty_unavailable"]:
                 reason = (f"{row['qty_unavailable']} waiting part(s) can't start: on hold, "
                           f"quarantined or at a life limit.")
             if reason:
                 row["readiness"] = "blocked"
                 row["blocked_reason"] = reason
+                row["qty_startable"] = 0
 
     def _rows(self):
         """Compute the ranked aggregate as a Python list of row dicts."""

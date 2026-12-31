@@ -160,7 +160,7 @@ def job_changed_order(work_order, old_order_id) -> None:
 def start_refusal(work_order) -> str | None:
     """Why work can't start on `work_order` now, naming the hold or how it ended, or
     None if it can. A held order waits for its hold to clear; an ended one takes no
-    more work."""
+    more work; under manual release, an unreleased one waits for the planner."""
     if work_order is None:
         return None
     status_ = work_order.workorder_status
@@ -177,6 +177,11 @@ def start_refusal(work_order) -> str | None:
             return (f"{work_order.ERP_id} was short-closed ({work_order.short_close_reason}) "
                     f"— it takes no more work.")
         return f"{work_order.ERP_id} is completed — it takes no more work."
+    # Under manual release the planner authorises each job before the floor takes it
+    # (N8, ruling 12/30) — no override on the floor.
+    from Tracker.services.mes.release import awaiting_release
+    if awaiting_release(work_order):
+        return f"{work_order.ERP_id} isn't released yet — ask the planner to release it."
     return None
 
 

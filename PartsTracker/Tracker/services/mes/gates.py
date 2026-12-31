@@ -284,7 +284,7 @@ def floor_blockers(ctx: StartContext, *, only: set | None = None) -> list[Blocke
                 for tool, m in start_refusals(step, ctx.execution)]
     if step is not None and want(GateCode.EQUIPMENT_DOWN):
         machine = start_machine(step, part, ctx.execution, ctx.machine)
-        down = machine_down(machine)
+        down = machine_down(machine) if machine is not None else no_machine_can_run(step)
         if down:
             out.append(Blocker(GateCode.EQUIPMENT_DOWN, down[0], cause=down[1]))
     if wo is not None and want(GateCode.DEVIATION_EXPIRED):
@@ -309,6 +309,21 @@ def machine_refusal(machine) -> str | None:
     capture)."""
     found = machine_down(machine)
     return found[0] if found else None
+
+
+def no_machine_can_run(step) -> tuple[str, str] | None:
+    """`(message, cause)` of the first of `step`'s machines when none of them can run
+    work now, else None (and None for a step on no machine). With no machine chosen or
+    planned, the start runs on whichever the operator picks — refused only when there is
+    none to pick (N13)."""
+    from Tracker.services.mes.parts import production_machines
+    reasons = []
+    for m in production_machines(step.id):
+        down = machine_down(m)
+        if down is None:
+            return None
+        reasons.append(down)
+    return reasons[0] if reasons else None
 
 
 def machine_down(machine) -> tuple[str, str] | None:
@@ -474,17 +489,42 @@ def _pending_supervisor_gates(ctx: StartContext, authorizer=None) -> list[Blocke
         holder = ex.assigned_to.get_full_name() or ex.assigned_to.get_username()
         out.append(Blocker(GateCode.ASSIGNED_TO_OTHER,
                            f"{also} to reassign it from {holder}.", pending=True))
-    if step.has_gate(str(GateCode.TRAINING)):
-        from Tracker.services.training import check_training_authorization
-        machine = start_machine(step, part, ex, ctx.machine)
-        result = check_training_authorization(
-            operator, step, process=ctx.process,
-            equipment_type=getattr(machine, 'equipment_type', None))
-        if not result.authorized:
-            names = ', '.join(name for name, _ in result.missing)
-            out.append(Blocker(GateCode.TRAINING, f"{also} (not qualified: {names}).",
-                               pending=True))
+    missing = training_missing(ctx)
+    if missing:
+        out.append(Blocker(GateCode.TRAINING, f"{also} (not qualified: {missing}).", pending=True))
     return [replace_ctx(b, ctx) for b in out]
+
+
+def training_missing(ctx: StartContext) -> str:
+    """The training `ctx.operator` lacks for the step (the machine type's too), named, or
+    '' when qualified or the step carries no training gate — the competence test a start
+    applies (authorize_start), judged without raising."""
+    step = ctx.step
+    if not step.has_gate(str(GateCode.TRAINING)):
+        return ''
+    from Tracker.services.training import check_training_authorization
+    machine = start_machine(step, ctx.part, ctx.execution, ctx.machine)
+    result = check_training_authorization(
+        ctx.operator, step, process=ctx.process,
+        equipment_type=getattr(machine, 'equipment_type', None))
+    return '' if result.authorized else ', '.join(name for name, _ in result.missing)
+
+
+def queue_refusal(step, work_order, operator, machine=None) -> str | None:
+    """Why `operator` can start nothing on `work_order` at `step` now, or None — the
+    start gates that don't depend on which unit (the work order, the step's machines,
+    a deviation, a tool, competence), as Start Work applies them. The work queue reads
+    it per row, so what it offers is what Start Work accepts (N8, N11, N13). A missing
+    training reads as a refusal: without a supervisor present, Start Work refuses it."""
+    ctx = StartContext(part=None, step=step, work_order=work_order, operator=operator,
+                       machine=machine)
+    refused = floor_blockers(ctx)
+    if refused:
+        return refused[0].message
+    missing = training_missing(ctx)
+    if missing:
+        return f"Not trained for {step.name} ({missing}) — a supervisor can authorise the start."
+    return None
 
 
 def replace_ctx(blocker: Blocker, ctx: StartContext) -> Blocker:

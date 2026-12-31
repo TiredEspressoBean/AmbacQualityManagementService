@@ -51,14 +51,16 @@ class WorkQueueRowSerializer(serializers.Serializer):
     machine = serializers.UUIDField(allow_null=True)
     machine_name = serializers.CharField(allow_null=True)
 
-    # How many of the waiting pieces may start now. Less than qty_ready at a first-piece
-    # step whose first piece isn't bought off: only its N pieces may start until it is
-    # (user decision 2026-11-11). Equal to qty_ready otherwise.
+    # How many of the waiting pieces the asker may start now — what Start Work accepts
+    # from them. Less than qty_ready at a first-piece step whose first piece isn't bought
+    # off: only its N pieces may start until it is (user decision 2026-11-11). 0 on a
+    # blocked row. Equal to qty_ready otherwise.
     qty_startable = serializers.IntegerField()
 
-    # Readiness bucket: 'blocked' when no waiting piece can start — the WO on hold, its
-    # deviation ended, the step's machine down or past calibration, a tool it needs at
-    # its life limit, or every waiting part on hold / quarantined / at a life limit
+    # Readiness bucket: 'blocked' when the asker can start no waiting piece — the WO on
+    # hold, ended or not released (manual release), its deviation ended, no machine of
+    # the step that can run, a tool it needs at its life limit, the asker not trained
+    # for the step, or every waiting part on hold / quarantined / at a life limit
     # (`blocked_reason` says which); 'waiting_fpi' when pieces are waiting but none may
     # start until the first piece is bought off; else 'ready'. Upstream-done is
     # implicit (open executions exist here). qty_ready leaves out parts that can't start.

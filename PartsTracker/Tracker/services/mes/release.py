@@ -58,6 +58,20 @@ class ReleaseReadiness:
         }
 
 
+def manual_release(tenant) -> bool:
+    """Whether the tenant runs manual release: a planner authorises each job before the
+    floor or the plan may take it. Unconfigured is AUTO — an absent config must never
+    hold back every job."""
+    from Tracker.models.scheduling import ReleaseMode
+    from Tracker.services.scheduling.data import _release_mode
+    return _release_mode(tenant) == ReleaseMode.MANUAL
+
+
+def awaiting_release(work_order) -> bool:
+    """A job the planner hasn't released, under manual release."""
+    return work_order.released_at is None and manual_release(work_order.tenant_id)
+
+
 @dataclass(frozen=True)
 class _Context:
     """Tenant-wide inputs shared across a bulk evaluation. Building these costs a

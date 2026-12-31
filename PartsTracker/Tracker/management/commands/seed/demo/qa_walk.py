@@ -567,7 +567,10 @@ class DemoQaWalkSeeder(BaseSeeder):
                       'priority': WorkOrderPriority.NORMAL,
                       'workorder_status': WorkOrderStatus.PENDING,
                       'expected_completion': (self.today + timedelta(days=8)).date(),
-                      'quantity': quantity},
+                      'quantity': quantity,
+                      # Worked on the floor, so released: under manual release Start
+                      # Work refuses a job the planner hasn't released.
+                      'released_at': self.today},
         )[0]
 
     def _parts(self, wo, part_type, erp_ids):
