@@ -89,7 +89,9 @@ by hand, or an RFI, is never changed by the system — and an order you set to
 ending don't change it; only new demand (a new line, or new work planned onto it)
 reopens it. Importing order lines updates
 each order's status the same way as adding a line on its page: a line added to a
-completed order reopens it.
+completed order reopens it. Scrapping a finished unit after its job has closed
+reopens the order too: the line is owed one again, and the remainder is planned
+from the line (a closed job takes no make-up).
 
 A repair or exchange order completes when nothing is owed and none of its cores
 is still being worked or waiting to go — including an exchange order fulfilled

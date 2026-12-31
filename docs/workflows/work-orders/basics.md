@@ -210,7 +210,7 @@ priority and badges, and four tabs: **Overview**, **Parts**, **Materials** and
 
 | Card | Is |
 |------|----|
-| **Actual direct hrs** | Operators' time at this job's steps, while on shift. Turns amber when it exceeds planned |
+| **Actual direct hrs** | Operators' time at this job's steps, while on shift — leaving out time a unit is on hold or quarantined, from the hold to its release or decision, as it leaves out a work order's hold. Turns amber when it exceeds planned |
 | **of which rework** | The part spent on rework — repeat visits and rework steps |
 | **Planned hrs** | The route's operator time for the work order quantity, from the steps' time standards; rework steps aren't planned. *No time standards on the route* when no step has one |
 

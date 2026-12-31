@@ -57,6 +57,11 @@ step**.
     yet. To get past a requirement, complete it or [request a
     bypass](#requesting-a-bypass).
 
+    **Advance lot** is the lot version: the same lead permission
+    (`force_advance_part`) and a required reason. It moves every unit of the lot
+    on, including units whose work at the step wasn't recorded, and records who
+    and why on each move. Other requirements still apply.
+
     A part that has left (shipped, scrapped, cancelled, dismantled, or sent
     back to a customer unrepaired) can't be moved on or sent to rework at all.
     A shipped one reads *"&lt;part&gt; is Shipped; it can't be moved on —

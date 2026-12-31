@@ -296,6 +296,10 @@ refuses with *"… is running; wait for it to land."* An edit on a plan that is 
 longer live is refused with a prompt to reload. Editing the live plan counts as
 a change: a what-if solved before the edit goes live marked out of date.
 
+Work already running stays on the schedule where it runs, even when its job
+isn't released, is dated beyond the plan, or is on hold; nothing else of such a
+job is planned until it's released, in range or off hold.
+
 Running work is shown and planned as it is on the floor: on the machine it was
 started on, from when it actually started, by the person who started it. A
 re-plan never fails because work is running past the end of a shift, into a
