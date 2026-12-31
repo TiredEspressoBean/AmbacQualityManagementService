@@ -254,6 +254,8 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
 
     An order already COMPLETED or CANCELLED is left alone: running again — as it does
     when a core goes on from REBUILT to RETURNED — must not move its completion date.
+    Its customer order is asked again (recheck_order): a unit ending after the close
+    may change what the line is owed.
 
     Scrapped and cancelled units count as ended. When none was built — every unit
     scrapped or cancelled — the WO is CANCELLED (user ruling 2026-12-08: scrapped plus
@@ -265,6 +267,11 @@ def _cascade_work_order_completion_for_subject(wo, by_part=None) -> None:
     if not wo:
         return
     if wo.is_ended:
+        # An ended job covers only the good units it delivered (12/30): a finished unit
+        # scrapped after the close leaves its line owing one, so the order is asked again.
+        if wo.related_order_id:
+            from Tracker.services.mes.work_order import recheck_order
+            recheck_order(wo.related_order)
         return
 
     parts = list(wo.parts.live().select_related('core_role'))
