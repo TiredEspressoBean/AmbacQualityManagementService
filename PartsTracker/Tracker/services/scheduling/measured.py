@@ -23,8 +23,8 @@ the same aspects a planner authors on `StepTiming`:
     records, so they stay authored only.
 
 Worked time is counted the way Operator Hours counts it (services/mes/labor_report):
-an execution stops at its operator's next clock-out, and time the work order sat on
-hold or the part was out for outside processing is left out. Rework is excluded —
+an execution stops at its operator's next clock-out, and time the work order or the
+part itself sat on hold or the part was out for outside processing is left out. Rework is excluded —
 re-visits (visit_number > 1) and REWORK steps — since it is not the step's standard.
 Only the last `LOOKBACK_DAYS` count, so a measurement follows the step as it is run now.
 
@@ -190,6 +190,9 @@ def _runs(tenant, since, now, step_ids) -> dict:
                       work_order_id__in={r['part__work_order_id'] for r in rows})
               .values('work_order_id', 'placed_at', 'cleared_at')):
         holds[h['work_order_id']].append((h['placed_at'], h['cleared_at'] or now))
+    # The unit's own holds too (quarantine, a person's hold), as labour cuts them.
+    from Tracker.services.mes.part_status import held_spans
+    held = held_spans(part_ids, now)
 
     worked = defaultdict(list)   # (step, wo) → intervals
     pieces = defaultdict(int)
@@ -201,7 +204,8 @@ def _runs(tenant, since, now, step_ids) -> dict:
             e = min(e, outs[i])  # stops at the operator's next clock-out
         if e <= s:
             continue
-        cuts = list(holds.get(r['part__work_order_id'], [])) + buyoff.get((r['part_id'], r['step_id']), [])
+        cuts = (list(holds.get(r['part__work_order_id'], [])) + buyoff.get((r['part_id'], r['step_id']), [])
+                + held.get(r['part_id'], []))
         if r['outside_process_shipment__shipped_at']:
             cuts.append((r['outside_process_shipment__shipped_at'],
                          r['outside_process_shipment__returned_at'] or now))

@@ -325,6 +325,39 @@ def hold_parts(tenant_id, part_ids, *, reason: str, user):
     return _each(tenant_id, part_ids, lambda p: hold_part(p, reason=reason, user=user))
 
 
+def held_spans(part_ids, cap) -> dict:
+    """{part_id: [(start, end), ...]} — when each unit was held (UNDER_A_HOLD), read from
+    the records that mark it: a quarantine from its disposition opening to its decision
+    (or its close), a person's hold from the Hold to the Release (their RecordEdits). An
+    open one runs to `cap`. The one reading labour and measured times cut by (10/29:
+    direct labour excludes hold time)."""
+    from collections import defaultdict
+    from django.contrib.contenttypes.models import ContentType
+    from Tracker.models import Parts, QuarantineDisposition, RecordEdit
+    out = defaultdict(list)
+    part_ids = [p for p in part_ids if p]
+    if not part_ids:
+        return out
+    for d in (QuarantineDisposition.objects.filter(  # tenant-safe: keyed to in-tenant parts
+                  part_id__in=part_ids, archived=False)
+              .values('part_id', 'created_at', 'decision_authorized_at', 'resolution_completed_at')):
+        out[d['part_id']].append((d['created_at'],
+                                  d['decision_authorized_at'] or d['resolution_completed_at'] or cap))
+    ct = ContentType.objects.get_for_model(Parts)
+    since = {}
+    for e in (RecordEdit.objects.filter(  # tenant-safe: keyed to in-tenant parts
+                  content_type=ct, object_id__in=part_ids, field_name='part_status')
+              .order_by('edited_at').values('object_id', 'old_value', 'new_value', 'edited_at')):
+        pid = e['object_id']
+        if e['new_value'] == S.ON_HOLD:
+            since.setdefault(pid, e['edited_at'])
+        elif e['old_value'] == S.ON_HOLD and pid in since:
+            out[pid].append((since.pop(pid), e['edited_at']))
+    for pid, start in since.items():
+        out[pid].append((start, cap))
+    return out
+
+
 def hold_record(part):
     """The Hold that put `part` where it is: the latest part_status RecordEdit, when it is
     a hold and the audit log shows no status change since. None otherwise — an older

@@ -13,7 +13,8 @@ direct figure was always 0 on a real shop.
       2. *Clipped to attendance.* Only time inside on-shift counts, so direct can never
          exceed on-shift. An operator who didn't clock in has no direct time.
       3. *Not while waiting.* Time the part's work order sat on hold
-         (`WorkOrderHold`), or the part was out for outside processing (the
+         (`WorkOrderHold`), the part itself was held (quarantined or on a person's
+         hold: part_status.held_spans), or it was out for outside processing (the
          execution's `outside_process_shipment`, shipped → returned), is left out.
       4. *Stops at the next clock-out.* A step left running when its operator clocks
          out stops counting there (user decision 2026-10-29); otherwise it soaked up
@@ -162,9 +163,12 @@ def _work_intervals(tenant, start, cap, user_ids=None) -> dict:
                        | Q(assigned_to__isnull=True, completed_by_id__in=user_ids))
     rows = list(qs.values(
         'assigned_to_id', 'completed_by_id', 'started_at', 'exited_at', 'visit_number',
-        'step__step_type', 'part__work_order_id',
+        'step__step_type', 'part__work_order_id', 'part_id',
         'outside_process_shipment__shipped_at', 'outside_process_shipment__returned_at',
     ))
+    # The unit's own holds too (quarantine, a person's hold), not only its order's.
+    from Tracker.services.mes.part_status import held_spans
+    held = held_spans({r['part_id'] for r in rows}, cap)
 
     clock_outs = _clock_outs(tenant, min((r['started_at'] for r in rows), default=start), cap,
                              user_ids) if rows else {}
@@ -189,7 +193,7 @@ def _work_intervals(tenant, start, cap, user_ids=None) -> dict:
             e = min(e, outs[i])  # stops counting at the operator's next clock-out
         if e <= s:
             continue
-        cuts = list(holds.get(r['part__work_order_id'], []))
+        cuts = list(holds.get(r['part__work_order_id'], [])) + held.get(r['part_id'], [])
         shipped = r['outside_process_shipment__shipped_at']
         if shipped:
             cuts.append((shipped, r['outside_process_shipment__returned_at'] or cap))
