@@ -182,6 +182,8 @@ type RejoinToLotVariables = {
 type AdvanceLotVariables = {
     work_order_id: string;
     step_id: string;
+    /** Why the lead pushes the lot on — recorded on each move. */
+    reason: string;
 };
 
 const csrfHeaders = () => ({ "X-CSRFToken": getCookie("csrftoken") ?? "" });
@@ -388,9 +390,9 @@ export const useRejoinPartToLot = () => {
 export const advanceLotMutationOptions = (queryClient: QueryClient) =>
     mutationOptions<unknown, unknown, AdvanceLotVariables>({
         mutationKey: partsMutationKeys.advanceLot,
-        mutationFn: ({ work_order_id, step_id }) =>
+        mutationFn: ({ work_order_id, step_id, reason }) =>
             api.api_Parts_advance_lot_create(
-                { work_order_id, step_id },
+                { work_order_id, step_id, reason },
                 { headers: csrfHeaders() },
             ),
         onSuccess: () => invalidateAllParts(queryClient),

@@ -25789,6 +25789,7 @@ const PartTravelerResponse = z.object({
 const AdvanceLotInputRequest = z.object({
   work_order_id: z.string().uuid(),
   step_id: z.string().uuid(),
+  reason: z.string().min(1),
 });
 const AdvanceLotResponse = z.object({
   status: z.string(),
@@ -51395,7 +51396,11 @@ Lot-cohesion advancement: evaluate every non-split part at
 gate clears for all of them. Split parts at the same (WO, Step)
 each advance independently when their own gate clears.
 
-Body: { &quot;work_order_id&quot;: &quot;&lt;uuid&gt;&quot;, &quot;step_id&quot;: &quot;&lt;uuid&gt;&quot; }`,
+Body: { &quot;work_order_id&quot;: &quot;&lt;uuid&gt;&quot;, &quot;step_id&quot;: &quot;&lt;uuid&gt;&quot;, &quot;reason&quot;: &quot;...&quot; }
+
+A lead&#x27;s push (force_advance_part), with a reason: it acts for every unit of the
+lot, so units whose work at the step wasn&#x27;t recorded move on too, each move
+recorded with who and why (N14). Every other gate still applies.`,
     requestFormat: "json",
     parameters: [
       {

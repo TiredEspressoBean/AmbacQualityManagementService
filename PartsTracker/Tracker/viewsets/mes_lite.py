@@ -328,6 +328,9 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         # Force advance: a lead's, gated like any advance (ruling 2026-11-30). The
         # single-part increment is the same move (batch 61, 15).
         'bulk_increment': ['force_advance_part'],
+        # Pushing a named lot on is a lead's decision, on record with a reason (N14) —
+        # it moves units whose work wasn't recorded, as a force advance does.
+        'advance_lot': ['force_advance_part'],
         'increment': ['force_advance_part'],
     }
 
@@ -906,6 +909,7 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
             fields={
                 "work_order_id": serializers.UUIDField(),
                 "step_id": serializers.UUIDField(),
+                "reason": serializers.CharField(help_text="Why the lot is pushed on — recorded on each move."),
             },
         ),
         responses={200: inline_serializer(
@@ -930,21 +934,31 @@ class PartsViewSet(TenantScopedMixin, ListMetadataMixin, CSVImportMixin, DataExp
         gate clears for all of them. Split parts at the same (WO, Step)
         each advance independently when their own gate clears.
 
-        Body: { "work_order_id": "<uuid>", "step_id": "<uuid>" }
+        Body: { "work_order_id": "<uuid>", "step_id": "<uuid>", "reason": "..." }
+
+        A lead's push (force_advance_part), with a reason: it acts for every unit of the
+        lot, so units whose work at the step wasn't recorded move on too, each move
+        recorded with who and why (N14). Every other gate still applies.
         """
-        from Tracker.services.mes.advancement import try_advance_lot
+        from Tracker.services.mes.advancement import LOT, try_advance_lot
         wo_id = request.data.get("work_order_id")
         step_id = request.data.get("step_id")
+        reason = (request.data.get("reason") or "").strip()
         if not wo_id or not step_id:
             return Response(
                 {"detail": "work_order_id and step_id are required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not reason:
+            return Response({"detail": "Say why the lot is pushed on."},
+                            status=status.HTTP_400_BAD_REQUEST)
         result = try_advance_lot(
             work_order_id=wo_id,
             step_id=step_id,
             tenant_id=self.tenant.id if self.tenant else None,
             operator=request.user,
+            acting_part_id=LOT,
+            reason=reason,
         )
         return Response({
             "status": result.status,

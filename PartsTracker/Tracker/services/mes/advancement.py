@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from Tracker.utils.tenant_context import tenant_context
 from Tracker.services.qms.first_piece import note_ready_for_buyoff
@@ -47,6 +48,10 @@ class LotAdvanceResult:
 
 _MAX_CASCADE_DEPTH = 10
 
+# acting_part_id for a lead's push of the whole lot (/advance_lot): it acts for every unit
+# at the step it names.
+LOT = '*'
+
 
 def try_advance_lot(
     *,
@@ -56,6 +61,7 @@ def try_advance_lot(
     operator=None,
     _depth: int = 0,
     acting_part_id: str | None = None,
+    reason: str = '',
 ) -> LotAdvanceResult:
     """Idempotent advancement attempt for the lot at (work_order, step).
 
@@ -63,9 +69,11 @@ def try_advance_lot(
     advanced all-or-none) and split parts at the same (WO, step) (each
     evaluated individually).
 
-    `acting_part_id`: the unit an operator is completing now (complete_step). Its work
-    here is recorded by that act; every other unit must have had its work recorded
-    (gates.release_blockers, N9).
+    `acting_part_id`: the unit an operator is completing now (complete_step), or LOT for
+    a lead's push of the whole lot (/advance_lot). Its work here is recorded by that act;
+    every other unit must have had its work recorded (gates.release_blockers, N9). The
+    cascade never acts. `reason`: why a lead pushed it, recorded with them on each move
+    from this step.
 
     Bounded synchronous cascade: after a successful cohort advance, recurse into
     each next step in the same request; a step with work content holds the units
@@ -108,8 +116,15 @@ def try_advance_lot(
         # OUTSIDE this block, so each step locks → commits → releases in turn
         # (no lock held across steps, no deadlock).
         with transaction.atomic():
+            pushed_at = timezone.now()
             result = _evaluate_and_advance(wo=wo, step=step, operator=operator,
                                            acting=str(acting_part_id) if acting_part_id else None)
+            moved = list(result.parts_advanced) + list(result.split_parts_advanced)
+            if reason and moved:
+                from Tracker.models import StepTransitionLog
+                StepTransitionLog.objects.filter(  # tenant-safe: within tenant_context
+                    part_id__in=moved, timestamp__gte=pushed_at).update(
+                    reason=reason, authorized_by=operator)
 
         # Bounded synchronous cascade: if anything advanced, walk forward
         # through any pass-through steps until one needs operator work. Each
@@ -325,7 +340,7 @@ def _evaluate_and_advance(
                     result.blockers_by_part[str(p.id)] = [_not_started_note(p)]
                     continue
             else:
-                can_advance, blockers = step.can_advance_from_step(se, wo, acted=str(p.id) == acting)
+                can_advance, blockers = step.can_advance_from_step(se, wo, acted=acting in (LOT, str(p.id)))
                 note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
                 if not can_advance:
                     result.blockers_by_part[str(p.id)] = _with_hold(p, blockers)
@@ -384,7 +399,7 @@ def _evaluate_and_advance(
                 else:
                     per_part_blockers[str(p.id)] = [_not_started_note(p)]
                 continue
-            can_advance, blockers = step.can_advance_from_step(se, wo, acted=str(p.id) == acting)
+            can_advance, blockers = step.can_advance_from_step(se, wo, acted=acting in (LOT, str(p.id)))
             note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
             if not can_advance:
                 per_part_blockers[str(p.id)] = _with_hold(p, blockers)
@@ -486,7 +501,7 @@ def _evaluate_and_advance(
             result.split_parts_blocked[str(p.id)] = (
                 [_held_note(p)] if is_held_by_hand(p) else [_not_started_note(p)])
             continue
-        can_advance, blockers = step.can_advance_from_step(se, wo, acted=str(p.id) == acting)
+        can_advance, blockers = step.can_advance_from_step(se, wo, acted=acting in (LOT, str(p.id)))
         note_ready_for_buyoff(se, blockers)   # only the buy-off holds it: the hand-off to QA
         if not can_advance:
             result.split_parts_blocked[str(p.id)] = _with_hold(p, blockers)

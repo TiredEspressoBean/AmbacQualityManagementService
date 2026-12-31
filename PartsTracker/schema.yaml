@@ -25041,7 +25041,11 @@ paths:
         gate clears for all of them. Split parts at the same (WO, Step)
         each advance independently when their own gate clears.
 
-        Body: { "work_order_id": "<uuid>", "step_id": "<uuid>" }
+        Body: { "work_order_id": "<uuid>", "step_id": "<uuid>", "reason": "..." }
+
+        A lead's push (force_advance_part), with a reason: it acts for every unit of the
+        lot, so units whose work at the step wasn't recorded move on too, each move
+        recorded with who and why (N14). Every other gate still applies.
       parameters:
       - in: query
         name: status__in
@@ -53450,7 +53454,12 @@ components:
         step_id:
           type: string
           format: uuid
+        reason:
+          type: string
+          minLength: 1
+          description: Why the lot is pushed on — recorded on each move.
       required:
+      - reason
       - step_id
       - work_order_id
     AdvanceLotResponse:

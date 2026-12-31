@@ -9989,7 +9989,11 @@ export interface paths {
          *     gate clears for all of them. Split parts at the same (WO, Step)
          *     each advance independently when their own gate clears.
          *
-         *     Body: { "work_order_id": "<uuid>", "step_id": "<uuid>" }
+         *     Body: { "work_order_id": "<uuid>", "step_id": "<uuid>", "reason": "..." }
+         *
+         *     A lead's push (force_advance_part), with a reason: it acts for every unit of the
+         *     lot, so units whose work at the step wasn't recorded move on too, each move
+         *     recorded with who and why (N14). Every other gate still applies.
          */
         post: operations["api_Parts_advance_lot_create"];
         delete?: never;
@@ -22559,6 +22563,8 @@ export interface components {
             work_order_id: string;
             /** Format: uuid */
             step_id: string;
+            /** @description Why the lot is pushed on — recorded on each move. */
+            reason: string;
         };
         AdvanceLotResponse: {
             status: string;
